@@ -2,7 +2,7 @@
 // the prices already stored (a volume is priced the first time someone opens
 // its page). Never asks for a price, so it never spends a paid search; a
 // volume nobody has opened yet is counted as not priced.
-import { PRICE_FRESH_DAYS } from "./priceAge";
+import { TOTAL_EXACT_DAYS } from "./priceAge";
 import { enoughPriced } from "./enoughPriced";
 import { owns } from "./ownedVolumes";
 import type { Manga } from "./types";
@@ -22,7 +22,7 @@ export const countsInRun = (v: { volume: number }) =>
   v.volume >= 0 && Number.isInteger(v.volume);
 
 type FinishCost = {
-  // every one priced today, each price under a week old: the total is to
+  // every one priced today, each price under 60 days old: the total is to
   // the cent, not an estimate (the same rule as seriesCost's complete)
   exact: boolean;
   // the priced ones, added up
@@ -41,7 +41,7 @@ type Priced = {
   // stands in when no store has it right now, so an estimate never goes
   // stale for want of a fresh check
   recordedCents?: number | null;
-  // when today's price was checked: one over a week old makes it "About"
+  // when today's price was checked: one over 60 days old makes it "About"
   knownCheckedAt?: string | null;
   isbn13?: string;
 };
@@ -167,11 +167,11 @@ export function usedCopies(
 // weighing up a series before buying it. Null with nothing priced; else an
 // estimate of all of it, the unpriced at the priced ones' middle price, once
 // at least half the books are priced (estimateCents null before that)
-// a price checked over a week ago still shows, with its age, but a total
-// counting one is "About", not exact (the server's models/priceAge.ts)
-const WEEK_MS = PRICE_FRESH_DAYS * 24 * 60 * 60 * 1000;
+// a total counting a price checked over 60 days ago is "About", not exact
+// (lib/priceAge.ts TOTAL_EXACT_DAYS)
+const EXACT_FOR_MS = TOTAL_EXACT_DAYS * 24 * 60 * 60 * 1000;
 const isFresh = (checkedAt: string | null | undefined, now: number) =>
-  !checkedAt || now - new Date(checkedAt).getTime() <= WEEK_MS;
+  !checkedAt || now - new Date(checkedAt).getTime() <= EXACT_FOR_MS;
 
 export function seriesCost(
   volumes: {
@@ -204,7 +204,7 @@ export function seriesCost(
       ? cents + unpricedBooks * usual
       : null,
     usualCents: usual,
-    // every one priced, and every price under a week old
+    // every one priced, and every price under 60 days old
     complete: unpricedBooks === 0 && !anyOld,
   };
 }

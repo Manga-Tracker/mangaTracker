@@ -3,3 +3,9 @@
 // server's models/priceAge.ts FRESH_FOR_MS. On its own, with nothing to
 // import, so the server's tests can load what uses it
 export const PRICE_FRESH_DAYS = 7;
+
+// How long a price can count toward a total said to the cent ("$214.37
+// new", not "About $210"): longer than a price is fresh on its own, as a
+// total adds many up and one a few weeks old barely moves it. Both totals,
+// collecting a series and finishing it, go by this (lib/finishCost.ts)
+export const TOTAL_EXACT_DAYS = 60;
