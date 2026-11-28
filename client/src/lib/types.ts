@@ -335,6 +335,10 @@ export type SeriesVolume = {
   recordedCents?: number | null;
   // its cheapest used copy in stock now, when one is known
   usedCents?: number | null;
+  // no store we check has had it new for a while (the server's
+  // prices/hardToFind.ts), and when one last did (null: never seen new)
+  hardToFindNew?: boolean;
+  lastNewAt?: string | null;
   // readers' average rating of it (1 to 5), when any have rated it
   rating?: number | null;
   // sold inside a book with others: its ISBN is that book's
@@ -424,6 +428,9 @@ export type VolumePrices = {
   // a live check would look again (prices old or missing, a volume we know):
   // the page shows these stored prices first, then asks for one
   refreshable?: boolean;
+  // no store we check has had it new for a while: when one last did (null,
+  // never seen new); null when it isn't hard to find (prices/hardToFind.ts)
+  hardToFindNew?: { lastNewAt: string | null } | null;
   // what the page is called: the title, or "Series, Vol. N" when the title
   // has no number. The address stays on book.title
   heading?: string;

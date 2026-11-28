@@ -109,6 +109,10 @@ export const pricesStyles = {
   // readers' score badge is on
   markYours:
     "absolute top-2 right-1.5 z-1 rotate-6 rounded-[3px] border-2 border-line bg-paper px-1.5 font-brand text-[0.85rem] leading-[1.35] tracking-[1px] text-ink uppercase upto-720:top-auto upto-720:right-auto upto-720:bottom-8 upto-720:left-1.5 upto-720:-rotate-3",
+  // a red "!" flag hanging from a cover's top edge (VolumeCard HardFlag):
+  // no store we check has had it new for a while. Its right is set beside it
+  hardFlag:
+    "absolute top-0 z-2 grid h-[1.45rem] w-[1.05rem] place-items-center rounded-b-[3px] border-[1.5px] border-t-0 border-line bg-accent font-brand text-[1rem] leading-none text-on-accent",
   markNext:
     "absolute top-2 right-1.5 z-1 rotate-6 rounded-[3px] border-2 border-line bg-accent px-1.5 font-brand text-[0.85rem] leading-[1.35] tracking-[1px] text-on-accent uppercase upto-720:top-auto upto-720:right-auto upto-720:bottom-8 upto-720:left-1.5 upto-720:-rotate-3",
   // "Not on your shelf" and what finishing the series costs, side by side; the
@@ -389,6 +393,12 @@ export const pricesStyles = {
   crumbs:
     "mb-5 flex flex-wrap items-center gap-[0.45rem] text-[0.85rem] text-muted [.prices-page_&]:-mb-3 [&_[aria-current]]:text-ink-soft [&_a]:underline-offset-3 [&_a]:hover:text-ink [&_a]:hover:underline",
   tag: "mr-[0.4rem] inline-block rounded-[2px] border border-line-soft px-[0.45rem] py-[0.05rem]",
+  // "Hard to find new" among a volume's tags, and its bubble on a hover or
+  // a focus (pages/Prices/PriceVolume.tsx)
+  hardTag:
+    "group/hard relative mr-[0.4rem] inline-flex -rotate-2 items-center gap-1 rounded-[2px] border-2 border-line bg-accent px-[0.45rem] font-brand text-[0.82rem] tracking-[0.5px] text-on-accent uppercase outline-offset-2 focus-visible:outline-2 focus-visible:outline-accent",
+  hardTagBubble:
+    "pointer-events-none invisible absolute top-full left-0 z-10 mt-2 w-64 rotate-2 rounded-[10px] border-2 border-line bg-card px-3 py-2 font-sans text-[0.85rem] leading-[1.45] tracking-normal text-ink normal-case opacity-0 transition-opacity duration-150 group-hover/hard:visible group-hover/hard:opacity-100 group-focus/hard:visible group-focus/hard:opacity-100",
   partOf:
     "text-[0.92rem] text-ink-soft [&_a]:text-ink [&_a]:underline [&_a]:decoration-line-soft [&_a]:underline-offset-3 [&_a]:hover:decoration-current",
   textBtn: `tap text-[0.85rem] text-ink-soft ${softLink} hover:text-ink hover:decoration-current`,

@@ -5,6 +5,12 @@
 //   volumePageRules.ts    what shows, which stores get a link (pure)
 //   VolumePageStates.tsx  loading and not-found
 //   OfferList, ShelfAction, BoxSetNote, canada/ (the Canadian prices)
+import { InfoIcon } from "../../components/icons/Icons";
+import {
+  HARD_STAMP,
+  hardUsedLine,
+  hardToFindLine,
+} from "../../lib/hardToFindWords";
 import { bookName } from "../../lib/bookName";
 import Cover from "../../components/cover/Cover";
 import LightNovelBand from "../../components/cover/LightNovelBand";
@@ -131,6 +137,7 @@ export default function PriceVolume() {
     volume,
     inBook,
     preorder,
+    hardToFindNew,
     siblings,
     edition,
     offers: allOffers,
@@ -269,6 +276,25 @@ export default function PriceVolume() {
             {inBook && (
               <span className={styles.tag}>
                 Vols. {inBook.from}–{inBook.to} in one book
+              </span>
+            )}
+            {/* no store we check has had it new for a while: what that means
+                on a hover or a keyboard's focus */}
+            {hardToFindNew && (
+              <span className={styles.hardTag} tabIndex={0}>
+                {HARD_STAMP}
+                <InfoIcon aria-hidden className="size-3.5" />
+                <span className={styles.hardTagBubble} role="tooltip">
+                  {hardToFindLine(hardToFindNew.lastNewAt)}{" "}
+                  {hardUsedLine(
+                    allOffers.some(
+                      (o) =>
+                        o.condition !== "new" &&
+                        o.inStock !== false &&
+                        o.format === "print",
+                    ),
+                  )}
+                </span>
               </span>
             )}
             <span className={styles.tag}>ISBN-13 {book.isbn13}</span>
@@ -430,6 +456,13 @@ export default function PriceVolume() {
                     // nothing stored yet and the live check still going: not
                     // "no prices" until it answers
                     <>Checking stores for prices…</>
+                  ) : hardToFindNew ? (
+                    // hard to find new: never "it's often still in stock"
+                    <>
+                      {hardToFindLine(hardToFindNew.lastNewAt)}{" "}
+                      <a href="#links-title">The store links below</a> find used
+                      copies too.
+                    </>
                   ) : liveSources.length ? (
                     <>
                       No live prices for this one right now. It's often still in

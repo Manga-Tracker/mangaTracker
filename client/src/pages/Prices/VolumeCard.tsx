@@ -1,4 +1,5 @@
 import { StarIcon } from "../../components/icons/Icons";
+import { HARD_STAMP } from "../../lib/hardToFindWords";
 import { scoreText } from "./reviews/reviewText";
 import { NavLink } from "react-router";
 import Cover from "../../components/cover/Cover";
@@ -88,6 +89,8 @@ export default function VolumeCard({
   mark,
   holds,
   rating,
+  hardToFindNew = false,
+  usedCents = null,
   plainStandIn = false,
   titleOnCover = false,
   bookNumber = null,
@@ -109,6 +112,11 @@ export default function VolumeCard({
   // on a series page, for a series on their shelf: one they own, or the
   // next one they need
   mark?: "yours" | "next";
+  // no store we check has had it new for a while (lib/hardToFindWords.ts):
+  // a red "!" on its cover, and its used price under it in place of a new
+  // one
+  hardToFindNew?: boolean;
+  usedCents?: number | null;
   // a book holding several volumes (Vinland Saga, Book 5 is vols 9 and 10):
   // drawn as a fanned stack of that many cards, tagged with its volumes
   holds?: { from: number; to: number };
@@ -156,6 +164,9 @@ export default function VolumeCard({
           />
           <Cover url={coverUrl} sizes={CARD_COVER} />
           {(lightNovel || shown.lightNovel) && <LightNovelBand />}
+          {hardToFindNew && mark !== "yours" && (
+            <HardFlag besideMark={Boolean(mark)} />
+          )}
           {mark && (
             <span
               className={`card-mark ${mark === "next" ? styles.markNext : styles.markYours}`}
@@ -198,6 +209,11 @@ export default function VolumeCard({
       {subtitle && (
         <span className={styles.cardMeta}>{novelParts(subtitle).title}</span>
       )}
+      {priceCents == null && hardToFindNew && usedCents != null && (
+        <span className={styles.cardMeta}>
+          Used from <strong>{formatCents(usedCents)}</strong>
+        </span>
+      )}
       {priceCents != null && (
         <span className={styles.cardPrice}>
           {formatCents(priceCents)}
@@ -224,5 +240,21 @@ export default function VolumeCard({
     >
       {inner}
     </NavLink>
+  );
+}
+
+// a red "!" flag hanging from the cover's top edge at its right corner, as in
+// the app: no store we check has had it new for a while. The browser's own
+// tooltip says so on a hover; screen readers hear it with the card. Beside a
+// "Next" mark on a laptop, it sits to the mark's left
+export function HardFlag({ besideMark }: { besideMark: boolean }) {
+  return (
+    <span
+      className={`${styles.hardFlag} ${besideMark ? "right-14 upto-720:right-2" : "right-2"}`}
+      title={HARD_STAMP}
+    >
+      <span aria-hidden>!</span>
+      <span className="sr-only">{HARD_STAMP}</span>
+    </span>
   );
 }

@@ -40,6 +40,7 @@ import {
   getRecordedMedians,
   getPriceHistory,
   getNewPriceMedian,
+  getNewSightings,
 } from "./priceHistory.js";
 import { getRecentBestPrices, getDeals } from "./priceLists.js";
 import {
@@ -89,6 +90,7 @@ export default {
   forgetSeriesVolumes,
   getKnownPrices,
   getCheapestCopies,
+  getNewSightings,
   getRecordedMedians,
   getRecentBestPrices,
   getDeals,

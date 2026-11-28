@@ -1,6 +1,7 @@
 // A series' list of volumes: asked of the catalogs, merged into one list,
 // saved, and read back for the series page. Part of the price service
 // (service.ts lists the parts).
+import { isHardToFindNew, type NewSightings } from "./hardToFind.js";
 import { isRebind } from "./rebinds.js";
 import { coverlessOf } from "../models/coversAndSitemap.js";
 import {
@@ -997,29 +998,41 @@ export async function getSeriesWithVolumes(
       ),
     ),
   ).catch(() => {});
-  const [known, cheapest, recorded, pricedSets, scanned, animeAnswer, reviews] =
-    await Promise.all([
-      priceQueries.getKnownPrices(isbns, country),
-      // each volume's cheapest used copy in stock now, for what collecting it
-      // second-hand costs (Better World Books' and eBay's, mostly)
-      priceQueries
-        .getCheapestCopies(isbns, undefined, country)
-        .catch(() => new Map<string, { used: { cents: number } | null }>()),
-      // what each has usually sold for new: for estimates, when no store has
-      // it today (never goes stale: every price ever recorded counts)
-      priceQueries
-        .getRecordedMedians(isbns, country)
-        .catch(() => new Map<string, { new: number | null }>()),
-      // box sets and omnibuses found while pricing its volumes
-      priceQueries.getCollectionOffers(isbns, country).catch(() => []),
-      // and the sets a scan by the series' name found (boxSetScan.ts)
-      savedBoxSets(name, country).catch(() => null),
-      // whether "after the anime" has a page for it (afterAnime.ts)
-      info ? hasAnimeAnswer(info.name).catch(() => false) : false,
-      // readers' ratings of its volumes, sent with the page so the scores
-      // on the covers never arrive late
-      seriesReviews(slugify(info?.name ?? name)).catch(() => null),
-    ]);
+  const [
+    known,
+    cheapest,
+    recorded,
+    pricedSets,
+    scanned,
+    animeAnswer,
+    reviews,
+    sightings,
+  ] = await Promise.all([
+    priceQueries.getKnownPrices(isbns, country),
+    // each volume's cheapest used copy in stock now, for what collecting it
+    // second-hand costs (Better World Books' and eBay's, mostly)
+    priceQueries
+      .getCheapestCopies(isbns, undefined, country)
+      .catch(() => new Map<string, { used: { cents: number } | null }>()),
+    // what each has usually sold for new: for estimates, when no store has
+    // it today (never goes stale: every price ever recorded counts)
+    priceQueries
+      .getRecordedMedians(isbns, country)
+      .catch(() => new Map<string, { new: number | null }>()),
+    // box sets and omnibuses found while pricing its volumes
+    priceQueries.getCollectionOffers(isbns, country).catch(() => []),
+    // and the sets a scan by the series' name found (boxSetScan.ts)
+    savedBoxSets(name, country).catch(() => null),
+    // whether "after the anime" has a page for it (afterAnime.ts)
+    info ? hasAnimeAnswer(info.name).catch(() => false) : false,
+    // readers' ratings of its volumes, sent with the page so the scores
+    // on the covers never arrive late
+    seriesReviews(slugify(info?.name ?? name)).catch(() => null),
+    // when each was last seen new, and who looked: "Hard to find new"
+    priceQueries
+      .getNewSightings(isbns, country)
+      .catch(() => new Map<string, NewSightings>()),
+  ]);
   const ratingOf = new Map(
     (reviews?.volumes ?? []).map((rated) => [rated.isbn13, rated.average]),
   );
@@ -1063,6 +1076,15 @@ export async function getSeriesWithVolumes(
       knownCheckedAt: known.get(v.isbn13)?.checkedAt ?? null,
       recordedCents: recorded.get(v.isbn13)?.new ?? null,
       usedCents: cheapest.get(v.isbn13)?.used?.cents ?? null,
+      // no store we check has had it new for a while (prices/hardToFind.ts),
+      // and when one last did
+      ...(isHardToFindNew(v.published, sightings.get(v.isbn13.trim()))
+        ? {
+            hardToFindNew: true,
+            lastNewAt:
+              sightings.get(v.isbn13.trim())?.lastNewAt?.toISOString() ?? null,
+          }
+        : {}),
       // readers' average for this volume, when any have rated it
       rating: ratingOf.get(v.isbn13.trim()) ?? null,
       ...(v.inBook ? { inBook: v.inBook } : {}),

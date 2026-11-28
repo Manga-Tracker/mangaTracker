@@ -21,6 +21,7 @@ import {
 } from "./priceBooks.js";
 import { tablesOf, withoutEbayShipping, type Country } from "./priceTables.js";
 import { SHOWN_FOR_MS, stillShown } from "./priceAge.js";
+import { NO_NEW_FOR_DAYS, type NewSightings } from "../prices/hardToFind.js";
 
 // samples saved before a rule changed, that it would have kept out: each is judged
 // against the other copies in its own check, the same way a new check is
@@ -292,3 +293,37 @@ export type RecentPrice = {
   avgCents: number;
   samples: number;
 };
+
+// for each volume: the last time a store had it new, in print and in stock,
+// and how many stores (ebooks aside) looked at it in the last month. What
+// "Hard to find new" goes by (prices/hardToFind.ts). Database only
+export async function getNewSightings(
+  isbns: string[],
+  country: Country = "us",
+): Promise<Map<string, NewSightings>> {
+  const out = new Map<string, NewSightings>();
+  if (!isbns.length) return out;
+  const { samples, checks } = tablesOf(country);
+  const since = new Date(Date.now() - NO_NEW_FOR_DAYS * 24 * 60 * 60 * 1000);
+  const [news, looks] = await Promise.all([
+    prisma.$queryRaw<{ isbn13: string; last: Date }[]>`
+      SELECT isbn13, MAX(fetched_at) AS last FROM ${samples}
+      WHERE isbn13 = ANY(${isbns}::text[])
+        AND condition = 'new' AND format = 'print' AND in_stock
+      GROUP BY isbn13
+    `,
+    prisma.$queryRaw<{ isbn13: string; stores: bigint }[]>`
+      SELECT isbn13, COUNT(DISTINCT source) AS stores FROM ${checks}
+      WHERE isbn13 = ANY(${isbns}::text[])
+        AND checked_at >= ${since} AND source <> 'ebooks'
+      GROUP BY isbn13
+    `,
+  ]);
+  const lastNew = new Map(news.map((row) => [row.isbn13.trim(), row.last]));
+  for (const row of looks)
+    out.set(row.isbn13.trim(), {
+      lastNewAt: lastNew.get(row.isbn13.trim()) ?? null,
+      storesLooked: Number(row.stores),
+    });
+  return out;
+}

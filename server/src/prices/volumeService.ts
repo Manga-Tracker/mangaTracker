@@ -2,6 +2,7 @@
 // what they say, and the page's data (offers, history, series, siblings).
 // Only this file can spend a paid search, and at most once per volume every
 // FRESH_FOR_MS. Part of the price service (service.ts lists the parts).
+import { isHardToFindNew } from "./hardToFind.js";
 import { volumeHeading, titleVolume, isWellKnown } from "./volumeNames.js";
 import { trustedCatalogBook } from "./trustedBooks.js";
 import { volumeAbout } from "./volumeDetails.js";
@@ -601,7 +602,7 @@ export async function getVolumePrices(
   const heldByWord = itsEdition
     ? (inLine?.book.volumes ?? heldByItsOwnWord(ownName, ownTitle, itsEdition))
     : null;
-  const [history, about, siblings, answered] = await Promise.all([
+  const [history, about, siblings, answered, sightings] = await Promise.all([
     priceQueries.getPriceHistory(isbn13, usual),
     volumeAbout(book.isbn13.trim()).catch(() => null),
     inLine
@@ -610,6 +611,8 @@ export async function getVolumePrices(
     itsEdition && !heldByWord
       ? answeredVolumes(isbn13).catch(() => null)
       : null,
+    // when a store last had it new, and who looked: "Hard to find new"
+    priceQueries.getNewSightings([isbn13]).catch(() => new Map()),
   ]);
   // checks saved before a rule changed still get held to it
   const offers = dropUnlikelyNew(stored, usual);
@@ -619,7 +622,13 @@ export async function getVolumePrices(
     series.volumes.find((v) => v.isbn13 === book.isbn13 && v.inBook)?.inBook ??
     null;
   const listed = series.volumes.find((v) => v.isbn13.trim() === book.isbn13);
+  const seen = sightings.get(book.isbn13.trim());
   return {
+    // no store we check has had it new for a while (hardToFind.ts), with
+    // when one last did; null when it isn't
+    hardToFindNew: isHardToFindNew(listed?.published ?? about?.published, seen)
+      ? { lastNewAt: seen?.lastNewAt?.toISOString() ?? null }
+      : null,
     refreshable,
     heading: volumeHeading(ownTitle, series.info?.name ?? series.name, listed),
     series: { name: series.name, slug: series.slug, info: series.info },
