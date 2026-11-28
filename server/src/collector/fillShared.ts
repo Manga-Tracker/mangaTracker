@@ -250,15 +250,16 @@ export function startEvery(
 // readers' shelves first, then the most popular, then the rest. Out now,
 // with an ISBN. Without this no job ever priced them: an out-of-print
 // VIZBIG had no price until someone happened to open its page, so the cost
-// box couldn't weigh it against singles. The jobs only take the ones their
-// store was never asked about (neverLooked). Database only
+// box couldn't weigh it against singles. All of them, not a first slice:
+// each job drops the ones its store has already seen (neverLooked) and
+// works down what's left, so a cap here would hand it the same done books
+// for ever. Database only
 //
 // Only a series with its final volume list saved (seriesService.ts
 // saveFinalList): pricing a book saves its row, and every row's title feeds
 // knownVolumesBySeries, which files "One Piece (Omnibus Edition), Vol. 1"
 // under One Piece. A series with a final list ignores such rows (they
 // aren't its volumes); one without would count an omnibus as its vol. 1
-const EDITION_BOOKS = 1000;
 const sharedEditions = sharedByJobs(() => readEditionBooks(new Date()));
 export const editionBooks = (now = new Date()) =>
   inBackground() ? sharedEditions() : readEditionBooks(now);
@@ -306,7 +307,6 @@ async function readEditionBooks(now: Date) {
           (!book.published || book.published.slice(0, 10) <= today)
         )
           isbns.push(book.isbn13.trim());
-    if (isbns.length >= EDITION_BOOKS) break;
   }
-  return [...new Set(isbns)].slice(0, EDITION_BOOKS);
+  return [...new Set(isbns)];
 }
