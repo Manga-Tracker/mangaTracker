@@ -59,6 +59,13 @@ export function useShelfMatch(name: string): ShelfMatch {
     name: "",
     manga: null,
   });
+  // signing out (or out and in as someone else) forgets whose it was: the
+  // page goes back to everyone's view, and asks again once signed in
+  const [shelfFor, setShelfFor] = useState(isSignedIn);
+  if (shelfFor !== isSignedIn) {
+    setShelfFor(isSignedIn);
+    setShelf({ name: "", manga: null });
+  }
   useEffect(() => {
     if (!isSignedIn) return;
     const controller = new AbortController();
@@ -67,7 +74,7 @@ export function useShelfMatch(name: string): ShelfMatch {
       .catch(() => {});
     return () => controller.abort();
   }, [isSignedIn, name]);
-  return shelf.name === name ? shelf.manga : null;
+  return isSignedIn && shelf.name === name ? shelf.manga : null;
 }
 
 // box sets a fresh look at the free sources found (eBay, Books-A-Million):
