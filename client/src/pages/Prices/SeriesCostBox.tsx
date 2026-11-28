@@ -97,8 +97,11 @@ export default function SeriesCostBox({
             )}
           </h2>
           {left != null && (
-            <span className={styles.costLeft}>
-              {left} {left === 1 ? "volume" : "volumes"} to go
+            <span
+              className={styles.costLeft}
+              aria-label={`${left} ${left === 1 ? "volume" : "volumes"} to go`}
+            >
+              {left} to go
             </span>
           )}
         </div>
