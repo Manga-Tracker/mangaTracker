@@ -47,19 +47,26 @@ export default function ShelfSpines({
       slot.book &&
       recorded.some((had) => isSameBook(had, line, slot.book!)),
     );
+  // a long series (One Piece, 113) squeezes its spines to fit the row: each
+  // takes its share of the width, the room between them shrinking with it
+  const units = slots.reduce((sum, slot) => sum + slot.volumes.length, 0);
+  const natural = units * SPINE + (units - 1) * GAP;
   const count = owned.filter((v) => v >= 1 && v <= total).length;
   const caption = `${count} of ${total} volumes on your shelf`;
   return (
     <NavLink
       to={`/details/${mangaId}`}
-      className="group flex w-fit flex-col gap-1"
+      className="group flex w-full flex-col items-start gap-1"
       aria-label={`${caption}. Open it on your shelf`}
       viewTransition
     >
       <span
         aria-hidden
         className="flex items-end border-b-2 border-line pb-px"
-        style={{ gap: GAP }}
+        style={{
+          width: `min(100%, ${natural}px)`,
+          gap: `min(${GAP}px, calc(25% / ${units}))`,
+        }}
       >
         {slots.map((slot, i) => {
           const share = shareOwned(slots, owned, i + 1);
@@ -71,10 +78,11 @@ export default function ShelfSpines({
           return (
             <span
               key={slot.volumes.join("-")}
-              className={`flex flex-col justify-end overflow-hidden ${share === 1 ? ink : "border border-line-soft"}`}
+              className={`flex flex-col justify-end overflow-hidden ${share === 1 ? ink : "shadow-[inset_0_0_0_1px_var(--line-soft)]"}`}
               style={{
-                width:
-                  slot.volumes.length * SPINE + (slot.volumes.length - 1) * GAP,
+                // its share of the row: a 3-in-1 three times a single
+                flex: `${slot.volumes.length} 1 0`,
+                minWidth: 0,
                 height: heightOf(i) + (slot.book ? 2 : 0),
               }}
             >

@@ -5,7 +5,7 @@
 //   useSeriesData.ts     what it asks the server for (three hooks)
 //   seriesPageRules.ts   cards, subtitles, pages of the list (pure)
 //   SeriesPageParts.tsx  one card of the list, loading and not-found
-//   SetsBox (BoxSets, EditionsBox), OtherEditions, SeriesCostBox, SeriesFacts
+//   SetsBox (BoxSets), OtherEditions, SeriesCostBox, SeriesFacts
 //   AfterAnime/AfterAnimeBar    the way to where the anime leaves off
 import ShelfSpines from "./ShelfSpines";
 import { bookHolding } from "../../lib/ownedStamps";
@@ -29,7 +29,7 @@ import {
 import DealsStrip from "../../components/deals/DealsStrip";
 import RangePager from "../../components/rangePager/RangePager";
 import ToReadButton from "../../components/toRead/ToReadButton";
-import { headlineLine, lineFor, type EditionLine } from "../../lib/editions";
+import { lineFor, type EditionLine } from "../../lib/editions";
 import {
   finishCost,
   lineCost,
@@ -213,7 +213,6 @@ export default function PriceSeries() {
   const editionLines = editions.name === name ? editions.lines : [];
   const boxSets = scannedSets ?? data.boxSets ?? [];
   const hasSets = shownSets(boxSets, editionLines.length > 0).length > 0;
-  const headline = headlineLine(editionLines);
   // the one to buy next, by Buy next's own rule (buyNextOf). A preorder
   // isn't next to buy, nor part of what finishing costs
   const next = mine
@@ -414,17 +413,12 @@ export default function PriceSeries() {
             />
           )}
         </div>
-        {/* beside the title: a whole run in one buy (its box sets), and its
-            editions' bigger books, in one box; neither, nothing */}
+        {/* beside the title: a whole run in one buy, its box sets (the
+            editions are on the Editions tab) */}
         <SetsBox
-          // a new series starts from its own remembered pick
-          key={data.slug}
-          series={data.slug}
           sets={boxSets}
           links={data.boxSetLinks ?? []}
           lines={editionLines}
-          headline={headline ?? null}
-          owned={mine ? ownedOf(mine) : []}
         />
       </header>
 
