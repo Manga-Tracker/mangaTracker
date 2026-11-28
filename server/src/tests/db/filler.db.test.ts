@@ -69,7 +69,14 @@ const saved = {
 const clean = async () => {
   await prisma.seriesVolumes.deleteMany({
     where: {
-      key: { in: [volumesKey(SERIES), editionsKey(SERIES), finalKey(SERIES)] },
+      key: {
+        in: [
+          volumesKey(SERIES),
+          editionsKey(SERIES),
+          finalKey(SERIES),
+          `v1:${SERIES.toLowerCase()}:final`,
+        ],
+      },
     },
   });
   await prisma.book.deleteMany({
@@ -148,6 +155,11 @@ test("an edition's books come after the shelves, once its series' list is final"
       key: editionsKey(SERIES),
       volumes: line(["9781999999200", ISBN(1)]),
     },
+  });
+  expect(await fillQueue()).toEqual([ISBN(2), ISBN(1), ISBN(3)]);
+  // a final list from an older version doesn't settle it: still waiting
+  await prisma.seriesVolumes.create({
+    data: { key: `v1:${SERIES.toLowerCase()}:final`, volumes: [book(1)] },
   });
   expect(await fillQueue()).toEqual([ISBN(2), ISBN(1), ISBN(3)]);
   // the page built its final list: its edition books join, after the

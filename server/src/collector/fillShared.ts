@@ -25,7 +25,7 @@ import {
 } from "../prices/service.js";
 import { listKnownSeries } from "../prices/sources/anilist.js";
 import { slugify } from "../prices/stores/match.js";
-import { editionsKey } from "../prices/volumesKey.js";
+import { editionsKey, VOLUMES_KEY_VERSION } from "../prices/volumesKey.js";
 import { FINAL } from "../prices/seriesCache.js";
 import type { EditionLine } from "../prices/editionLines.js";
 import { isOut, ownedSet, releaseDay } from "./shelfMath.js";
@@ -267,11 +267,15 @@ export const editionBooks = (now = new Date()) =>
 async function readEditionBooks(now: Date) {
   const [rows, finals, everySeries, shelved] = await Promise.all([
     prisma.seriesVolumes.findMany({
-      where: { key: { endsWith: ":editions" } },
+      // today's lists only: older versions' are left behind on purpose
+      // (volumesKey.ts), and an old final list doesn't settle a series
+      where: {
+        key: { startsWith: VOLUMES_KEY_VERSION, endsWith: ":editions" },
+      },
       select: { key: true, volumes: true },
     }),
     prisma.seriesVolumes.findMany({
-      where: { key: { endsWith: FINAL } },
+      where: { key: { startsWith: VOLUMES_KEY_VERSION, endsWith: FINAL } },
       select: { key: true },
     }),
     knownSeries(),
