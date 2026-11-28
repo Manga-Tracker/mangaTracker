@@ -59,8 +59,13 @@ export default function Deals() {
     deals: DealCard[] | null;
     error: boolean;
   }>({ deals: null, error: false });
-  // the deals of series on their shelf, by ISBN: asked for once they pick it
-  const [onShelf, setOnShelf] = useState<Set<string> | null>(null);
+  // the deals of series on their shelf, by ISBN, and which of those volumes
+  // are theirs already ("Yours" on the card): asked for once they're signed in
+  const [shelf, setShelf] = useState<{
+    isbns: Set<string>;
+    owned: Set<string>;
+  } | null>(null);
+  const onShelf = shelf?.isbns ?? null;
 
   useEffect(() => {
     if (canada) return;
@@ -74,15 +79,16 @@ export default function Deals() {
   }, [canada]);
 
   useEffect(() => {
-    if (!mine || onShelf) return;
+    if (!isSignedIn || shelf) return;
     const controller = new AbortController();
     getDealsOnShelf(controller.signal)
-      .then((isbns) => setOnShelf(new Set(isbns)))
+      .then(setShelf)
       .catch((e: Error) => {
-        if (e.name !== "AbortError") setOnShelf(new Set());
+        if (e.name !== "AbortError")
+          setShelf({ isbns: new Set(), owned: new Set() });
       });
     return () => controller.abort();
-  }, [mine, onShelf]);
+  }, [isSignedIn, shelf]);
 
   const all = state.deals;
   // the genre in the address is offered even when no deal has it now, so
@@ -305,6 +311,8 @@ export default function Deals() {
                   priceCents={d.priceCents}
                   wasCents={d.avgCents}
                   subtitle={`${percentOff(d)}% off`}
+                  // a deal on a volume they have already: said, not hidden
+                  mark={shelf?.owned.has(d.isbn13) ? "yours" : undefined}
                 />
               </li>
             ))}

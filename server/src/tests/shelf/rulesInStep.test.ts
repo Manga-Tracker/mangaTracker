@@ -107,3 +107,18 @@ test("the books on the shelf: the server's copy and the page's agree", () => {
   );
   expect(shelfBooks(books, today).map((b) => b.number)).toEqual([1, 2, 4, 5]);
 });
+
+test("whether a volume is theirs: the server's owns as the page's", async () => {
+  const { owns: serverOwns } = await import("../../util/shelf/ownedList.js");
+  const { owns: pageOwns } =
+    await import("../../../../client/src/lib/ownedVolumes.js");
+  const shelves = [
+    { volumesOwned: 14, ownedList: [] },
+    { volumesOwned: 4, ownedList: [1, 4] },
+    { volumesOwned: null, ownedList: [] },
+    { volumesOwned: 10, ownedList: [10.5] },
+  ];
+  for (const m of shelves)
+    for (const volume of [0, 1, 2, 4, 10.5, 14, 15])
+      expect(serverOwns(m, volume)).toBe(pageOwns(m, volume));
+});

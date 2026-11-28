@@ -47,3 +47,16 @@ export function keepSavedList(
     ? { volumesOwned: saved.volumesOwned, ownedList: saved.ownedList }
     : ownedVolumes(asked.volumesOwned, undefined);
 }
+
+// whether a volume is theirs: in the list when there is one, else up to
+// `volumesOwned` (whole volumes). Kept in step with client/src/lib/
+// ownedVolumes.ts owns (tests/shelf/rulesInStep.test.ts)
+export const owns = (
+  m: { volumesOwned?: number | null; ownedList?: number[] | null },
+  volume: number,
+) =>
+  m.ownedList?.length
+    ? m.ownedList.includes(volume)
+    : volume >= 1 &&
+      volume <= (m.volumesOwned ?? 0) &&
+      Number.isInteger(volume);

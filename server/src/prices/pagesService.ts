@@ -1,6 +1,7 @@
 // The pages that aren't one volume or one series: the series index, link
 // previews and crawler summaries, the deals page and the price home. Reads
 // only what's stored. Part of the price service (service.ts lists the parts).
+import { owns } from "../util/shelf/ownedList.js";
 import { publicReviews } from "../reviews/reviews.js";
 import { volumeAbout } from "./volumeDetails.js";
 import {
@@ -536,22 +537,34 @@ function lookUpLater(names: string[]) {
 // the deals whose series is on this reader's shelf (the /deals page's "On my
 // shelf"), found as a volume's page finds its series there (/api/manga/match):
 // a light novel only finds the novel, the manga only the manga
+// `owned`: of those, the ones whose volume they own already, so the page can
+// say "Yours" rather than offer it as a deal to buy again
 export async function dealsOnShelf(
-  shelf: Parameters<typeof priceName>[0][],
-): Promise<string[]> {
+  shelf: (Parameters<typeof priceName>[0] & {
+    volumesOwned?: number | null;
+    ownedList?: number[] | null;
+  })[],
+): Promise<{ isbns: string[]; owned: string[] }> {
   const deals = await getDealsPage();
   const names = [...new Set(deals.map((d) => d.series))];
   const named = shelf.map((m) => ({ ...m, name: priceName(m) }));
-  const onShelf = new Set<string>();
+  const onShelf = new Map<string, (typeof named)[number]>();
   await Promise.all(
     names.map(async (name) => {
       const mine = named.filter(
         (m) => Boolean(m.lightNovel) === isNovelName(name),
       );
-      if (await findOnShelf(mine, name).catch(() => null)) onShelf.add(name);
+      const found = await findOnShelf(mine, name).catch(() => null);
+      if (found) onShelf.set(name, found);
     }),
   );
-  return deals.filter((d) => onShelf.has(d.series)).map((d) => d.isbn13);
+  const theirs = deals.filter((d) => onShelf.has(d.series));
+  return {
+    isbns: theirs.map((d) => d.isbn13),
+    owned: theirs
+      .filter((d) => d.volume != null && owns(onShelf.get(d.series)!, d.volume))
+      .map((d) => d.isbn13),
+  };
 }
 
 const HOME_DEALS = 8;
