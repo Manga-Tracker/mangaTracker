@@ -202,10 +202,7 @@ export default function BoxSets({
       </div>
       {links.length > 0 && (
         <details className={styles.setsMore}>
-          <summary className={styles.setsMoreSummary}>
-            <span className={styles.setsOnLaptop}>Look in other stores</span>
-            <span className={styles.setsBelowLaptop}>other stores</span>
-          </summary>
+          <summary className={styles.setsMoreSummary}>See more stores</summary>
           {stores}
         </details>
       )}
