@@ -184,6 +184,9 @@ export const pricesStyles = {
   costBox:
     "mb-8 flex flex-wrap items-center justify-between gap-x-8 gap-y-4 border-2 border-line bg-card px-5 py-4 shadow-ink upto-520:px-4 upto-520:[&>.btn]:w-full",
   costText: "flex min-w-0 flex-1 flex-col gap-1 max-w-[34rem]",
+  // the singles-against-an-edition panels, in the middle of a wide box (a
+  // phone's box is their width already)
+  costTextCentred: "mx-auto",
   // the title, and right after it how many volumes are left, on a little
   // sticker
   costHead: "flex flex-wrap items-center gap-x-3 gap-y-1",

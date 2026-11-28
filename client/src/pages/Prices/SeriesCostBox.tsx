@@ -158,7 +158,14 @@ export default function SeriesCostBox({
       aria-labelledby="series-cost-title"
       data-tour="series-cost"
     >
-      <div className={styles.costText}>
+      {/* singles against an edition: centred in the box on a big screen */}
+      <div
+        className={
+          cheaper
+            ? `${styles.costText} ${styles.costTextCentred}`
+            : styles.costText
+        }
+      >
         {/* the title, and right after it how many volumes are left, on a
             little sticker: one phrase, "Finish your series · 19 to go" */}
         <div className={styles.costHead}>
