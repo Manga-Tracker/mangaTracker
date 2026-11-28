@@ -10,6 +10,13 @@ import { shortBookName, shortEditionName } from "./editionShort";
 
 export type OwnedMark = { mark?: "yours" | "as"; markAs?: string };
 
+// an edition's name on a stamp: whole while it's short ("As Definitive"),
+// cut when it isn't ("As Coll.", not "As Collector's Edition"), so a stamp
+// fits across a phone's small cover
+const STAMP_NAME_MAX = 10;
+const stampName = (label: string) =>
+  label.length > STAMP_NAME_MAX ? shortEditionName(label) : label;
+
 // an edition's book whose volumes are all theirs (`allTheirs`)
 export function editionBookMark(
   book: EditionBook,
@@ -27,7 +34,9 @@ export function editionBookMark(
   );
   return {
     mark: "as",
-    markAs: other ? (other.label ?? EDITION_WORDS[other.edition]) : "singles",
+    markAs: other
+      ? stampName(other.label ?? EDITION_WORDS[other.edition])
+      : "singles",
   };
 }
 

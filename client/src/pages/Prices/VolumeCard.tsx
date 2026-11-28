@@ -162,61 +162,65 @@ export default function VolumeCard({
               <Cover url={coverUrl} sizes={CARD_COVER} />
             </span>
           ))}
-        <span className={styles.cover}>
-          <CoverFallback
-            number={volume ?? bookNumber}
-            seriesCoverUrl={seriesCoverUrl}
-            seriesName={seriesName}
-            numbered={volume != null}
-            plain={plainStandIn}
-          />
-          <Cover url={coverUrl} sizes={CARD_COVER} />
-          {(lightNovel || shown.lightNovel) && <LightNovelBand />}
+        {/* a deal's sticker hangs over the cover's corner, outside its
+            clipped edge, so all of it shows */}
+        <span className={offPercent != null ? styles.stickered : "contents"}>
+          <span className={styles.cover}>
+            <CoverFallback
+              number={volume ?? bookNumber}
+              seriesCoverUrl={seriesCoverUrl}
+              seriesName={seriesName}
+              numbered={volume != null}
+              plain={plainStandIn}
+            />
+            <Cover url={coverUrl} sizes={CARD_COVER} />
+            {(lightNovel || shown.lightNovel) && <LightNovelBand />}
+            {hardToFindNew && mark !== "yours" && mark !== "in" && (
+              <HardFlag besideMark={Boolean(mark)} />
+            )}
+            {mark && (
+              <span
+                className={`card-mark ${mark === "next" ? styles.markNext : mark === "as" ? styles.markAs : styles.markYours} ${offPercent != null ? styles.markLow : ""}`}
+              >
+                {mark === "next"
+                  ? "Next"
+                  : mark === "as"
+                    ? `As ${markAs ?? "singles"}`
+                    : mark === "in"
+                      ? `Yours · ${markAs}`
+                      : "Yours"}
+              </span>
+            )}
+            {rating != null && (
+              <span
+                className={styles.coverRating}
+                aria-label={`Readers rate it ${scoreText(rating)} out of 5`}
+              >
+                <StarIcon filled aria-hidden />
+                {scoreText(rating)}
+              </span>
+            )}
+            {holds ? (
+              // data-range: a book's "Vols. 34–36", which needs a wider cover
+              // than a volume's number (index.css .app-cover-grid)
+              <span className={`card-vol ${styles.vol}`} data-range>
+                <small>Vols.</small>
+                {holds.from}–{holds.to}
+              </span>
+            ) : (
+              volume != null && (
+                <span className={`card-vol ${styles.vol}`}>
+                  <small>Vol.</small>
+                  {volume}
+                </span>
+              )
+            )}
+          </span>
           {offPercent != null && (
             <span className={styles.offSticker}>
               <span className="sr-only">{offPercent}% off</span>
               <span aria-hidden>−{offPercent}%</span>
             </span>
-          )}
-          {hardToFindNew && mark !== "yours" && mark !== "in" && (
-            <HardFlag besideMark={Boolean(mark)} />
-          )}
-          {mark && (
-            <span
-              className={`card-mark ${mark === "next" ? styles.markNext : mark === "as" ? styles.markAs : styles.markYours}`}
-            >
-              {mark === "next"
-                ? "Next"
-                : mark === "as"
-                  ? `As ${markAs ?? "singles"}`
-                  : mark === "in"
-                    ? `Yours · ${markAs}`
-                    : "Yours"}
-            </span>
-          )}
-          {rating != null && (
-            <span
-              className={styles.coverRating}
-              aria-label={`Readers rate it ${scoreText(rating)} out of 5`}
-            >
-              <StarIcon filled aria-hidden />
-              {scoreText(rating)}
-            </span>
-          )}
-          {holds ? (
-            // data-range: a book's "Vols. 34–36", which needs a wider cover
-            // than a volume's number (index.css .app-cover-grid)
-            <span className={`card-vol ${styles.vol}`} data-range>
-              <small>Vols.</small>
-              {holds.from}–{holds.to}
-            </span>
-          ) : (
-            volume != null && (
-              <span className={`card-vol ${styles.vol}`}>
-                <small>Vol.</small>
-                {volume}
-              </span>
-            )
           )}
         </span>
       </span>

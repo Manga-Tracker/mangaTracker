@@ -108,7 +108,7 @@ export const pricesStyles = {
   // it), so they sit on the lower left instead, above the line the
   // readers' score badge is on
   markYours:
-    "absolute top-2 right-1.5 z-1 rotate-6 rounded-[3px] border-2 border-line bg-paper px-1.5 font-brand text-[0.85rem] leading-[1.35] tracking-[1px] text-ink uppercase upto-720:top-auto upto-720:right-auto upto-720:bottom-8 upto-720:left-1.5 upto-720:-rotate-3",
+    "absolute top-2 right-1.5 z-1 rotate-6 rounded-[3px] border-2 border-line bg-paper px-1.5 font-brand text-[0.85rem] leading-[1.35] tracking-[1px] text-ink uppercase upto-720:top-auto upto-720:right-auto upto-720:bottom-8 upto-720:left-1.5 upto-720:-rotate-3 max-w-[calc(100%-0.75rem)]",
   // a red "!" flag hanging from a cover's top edge (VolumeCard HardFlag):
   // no store we check has had it new for a while. Its right is set beside it
   hardFlag:
@@ -116,8 +116,12 @@ export const pricesStyles = {
   // an edition's book whose volumes they have as another edition's or as
   // singles ("As Definitive"): the "Yours" stamp, quieter
   markAs:
-    "absolute top-2 right-1.5 z-1 rotate-6 rounded-[3px] border-2 border-line-soft bg-paper px-1.5 font-brand text-[0.85rem] leading-[1.35] tracking-[1px] text-ink-soft uppercase upto-720:top-auto upto-720:right-auto upto-720:bottom-8 upto-720:left-1.5 upto-720:-rotate-3",
+    "absolute top-2 right-1.5 z-1 rotate-6 rounded-[3px] border-2 border-line-soft bg-paper px-1.5 font-brand text-[0.85rem] leading-[1.35] tracking-[1px] text-ink-soft uppercase upto-720:top-auto upto-720:right-auto upto-720:bottom-8 upto-720:left-1.5 upto-720:-rotate-3 max-w-[calc(100%-0.75rem)]",
   // a deal's cover: how much off, a round red sticker on its corner
+  // a deal's cover and its sticker: the sticker outside the cover's clipped
+  // edge, and the cover's mark low, clear of it (where a phone has it)
+  stickered: "relative block",
+  markLow: "top-auto! right-auto! bottom-8! left-1.5! -rotate-3!",
   offSticker:
     "absolute -top-2 -right-2 z-3 grid size-[3.35rem] rotate-12 place-items-center rounded-full border-[2.5px] border-line bg-accent font-brand text-[1.1rem] text-on-accent shadow-[2px_2px_0_var(--hard-shadow)] upto-520:size-[2.7rem] upto-520:text-[0.9rem]",
   // nothing on sale (NoDealsPanel): a tilted manga panel on speed lines,
@@ -136,15 +140,12 @@ export const pricesStyles = {
     "relative mb-14 flex-1 rounded-[22px] border-[2.5px] border-line bg-paper px-[18px] py-3.5 font-letter text-[1.3rem] leading-[1.3] text-ink before:absolute before:bottom-[18px] before:-left-3 before:size-5 before:rotate-45 before:border-b-[2.5px] before:border-l-[2.5px] before:border-line before:bg-paper before:content-[''] upto-520:mb-3 upto-520:self-stretch upto-520:before:top-auto upto-520:before:-bottom-[11px] upto-520:before:left-12 upto-520:before:rotate-[-45deg]",
   noDealsButton: "relative mt-5 inline-flex",
   markNext:
-    "absolute top-2 right-1.5 z-1 rotate-6 rounded-[3px] border-2 border-line bg-accent px-1.5 font-brand text-[0.85rem] leading-[1.35] tracking-[1px] text-on-accent uppercase upto-720:top-auto upto-720:right-auto upto-720:bottom-8 upto-720:left-1.5 upto-720:-rotate-3",
+    "absolute top-2 right-1.5 z-1 rotate-6 rounded-[3px] border-2 border-line bg-accent px-1.5 font-brand text-[0.85rem] leading-[1.35] tracking-[1px] text-on-accent uppercase upto-720:top-auto upto-720:right-auto upto-720:bottom-8 upto-720:left-1.5 upto-720:-rotate-3 max-w-[calc(100%-0.75rem)]",
   // "Not on your shelf" and what finishing the series costs, side by side; the
   // total wraps under the button on a narrow phone
   // as wide as what's in it: the tour's ring goes round just that
   toGetRow:
     "mb-3 flex w-fit max-w-full flex-wrap items-center gap-x-3 gap-y-1.5",
-  // "Finish the series: about $580", the money in the prices' red
-  finishCost: "text-[0.95rem] font-semibold text-ink tabular-nums",
-  finishMoney: "font-mono text-[1.05rem] font-bold text-accent",
   // the home page's four panels for someone new: laid out like a page of
   // manga panels, gutters and all; four across, two on a tablet, one on a
   // phone
@@ -288,11 +289,13 @@ export const pricesStyles = {
   volumeCover:
     "relative col-start-1 row-span-2 row-start-1 aspect-2/3 h-[clamp(240px,calc(100dvh-260px),360px)] border-[1.5px] border-line shadow-[6px_6px_0_var(--hard-shadow)] upto-720:row-span-1 upto-720:h-auto upto-720:w-full upto-720:shadow-ink-lg [&>img]:relative [&>img]:size-full [&>img]:object-cover [&>img]:transition-opacity [&>img]:duration-350 [&>img]:ease-ink",
   coverSkeleton: "rounded-none",
-  volumeHead: "col-start-2 row-start-1 flex min-w-0 flex-col gap-[0.45rem]",
+  // (relative: a phone holds the hard-to-find bubble to this column)
+  volumeHead:
+    "relative col-start-2 row-start-1 flex min-w-0 flex-col gap-[0.45rem]",
   volumeTitle:
     "text-[clamp(1.9rem,4vw,2.8rem)] leading-[1.05] font-medium tracking-[-0.02em] text-balance wrap-anywhere upto-720:text-[clamp(1.4rem,6vw,1.9rem)]",
   volumeMeta: "text-ink-soft",
-  isbn: "font-mono text-[0.78rem] text-muted",
+  isbn: "font-mono text-[0.78rem] text-muted upto-520:static",
   // the headline price: on a phone the price list right under it says the
   // same with its stamps, so it gives its room to that list instead
   bestLine:
@@ -443,9 +446,12 @@ export const pricesStyles = {
   // "Hard to find new" among a volume's tags, and its bubble on a hover or
   // a focus (pages/Prices/PriceVolume.tsx)
   hardTag:
-    "group/hard relative mr-[0.4rem] inline-flex -rotate-2 items-center gap-1 rounded-[2px] border-2 border-line bg-accent px-[0.45rem] font-brand text-[0.82rem] tracking-[0.5px] text-on-accent uppercase outline-offset-2 focus-visible:outline-2 focus-visible:outline-accent",
+    "group/hard relative mr-[0.4rem] inline-flex -rotate-2 upto-520:static upto-520:rotate-none items-center gap-1 rounded-[2px] border-2 border-line bg-accent px-[0.45rem] font-brand text-[0.82rem] tracking-[0.5px] text-on-accent uppercase outline-offset-2 focus-visible:outline-2 focus-visible:outline-accent",
+  // its bubble: under the tag; on a phone as wide as the column beside the
+  // cover (the tag, straight there, lets go of it), so it never runs past
+  // the screen's edge
   hardTagBubble:
-    "pointer-events-none invisible absolute top-full left-0 z-10 mt-2 w-64 rotate-2 rounded-[10px] border-2 border-line bg-card px-3 py-2 font-sans text-[0.85rem] leading-[1.45] tracking-normal text-ink normal-case opacity-0 transition-opacity duration-150 group-hover/hard:visible group-hover/hard:opacity-100 group-focus/hard:visible group-focus/hard:opacity-100",
+    "pointer-events-none invisible absolute top-full left-0 z-10 mt-2 w-64 upto-520:inset-x-0 upto-520:w-auto upto-520:rotate-none rotate-2 rounded-[10px] border-2 border-line bg-card px-3 py-2 font-sans text-[0.85rem] leading-[1.45] tracking-normal text-ink normal-case opacity-0 transition-opacity duration-150 group-hover/hard:visible group-hover/hard:opacity-100 group-focus/hard:visible group-focus/hard:opacity-100",
   partOf:
     "text-[0.92rem] text-ink-soft [&_a]:text-ink [&_a]:underline [&_a]:decoration-line-soft [&_a]:underline-offset-3 [&_a]:hover:decoration-current",
   textBtn: `tap text-[0.85rem] text-ink-soft ${softLink} hover:text-ink hover:decoration-current`,
@@ -516,14 +522,6 @@ export const pricesStyles = {
   // the edition box's one ticket: the row's whole width on a phone
   editionsBoxTicket:
     "grid min-h-11 grid-cols-[minmax(0,1fr)_auto] gap-x-2 rounded-ink border-2 border-accent bg-accent-wash px-3 py-[0.45rem] text-[0.92rem] font-semibold shadow-[3px_3px_0_var(--hard-shadow)] transition-[translate,box-shadow] duration-120 ease-[ease] [a&]:hover:-translate-y-px [a&]:hover:shadow-[4px_4px_0_var(--hard-shadow)]",
-  // its second book: the plain ticket, sharing the row on a phone
-  editionsBoxTicketPlain:
-    "grid min-h-11 grid-cols-[minmax(0,1fr)_auto] gap-x-2 rounded-ink border-[1.5px] border-dashed border-line bg-paper px-3 py-[0.45rem] text-[0.92rem] font-semibold transition-[background-color,border-color] duration-120 ease-[ease] [a&]:hover:border-accent [a&]:hover:bg-accent-wash",
-  // two books: stacked in the box, side by side below a laptop
-  editionsBoxList: "flex flex-col gap-2 upto-980:flex-row upto-520:flex-col",
-  // "vols. 7–9" under a book's name
-  editionsBoxInside:
-    "col-span-full font-mono text-[0.78rem] font-normal text-ink-soft",
   // "Looking for a box set? Try [stores]": a quiet row at the foot of the page
   setSearch: "mt-10",
   setSearchTitle: "mb-2 font-body text-[0.92rem] font-normal text-ink-soft",

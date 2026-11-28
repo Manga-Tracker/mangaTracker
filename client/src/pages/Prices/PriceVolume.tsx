@@ -281,10 +281,18 @@ export default function PriceVolume() {
             {/* no store we check has had it new for a while: what that means
                 on a hover or a keyboard's focus */}
             {hardToFindNew && (
-              <span className={styles.hardTag} tabIndex={0}>
+              <span
+                className={styles.hardTag}
+                tabIndex={0}
+                aria-describedby="hard-to-find-tip"
+              >
                 {HARD_STAMP}
                 <InfoIcon aria-hidden className="size-3.5" />
-                <span className={styles.hardTagBubble} role="tooltip">
+                <span
+                  id="hard-to-find-tip"
+                  className={styles.hardTagBubble}
+                  role="tooltip"
+                >
                   {hardToFindLine(hardToFindNew.lastNewAt)}{" "}
                   {hardUsedLine(
                     allOffers.some(
