@@ -73,8 +73,6 @@ export const authStyles = {
   errorList:
     "flex -rotate-[0.6deg] flex-col gap-1 border-2 border-accent bg-accent-wash px-[0.9rem] py-[0.65rem] text-[0.9rem] font-medium text-accent",
   submit: "mt-2",
-  // a quiet line under the button: the shelf is theirs to take away
-  promise: "-mt-1 text-center font-mono text-[0.72rem] text-muted",
   switchRow: `mt-6 border-t-2 border-dashed border-line-soft pt-5 ${switchText}`,
   switchText,
 } as const;

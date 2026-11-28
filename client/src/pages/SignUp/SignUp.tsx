@@ -3,7 +3,6 @@ import { addPicksToShelf } from "../../lib/sharePicks";
 import { isMobile } from "react-device-detect";
 import { hasBottomBar } from "../../lib/bottomBar";
 import { authStyles as styles } from "../../styles/auth";
-import { EXPORT_PROMISE } from "../../lib/content/exportPromise";
 import { Navigate, NavLink, useNavigate, useSearchParams } from "react-router";
 import PasswordInput from "../../components/passwordInput/PasswordInput";
 import AuthArt from "../../components/authArt/AuthArt";
@@ -196,7 +195,6 @@ export default function SignUp() {
             >
               {loading ? "Creating account…" : "Create account"}
             </button>
-            <p className={styles.promise}>{EXPORT_PROMISE}</p>
           </form>
 
           <p className={styles.switchRow}>
