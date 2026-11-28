@@ -3,14 +3,12 @@
 // estimated at the series' usual price
 import {
   finishCost,
-  finishText,
   runTotal,
   seriesCost,
   stillToGet,
   usedCopies,
 } from "../../../../client/src/lib/finishCost.js";
 
-const money = (cents: number) => `$${(cents / 100).toFixed(2)}`;
 const vol = (volume: number, knownPriceCents: number | null) => ({
   volume,
   knownPriceCents,
@@ -30,6 +28,7 @@ test("adds up the priced ones and estimates the rest", () => {
   // nothing priced anywhere in the series: no total at all
   expect(finishCost([vol(3, null), vol(4, null)])).toBeNull();
   expect(finishCost([vol(3, 1099), vol(4, 1199)])).toEqual({
+    exact: true,
     cents: 2298,
     priced: 2,
     left: 2,
@@ -37,6 +36,7 @@ test("adds up the priced ones and estimates the rest", () => {
   });
   // one priced: the other counted at its price
   expect(finishCost([vol(3, 1099), vol(4, null)])).toEqual({
+    exact: false,
     cents: 1099,
     priced: 1,
     left: 2,
@@ -48,13 +48,24 @@ test("adds up the priced ones and estimates the rest", () => {
   ).toMatchObject({ cents: 0, priced: 0, estimateCents: 2200 });
 });
 
-test("says it plainly: exact when all are priced, about otherwise", () => {
-  expect(
-    finishText({ cents: 2298, priced: 2, left: 2, estimateCents: 2298 }, money),
-  ).toBe("Finish the series: $22.98");
-  expect(
-    finishText({ cents: 1099, priced: 1, left: 3, estimateCents: 3297 }, money),
-  ).toBe("Finish the series: about $30");
+test("exact only when every one is priced today, each under a week old", () => {
+  const now = Date.now();
+  const days = (d: number) => new Date(now - d * 86_400_000).toISOString();
+  const today = (n: number, checked: string) => ({
+    volume: n,
+    knownPriceCents: 1000,
+    knownCheckedAt: checked,
+  });
+  const fresh = [today(1, days(1)), today(2, days(2))];
+  expect(finishCost(fresh, undefined, now)!.exact).toBe(true);
+  // a price a month old still counts, but the total is "About"
+  const old = [today(1, days(1)), today(2, days(30))];
+  expect(finishCost(old, undefined, now)!.exact).toBe(false);
+  // what it sold for before isn't today's price: "About"
+  const recorded = { volume: 3, knownPriceCents: null, recordedCents: 1200 };
+  expect(finishCost([today(1, days(1)), recorded], undefined, now)!.exact).toBe(
+    false,
+  );
 });
 
 test("two volumes in one book are paid for once", () => {
@@ -65,6 +76,7 @@ test("two volumes in one book are paid for once", () => {
     { isbn13: "9781632366306", knownPriceCents: 2099 },
   ]);
   expect(cost).toEqual({
+    exact: true,
     cents: 4098,
     priced: 3,
     left: 3,
@@ -134,7 +146,7 @@ test("finishing their own series: any price is enough to estimate the rest, and 
   const series = [1, 2, 3, 4, 5].map((n) => vol(n, n <= 2 ? 1000 : null));
   // 2 of 5 priced: the three to get at their $10
   const few = finishCost(series.slice(2), series)!;
-  expect(finishText(few, money)).toBe("Finish the series: about $30");
+  expect(few).toMatchObject({ exact: false, estimateCents: 3000 });
   // no store has it today, but it has sold for $12 before: still priced
   const recorded = [1, 2, 3].map((n) => ({
     volume: n,

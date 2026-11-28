@@ -85,15 +85,19 @@ const isClearly = (singles: number | null, way: number | null) =>
   singles - way >= singles * CHEAPER_BY_SHARE &&
   singles - way >= CHEAPER_BY_CENTS;
 
-// `needed`: the volumes out that they don't own. `singles`: every volume of
-// the series on sale (for the singles' usual price). `today`: a book still
-// to come isn't one to buy. The edition that saves the most, in whichever
+// `needed`: the volumes out that they don't own (lib/finishCost.ts
+// countsInRun). `singles`: every volume of the series on sale (for the
+// singles' usual price). `today`: a book still to come isn't one to buy.
+// `shown`: the singles' totals the cost box shows beside it, new and used,
+// so the edition is weighed against the very numbers on the screen (worked
+// out here when not given). The edition that saves the most, in whichever
 // condition it's clearly cheaper; null when none is
 export function cheaperEdition(
   needed: number[],
   singles: Single[],
   lines: EditionLine[],
   today?: string,
+  shown?: { newCents: number | null; usedCents: number | null },
 ): CheaperWay | null {
   if (!needed.length) return null;
   const want = new Set(needed);
@@ -103,8 +107,8 @@ export function cheaperEdition(
     finishCost(wanted(volumes), singles)?.estimateCents ?? null;
   const singlesUsed = (volumes: Set<number>) =>
     usedCopies(wanted(volumes))?.estimateCents ?? null;
-  const allNew = singlesNew(want);
-  const allUsed = singlesUsed(want);
+  const allNew = shown ? shown.newCents : singlesNew(want);
+  const allUsed = shown ? shown.usedCents : singlesUsed(want);
 
   let best: { way: CheaperWay; saves: number } | null = null;
   for (const line of lines) {

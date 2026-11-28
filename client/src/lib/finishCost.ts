@@ -2,7 +2,6 @@
 // the prices already stored (a volume is priced the first time someone opens
 // its page). Never asks for a price, so it never spends a paid search; a
 // volume nobody has opened yet is counted as not priced.
-import { wholeMoney } from "./country";
 import { PRICE_FRESH_DAYS } from "./priceAge";
 import { enoughPriced } from "./enoughPriced";
 import { owns } from "./ownedVolumes";
@@ -15,7 +14,17 @@ export const stillToGet = <T extends { volume: number }>(
   owned: Pick<Manga, "volumesOwned"> & { ownedList?: number[] },
 ) => volumes.filter((v) => !owns(owned, v.volume));
 
+// the volumes a series total counts: whole ones out, from a vol. 0 prequel
+// on (a .5 extra isn't the run). Every total in the cost box, the count of
+// what's left and the edition comparison go by this one rule, so they
+// always cover the same volumes
+export const countsInRun = (v: { volume: number }) =>
+  v.volume >= 0 && Number.isInteger(v.volume);
+
 type FinishCost = {
+  // every one priced today, each price under a week old: the total is to
+  // the cent, not an estimate (the same rule as seriesCost's complete)
+  exact: boolean;
   // the priced ones, added up
   cents: number;
   priced: number;
@@ -32,6 +41,8 @@ type Priced = {
   // stands in when no store has it right now, so an estimate never goes
   // stale for want of a fresh check
   recordedCents?: number | null;
+  // when today's price was checked: one over a week old makes it "About"
+  knownCheckedAt?: string | null;
   isbn13?: string;
 };
 // a volume's price for the estimate: today's, else what it has gone for
@@ -79,6 +90,7 @@ function pricesOf(volumes: Priced[]) {
 export function finishCost(
   toGet: Priced[],
   series: Priced[] = toGet,
+  now = Date.now(),
 ): FinishCost | null {
   if (!toGet.length) return null;
   const usual = median(pricesOf(series)) ?? median(pricesOf(toGet));
@@ -89,29 +101,14 @@ export function finishCost(
   const cents = sum(pricesOf(booksToGet));
   const unpricedBooks = booksToGet.filter((v) => !hasPrice(v)).length;
   return {
+    exact: booksToGet.every(
+      (v) => v.knownPriceCents != null && isFresh(v.knownCheckedAt, now),
+    ),
     cents,
     priced: toGet.filter(hasPrice).length,
     left: toGet.length,
     estimateCents: cents + unpricedBooks * usual,
   };
-}
-
-// the money to show: exact when every one is priced, otherwise the estimate
-// to the nearest ten dollars (cents would claim a precision it lacks)
-export function finishMoney(
-  cost: FinishCost,
-  money: (cents: number) => string,
-) {
-  if (cost.priced === cost.left) return money(cost.cents);
-  const nearestTen = Math.round(cost.estimateCents / 1000) * 10;
-  return "about " + wholeMoney(nearestTen * 100);
-}
-
-// "Finish the series: $214", or with volumes not priced yet "Finish the
-// series: about $250". The price format comes in, so this stays free of the
-// network code
-export function finishText(cost: FinishCost, money: (cents: number) => string) {
-  return `Finish the series: ${finishMoney(cost, money)}`;
 }
 
 export type SeriesCost = {

@@ -31,6 +31,7 @@ import RangePager from "../../components/rangePager/RangePager";
 import ToReadButton from "../../components/toRead/ToReadButton";
 import { lineFor, type EditionLine } from "../../lib/editions";
 import {
+  countsInRun,
   finishCost,
   lineCost,
   runTotal,
@@ -223,14 +224,18 @@ export default function PriceSeries() {
       ) ?? undefined)
     : undefined;
   const toGet = mine ? stillToGet(volumes, mine) : volumes;
+  // the volumes every total in the cost box counts, and the count of what's
+  // left, and the edition comparison: whole ones out, a vol. 0 prequel
+  // included (lib/finishCost.ts countsInRun), so they all cover the same
+  const run = onSale(volumes).filter(countsInRun);
+  const toGetWhole = onSale(toGet).filter(countsInRun);
+  // the little shelf's length: its newest whole volume out (a vol. 0, a
+  // .5 extra or a preorder isn't a spine of its own)
+  const shelfLength = Math.max(0, ...run.map((v) => v.volume));
   // what the rest costs, at stored prices only (lib/finishCost.ts)
-  const finish = mine ? finishCost(onSale(toGet), onSale(volumes)) : null;
-  // not on their shelf: what collecting all of it costs, to help decide.
-  // Whole volumes out now only, a vol. 0 prequel included (a .5 extra or a
-  // preorder isn't the run)
-  const singles = seriesCost(
-    onSale(volumes).filter((v) => v.volume >= 0 && Number.isInteger(v.volume)),
-  );
+  const finish = mine ? finishCost(toGetWhole, onSale(volumes)) : null;
+  // not on their shelf: what collecting all of it costs, to help decide
+  const singles = seriesCost(run);
   // on an edition's own page, what its books cost instead (none until its
   // lines are in, so the singles' box never shows first)
   const waitingForLine = Boolean(pathEdition) && !linesKnown;
@@ -242,34 +247,29 @@ export default function PriceSeries() {
         : singles;
   // and the used copies found for those same volumes, added up (the series'
   // singles only: an edition's books have no used prices here)
-  const used =
-    cost && !editionPage
-      ? usedCopies(
-          onSale(volumes).filter(
-            (v) => v.volume >= 0 && Number.isInteger(v.volume),
-          ),
-        )
-      : null;
-  // what's left of theirs to get, whole volumes out now: the box finishes
-  // their series with these, new and used
-  const toGetWhole = onSale(toGet).filter(
-    (v) => v.volume >= 1 && Number.isInteger(v.volume),
-  );
+  const used = cost && !editionPage ? usedCopies(run) : null;
   const usedLeft = mine ? usedCopies(toGetWhole) : null;
-  // and an edition's books, when they're clearly cheaper than singles
-  // (lib/finishWays.ts): what's left of theirs, or all of it
+  // the singles' totals the box shows, new and used: theirs to finish, or
+  // all of it
+  const finishNew = finish && {
+    cents: finish.exact ? finish.cents : finish.estimateCents,
+    exact: finish.exact,
+  };
+  const boxNew = mine ? finishNew : runTotal(cost);
+  const boxUsed = mine ? usedLeft : used;
+  // and an edition's books, when they're clearly cheaper than those very
+  // totals (lib/finishWays.ts)
   const cheaper = editionPage
     ? null
     : cheaperEdition(
-        (mine
-          ? toGetWhole
-          : onSale(volumes).filter(
-              (v) => v.volume >= 1 && Number.isInteger(v.volume),
-            )
-        ).map((v) => v.volume),
+        (mine ? toGetWhole : run).map((v) => v.volume),
         onSale(volumes),
         editionLines,
         todayOf(),
+        {
+          newCents: boxNew?.cents ?? null,
+          usedCents: boxUsed?.estimateCents ?? null,
+        },
       );
   const cheaperShown = cheaper && cheaperWords(cheaper);
   // opens that edition on the Editions tab, as an ?edition= link does
@@ -390,7 +390,7 @@ export default function PriceSeries() {
           {mine && !mine.planned ? (
             <ShelfSpines
               mangaId={mine.id}
-              total={volumes.length}
+              total={shelfLength}
               owned={ownedOf(mine)}
               recorded={recordedBooks}
               line={
@@ -430,15 +430,7 @@ export default function PriceSeries() {
           cost={null}
           title="Finish your series"
           left={toGetWhole.length}
-          newTotal={
-            finish && {
-              cents:
-                finish.priced === finish.left
-                  ? finish.cents
-                  : finish.estimateCents,
-              exact: finish.priced === finish.left,
-            }
-          }
+          newTotal={finishNew}
           used={usedLeft}
           isSignedIn={isSignedIn}
           comingSoon={false}
