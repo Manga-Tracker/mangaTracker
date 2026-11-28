@@ -1,7 +1,7 @@
 import type { SeriesInfo } from "../../lib/types";
 import { novelParts } from "../../lib/prices";
 import { starsOf } from "./reviews/reviewText";
-import { isGoldRating } from "../../lib/goldRating";
+import { isLoved } from "../../lib/lovedRating";
 import FoldedBlurb from "./FoldedBlurb";
 import { pricesStyles as styles } from "./styles";
 
@@ -20,16 +20,7 @@ export default function SeriesFacts({
       <ul className={styles.factRow}>
         {info.score != null && (
           <li>
-            Rated{" "}
-            <strong
-              className={
-                isGoldRating(info.score, info.popularityRank)
-                  ? "text-star!"
-                  : undefined
-              }
-            >
-              ★ {starsOf(info.score)}
-            </strong>
+            Rated <Stars info={info} />
           </li>
         )}
         {/* the link stands beside the rating it comes from (no popularity
@@ -70,5 +61,20 @@ export default function SeriesFacts({
 
       {info.description && <FoldedBlurb text={info.description} />}
     </div>
+  );
+}
+
+// "★ 4.6": the star in its gold, the number in a moving rainbow for a series
+// readers love (lib/lovedRating.ts; it holds still for reduced motion,
+// index.css .loved-rating)
+function Stars({ info }: { info: SeriesInfo }) {
+  const loved = isLoved(info.score, info.popularityRank);
+  return (
+    <strong>
+      <span className="text-star">★</span>{" "}
+      <span className={loved ? "loved-rating" : undefined}>
+        {starsOf(info.score!)}
+      </span>
+    </strong>
   );
 }

@@ -3154,3 +3154,44 @@ body:has([data-tour] [aria-haspopup][aria-expanded="true"])
     stroke-dashoffset: 0;
   }
 }
+
+/* a series readers love: its rating's number in its ink, with a rainbow that
+   slides across it now and then and back to ink (pages/Prices/
+   SeriesFacts.tsx, lib/lovedRating.ts, whose RAINBOW inks these are). Plain
+   ink for anyone who asks for less motion */
+.loved-rating {
+  background-image: linear-gradient(
+    90deg,
+    var(--ink) 0%,
+    var(--ink) 35%,
+    #c8402a 42%,
+    #c97a00 46%,
+    #3f8a3a 50%,
+    #2a6db5 54%,
+    #7a3d9e 58%,
+    var(--ink) 65%,
+    var(--ink) 100%
+  );
+  background-size: 300% 100%;
+  background-position: 100% 0;
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+  animation: loved-slide 6s ease-in-out infinite;
+}
+@keyframes loved-slide {
+  0% {
+    background-position: 100% 0;
+  }
+  45%,
+  100% {
+    background-position: 0% 0;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .loved-rating {
+    animation: none;
+    background: none;
+    color: inherit;
+  }
+}
