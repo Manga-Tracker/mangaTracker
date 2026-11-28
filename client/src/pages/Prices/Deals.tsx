@@ -79,6 +79,13 @@ export default function Deals() {
     return () => controller.abort();
   }, [canada]);
 
+  // signing out (or out and in as someone else) forgets whose shelf the
+  // marks were: asked again for whoever is signed in now
+  const [shelfFor, setShelfFor] = useState(isSignedIn);
+  if (shelfFor !== isSignedIn) {
+    setShelfFor(isSignedIn);
+    setShelf(null);
+  }
   useEffect(() => {
     if (!isSignedIn || shelf) return;
     const controller = new AbortController();

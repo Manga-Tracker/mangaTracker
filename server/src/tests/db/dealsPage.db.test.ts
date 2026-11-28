@@ -10,7 +10,9 @@ import { closeDb, prisma } from "./testDb.js";
 const ON_SALE = "9781999999962";
 const OTHER = "9781999999955";
 const EBAY_ONLY = "9781999999948";
-const BOOKS = [ON_SALE, OTHER, EBAY_ONLY];
+// an edition's book: VIZBIG 1 holds vols. 1-3, whatever its number says
+const EDITION = "9781999999931";
+const BOOKS = [ON_SALE, OTHER, EBAY_ONLY, EDITION];
 // what's saved about each series, so nothing is asked of AniList
 const SERIES = {
   "zz-deal-series": { name: "Zz Deal Series", genres: ["Comedy"] },
@@ -33,6 +35,7 @@ beforeAll(async () => {
   await onSale(ON_SALE, "Zz Deal Series, Vol. 1", now);
   await onSale(OTHER, "Zz Other Deal Series, Vol. 2", now);
   await ebayWithOldShipping(EBAY_ONLY, "Zz Deal Series, Vol. 3", now);
+  await onSale(EDITION, "Zz Deal Series VIZBIG Edition, Vol. 1", now);
 });
 afterAll(async () => {
   await removeBooks();
@@ -119,13 +122,23 @@ test("a volume well under its usual price is a deal, with its series", async () 
 
 test("on my shelf: only the deals of series the reader has", async () => {
   const mine = await dealsOnShelf([{ name: "zz deal series" }]);
-  expect(mine).toContain(ON_SALE);
-  expect(mine).not.toContain(OTHER);
+  expect(mine.isbns).toContain(ON_SALE);
+  expect(mine.isbns).not.toContain(OTHER);
+});
+
+test("yours: a volume they own, never an edition's book by its number", async () => {
+  const mine = await dealsOnShelf([
+    { name: "Zz Deal Series", volumesOwned: 1, ownedList: [1] },
+  ]);
+  // vol. 1 is theirs; VIZBIG 1 is numbered 1 but holds vols. 1-3
+  expect(mine.owned).toContain(ON_SALE);
+  expect(mine.isbns).toContain(EDITION);
+  expect(mine.owned).not.toContain(EDITION);
 });
 
 test("on my shelf: the manga doesn't find its light novel", async () => {
   const mine = await dealsOnShelf([
     { name: "Zz Deal Series", lightNovel: true },
   ]);
-  expect(mine).not.toContain(ON_SALE);
+  expect(mine.isbns).not.toContain(ON_SALE);
 });

@@ -21,7 +21,12 @@ import {
   knownSeriesName,
   listKnownSeries,
 } from "./sources/anilist.js";
-import { seriesName, seriesOfBook, slugify } from "./stores/match.js";
+import {
+  editionOfTitle,
+  seriesName,
+  seriesOfBook,
+  slugify,
+} from "./stores/match.js";
 import { dropUnlikelyNew } from "./stores/retailers.js";
 import { volumesKey } from "./volumesKey.js";
 import { editionsKey } from "./editionSource.js";
@@ -561,8 +566,16 @@ export async function dealsOnShelf(
   const theirs = deals.filter((d) => onShelf.has(d.series));
   return {
     isbns: theirs.map((d) => d.isbn13),
+    // an edition's book (VIZBIG 3) is numbered as a book, not by the
+    // volumes it holds (7-9): its number says nothing of what they own, so
+    // it's never called theirs from it
     owned: theirs
-      .filter((d) => d.volume != null && owns(onShelf.get(d.series)!, d.volume))
+      .filter(
+        (d) =>
+          d.volume != null &&
+          !editionOfTitle(d.title) &&
+          owns(onShelf.get(d.series)!, d.volume),
+      )
       .map((d) => d.isbn13),
   };
 }
