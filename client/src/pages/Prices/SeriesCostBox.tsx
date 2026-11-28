@@ -102,39 +102,54 @@ export default function SeriesCostBox({
             </span>
           )}
         </div>
-        {/* two ways to buy: each named, singles first */}
-        {cheaper && <p className={styles.costWay}>Singles</p>}
-        {run && <Total cents={run.cents} exact={run.exact} kind="new" />}
-        {used && (
-          <Total cents={used.estimateCents} exact={used.complete} kind="used" />
-        )}
-        {cheaper && (
+        {cheaper ? (
+          // two ways to buy, a row each: its name, and what it comes to, so
+          // a total is never read as another's
           <>
-            <button
-              type="button"
-              className={`${styles.costWay} ${styles.costWayLink}`}
-              onClick={onCheaper}
-            >
-              {cheaper.books}
-            </button>
-            <p
-              className={`${styles.costTotal} flex flex-wrap items-center gap-x-3`}
-            >
-              <span>
-                About{" "}
-                <strong>
-                  {wholeMoney(Math.round(cheaper.cents / 1000) * 1000)}
-                </strong>{" "}
-                new
-              </span>
+            {run && (
+              <div className={styles.costRow}>
+                <span className={styles.costWay}>Singles</span>
+                <Total cents={run.cents} exact={run.exact} kind="new" />
+              </div>
+            )}
+            {used && (
+              <div className={styles.costRow}>
+                <span className={styles.costWay}>Singles, used</span>
+                <Total
+                  cents={used.estimateCents}
+                  exact={used.complete}
+                  kind="used"
+                />
+              </div>
+            )}
+            <div className={`${styles.costRow} ${styles.costRowRuled}`}>
+              <button
+                type="button"
+                className={`${styles.costWay} ${styles.costWayLink}`}
+                onClick={onCheaper}
+              >
+                {cheaper.books}
+              </button>
+              <Total cents={cheaper.cents} exact={false} kind="new" />
+            </div>
+            <div className={`${styles.costRow} items-center`}>
+              <span className={styles.costNote}>{cheaper.perBook}</span>
               {saves > 0 && (
                 <span className={styles.saveStamp}>
                   Saves {wholeMoney(saves)}
                 </span>
               )}
-            </p>
-            {cheaper.perBook && (
-              <p className={styles.costNote}>{cheaper.perBook}</p>
+            </div>
+          </>
+        ) : (
+          <>
+            {run && <Total cents={run.cents} exact={run.exact} kind="new" />}
+            {used && (
+              <Total
+                cents={used.estimateCents}
+                exact={used.complete}
+                kind="used"
+              />
             )}
           </>
         )}
