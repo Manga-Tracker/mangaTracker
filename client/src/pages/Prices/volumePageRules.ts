@@ -11,9 +11,10 @@ import type {
 
 // how many of the series' other volumes are listed
 const SIBLINGS_SHOWN = 12;
-// a volume not out yet gets a button for each of these (the affiliate
-// stores), the first the main one; the other stores are links under them
-const PREORDER_STORES = ["Amazon", "Bookshop.org", "eBay"];
+// a volume not out yet gets a button for each of these, the first the main
+// one; the other stores are links under them. Better World Books has a
+// button: generous with the prices it lets us ask it for
+const PREORDER_STORES = ["Amazon", "Better World Books", "eBay"];
 // a usual price needs this many priced volumes to go by
 const ENOUGH_FOR_USUAL = 3;
 // the headline is "well above usual" from this many times the usual price
