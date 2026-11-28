@@ -1,6 +1,6 @@
 // The cheapest way to finish a series: their missing volumes as singles, or
 // an edition's books that hold them. Said only when an edition is clearly
-// cheaper ("Cheaper as Definitive 7–9: about $130"), beside what finishing
+// cheaper, new against new and used against used, beside what finishing
 // in singles costs. Box sets aren't weighed: which volumes a set holds isn't
 // known. Prices are the stored ones, estimated by the same rules as every
 // other total (lib/finishCost.ts, lib/enoughPriced.ts). Pure, so the
@@ -8,7 +8,7 @@
 import type { EditionBook, EditionLine } from "./editions";
 import { shelfBooksOf } from "./editionShelf";
 import { enoughPriced } from "./enoughPriced";
-import { finishCost } from "./finishCost";
+import { finishCost, usedCopies } from "./finishCost";
 import { rangesText } from "./ownedVolumes";
 
 // clearly cheaper: by a tenth of the singles' cost, and five dollars
@@ -19,19 +19,26 @@ type Single = {
   volume: number;
   knownPriceCents: number | null;
   recordedCents?: number | null;
+  usedCents?: number | null;
   isbn13?: string;
 };
 
+// New and used are weighed apart, never mixed: a collector wants to know
+// which they're paying for, and new singles against used books isn't a fair
+// race. Each total null when too few are priced in that condition
 export type CheaperWay = {
   line: EditionLine;
   // the edition's books to buy, in order
   books: EditionBook[];
   // the volumes still wanted that none of its books hold, bought as singles
   rest: number[];
-  // all of it: those books, and singles for the volumes no book of it holds
-  cents: number;
-  // what finishing in singles comes to, for weighing the two
-  singlesCents: number;
+  // all of it, new: those books and the singles left over
+  newCents: number | null;
+  // all of it, used
+  usedCents: number | null;
+  // clearly cheaper than the singles in that condition
+  clearlyNew: boolean;
+  clearlyUsed: boolean;
 };
 
 const median = (prices: number[]) => {
@@ -43,9 +50,9 @@ const median = (prices: number[]) => {
     : Math.round((sorted[middle - 1]! + sorted[middle]!) / 2);
 };
 
-// what an edition's books for the needed volumes come to, the ones without
-// a price at the edition's usual one; null with too few priced to go by
-function booksCost(line: EditionLine, books: EditionBook[]) {
+// what an edition's books for the needed volumes come to new, the ones
+// without a price at the edition's usual one; null with too few priced
+function booksNew(line: EditionLine, books: EditionBook[]) {
   const prices = books.flatMap((b) =>
     b.knownPriceCents != null ? [b.knownPriceCents] : [],
   );
@@ -62,9 +69,26 @@ function booksCost(line: EditionLine, books: EditionBook[]) {
   );
 }
 
+// the same used, by the rule every used total goes by (lib/finishCost.ts)
+const booksUsed = (books: EditionBook[]) =>
+  usedCopies(
+    books.map((b) => ({
+      usedCents: b.usedCents,
+      isbn13: b.isbn13 ?? undefined,
+    })),
+  )?.estimateCents ?? null;
+
+// clearly cheaper, by both the share and the dollars
+const isClearly = (singles: number | null, way: number | null) =>
+  singles != null &&
+  way != null &&
+  singles - way >= singles * CHEAPER_BY_SHARE &&
+  singles - way >= CHEAPER_BY_CENTS;
+
 // `needed`: the volumes out that they don't own. `singles`: every volume of
 // the series on sale (for the singles' usual price). `today`: a book still
-// to come isn't one to buy
+// to come isn't one to buy. The edition that saves the most, in whichever
+// condition it's clearly cheaper; null when none is
 export function cheaperEdition(
   needed: number[],
   singles: Single[],
@@ -73,55 +97,74 @@ export function cheaperEdition(
 ): CheaperWay | null {
   if (!needed.length) return null;
   const want = new Set(needed);
-  const inSingles = (volumes: Set<number>) =>
-    finishCost(
-      singles.filter((v) => volumes.has(v.volume)),
-      singles,
-    );
-  const allSingles = inSingles(want);
-  if (!allSingles) return null;
-  const singlesCents = allSingles.estimateCents;
+  const wanted = (volumes: Set<number>) =>
+    singles.filter((v) => volumes.has(v.volume));
+  const singlesNew = (volumes: Set<number>) =>
+    finishCost(wanted(volumes), singles)?.estimateCents ?? null;
+  const singlesUsed = (volumes: Set<number>) =>
+    usedCopies(wanted(volumes))?.estimateCents ?? null;
+  const allNew = singlesNew(want);
+  const allUsed = singlesUsed(want);
 
-  let best: CheaperWay | null = null;
+  let best: { way: CheaperWay; saves: number } | null = null;
   for (const line of lines) {
     const books = shelfBooksOf(line, today).filter((book) =>
       book.volumes.some((v) => want.has(v)),
     );
     if (!books.length) continue;
-    const fromBooks = booksCost(line, books);
-    if (fromBooks == null) continue;
     // the volumes still wanted that none of its books hold, as singles
     const covered = new Set(books.flatMap((b) => b.volumes));
     const rest = new Set(needed.filter((v) => !covered.has(v)));
-    const restCost = rest.size ? inSingles(rest) : null;
-    if (rest.size && !restCost) continue;
-    const cents = fromBooks + (restCost?.estimateCents ?? 0);
-    if (!best || cents < best.cents)
-      best = { line, books, rest: [...rest], cents, singlesCents };
+    const plus = (fromBooks: number | null, restCents: number | null) =>
+      fromBooks == null || (rest.size && restCents == null)
+        ? null
+        : fromBooks + (rest.size ? restCents! : 0);
+    const newCents = plus(
+      booksNew(line, books),
+      rest.size ? singlesNew(rest) : 0,
+    );
+    const usedCents = plus(booksUsed(books), rest.size ? singlesUsed(rest) : 0);
+    const clearlyNew = isClearly(allNew, newCents);
+    const clearlyUsed = isClearly(allUsed, usedCents);
+    if (!clearlyNew && !clearlyUsed) continue;
+    const saves = Math.max(
+      clearlyNew ? allNew! - newCents! : 0,
+      clearlyUsed ? allUsed! - usedCents! : 0,
+    );
+    if (!best || saves > best.saves)
+      best = {
+        way: {
+          line,
+          books,
+          rest: [...rest],
+          newCents,
+          usedCents,
+          clearlyNew,
+          clearlyUsed,
+        },
+        saves,
+      };
   }
-  if (!best) return null;
-  const saving = singlesCents - best.cents;
-  return saving >= singlesCents * CHEAPER_BY_SHARE && saving >= CHEAPER_BY_CENTS
-    ? best
-    : null;
+  return best?.way ?? null;
 }
 
-// what the cost box says about it: "VIZBIG 7–12 + vol. 37" (the singles
-// it still takes said, so the total never hides them), what it comes to,
-// and "3 volumes in each VIZBIG book" when every book holds the same number
+// what the cost box says about it: "VIZBIG 7–12" on its panel, "+ vol. 37"
+// under it (the singles it still takes, so the total never hides them), and
+// its totals
 export function cheaperWords(way: CheaperWay) {
   const rest = [...way.rest].sort((a, b) => a - b);
-  const plus = rest.length
-    ? ` + ${rest.length === 1 ? "vol." : "vols."} ${rangesText(rest)}`
-    : "";
-  const sizes = new Set(way.books.map((b) => b.volumes.length));
-  const each = sizes.size === 1 ? [...sizes][0]! : 0;
   return {
-    books: `${waysBooksText(way)}${plus}`,
-    cents: way.cents,
-    perBook: each > 1 ? `${each} volumes in each ${way.line.label} book` : null,
+    books: waysBooksText(way),
+    plus: rest.length
+      ? `+ ${rest.length === 1 ? "vol." : "vols."} ${rangesText(rest)}`
+      : null,
+    newCents: way.newCents,
+    usedCents: way.usedCents,
+    clearlyNew: way.clearlyNew,
+    clearlyUsed: way.clearlyUsed,
   };
 }
+export type CheaperWords = ReturnType<typeof cheaperWords>;
 
 // "Definitive 7–9", "VIZBIG 5, 8": the books to buy, by their numbers
 export function waysBooksText(way: CheaperWay) {

@@ -1,42 +1,107 @@
 // What a series costs, new and used, at the prices already stored: for
 // someone deciding, collecting all of it ("Collect all 37"); for someone
-// with it on their shelf, what's left ("Finish your series"). "About $1,060
-// new", "About $830 used", each exact once every volume has a price. When
-// an edition's books are clearly cheaper than singles (lib/finishWays.ts),
-// the two side by side, each named: "Singles", then "VIZBIG 7–12 + vol. 37"
-// (which opens that edition), what it comes to, a stamp with what it saves,
-// and how many volumes each of its books holds. Never asks for a price
-// (lib/finishCost.ts)
+// with it on their shelf, what's left ("Finish your series", with how many
+// volumes to go on a sticker after it). "About $1,060 new",
+// "About $830 used", each exact once every volume has a price. When an
+// edition's books are clearly cheaper than singles (lib/finishWays.ts), the
+// two as little comic panels, "vs" between: each says new, then used, never
+// mixed, so every number is compared with its like; the edition's is inked
+// in, with what it saves stamped on its corner. Never asks for a
+// price (lib/finishCost.ts)
 import { NavLink, useLocation } from "react-router";
 import { formatCents, wholeMoney } from "../../lib/prices";
 import { runTotal, type SeriesCost } from "../../lib/finishCost";
+import type { CheaperWords } from "../../lib/finishWays";
 import { pricesStyles as styles } from "./styles";
 
+type Total = { cents: number; exact: boolean };
+
 // a total as it's said: to the cent when exact, else to the nearest $10
-const shownCents = (cents: number, exact: boolean) =>
+const shownCents = ({ cents, exact }: Total) =>
   exact ? cents : Math.round(cents / 1000) * 1000;
+const money = (total: Total) =>
+  total.exact ? formatCents(total.cents) : wholeMoney(shownCents(total));
 
 // "$1,059.43 new" when exact, else "About $1,060 new" (to the nearest $10)
-function Total({
-  cents,
-  exact,
-  kind,
-}: {
-  cents: number;
-  exact: boolean;
-  kind: string;
-}) {
+function TotalLine({ total, kind }: { total: Total; kind: string }) {
   return (
     <p className={styles.costTotal}>
-      {exact ? "" : "About "}
-      <strong>
-        {exact
-          ? formatCents(cents)
-          : wholeMoney(Math.round(cents / 1000) * 1000)}
-      </strong>{" "}
-      {kind}
+      {total.exact ? "" : "About "}
+      <strong>{money(total)}</strong> {kind}
     </p>
   );
+}
+
+// one line of a panel: "about $460 new"; blank where nothing's on sale in
+// that condition, so the two panels still read across
+function Line({ total, kind }: { total: Total | null; kind: "new" | "used" }) {
+  if (!total)
+    return (
+      <p className={styles.vsLine} aria-hidden>
+        &nbsp;
+      </p>
+    );
+  return (
+    <p className={styles.vsLine}>
+      {!total.exact && <small>about </small>}
+      <strong>{money(total)}</strong>{" "}
+      <span className={kind === "new" ? "text-award-new" : "text-award-market"}>
+        {kind}
+      </span>
+    </p>
+  );
+}
+
+// a way to buy as a little comic panel: its name, new, used. The one that
+// wins is inked in, with what it saves stamped on its corner
+function Panel({
+  name,
+  under,
+  onClick,
+  newTotal,
+  used,
+  showUsed,
+  saves,
+}: {
+  name: string;
+  under?: string | null;
+  onClick?: () => void;
+  newTotal: Total | null;
+  used: Total | null;
+  // a used line on either panel: neither has one, no line at all
+  showUsed: boolean;
+  saves: string | null;
+}) {
+  return (
+    <div className={saves ? styles.vsPanelWon : styles.vsPanel}>
+      {onClick ? (
+        <button type="button" className={styles.vsNameLink} onClick={onClick}>
+          {name}
+        </button>
+      ) : (
+        <p className={styles.vsName}>{name}</p>
+      )}
+      <p className={styles.vsUnder}>{under ?? "\u00A0"}</p>
+      <Line total={newTotal} kind="new" />
+      {showUsed && <Line total={used} kind="used" />}
+      {saves && <span className={styles.saveStamp}>{saves}</span>}
+    </div>
+  );
+}
+
+// what the edition saves, on the totals as shown so the sum on the screen
+// adds up: new when it clearly wins new, else used. Null when it doesn't
+function savesText(
+  cheaper: CheaperWords,
+  singles: { new: Total | null; used: Total | null },
+  edition: { new: Total | null; used: Total | null },
+) {
+  const by = (a: Total | null, b: Total | null) =>
+    a && b ? shownCents(a) - shownCents(b) : 0;
+  const onNew = cheaper.clearlyNew ? by(singles.new, edition.new) : 0;
+  if (onNew > 0) return `Saves ${wholeMoney(onNew)}`;
+  const onUsed = cheaper.clearlyUsed ? by(singles.used, edition.used) : 0;
+  return onUsed > 0 ? `Saves ${wholeMoney(onUsed)} used` : null;
 }
 
 export default function SeriesCostBox({
@@ -62,24 +127,31 @@ export default function SeriesCostBox({
   // an edition's own page: "Collect all 12 VIZBIG books", and what the
   // singles come to under it ("Singles: about $880 for all 37")
   title?: string;
-  // their volumes still to get: "19 volumes to go" beside the title
+  // their volumes still to get: "19 to go" on a sticker after the title
   left?: number;
   also?: string | null;
   // what's left of theirs to get, new ("Finish your series"), in place of
   // the whole series' total
-  newTotal?: { cents: number; exact: boolean } | null;
-  // an edition's books, clearly cheaper than singles: "Definitive 7–9"
-  cheaper?: { books: string; cents: number; perBook: string | null } | null;
+  newTotal?: Total | null;
+  // an edition's books, clearly cheaper than singles in some condition
+  cheaper?: CheaperWords | null;
+  // opens that edition (the Editions tab)
   onCheaper?: () => void;
 }) {
   const run = newTotal !== undefined ? newTotal : runTotal(cost);
-  if (!run && !used) return null;
-  // what the edition saves, from the totals as they're shown, so the sum on
-  // the screen adds up
-  const saves =
-    cheaper && run
-      ? shownCents(run.cents, run.exact) - shownCents(cheaper.cents, false)
-      : 0;
+  const usedRun: Total | null = used && {
+    cents: used.estimateCents,
+    exact: used.complete,
+  };
+  if (!run && !usedRun) return null;
+  const editionNew: Total | null =
+    cheaper?.newCents != null
+      ? { cents: cheaper.newCents, exact: false }
+      : null;
+  const editionUsed: Total | null =
+    cheaper?.usedCents != null
+      ? { cents: cheaper.usedCents, exact: false }
+      : null;
   return (
     <aside
       className={styles.costBox}
@@ -87,6 +159,8 @@ export default function SeriesCostBox({
       data-tour="series-cost"
     >
       <div className={styles.costText}>
+        {/* the title, and right after it how many volumes are left, on a
+            little sticker: one phrase, "Finish your series · 19 to go" */}
         <div className={styles.costHead}>
           <h2 id="series-cost-title" className={styles.costLabel}>
             {title ?? (
@@ -106,54 +180,38 @@ export default function SeriesCostBox({
           )}
         </div>
         {cheaper ? (
-          // two ways to buy, a row each: its name, and what it comes to, so
-          // a total is never read as another's
+          // singles against the edition: two little panels, "vs" between
           <>
-            {run && (
-              <div className={styles.costRow}>
-                <span className={styles.costWay}>Singles</span>
-                <Total cents={run.cents} exact={run.exact} kind="new" />
-              </div>
-            )}
-            {used && (
-              <div className={styles.costRow}>
-                <span className={styles.costWay}>Singles, used</span>
-                <Total
-                  cents={used.estimateCents}
-                  exact={used.complete}
-                  kind="used"
-                />
-              </div>
-            )}
-            <div className={`${styles.costRow} ${styles.costRowRuled}`}>
-              <button
-                type="button"
-                className={`${styles.costWay} ${styles.costWayLink}`}
+            <div className={styles.vs}>
+              <Panel
+                name="Singles"
+                newTotal={run}
+                used={usedRun}
+                showUsed={Boolean(usedRun || editionUsed)}
+                saves={null}
+              />
+              <span className={styles.vsWord} aria-hidden>
+                vs
+              </span>
+              <Panel
+                name={cheaper.books}
+                under={cheaper.plus}
                 onClick={onCheaper}
-              >
-                {cheaper.books}
-              </button>
-              <Total cents={cheaper.cents} exact={false} kind="new" />
-            </div>
-            <div className={`${styles.costRow} items-center`}>
-              <span className={styles.costNote}>{cheaper.perBook}</span>
-              {saves > 0 && (
-                <span className={styles.saveStamp}>
-                  Saves {wholeMoney(saves)}
-                </span>
-              )}
+                newTotal={editionNew}
+                used={editionUsed}
+                showUsed={Boolean(usedRun || editionUsed)}
+                saves={savesText(
+                  cheaper,
+                  { new: run, used: usedRun },
+                  { new: editionNew, used: editionUsed },
+                )}
+              />
             </div>
           </>
         ) : (
           <>
-            {run && <Total cents={run.cents} exact={run.exact} kind="new" />}
-            {used && (
-              <Total
-                cents={used.estimateCents}
-                exact={used.complete}
-                kind="used"
-              />
-            )}
+            {run && <TotalLine total={run} kind="new" />}
+            {usedRun && <TotalLine total={usedRun} kind="used" />}
           </>
         )}
         {also && <p className="mt-1 text-ink-soft">{also}</p>}

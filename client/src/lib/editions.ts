@@ -18,6 +18,8 @@ export type EditionBook = {
   // the day it came out, when a catalog says
   published?: string | null;
   knownPriceCents?: number | null;
+  // its cheapest used copy in stock now, when one is known
+  usedCents?: number | null;
 };
 export type EditionLine = {
   key: string;

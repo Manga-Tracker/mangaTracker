@@ -184,22 +184,28 @@ export const pricesStyles = {
   costBox:
     "mb-8 flex flex-wrap items-center justify-between gap-x-8 gap-y-4 border-2 border-line bg-card px-5 py-4 shadow-ink upto-520:px-4 upto-520:[&>.btn]:w-full",
   costText: "flex min-w-0 flex-1 flex-col gap-1 max-w-[34rem]",
-  // the title, and beside it how many volumes are still to get
-  costHead: "flex flex-wrap items-center justify-between gap-x-4 gap-y-1",
-  // a countdown sticker: paper and ink, tilted the other way from the red
-  // Saves stamp so the two don't compete
+  // the title, and right after it how many volumes are left, on a little
+  // sticker
+  costHead: "flex flex-wrap items-center gap-x-3 gap-y-1",
   costLeft:
-    "inline-block rotate-3 rounded-[3px] border-2 border-line bg-paper px-[0.45rem] font-brand text-[0.95rem] leading-[1.4] tracking-[0.5px] text-ink uppercase shadow-[2px_2px_0_var(--hard-shadow)]",
-  // one way to buy on one row: its name left ("Singles", "VIZBIG 7–12 +
-  // vol. 37"), what it comes to right; a dashed line before the edition
-  costRow: "flex flex-wrap items-baseline justify-between gap-x-6 gap-y-1",
-  costRowRuled: "mt-1 border-t-[1.5px] border-dashed border-line-soft pt-2",
-  costWay: "text-[1rem] font-medium text-ink",
-  costWayLink:
-    "tap text-left underline decoration-1 underline-offset-3 hover:text-accent",
+    "-rotate-[4deg] rounded-[3px] border-2 border-line bg-paper px-[0.4rem] font-brand text-[0.85rem] leading-[1.4] tracking-[0.5px] text-ink uppercase",
+  // singles against the edition: two little comic panels, "vs" between;
+  // the one that wins inked in, the other dashed and quiet
+  vs: "mt-2 flex items-center gap-2",
+  vsWord: "font-brand text-[1.05rem] text-accent uppercase",
+  vsPanel:
+    "relative flex flex-1 flex-col rounded-[6px] border-[1.5px] border-dashed border-line-soft bg-paper px-3 pt-2 pb-2.5",
+  vsPanelWon:
+    "relative flex flex-1 flex-col rounded-[6px] border-2 border-line bg-paper px-3 pt-2 pb-2.5 [&>span:last-child]:absolute [&>span:last-child]:-top-3.5 [&>span:last-child]:-right-2 [&>span:last-child]:rotate-[4deg]",
+  vsName: "text-[0.95rem] font-medium text-ink",
+  vsNameLink:
+    "tap self-start text-left text-[0.95rem] font-medium text-ink underline decoration-1 underline-offset-3 hover:text-accent",
+  vsUnder: "text-[0.8rem] text-ink-soft",
+  vsLine:
+    "font-display text-[1.3rem] leading-snug text-ink-soft upto-520:text-[1.15rem] [&_small]:font-body [&_small]:text-[0.8rem] [&_strong]:font-semibold [&_strong]:text-ink [&_strong]:tabular-nums [&_span]:font-body [&_span]:text-[0.85rem] [&_span]:font-semibold",
   // what an edition saves: a red stamp, as "Hard to find" is
   saveStamp:
-    "inline-block -rotate-2 rounded-[2px] border-2 border-line bg-accent px-[0.45rem] font-brand text-[0.95rem] leading-[1.4] tracking-[0.5px] text-on-accent uppercase",
+    "rounded-[2px] border-2 border-line bg-accent px-[0.4rem] font-brand text-[0.85rem] leading-[1.4] tracking-[0.5px] whitespace-nowrap text-on-accent uppercase",
   costLabel:
     "font-brand text-[1.05rem] leading-none font-normal tracking-[0.04em] text-accent uppercase",
   costTotal:

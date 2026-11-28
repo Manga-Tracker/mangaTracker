@@ -286,7 +286,9 @@ const series = [
 ];
 
 // GET /editions?name=  the series' omnibus and deluxe lines, book by book,
-// each with its last known price where it has one. Free sources only
+// each with its last known price where it has one, and its cheapest used
+// copy in stock now (an out-of-print edition often has only those). Free
+// sources only
 const editions = [
   ...seriesName,
   async (req: Request, res: Response) => {
@@ -301,12 +303,16 @@ const editions = [
       !isCrawler(req.get("user-agent")),
     );
     // in the country they shop in, like every other price
-    const known = await priceQueries
-      .getKnownPrices(
-        lines.flatMap((l) => l.books.flatMap((b) => b.isbn13 ?? [])),
-        countryOf(req.query.country),
-      )
-      .catch(() => new Map<string, { priceCents: number }>());
+    const country = countryOf(req.query.country);
+    const isbns = lines.flatMap((l) => l.books.flatMap((b) => b.isbn13 ?? []));
+    const [known, cheapest] = await Promise.all([
+      priceQueries
+        .getKnownPrices(isbns, country)
+        .catch(() => new Map<string, { priceCents: number }>()),
+      priceQueries
+        .getCheapestCopies(isbns, undefined, country)
+        .catch(() => new Map<string, { used: { cents: number } | null }>()),
+    ]);
     res.set("Cache-Control", "private, max-age=300").json({
       lines: lines.map((line) => ({
         ...line,
@@ -314,6 +320,7 @@ const editions = [
           ...b,
           knownPriceCents:
             (b.isbn13 && known.get(b.isbn13)?.priceCents) || null,
+          usedCents: (b.isbn13 && cheapest.get(b.isbn13)?.used?.cents) || null,
         })),
       })),
     });

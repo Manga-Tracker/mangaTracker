@@ -2,20 +2,27 @@
 // singles, or an edition's books, said only when an edition is clearly cheaper
 import {
   cheaperEdition,
+  cheaperWords,
   waysBooksText,
 } from "../../../../client/src/lib/finishWays.js";
 import type { EditionLine } from "../../../../client/src/lib/editions.js";
 
-const singles = (to: number, cents: number | null = 1000) =>
+const singles = (
+  to: number,
+  cents: number | null = 1000,
+  used: number | null = null,
+) =>
   Array.from({ length: to }, (_, i) => ({
     volume: i + 1,
     knownPriceCents: cents,
+    usedCents: used,
     isbn13: `s${i + 1}`,
   }));
 const line = (
   label: string,
   prices: (number | null)[],
   per = 3,
+  used: (number | null)[] = [],
 ): EditionLine => ({
   key: label.toLowerCase(),
   kind: "omnibus",
@@ -27,6 +34,7 @@ const line = (
     title: `${label} ${i + 1}`,
     listed: true,
     knownPriceCents: cents,
+    usedCents: used[i] ?? null,
   })),
 });
 const range = (from: number, to: number) =>
@@ -37,8 +45,8 @@ test("an edition clearly cheaper: its books, and what singles would cost", () =>
   const way = cheaperEdition(range(4, 9), singles(9), [
     line("Definitive", [2000, 2000, 2000]),
   ])!;
-  expect(way.cents).toBe(4000);
-  expect(way.singlesCents).toBe(6000);
+  expect(way.newCents).toBe(4000);
+  expect(way.clearlyNew).toBe(true);
   expect(waysBooksText(way)).toBe("Definitive 2–3");
 });
 
@@ -61,7 +69,35 @@ test("volumes no book holds are counted as singles", () => {
   const way = cheaperEdition(range(4, 10), singles(10), [
     line("Definitive", [2000, 2000, 2000]),
   ])!;
-  expect(way.cents).toBe(5000);
+  expect(way.newCents).toBe(5000);
+  expect(cheaperWords(way).plus).toBe("+ vol. 10");
+});
+
+test("used weighed against used: an out-of-print edition with no new copy", () => {
+  // singles: no new price, $8 used each; VIZBIG used only, $12 a book
+  // no new price anywhere: only used is weighed
+  const way = cheaperEdition(range(1, 9), singles(9, null, 800), [
+    line("VIZBIG", [null, null, null], 3, [1200, 1200, 1200]),
+  ])!;
+  expect(way.newCents).toBeNull();
+  expect(way.usedCents).toBe(3600);
+  expect(way.clearlyUsed).toBe(true);
+  const priced = cheaperEdition(range(1, 9), singles(9, 1000, 800), [
+    line("VIZBIG", [null, null, null], 3, [1200, 1200, 1200]),
+  ])!;
+  expect(priced.newCents).toBeNull();
+  expect(priced.usedCents).toBe(3600);
+  expect(priced.clearlyUsed).toBe(true);
+  expect(priced.clearlyNew).toBe(false);
+});
+
+test("new and used never mixed: a used edition isn't cheaper than new singles", () => {
+  // singles $10 new, no used; the edition only used, cheap
+  expect(
+    cheaperEdition(range(1, 9), singles(9, 1000, null), [
+      line("VIZBIG", [null, null, null], 3, [500, 500, 500]),
+    ]),
+  ).toBeNull();
 });
 
 test("too few of the books priced: no estimate from a guess", () => {
