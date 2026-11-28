@@ -223,6 +223,9 @@ export default function PriceSeries() {
         nextFor === "gap",
       ) ?? undefined)
     : undefined;
+  // the series as theirs for the cost box: owned, not just on their To
+  // read list (that's still collecting all of it, not finishing it)
+  const owner = mine && !mine.planned ? mine : null;
   const toGet = mine ? stillToGet(volumes, mine) : volumes;
   // the volumes every total in the cost box counts, and the count of what's
   // left, and the edition comparison: whole ones out, a vol. 0 prequel
@@ -233,46 +236,57 @@ export default function PriceSeries() {
   // .5 extra or a preorder isn't a spine of its own)
   const shelfLength = Math.max(0, ...run.map((v) => v.volume));
   // what the rest costs, at stored prices only (lib/finishCost.ts)
-  const finish = mine ? finishCost(toGetWhole, onSale(volumes)) : null;
+  const finish = owner ? finishCost(toGetWhole, onSale(volumes)) : null;
   // not on their shelf: what collecting all of it costs, to help decide
   const singles = seriesCost(run);
   // on an edition's own page, what its books cost instead (none until its
   // lines are in, so the singles' box never shows first)
   const waitingForLine = Boolean(pathEdition) && !linesKnown;
-  const cost =
-    mine || waitingForLine
-      ? null
-      : editionPage
-        ? lineCost(editionPage.books)
+  // an edition's page shows what its books cost to anyone; the series'
+  // own page, all of it to someone who doesn't own it yet
+  const cost = waitingForLine
+    ? null
+    : editionPage
+      ? lineCost(editionPage.books)
+      : owner
+        ? null
         : singles;
   // and the used copies found for those same volumes, added up (the series'
   // singles only: an edition's books have no used prices here)
   const used = cost && !editionPage ? usedCopies(run) : null;
-  const usedLeft = mine ? usedCopies(toGetWhole) : null;
+  const usedLeft = owner ? usedCopies(toGetWhole) : null;
   // the singles' totals the box shows, new and used: theirs to finish, or
   // all of it
   const finishNew = finish && {
     cents: finish.exact ? finish.cents : finish.estimateCents,
     exact: finish.exact,
   };
-  const boxNew = mine ? finishNew : runTotal(cost);
-  const boxUsed = mine ? usedLeft : used;
+  const boxUsed = owner ? usedLeft : used;
   // and an edition's books, when they're clearly cheaper than those very
   // totals (lib/finishWays.ts)
   const cheaper = editionPage
     ? null
     : cheaperEdition(
-        (mine ? toGetWhole : run).map((v) => v.volume),
+        (owner ? toGetWhole : run).map((v) => v.volume),
         onSale(volumes),
         editionLines,
         todayOf(),
         {
-          newCents: boxNew?.cents ?? null,
+          // unrounded: the box rounds an estimate to $10 for show only
+          newCents: owner
+            ? (finishNew?.cents ?? null)
+            : cost && !editionPage
+              ? cost.complete
+                ? cost.cents
+                : cost.estimateCents
+              : null,
           usedCents: boxUsed?.estimateCents ?? null,
         },
       );
   const cheaperShown = cheaper && cheaperWords(cheaper);
   // opens that edition on the Editions tab, as an ?edition= link does
+  // and goes there itself every time: the address may ask for that edition
+  // already (a second click, a search), when the effect above won't run again
   const openCheaper = () => {
     if (!cheaper) return;
     const next = new URLSearchParams(search);
@@ -281,6 +295,12 @@ export default function PriceSeries() {
       replace: true,
       preventScrollReset: true,
     });
+    setSeriesTab({ name, tab: "editions" });
+    requestAnimationFrame(() =>
+      document
+        .getElementById("series-tabs")
+        ?.scrollIntoView({ behavior: "smooth", block: "start" }),
+    );
   };
   // "Not on your shelf" pages through just those, 30 at a time, in place of
   // the volume ranges, so the controls keep their shape
@@ -391,6 +411,7 @@ export default function PriceSeries() {
             <ShelfSpines
               mangaId={mine.id}
               total={shelfLength}
+              withZero={run.some((v) => v.volume === 0)}
               owned={ownedOf(mine)}
               recorded={recordedBooks}
               line={
@@ -425,7 +446,7 @@ export default function PriceSeries() {
       {/* for someone coming from the anime, before what collecting costs */}
       {info && data.hasAnimeAnswer && <AfterAnimeBar seriesName={info.name} />}
 
-      {mine && !waitingForLine && toGetWhole.length > 0 && (
+      {owner && !editionPage && !waitingForLine && toGetWhole.length > 0 && (
         <SeriesCostBox
           cost={null}
           title="Finish your series"

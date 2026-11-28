@@ -26,15 +26,21 @@ export default function ShelfSpines({
   owned,
   line = null,
   recorded = [],
+  withZero = false,
 }: {
   mangaId: number;
   // the series' volumes in English: the shelf's length
   total: number;
   owned: number[];
+  // the series has a vol. 0 out: counted in the caption too (no spine of
+  // its own), so it agrees with the cost box's "N to go"
+  withZero?: boolean;
   // the edition being looked at, else null for singles
   line?: EditionLine | null;
   recorded?: OwnedBook[];
 }) {
+  // nothing out yet (only preorders listed): no shelf to draw
+  if (total < 1) return null;
   const slots: Slot[] = line
     ? slotsOf(line, total, todayOf(), recorded)
     : Array.from({ length: total }, (_, i) => ({
@@ -51,8 +57,10 @@ export default function ShelfSpines({
   // takes its share of the width, the room between them shrinking with it
   const units = slots.reduce((sum, slot) => sum + slot.volumes.length, 0);
   const natural = units * SPINE + (units - 1) * GAP;
-  const count = owned.filter((v) => v >= 1 && v <= total).length;
-  const caption = `${count} of ${total} volumes on your shelf`;
+  const count = owned.filter(
+    (v) => (v >= 1 || (withZero && v === 0)) && v <= total,
+  ).length;
+  const caption = `${count} of ${total + (withZero ? 1 : 0)} volumes on your shelf`;
   return (
     <NavLink
       to={`/details/${mangaId}`}
