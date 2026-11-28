@@ -418,8 +418,19 @@ export default function PriceVolume() {
               </div>
 
               {preorder ? (
-                // not out yet: where to order it, then what the stores ask
+                // not out yet: what the stores ask first, then the other
+                // places to order it
                 <div className="flex flex-col gap-4">
+                  {/* the stores' live prices for it, each said to be a preorder */}
+                  {offers.length > 0 && (
+                    <OfferList
+                      key={isbn}
+                      offers={offers}
+                      formatPrice={formatCents}
+                      volume={volume}
+                      preorder
+                    />
+                  )}
                   <div id="preorder" className={styles.preorder}>
                     <p className="m-0">
                       <b>Preorder</b>: out <b>{releaseDay(preorder)}</b>. Order
@@ -444,16 +455,6 @@ export default function PriceVolume() {
                       </div>
                     )}
                   </div>
-                  {/* the stores' live prices for it, each said to be a preorder */}
-                  {offers.length > 0 && (
-                    <OfferList
-                      key={isbn}
-                      offers={offers}
-                      formatPrice={formatCents}
-                      volume={volume}
-                      preorder
-                    />
-                  )}
                 </div>
               ) : offers.length > 0 ? (
                 <OfferList
