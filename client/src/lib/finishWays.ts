@@ -9,6 +9,7 @@ import type { EditionBook, EditionLine } from "./editions";
 import { shelfBooksOf } from "./editionShelf";
 import { enoughPriced } from "./enoughPriced";
 import { finishCost } from "./finishCost";
+import { rangesText } from "./ownedVolumes";
 
 // clearly cheaper: by a tenth of the singles' cost, and five dollars
 export const CHEAPER_BY_SHARE = 0.1;
@@ -25,6 +26,8 @@ export type CheaperWay = {
   line: EditionLine;
   // the edition's books to buy, in order
   books: EditionBook[];
+  // the volumes still wanted that none of its books hold, bought as singles
+  rest: number[];
   // all of it: those books, and singles for the volumes no book of it holds
   cents: number;
   // what finishing in singles comes to, for weighing the two
@@ -94,13 +97,30 @@ export function cheaperEdition(
     if (rest.size && !restCost) continue;
     const cents = fromBooks + (restCost?.estimateCents ?? 0);
     if (!best || cents < best.cents)
-      best = { line, books, cents, singlesCents };
+      best = { line, books, rest: [...rest], cents, singlesCents };
   }
   if (!best) return null;
   const saving = singlesCents - best.cents;
   return saving >= singlesCents * CHEAPER_BY_SHARE && saving >= CHEAPER_BY_CENTS
     ? best
     : null;
+}
+
+// what the cost box says about it: "VIZBIG 7–12 + vol. 37" (the singles
+// it still takes said, so the total never hides them), what it comes to,
+// and "3 volumes in each VIZBIG book" when every book holds the same number
+export function cheaperWords(way: CheaperWay) {
+  const rest = [...way.rest].sort((a, b) => a - b);
+  const plus = rest.length
+    ? ` + ${rest.length === 1 ? "vol." : "vols."} ${rangesText(rest)}`
+    : "";
+  const sizes = new Set(way.books.map((b) => b.volumes.length));
+  const each = sizes.size === 1 ? [...sizes][0]! : 0;
+  return {
+    books: `${waysBooksText(way)}${plus}`,
+    cents: way.cents,
+    perBook: each > 1 ? `${each} volumes in each ${way.line.label} book` : null,
+  };
 }
 
 // "Definitive 7–9", "VIZBIG 5, 8": the books to buy, by their numbers

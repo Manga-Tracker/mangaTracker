@@ -10,7 +10,7 @@
 import ShelfSpines from "./ShelfSpines";
 import { bookHolding } from "../../lib/ownedStamps";
 import { useRecordedBooks } from "./useRecordedBooks";
-import { cheaperEdition, waysBooksText } from "../../lib/finishWays";
+import { cheaperEdition, cheaperWords } from "../../lib/finishWays";
 import { todayOf } from "../../lib/editionNews";
 import GrowOnSight from "../../components/growOnSight/GrowOnSight";
 import { inApp } from "../../lib/inApp";
@@ -271,10 +271,7 @@ export default function PriceSeries() {
         editionLines,
         todayOf(),
       );
-  const cheaperShown = cheaper && {
-    books: waysBooksText(cheaper),
-    cents: cheaper.cents,
-  };
+  const cheaperShown = cheaper && cheaperWords(cheaper);
   // opens that edition on the Editions tab, as an ?edition= link does
   const openCheaper = () => {
     if (!cheaper) return;
@@ -432,6 +429,7 @@ export default function PriceSeries() {
         <SeriesCostBox
           cost={null}
           title="Finish your series"
+          left={toGetWhole.length}
           newTotal={
             finish && {
               cents:

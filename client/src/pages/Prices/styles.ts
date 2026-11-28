@@ -184,6 +184,17 @@ export const pricesStyles = {
   costBox:
     "mb-8 flex flex-wrap items-center justify-between gap-x-8 gap-y-4 border-2 border-line bg-card px-5 py-4 shadow-ink upto-520:px-4 upto-520:[&>.btn]:w-full",
   costText: "flex min-w-0 flex-col gap-1",
+  // the title, and beside it how many volumes are still to get
+  costHead: "flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1",
+  costLeft: "font-mono text-[0.8rem] text-ink-soft",
+  // a way to buy, named over its total: "Singles", "VIZBIG 7–12 + vol. 37"
+  costWay:
+    "mt-2 font-mono text-[0.78rem] tracking-[0.08em] text-ink-soft uppercase",
+  costWayLink:
+    "tap self-start text-left text-ink underline decoration-1 underline-offset-3 hover:text-accent",
+  // what an edition saves: a red stamp, as "Hard to find" is
+  saveStamp:
+    "inline-block -rotate-2 rounded-[2px] border-2 border-line bg-accent px-[0.45rem] font-brand text-[0.95rem] leading-[1.4] tracking-[0.5px] text-on-accent uppercase",
   costLabel:
     "font-brand text-[1.05rem] leading-none font-normal tracking-[0.04em] text-accent uppercase",
   costTotal:
