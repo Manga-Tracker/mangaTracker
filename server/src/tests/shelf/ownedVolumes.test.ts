@@ -11,6 +11,7 @@ import {
   parseVolumes,
   rangesText,
   withVolume,
+  shelfCount,
 } from "../../../../client/src/lib/ownedVolumes.js";
 
 const CASES: [number | null, number[] | undefined][] = [
@@ -194,4 +195,22 @@ test("next for you is the one after the furthest they own", () => {
   expect(nextToGet({ volumesOwned: 8, ownedList: [] }, out)).toBeNull();
   expect(highestOwned({ volumesOwned: 5, ownedList: [2, 5] })).toBe(5);
   expect(highestOwned({ volumesOwned: null, ownedList: [] })).toBe(0);
+});
+
+test("how a series sits on the shelf: from vol. 1 to the newest out, a vol. 0 too when it has one", () => {
+  // 98 out, 6 of them theirs, however few our catalog lists
+  expect(shelfCount([1, 2, 3, 4, 5, 6], 98)).toEqual({
+    have: 6,
+    of: 98,
+    left: 92,
+  });
+  // a vol. 0 counts when the series has one, a half or a duplicate never
+  expect(shelfCount([0, 1, 1, 2, 2.5], 12, true)).toEqual({
+    have: 3,
+    of: 13,
+    left: 10,
+  });
+  expect(shelfCount([0, 1, 2], 12)).toEqual({ have: 2, of: 12, left: 10 });
+  // one past the newest out (a preorder) isn't counted yet
+  expect(shelfCount([12, 13], 12)).toEqual({ have: 1, of: 12, left: 11 });
 });

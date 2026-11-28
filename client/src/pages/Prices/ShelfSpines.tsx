@@ -6,6 +6,7 @@
 // the accent; volumes they own some other way are plain ink, so a mixed
 // shelf never reads as more of this edition than they have. A click opens
 // the series on their shelf. The app's own is components/prices/OnShelfChip
+import { shelfCount } from "../../lib/ownedVolumes";
 import { NavLink } from "react-router";
 import type { OwnedBook } from "../../lib/books";
 import { isSameBook, type EditionLine } from "../../lib/editions";
@@ -57,10 +58,8 @@ export default function ShelfSpines({
   // takes its share of the width, the room between them shrinking with it
   const units = slots.reduce((sum, slot) => sum + slot.volumes.length, 0);
   const natural = units * SPINE + (units - 1) * GAP;
-  const count = owned.filter(
-    (v) => (v >= 1 || (withZero && v === 0)) && v <= total,
-  ).length;
-  const caption = `${count} of ${total + (withZero ? 1 : 0)} volumes on your shelf`;
+  const { have, of } = shelfCount(owned, total, withZero);
+  const caption = `${have} of ${of} volumes on your shelf`;
   return (
     <NavLink
       to={`/details/${mangaId}`}

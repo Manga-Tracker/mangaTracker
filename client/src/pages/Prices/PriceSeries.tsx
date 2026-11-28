@@ -42,7 +42,12 @@ import {
 } from "../../lib/finishCost";
 import { useFromShelf } from "../../lib/fromShelf";
 import { useNextFor } from "../../lib/prefs";
-import { buyNextOf, ownedOf, rangesText } from "../../lib/ownedVolumes";
+import {
+  buyNextOf,
+  ownedOf,
+  shelfCount,
+  rangesText,
+} from "../../lib/ownedVolumes";
 import {
   formatCents,
   novelParts,
@@ -450,7 +455,14 @@ export default function PriceSeries() {
         <SeriesCostBox
           cost={null}
           title="Finish your series"
-          left={toGetWhole.length}
+          // what they still need, counted as the little shelf counts it
+          left={
+            shelfCount(
+              ownedOf(owner),
+              shelfLength,
+              run.some((v) => v.volume === 0),
+            ).left
+          }
           newTotal={finishNew}
           used={usedLeft}
           isSignedIn={isSignedIn}

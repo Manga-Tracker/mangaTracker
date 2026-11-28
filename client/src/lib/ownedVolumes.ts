@@ -36,6 +36,18 @@ export const ownedOf = (m: Owned): number[] =>
     ? m.ownedList
     : Array.from({ length: m.volumesOwned ?? 0 }, (_, i) => i + 1);
 
+// How a series sits on their shelf, counted the one way the little shelf's
+// "6 of 98 volumes" and the cost box's "92 to go" both say it: its volumes
+// from 1 to the newest out (a vol. 0 too when it has one), however many of
+// them our catalog lists, and how many of those are theirs
+export function shelfCount(owned: number[], newest: number, withZero = false) {
+  const counts = (v: number) =>
+    Number.isInteger(v) && (v >= 1 || (withZero && v === 0)) && v <= newest;
+  const have = new Set(owned.filter(counts)).size;
+  const of = newest + (withZero ? 1 : 0);
+  return { have, of, left: of - have };
+}
+
 // any at all, and how many, without listing them (a big shelf asks on
 // every keystroke)
 export const ownsAny = (m: Owned) =>
