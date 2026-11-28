@@ -25,6 +25,14 @@ export const stamp =
 const storeButtons =
   "flex flex-wrap gap-2 [&>li]:grow [&_a]:w-full [&_a]:text-center upto-720:grid upto-720:grid-cols-2 upto-720:[&>li:last-child:nth-child(odd)]:col-span-2 [&_a]:tap [&_a]:inline-block [&_a]:rounded-[2px] [&_a]:border-[1.5px] [&_a]:border-line [&_a]:bg-card [&_a]:px-[0.8rem] [&_a]:py-[0.35rem] [&_a]:text-[0.88rem] [&_a]:font-medium [&_a]:transition-[background-color,color] [&_a]:duration-120 [&_a]:ease-[ease] [&_a]:hover:bg-ink [&_a]:hover:text-paper upto-720:[&_a]:flex upto-720:[&_a]:min-h-11 upto-720:[&_a]:items-center upto-720:[&_a]:justify-center upto-720:[&_a]:text-center";
 
+// a stamp on a cover ("Yours", "Next", "As Definitive"): where it sits, its
+// tilt and lettering, the same for each, so a change to where stamps go is
+// made once. Top right on a laptop; on a phone's narrow covers lower left
+// (the "Vol. 12" tab reaches the top corner), above the score badge's line,
+// and never wider than the cover. Each adds its own border and colours
+const coverMark =
+  "absolute top-2 right-1.5 z-1 rotate-6 rounded-[3px] border-2 bg-paper px-1.5 font-brand text-[0.85rem] leading-[1.35] tracking-[1px] uppercase upto-720:top-auto upto-720:right-auto upto-720:bottom-8 upto-720:left-1.5 upto-720:-rotate-3 max-w-[calc(100%-0.75rem)]";
+
 export const pricesStyles = {
   // ---------- price home + search ----------
   page: "prices-page flex flex-col gap-8",
@@ -107,21 +115,19 @@ export const pricesStyles = {
   // On a phone's narrow covers that corner is the tab's ("Vol. 12" reaches
   // it), so they sit on the lower left instead, above the line the
   // readers' score badge is on
-  markYours:
-    "absolute top-2 right-1.5 z-1 rotate-6 rounded-[3px] border-2 border-line bg-paper px-1.5 font-brand text-[0.85rem] leading-[1.35] tracking-[1px] text-ink uppercase upto-720:top-auto upto-720:right-auto upto-720:bottom-8 upto-720:left-1.5 upto-720:-rotate-3 max-w-[calc(100%-0.75rem)]",
+  markYours: `${coverMark} border-line text-ink`,
   // a red "!" flag hanging from a cover's top edge (VolumeCard HardFlag):
   // no store we check has had it new for a while. Its right is set beside it
   hardFlag:
     "absolute top-0 z-2 grid h-[1.45rem] w-[1.05rem] place-items-center rounded-b-[3px] border-[1.5px] border-t-0 border-line bg-accent font-brand text-[1rem] leading-none text-on-accent",
   // an edition's book whose volumes they have as another edition's or as
   // singles ("As Definitive"): the "Yours" stamp, quieter
-  markAs:
-    "absolute top-2 right-1.5 z-1 rotate-6 rounded-[3px] border-2 border-line-soft bg-paper px-1.5 font-brand text-[0.85rem] leading-[1.35] tracking-[1px] text-ink-soft uppercase upto-720:top-auto upto-720:right-auto upto-720:bottom-8 upto-720:left-1.5 upto-720:-rotate-3 max-w-[calc(100%-0.75rem)]",
-  // a deal's cover: how much off, a round red sticker on its corner
+  markAs: `${coverMark} border-line-soft text-ink-soft`,
   // a deal's cover and its sticker: the sticker outside the cover's clipped
   // edge, and the cover's mark low, clear of it (where a phone has it)
   stickered: "relative block",
   markLow: "top-auto! right-auto! bottom-8! left-1.5! -rotate-3!",
+  // a deal's cover: how much off, a round red sticker on its corner
   offSticker:
     "absolute -top-2 -right-2 z-3 grid size-[3.35rem] rotate-12 place-items-center rounded-full border-[2.5px] border-line bg-accent font-brand text-[1.1rem] text-on-accent shadow-[2px_2px_0_var(--hard-shadow)] upto-520:size-[2.7rem] upto-520:text-[0.9rem]",
   // nothing on sale (NoDealsPanel): a tilted manga panel on speed lines,
@@ -139,8 +145,7 @@ export const pricesStyles = {
   noDealsBubble:
     "relative mb-14 flex-1 rounded-[22px] border-[2.5px] border-line bg-paper px-[18px] py-3.5 font-letter text-[1.3rem] leading-[1.3] text-ink before:absolute before:bottom-[18px] before:-left-3 before:size-5 before:rotate-45 before:border-b-[2.5px] before:border-l-[2.5px] before:border-line before:bg-paper before:content-[''] upto-520:mb-3 upto-520:self-stretch upto-520:before:top-auto upto-520:before:-bottom-[11px] upto-520:before:left-12 upto-520:before:rotate-[-45deg]",
   noDealsButton: "relative mt-5 inline-flex",
-  markNext:
-    "absolute top-2 right-1.5 z-1 rotate-6 rounded-[3px] border-2 border-line bg-accent px-1.5 font-brand text-[0.85rem] leading-[1.35] tracking-[1px] text-on-accent uppercase upto-720:top-auto upto-720:right-auto upto-720:bottom-8 upto-720:left-1.5 upto-720:-rotate-3 max-w-[calc(100%-0.75rem)]",
+  markNext: `${coverMark} border-line bg-accent! text-on-accent`,
   // "Not on your shelf" and what finishing the series costs, side by side; the
   // total wraps under the button on a narrow phone
   // as wide as what's in it: the tour's ring goes round just that
