@@ -1,5 +1,6 @@
 // What a series' price page asks the server for, each as its own hook:
-//   useSeriesLoad    the series and its volumes (with Try again)
+//   useSeriesLoad    the series and its volumes (with Try again, and a
+//                    quiet refresh for a pull)
 //   useShelfMatch    the same series on their shelf, when signed in
 //   useBoxSetScan    box sets a fresh look at the free sources found
 import { useEffect, useState } from "react";
@@ -47,6 +48,16 @@ export function useSeriesLoad(name: string, fromAddressOnly = false) {
     data: answered ? state.data : null,
     error: answered ? state.error : "",
     retry: () => setAttempt((a) => a + 1),
+    // asks again while the page stays as it is (a pull to refresh): the new
+    // answer takes its place when it comes; a failure leaves it as it was
+    refresh: async () => {
+      if (!name) return;
+      const data = await getSeries(name, undefined, fromAddressOnly).catch(
+        () => null,
+      );
+      if (data)
+        setState((was) => (was.key === key ? { key, data, error: "" } : was));
+    },
   };
 }
 
