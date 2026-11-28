@@ -1,8 +1,9 @@
 // How old a saved price can be and still be shown. One rule for the whole
 // site, both countries:
 //   under 7 days     a price, as it is
-//   7 to 30 days     still shown, with its age ("checked 12 days ago"), and
-//                    a total that counts it says "About" rather than exact
+//   7 to 30 days     still shown, with its age ("checked 12 days ago"); a
+//                    total counting it stays to the cent (the client's
+//                    lib/priceAge.ts TOTAL_EXACT_DAYS)
 //   over 30 days     not shown on cards, totals, the shelf or anywhere else;
 //                    it only goes into the "About" estimates (each volume's
 //                    usual price, getRecordedMedians) until a fresh check

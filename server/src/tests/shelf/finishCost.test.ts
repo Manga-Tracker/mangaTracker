@@ -48,7 +48,7 @@ test("adds up the priced ones and estimates the rest", () => {
   ).toMatchObject({ cents: 0, priced: 0, estimateCents: 2200 });
 });
 
-test("exact only when every one is priced today, each under 60 days old", () => {
+test("exact only when every one is priced today, each under 30 days old", () => {
   const now = Date.now();
   const days = (d: number) => new Date(now - d * 86_400_000).toISOString();
   const today = (n: number, checked: string) => ({
@@ -56,11 +56,11 @@ test("exact only when every one is priced today, each under 60 days old", () => 
     knownPriceCents: 1000,
     knownCheckedAt: checked,
   });
-  // a month old is still to the cent
-  const fresh = [today(1, days(1)), today(2, days(30))];
+  // nearly a month old is still to the cent
+  const fresh = [today(1, days(1)), today(2, days(29))];
   expect(finishCost(fresh, undefined, now)!.exact).toBe(true);
-  // over 60 days old still counts, but the total is "About"
-  const old = [today(1, days(1)), today(2, days(61))];
+  // over 30 days old still counts, but the total is "About"
+  const old = [today(1, days(1)), today(2, days(31))];
   expect(finishCost(old, undefined, now)!.exact).toBe(false);
   // what it sold for before isn't today's price: "About"
   const recorded = { volume: 3, knownPriceCents: null, recordedCents: 1200 };

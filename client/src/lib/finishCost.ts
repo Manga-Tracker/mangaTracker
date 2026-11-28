@@ -22,7 +22,7 @@ export const countsInRun = (v: { volume: number }) =>
   v.volume >= 0 && Number.isInteger(v.volume);
 
 type FinishCost = {
-  // every one priced today, each price under 60 days old: the total is to
+  // every one priced today, each price under 30 days old: the total is to
   // the cent, not an estimate (the same rule as seriesCost's complete)
   exact: boolean;
   // the priced ones, added up
@@ -41,7 +41,7 @@ type Priced = {
   // stands in when no store has it right now, so an estimate never goes
   // stale for want of a fresh check
   recordedCents?: number | null;
-  // when today's price was checked: one over 60 days old makes it "About"
+  // when today's price was checked: one over 30 days old makes it "About"
   knownCheckedAt?: string | null;
   isbn13?: string;
 };
@@ -167,7 +167,7 @@ export function usedCopies(
 // weighing up a series before buying it. Null with nothing priced; else an
 // estimate of all of it, the unpriced at the priced ones' middle price, once
 // at least half the books are priced (estimateCents null before that)
-// a total counting a price checked over 60 days ago is "About", not exact
+// a total counting a price checked over 30 days ago is "About", not exact
 // (lib/priceAge.ts TOTAL_EXACT_DAYS)
 const EXACT_FOR_MS = TOTAL_EXACT_DAYS * 24 * 60 * 60 * 1000;
 const isFresh = (checkedAt: string | null | undefined, now: number) =>
@@ -204,7 +204,7 @@ export function seriesCost(
       ? cents + unpricedBooks * usual
       : null,
     usualCents: usual,
-    // every one priced, and every price under 60 days old
+    // every one priced, and every price under 30 days old
     complete: unpricedBooks === 0 && !anyOld,
   };
 }
