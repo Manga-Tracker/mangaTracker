@@ -1,10 +1,11 @@
 import type { SeriesInfo } from "../../lib/types";
 import { novelParts } from "../../lib/prices";
 import { starsOf } from "./reviews/reviewText";
+import { isGoldRating } from "../../lib/goldRating";
 import FoldedBlurb from "./FoldedBlurb";
 import { pricesStyles as styles } from "./styles";
 
-// AniList's take on a series: score, popularity, genres and the blurb,
+// AniList's take on a series: score, genres and the blurb,
 // collapsed to a few lines until you ask for more. `completeInEnglish`: its
 // last volume in English, when a trusted source marks it (Series)
 export default function SeriesFacts({
@@ -19,28 +20,25 @@ export default function SeriesFacts({
       <ul className={styles.factRow}>
         {info.score != null && (
           <li>
-            Rated <strong>★ {starsOf(info.score)}</strong>
+            Rated{" "}
+            <strong
+              className={
+                isGoldRating(info.score, info.popularityRank)
+                  ? "text-star!"
+                  : undefined
+              }
+            >
+              ★ {starsOf(info.score)}
+            </strong>
           </li>
         )}
-        {/* with a rank, its "AniList" is the link; without one, the link
-            stands beside the rating it comes from */}
-        {info.siteUrl && info.popularityRank == null && (
+        {/* the link stands beside the rating it comes from (no popularity
+            rank: it says nothing about the books) */}
+        {info.siteUrl && (
           <li>
             <a href={info.siteUrl} target="_blank" rel="noreferrer">
               AniList
             </a>
-          </li>
-        )}
-        {info.popularityRank != null && (
-          <li>
-            <strong>#{info.popularityRank}</strong> most popular on{" "}
-            {info.siteUrl ? (
-              <a href={info.siteUrl} target="_blank" rel="noreferrer">
-                AniList
-              </a>
-            ) : (
-              "AniList"
-            )}
           </li>
         )}
         {info.volumes != null && (
