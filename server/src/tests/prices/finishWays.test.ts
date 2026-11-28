@@ -1,0 +1,87 @@
+// The cheapest way to finish a series (client/src/lib/finishWays.ts):
+// singles, or an edition's books, said only when an edition is clearly cheaper
+import {
+  cheaperEdition,
+  waysBooksText,
+} from "../../../../client/src/lib/finishWays.js";
+import type { EditionLine } from "../../../../client/src/lib/editions.js";
+
+const singles = (to: number, cents: number | null = 1000) =>
+  Array.from({ length: to }, (_, i) => ({
+    volume: i + 1,
+    knownPriceCents: cents,
+    isbn13: `s${i + 1}`,
+  }));
+const line = (
+  label: string,
+  prices: (number | null)[],
+  per = 3,
+): EditionLine => ({
+  key: label.toLowerCase(),
+  kind: "omnibus",
+  label,
+  books: prices.map((cents, i) => ({
+    number: i + 1,
+    volumes: Array.from({ length: per }, (_, j) => i * per + j + 1),
+    isbn13: `${label}${i + 1}`,
+    title: `${label} ${i + 1}`,
+    listed: true,
+    knownPriceCents: cents,
+  })),
+});
+const range = (from: number, to: number) =>
+  Array.from({ length: to - from + 1 }, (_, i) => from + i);
+
+test("an edition clearly cheaper: its books, and what singles would cost", () => {
+  // own 1-3; 4-9 in singles $60, as Definitive 2 and 3 $40
+  const way = cheaperEdition(range(4, 9), singles(9), [
+    line("Definitive", [2000, 2000, 2000]),
+  ])!;
+  expect(way.cents).toBe(4000);
+  expect(way.singlesCents).toBe(6000);
+  expect(waysBooksText(way)).toBe("Definitive 2–3");
+});
+
+test("not clearly cheaper: nothing said", () => {
+  expect(
+    cheaperEdition(range(4, 9), singles(9), [
+      line("Definitive", [3500, 3500, 3500]),
+    ]),
+  ).toBeNull();
+  // cheaper by less than a tenth
+  expect(
+    cheaperEdition(range(4, 9), singles(9), [
+      line("Definitive", [2800, 2800, 2800]),
+    ]),
+  ).toBeNull();
+});
+
+test("volumes no book holds are counted as singles", () => {
+  // 4-10 wanted: Definitive 2-3 hold 4-9, vol. 10 a single ($10)
+  const way = cheaperEdition(range(4, 10), singles(10), [
+    line("Definitive", [2000, 2000, 2000]),
+  ])!;
+  expect(way.cents).toBe(5000);
+});
+
+test("too few of the books priced: no estimate from a guess", () => {
+  expect(
+    cheaperEdition(range(1, 12), singles(12), [
+      line("VIZBIG", [1000, null, null, null]),
+    ]),
+  ).toBeNull();
+});
+
+test("the cheapest of several editions; books named with their gaps", () => {
+  const way = cheaperEdition(range(4, 9), singles(9), [
+    line("Definitive", [2000, 2000, 2000]),
+    line("Omnibus", [1500, 1500, 1500]),
+  ])!;
+  expect(way.line.label).toBe("Omnibus");
+  expect(
+    waysBooksText({
+      ...way,
+      books: [way.line.books[0]!, way.line.books[2]!],
+    }),
+  ).toBe("Omnibus 1, 3");
+});

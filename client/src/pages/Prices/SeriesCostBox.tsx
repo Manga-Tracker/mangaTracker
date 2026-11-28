@@ -1,9 +1,10 @@
-// What collecting a whole series costs, new and used, at the prices already
-// stored: the question a collector asks before starting one. Two lines and
-// nothing under them: "About $1,060 new", "About $830 used", each exact
-// once every volume has a price. Shown to everyone; someone with it on their
-// shelf gets "Finish the series" beside the volumes instead, so this is for
-// deciding. Never asks for a price (lib/finishCost.ts)
+// What a series costs, new and used, at the prices already stored: for
+// someone deciding, collecting all of it ("Collect all 37"); for someone
+// with it on their shelf, what's left ("Finish your series"). "About $1,060
+// new", "About $830 used", each exact once every volume has a price, and,
+// when an edition's books are clearly cheaper than singles (lib/
+// finishWays.ts), "About $370 as Definitive 7–9", which opens that edition.
+// Never asks for a price (lib/finishCost.ts)
 import { NavLink, useLocation } from "react-router";
 import { formatCents, wholeMoney } from "../../lib/prices";
 import { runTotal, type SeriesCost } from "../../lib/finishCost";
@@ -39,8 +40,12 @@ export default function SeriesCostBox({
   comingSoon,
   title,
   also = null,
+  newTotal,
+  cheaper = null,
+  onCheaper,
 }: {
-  cost: SeriesCost;
+  // what all of it comes to new; null with someone's own total in newTotal
+  cost: SeriesCost | null;
   // what all of it comes to used (lib/finishCost.ts usedCopies); null when
   // no volume has a used copy on sale
   used: { estimateCents: number; complete: boolean } | null;
@@ -51,8 +56,14 @@ export default function SeriesCostBox({
   // singles come to under it ("Singles: about $880 for all 37")
   title?: string;
   also?: string | null;
+  // what's left of theirs to get, new ("Finish your series"), in place of
+  // the whole series' total
+  newTotal?: { cents: number; exact: boolean } | null;
+  // an edition's books, clearly cheaper than singles: "Definitive 7–9"
+  cheaper?: { books: string; cents: number } | null;
+  onCheaper?: () => void;
 }) {
-  const run = runTotal(cost);
+  const run = newTotal !== undefined ? newTotal : runTotal(cost);
   if (!run && !used) return null;
   return (
     <aside
@@ -64,7 +75,7 @@ export default function SeriesCostBox({
         <h2 id="series-cost-title" className={styles.costLabel}>
           {title ?? (
             <>
-              Collect all {cost.volumes}
+              Collect all {cost?.volumes}
               {comingSoon && " out now"}
             </>
           )}
@@ -72,6 +83,22 @@ export default function SeriesCostBox({
         {run && <Total cents={run.cents} exact={run.exact} kind="new" />}
         {used && (
           <Total cents={used.estimateCents} exact={used.complete} kind="used" />
+        )}
+        {cheaper && (
+          <p className={styles.costTotal}>
+            About{" "}
+            <strong>
+              {wholeMoney(Math.round(cheaper.cents / 1000) * 1000)}
+            </strong>{" "}
+            as{" "}
+            <button
+              type="button"
+              className={styles.textBtn}
+              onClick={onCheaper}
+            >
+              {cheaper.books}
+            </button>
+          </p>
         )}
         {also && <p className="mt-1 text-ink-soft">{also}</p>}
       </div>

@@ -7,6 +7,8 @@
 //   SeriesPageParts.tsx  one card of the list, loading and not-found
 //   SetsBox (BoxSets, EditionsBox), OtherEditions, SeriesCostBox, SeriesFacts
 //   AfterAnime/AfterAnimeBar    the way to where the anime leaves off
+import { cheaperEdition, waysBooksText } from "../../lib/finishWays";
+import { todayOf } from "../../lib/editionNews";
 import GrowOnSight from "../../components/growOnSight/GrowOnSight";
 import { inApp } from "../../lib/inApp";
 import { useVisitState } from "../../lib/visitState";
@@ -27,7 +29,6 @@ import ToReadButton from "../../components/toRead/ToReadButton";
 import { headlineLine, type EditionLine } from "../../lib/editions";
 import {
   finishCost,
-  finishMoney,
   lineCost,
   runTotal,
   seriesCost,
@@ -85,7 +86,7 @@ export default function PriceSeries() {
   const { slug: routeSlug, edition: pathEdition } = useParams();
   const slug = routeSlug!;
   const [params] = useSearchParams();
-  const { search } = useLocation();
+  const { search, pathname } = useLocation();
   const navigate = useNavigate();
   // the link carries the real name; a bare slug still works as a search
   const name = params.get("name") ?? slug.replace(/-/g, " ");
@@ -244,6 +245,41 @@ export default function PriceSeries() {
           ),
         )
       : null;
+  // what's left of theirs to get, whole volumes out now: the box finishes
+  // their series with these, new and used
+  const toGetWhole = onSale(toGet).filter(
+    (v) => v.volume >= 1 && Number.isInteger(v.volume),
+  );
+  const usedLeft = mine ? usedCopies(toGetWhole) : null;
+  // and an edition's books, when they're clearly cheaper than singles
+  // (lib/finishWays.ts): what's left of theirs, or all of it
+  const cheaper = editionPage
+    ? null
+    : cheaperEdition(
+        (mine
+          ? toGetWhole
+          : onSale(volumes).filter(
+              (v) => v.volume >= 1 && Number.isInteger(v.volume),
+            )
+        ).map((v) => v.volume),
+        onSale(volumes),
+        editionLines,
+        todayOf(),
+      );
+  const cheaperShown = cheaper && {
+    books: waysBooksText(cheaper),
+    cents: cheaper.cents,
+  };
+  // opens that edition on the Editions tab, as an ?edition= link does
+  const openCheaper = () => {
+    if (!cheaper) return;
+    const next = new URLSearchParams(search);
+    next.set("edition", cheaper.line.key);
+    navigate(`${pathname}?${next}`, {
+      replace: true,
+      preventScrollReset: true,
+    });
+  };
   // "Not on your shelf" pages through just those, 30 at a time, in place of
   // the volume ranges, so the controls keep their shape
   // the catalog was slow, but is the list missing anything? Only a gap in
@@ -264,7 +300,7 @@ export default function PriceSeries() {
   // the website's tabs name the lists themselves, so the count of volumes
   // shares the "Not on your shelf" line when there is one
   const folderTabs = tabbed && !app;
-  const toGetRow = Boolean(finish || (mine && toGet.length < volumes.length));
+  const toGetRow = Boolean(mine && toGet.length < volumes.length);
   const countInRow = folderTabs && toGetRow;
   const volumeCount = volumes.length > 0 && (
     <span className={styles.checked}>
@@ -374,10 +410,32 @@ export default function PriceSeries() {
       {/* for someone coming from the anime, before what collecting costs */}
       {info && data.hasAnimeAnswer && <AfterAnimeBar seriesName={info.name} />}
 
+      {mine && !waitingForLine && toGetWhole.length > 0 && (
+        <SeriesCostBox
+          cost={null}
+          title="Finish your series"
+          newTotal={
+            finish && {
+              cents:
+                finish.priced === finish.left
+                  ? finish.cents
+                  : finish.estimateCents,
+              exact: finish.priced === finish.left,
+            }
+          }
+          used={usedLeft}
+          isSignedIn={isSignedIn}
+          comingSoon={false}
+          cheaper={cheaperShown}
+          onCheaper={openCheaper}
+        />
+      )}
       {cost && (
         <SeriesCostBox
           cost={cost}
           used={used}
+          cheaper={cheaperShown}
+          onCheaper={openCheaper}
           isSignedIn={isSignedIn}
           comingSoon={!editionPage && onSale(volumes).length < volumes.length}
           {...(editionPage && {
@@ -467,17 +525,6 @@ export default function PriceSeries() {
               >
                 Not on your shelf ({toGet.length})
               </button>
-            )}
-            {finish && (
-              <span
-                className={styles.finishCost}
-                title="At the last checked prices. A volume gets a price once someone opens its page"
-              >
-                Finish the series:{" "}
-                <strong className={styles.finishMoney}>
-                  {finishMoney(finish, formatCents)}
-                </strong>
-              </span>
             )}
             {countInRow && <span className="ml-auto">{volumeCount}</span>}
           </div>
