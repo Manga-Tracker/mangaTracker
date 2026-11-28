@@ -198,8 +198,11 @@ export const pricesStyles = {
     "-rotate-[4deg] rounded-[3px] border-2 border-line bg-paper px-[0.4rem] font-brand text-[0.85rem] leading-[1.4] tracking-[0.5px] text-ink uppercase",
   // singles against the edition: two little comic panels, "vs" between;
   // the one that wins inked in, the other dashed and quiet
-  vs: "mt-2 flex items-center gap-2",
-  vsWord: "font-brand text-[1.05rem] text-accent uppercase",
+  // side by side; on a narrow phone one above the other, so a four-figure
+  // total still fits on its line
+  vs: "mt-2 flex items-center gap-2 upto-520:flex-col upto-520:items-stretch",
+  vsWord:
+    "font-brand text-[1.05rem] text-accent uppercase upto-520:self-center",
   vsPanel:
     "relative flex flex-1 flex-col rounded-[6px] border-[1.5px] border-dashed border-line-soft bg-paper px-3 pt-2 pb-2.5",
   vsPanelWon:
