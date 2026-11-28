@@ -4,6 +4,7 @@
 // every store's price is. Sorted, and narrowed by genre, by manga or light
 // novel, and (signed in) to series on the reader's shelf; the choices live
 // in the address, as on All series. 24 to a page (useUrlPages)
+import NoDealsPanel from "./NoDealsPanel";
 import { useEffect, useMemo, useState } from "react";
 import { NavLink, useSearchParams } from "react-router";
 import Mascot from "../../components/mascot/Mascot";
@@ -157,10 +158,6 @@ export default function Deals() {
       </nav>
       <header className={styles.sectionHead}>
         <h1 className={styles.title}>Manga deals</h1>
-        <p className={styles.sub}>
-          Volumes selling for less than they usually do. Open one to see every
-          store's price.
-        </p>
         {!canada && all && all.length > 0 && (
           <div className={styles.indexControls}>
             <div className={styles.segmented} role="group" aria-label="Sort">
@@ -262,20 +259,8 @@ export default function Deals() {
         </div>
       )}
 
-      {state.deals?.length === 0 && (
-        <div className={styles.empty}>
-          <span className="printed mascot-spot" aria-hidden>
-            <Mascot mood="confused" />
-          </span>
-          <p className={styles.emptyTitle}>No deals right now.</p>
-          <p>
-            Nothing is well under its usual price at the moment.{" "}
-            <NavLink to="/series" viewTransition>
-              Browse every series
-            </NavLink>
-          </p>
-        </div>
-      )}
+      {/* nothing on sale: a manga panel and a joke, not a paragraph */}
+      {state.deals?.length === 0 && <NoDealsPanel />}
 
       {all && all.length > 0 && shown?.length === 0 && (
         <div className={styles.empty}>
@@ -310,7 +295,8 @@ export default function Deals() {
                   {...d}
                   priceCents={d.priceCents}
                   wasCents={d.avgCents}
-                  subtitle={`${percentOff(d)}% off`}
+                  // how much off, as a sticker on the cover, not a line of text
+                  offPercent={percentOff(d)}
                   // a deal on a volume they have already: said, not hidden
                   mark={shelf?.owned.has(d.isbn13) ? "yours" : undefined}
                 />

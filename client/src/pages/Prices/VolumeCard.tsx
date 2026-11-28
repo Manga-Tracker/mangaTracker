@@ -92,6 +92,7 @@ export default function VolumeCard({
   rating,
   hardToFindNew = false,
   usedCents = null,
+  offPercent,
   plainStandIn = false,
   titleOnCover = false,
   bookNumber = null,
@@ -122,6 +123,8 @@ export default function VolumeCard({
   // one
   hardToFindNew?: boolean;
   usedCents?: number | null;
+  // a deal: how much under its usual price, as a sticker on the cover
+  offPercent?: number;
   // a book holding several volumes (Vinland Saga, Book 5 is vols 9 and 10):
   // drawn as a fanned stack of that many cards, tagged with its volumes
   holds?: { from: number; to: number };
@@ -169,6 +172,12 @@ export default function VolumeCard({
           />
           <Cover url={coverUrl} sizes={CARD_COVER} />
           {(lightNovel || shown.lightNovel) && <LightNovelBand />}
+          {offPercent != null && (
+            <span className={styles.offSticker}>
+              <span className="sr-only">{offPercent}% off</span>
+              <span aria-hidden>−{offPercent}%</span>
+            </span>
+          )}
           {hardToFindNew && mark !== "yours" && mark !== "in" && (
             <HardFlag besideMark={Boolean(mark)} />
           )}

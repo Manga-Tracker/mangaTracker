@@ -117,6 +117,24 @@ export const pricesStyles = {
   // singles ("As Definitive"): the "Yours" stamp, quieter
   markAs:
     "absolute top-2 right-1.5 z-1 rotate-6 rounded-[3px] border-2 border-line-soft bg-paper px-1.5 font-brand text-[0.85rem] leading-[1.35] tracking-[1px] text-ink-soft uppercase upto-720:top-auto upto-720:right-auto upto-720:bottom-8 upto-720:left-1.5 upto-720:-rotate-3",
+  // a deal's cover: how much off, a round red sticker on its corner
+  offSticker:
+    "absolute -top-2 -right-2 z-3 grid size-[3.35rem] rotate-12 place-items-center rounded-full border-[2.5px] border-line bg-accent font-brand text-[1.1rem] text-on-accent shadow-[2px_2px_0_var(--hard-shadow)] upto-520:size-[2.7rem] upto-520:text-[0.9rem]",
+  // nothing on sale (NoDealsPanel): a tilted manga panel on speed lines,
+  // Kenji and a speech bubble, in the middle of what's left of the page
+  noDealsSpot: "grid min-h-[60svh] place-items-center py-6",
+  noDeals:
+    "relative w-full max-w-[680px] -rotate-[0.6deg] overflow-hidden border-[3px] border-line bg-card px-8 pt-9 pb-8 shadow-[6px_6px_0_var(--hard-shadow)] upto-520:px-5 upto-520:pt-6",
+  noDealsLines:
+    "pointer-events-none absolute inset-0 bg-[repeating-conic-gradient(from_0deg_at_22%_62%,color-mix(in_srgb,var(--line-soft)_70%,transparent)_0deg_2deg,transparent_2deg_10deg)]",
+  noDealsTitle:
+    "relative mb-4 font-brand text-[clamp(2.3rem,7vw,3.6rem)] leading-none tracking-[0.02em] uppercase",
+  noDealsScene:
+    "relative flex items-end gap-4 upto-520:flex-col-reverse upto-520:items-start upto-520:gap-0",
+  noDealsKenji: "block w-[150px] shrink-0 upto-520:ml-2 upto-520:w-[120px]",
+  noDealsBubble:
+    "relative mb-14 flex-1 rounded-[22px] border-[2.5px] border-line bg-paper px-[18px] py-3.5 font-letter text-[1.3rem] leading-[1.3] text-ink before:absolute before:bottom-[18px] before:-left-3 before:size-5 before:rotate-45 before:border-b-[2.5px] before:border-l-[2.5px] before:border-line before:bg-paper before:content-[''] upto-520:mb-3 upto-520:self-stretch upto-520:before:top-auto upto-520:before:-bottom-[11px] upto-520:before:left-12 upto-520:before:rotate-[-45deg]",
+  noDealsButton: "relative mt-5 inline-flex",
   markNext:
     "absolute top-2 right-1.5 z-1 rotate-6 rounded-[3px] border-2 border-line bg-accent px-1.5 font-brand text-[0.85rem] leading-[1.35] tracking-[1px] text-on-accent uppercase upto-720:top-auto upto-720:right-auto upto-720:bottom-8 upto-720:left-1.5 upto-720:-rotate-3",
   // "Not on your shelf" and what finishing the series costs, side by side; the
@@ -498,11 +516,15 @@ export const pricesStyles = {
 
   // ---------- series index ----------
   indexHead: "flex flex-col gap-3",
-  indexControls: "mt-1 flex flex-wrap items-center gap-x-6 gap-y-3",
+  // on a phone the sort fills the row, and the pickers share the next one
+  // edge to edge (their labels said to screen readers only)
+  indexControls:
+    "mt-1 flex flex-wrap items-center gap-x-6 gap-y-3 upto-520:gap-x-2",
   // two inked tabs, the pressed one filled
   segmented:
-    "inline-flex overflow-hidden rounded-ink border-2 border-line [&_button]:min-h-11 [&_button]:bg-card [&_button]:px-4 [&_button]:text-[0.92rem] [&_button]:font-medium [&_button]:text-ink-soft [&_button]:transition-[background-color,color] [&_button]:duration-120 [&_button]:ease-[ease] [&_button]:hover:text-ink [&_button+button]:border-l-2 [&_button+button]:border-line [&_button[aria-pressed=true]]:bg-ink [&_button[aria-pressed=true]]:text-paper",
-  genrePick: "flex items-center gap-2 text-[0.875rem] text-muted [&>div]:w-48",
+    "inline-flex overflow-hidden rounded-ink border-2 border-line upto-520:flex upto-520:w-full upto-520:[&_button]:flex-1 upto-520:[&_button]:px-1.5 upto-520:[&_button]:text-[0.82rem] upto-520:[&_button]:whitespace-nowrap [&_button]:min-h-11 [&_button]:bg-card [&_button]:px-4 [&_button]:text-[0.92rem] [&_button]:font-medium [&_button]:text-ink-soft [&_button]:transition-[background-color,color] [&_button]:duration-120 [&_button]:ease-[ease] [&_button]:hover:text-ink [&_button+button]:border-l-2 [&_button+button]:border-line [&_button[aria-pressed=true]]:bg-ink [&_button[aria-pressed=true]]:text-paper",
+  genrePick:
+    "flex items-center gap-2 text-[0.875rem] text-muted [&>div]:w-48 upto-520:min-w-0 upto-520:flex-1 upto-520:[&>div]:w-full upto-520:[&>label]:sr-only",
   // A to Z: a jump bar, then one block per letter
   letterBar:
     "flex flex-wrap gap-1 [&_a]:grid [&_a]:h-[34px] [&_a]:min-w-[34px] upto-720:[&_a]:h-11 upto-720:[&_a]:min-w-11 [&_a]:place-items-center [&_a]:rounded-[2px] [&_a]:border-[1.5px] [&_a]:border-line-soft [&_a]:font-brand [&_a]:text-[1.1rem] [&_a]:text-ink-soft [&_a]:transition-[border-color,color] [&_a]:duration-120 [&_a]:ease-[ease] [&_a]:hover:border-line [&_a]:hover:text-accent",
