@@ -612,7 +612,7 @@ export async function getVolumePrices(
       ? answeredVolumes(isbn13).catch(() => null)
       : null,
     // when a store last had it new, and who looked: "Hard to find new"
-    priceQueries.getNewSightings([isbn13]).catch(() => new Map()),
+    priceQueries.getNewSightings([isbn13], country).catch(() => new Map()),
   ]);
   // checks saved before a rule changed still get held to it
   const offers = dropUnlikelyNew(stored, usual);
