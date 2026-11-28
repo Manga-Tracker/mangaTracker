@@ -65,6 +65,8 @@ export default function Deals() {
   const [shelf, setShelf] = useState<{
     isbns: Set<string>;
     owned: Set<string>;
+    // the shelf couldn't be read: "On my shelf" says so, not "no deals"
+    failed?: boolean;
   } | null>(null);
   const onShelf = shelf?.isbns ?? null;
 
@@ -93,7 +95,7 @@ export default function Deals() {
       .then(setShelf)
       .catch((e: Error) => {
         if (e.name !== "AbortError")
-          setShelf({ isbns: new Set(), owned: new Set() });
+          setShelf({ isbns: new Set(), owned: new Set(), failed: true });
       });
     return () => controller.abort();
   }, [isSignedIn, shelf]);
@@ -275,9 +277,11 @@ export default function Deals() {
             <Mascot mood="confused" />
           </span>
           <p className={styles.emptyTitle}>
-            {mine && !genre && !kind
-              ? "No deals on your series right now."
-              : "No deals match those choices."}
+            {mine && shelf?.failed
+              ? "Your shelf couldn't load. Try again in a moment."
+              : mine && !genre && !kind
+                ? "No deals on your series right now."
+                : "No deals match those choices."}
           </p>
           <p>Deals change through the day as prices are checked.</p>
           {filtered && (
