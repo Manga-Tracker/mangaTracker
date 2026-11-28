@@ -3,6 +3,7 @@
 // with their state and steps in useListImport.ts and the last screen in
 // ImportDone.tsx. A book app's file (Goodreads, Book Catalogue, a CSV) is
 // BookImport.tsx.
+import { EXPORT_PROMISE } from "../../lib/content/exportPromise";
 import {
   useEffect,
   useState,
@@ -127,6 +128,7 @@ export function ImportPage() {
           ← back to the shelf
         </NavLink>
         <h1 className={styles.title}>Import your list</h1>
+        <p className={styles.stepBody}>{EXPORT_PROMISE}</p>
       </div>
 
       <div

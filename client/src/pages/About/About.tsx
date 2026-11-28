@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { EXPORT_PROMISE } from "../../lib/content/exportPromise";
 import { NavLink } from "react-router";
 import { getPricedCount } from "../../lib/prices";
 import TakeTourButton from "../../components/tour/TakeTourButton";
@@ -138,6 +139,7 @@ export function AboutPage() {
                 Save the last chapter you read, rate what you finish, track what
                 you own.
               </p>
+              <p>{EXPORT_PROMISE}</p>
               <NavLink to="/shelf" className={styles.doesLink} viewTransition>
                 Open my shelf →
               </NavLink>
