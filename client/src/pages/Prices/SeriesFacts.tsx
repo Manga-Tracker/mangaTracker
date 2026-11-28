@@ -17,7 +17,7 @@ export default function SeriesFacts({
 }) {
   return (
     <div className={styles.facts}>
-      <ul className={styles.factRow}>
+      <ul className={`${styles.factRow} empty:hidden`}>
         {info.score != null && (
           <li>
             Rated <Stars info={info} />
@@ -32,6 +32,9 @@ export default function SeriesFacts({
             </a>
           </li>
         )}
+      </ul>
+      {/* the volumes on a line of their own, under the rating */}
+      <ul className={`${styles.factRow} empty:hidden`}>
         {info.volumes != null && (
           <li>
             {/* a manga's count is AniList's, which counts Japan's volumes:
