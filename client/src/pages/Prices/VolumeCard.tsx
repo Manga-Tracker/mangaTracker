@@ -271,7 +271,7 @@ export default function VolumeCard({
 // the app: no store we check has had it new for a while. The browser's own
 // tooltip says so on a hover; screen readers hear it with the card. Beside a
 // "Next" mark on a laptop, it sits to the mark's left
-export function HardFlag({ besideMark }: { besideMark: boolean }) {
+function HardFlag({ besideMark }: { besideMark: boolean }) {
   return (
     <span
       className={`${styles.hardFlag} ${besideMark ? "right-14 upto-720:right-2" : "right-2"}`}

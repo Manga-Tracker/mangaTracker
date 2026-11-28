@@ -111,6 +111,10 @@ export function finishCost(
   };
 }
 
+// an estimate as it's said: to the nearest $10 ("About $580"), its cents
+// would claim a precision it lacks. Every total that rounds, rounds by this
+export const toNearestTen = (cents: number) => Math.round(cents / 1000) * 1000;
+
 export type SeriesCost = {
   // every volume out (a book holding two counts twice here, once in the money)
   volumes: number;
@@ -134,7 +138,7 @@ export function runTotal(cost: SeriesCost | null) {
   if (!cost || cost.estimateCents == null) return null;
   return cost.complete
     ? { cents: cost.estimateCents, exact: true }
-    : { cents: Math.round(cost.estimateCents / 1000) * 1000, exact: false };
+    : { cents: toNearestTen(cost.estimateCents), exact: false };
 }
 
 // the used copies found for a series, added up, and what all of it would
