@@ -146,9 +146,7 @@ export const pricesStyles = {
     "relative mb-14 flex-1 rounded-[22px] border-[2.5px] border-line bg-paper px-[18px] py-3.5 font-letter text-[1.3rem] leading-[1.3] text-ink before:absolute before:bottom-[18px] before:-left-3 before:size-5 before:rotate-45 before:border-b-[2.5px] before:border-l-[2.5px] before:border-line before:bg-paper before:content-[''] upto-520:mb-3 upto-520:self-stretch upto-520:before:top-auto upto-520:before:-bottom-[11px] upto-520:before:left-12 upto-520:before:rotate-[-45deg]",
   noDealsButton: "relative mt-5 inline-flex",
   markNext: `${coverMark} border-line bg-accent! text-on-accent`,
-  // "Not on your shelf" and what finishing the series costs, side by side; the
-  // total wraps under the button on a narrow phone
-  // as wide as what's in it: the tour's ring goes round just that
+  // "Not on your shelf": as wide as what's in it: the tour's ring goes round just that
   toGetRow:
     "mb-3 flex w-fit max-w-full flex-wrap items-center gap-x-3 gap-y-1.5",
   // the home page's four panels for someone new: laid out like a page of
@@ -211,7 +209,7 @@ export const pricesStyles = {
     "tap self-start text-left text-[0.95rem] font-medium text-ink underline decoration-1 underline-offset-3 hover:text-accent",
   vsUnder: "text-[0.8rem] text-ink-soft",
   vsLine:
-    "font-display text-[1.3rem] leading-snug text-ink-soft upto-520:text-[1.15rem] [&_small]:font-body [&_small]:text-[0.8rem] [&_strong]:font-semibold [&_strong]:text-ink [&_strong]:tabular-nums [&_span]:font-body [&_span]:text-[0.85rem] [&_span]:font-semibold",
+    "font-display text-[1.3rem] leading-snug whitespace-nowrap text-ink-soft upto-520:text-[1.05rem] [&_small]:font-body [&_small]:text-[0.8rem] [&_strong]:font-semibold [&_strong]:text-ink [&_strong]:tabular-nums [&_span]:font-body [&_span]:text-[0.85rem] [&_span]:font-semibold",
   // what an edition saves: a red stamp, as "Hard to find" is
   saveStamp:
     "rounded-[2px] border-2 border-line bg-accent px-[0.4rem] font-brand text-[0.85rem] leading-[1.4] tracking-[0.5px] whitespace-nowrap text-on-accent uppercase",
@@ -300,7 +298,7 @@ export const pricesStyles = {
   volumeTitle:
     "text-[clamp(1.9rem,4vw,2.8rem)] leading-[1.05] font-medium tracking-[-0.02em] text-balance wrap-anywhere upto-720:text-[clamp(1.4rem,6vw,1.9rem)]",
   volumeMeta: "text-ink-soft",
-  isbn: "font-mono text-[0.78rem] text-muted upto-520:static",
+  isbn: "font-mono text-[0.78rem] text-muted",
   // the headline price: on a phone the price list right under it says the
   // same with its stamps, so it gives its room to that list instead
   bestLine:
@@ -456,7 +454,7 @@ export const pricesStyles = {
   // cover (the tag, straight there, lets go of it), so it never runs past
   // the screen's edge
   hardTagBubble:
-    "pointer-events-none invisible absolute top-full left-0 z-10 mt-2 w-64 upto-520:inset-x-0 upto-520:w-auto upto-520:rotate-none rotate-2 rounded-[10px] border-2 border-line bg-card px-3 py-2 font-sans text-[0.85rem] leading-[1.45] tracking-normal text-ink normal-case opacity-0 transition-opacity duration-150 group-hover/hard:visible group-hover/hard:opacity-100 group-focus/hard:visible group-focus/hard:opacity-100",
+    "pointer-events-none invisible absolute top-full left-0 z-10 mt-2 w-64 text-left upto-520:inset-x-0 upto-520:w-auto upto-520:rotate-none rotate-2 rounded-[10px] border-2 border-line bg-card px-3 py-2 font-sans text-[0.85rem] leading-[1.45] tracking-normal text-ink normal-case opacity-0 transition-opacity duration-150 group-hover/hard:visible group-hover/hard:opacity-100 group-focus/hard:visible group-focus/hard:opacity-100",
   partOf:
     "text-[0.92rem] text-ink-soft [&_a]:text-ink [&_a]:underline [&_a]:decoration-line-soft [&_a]:underline-offset-3 [&_a]:hover:decoration-current",
   textBtn: `tap text-[0.85rem] text-ink-soft ${softLink} hover:text-ink hover:decoration-current`,

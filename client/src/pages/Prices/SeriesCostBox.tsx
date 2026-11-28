@@ -10,7 +10,7 @@
 // price (lib/finishCost.ts)
 import { NavLink, useLocation } from "react-router";
 import { formatCents, wholeMoney } from "../../lib/prices";
-import { runTotal, type SeriesCost } from "../../lib/finishCost";
+import { runTotal, toNearestTen, type SeriesCost } from "../../lib/finishCost";
 import type { CheaperWords } from "../../lib/finishWays";
 import { pricesStyles as styles } from "./styles";
 
@@ -18,7 +18,7 @@ type Total = { cents: number; exact: boolean };
 
 // a total as it's said: to the cent when exact, else to the nearest $10
 const shownCents = ({ cents, exact }: Total) =>
-  exact ? cents : Math.round(cents / 1000) * 1000;
+  exact ? cents : toNearestTen(cents);
 const money = (total: Total) =>
   total.exact ? formatCents(total.cents) : wholeMoney(shownCents(total));
 
@@ -45,7 +45,15 @@ function Line({ total, kind }: { total: Total | null; kind: "new" | "used" }) {
     <p className={styles.vsLine}>
       {!total.exact && <small>about </small>}
       <strong>{money(total)}</strong>{" "}
-      <span className={kind === "new" ? "text-award-new" : "text-award-market"}>
+      {/* "used": dark on a yellow marker (as the Resold stamp), readable
+          in both themes, where yellow lettering on light paper wasn't */}
+      <span
+        className={
+          kind === "new"
+            ? "text-award-new"
+            : "rounded-[2px] bg-award-market px-1 text-stamp-ink"
+        }
+      >
         {kind}
       </span>
     </p>
@@ -178,11 +186,11 @@ export default function SeriesCostBox({
             )}
           </h2>
           {left != null && (
-            <span
-              className={styles.costLeft}
-              aria-label={`${left} ${left === 1 ? "volume" : "volumes"} to go`}
-            >
-              {left} to go
+            <span className={styles.costLeft}>
+              <span aria-hidden>{left} to go</span>
+              <span className="sr-only">
+                {left} {left === 1 ? "volume" : "volumes"} to go
+              </span>
             </span>
           )}
         </div>

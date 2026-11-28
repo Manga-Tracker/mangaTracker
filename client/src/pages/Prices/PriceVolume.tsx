@@ -279,12 +279,16 @@ export default function PriceVolume() {
               </span>
             )}
             {/* no store we check has had it new for a while: what that means
-                on a hover or a keyboard's focus */}
+                on a hover or a keyboard's focus (a button, so it's reached
+                and named; Escape puts the bubble away) */}
             {hardToFindNew && (
-              <span
+              <button
+                type="button"
                 className={styles.hardTag}
-                tabIndex={0}
                 aria-describedby="hard-to-find-tip"
+                onKeyDown={(e) => {
+                  if (e.key === "Escape") e.currentTarget.blur();
+                }}
               >
                 {HARD_STAMP}
                 <InfoIcon aria-hidden className="size-3.5" />
@@ -303,7 +307,7 @@ export default function PriceVolume() {
                     ),
                   )}
                 </span>
-              </span>
+              </button>
             )}
             <span className={styles.tag}>ISBN-13 {book.isbn13}</span>
           </p>
