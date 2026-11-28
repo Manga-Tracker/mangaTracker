@@ -86,6 +86,13 @@
   /* the shared shelf's "To get" */
   --stamp-get: #f2c9bf;
   --stamp-ink: #1d1a16;
+  /* the loved rating's rainbow (lib/lovedRating.ts RAINBOW), each dark
+     enough to read on the paper */
+  --rainbow-1: #c8402a;
+  --rainbow-2: #c97a00;
+  --rainbow-3: #3f8a3a;
+  --rainbow-4: #2a6db5;
+  --rainbow-5: #7a3d9e;
   /* the shared shelf's invite: yellow paper by day, a dark card edged in it at night */
   --invite-paper: var(--stamp-market);
   --invite-ink: var(--stamp-ink);
@@ -127,6 +134,13 @@
     --stamp-ebook: #9fb0ec;
     --stamp-get: #e59a8b;
     --stamp-ink: #16140f;
+    /* the rainbow, light enough to read on the dark paper
+       (lib/lovedRating.ts RAINBOW_DARK) */
+    --rainbow-1: #e8735d;
+    --rainbow-2: #e6a93a;
+    --rainbow-3: #7cc47a;
+    --rainbow-4: #7fb0ec;
+    --rainbow-5: #c39be0;
     --invite-paper: var(--card);
     --invite-ink: var(--ink);
     --invite-edge: var(--stamp-market);
@@ -169,6 +183,13 @@
   --stamp-ebook: #9fb0ec;
   --stamp-get: #e59a8b;
   --stamp-ink: #16140f;
+  /* the rainbow, light enough to read on the dark paper
+     (lib/lovedRating.ts RAINBOW_DARK) */
+  --rainbow-1: #e8735d;
+  --rainbow-2: #e6a93a;
+  --rainbow-3: #7cc47a;
+  --rainbow-4: #7fb0ec;
+  --rainbow-5: #c39be0;
   --award-new: #6fbf8f;
   --on-award-new: #16140f;
   --award-market: #f2b630;
@@ -3164,11 +3185,11 @@ body:has([data-tour] [aria-haspopup][aria-expanded="true"])
     90deg,
     var(--ink) 0%,
     var(--ink) 35%,
-    #c8402a 42%,
-    #c97a00 46%,
-    #3f8a3a 50%,
-    #2a6db5 54%,
-    #7a3d9e 58%,
+    var(--rainbow-1) 42%,
+    var(--rainbow-2) 46%,
+    var(--rainbow-3) 50%,
+    var(--rainbow-4) 54%,
+    var(--rainbow-5) 58%,
     var(--ink) 65%,
     var(--ink) 100%
   );
