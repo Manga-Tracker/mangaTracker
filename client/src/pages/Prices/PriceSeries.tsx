@@ -7,6 +7,9 @@
 //   SeriesPageParts.tsx  one card of the list, loading and not-found
 //   SetsBox (BoxSets, EditionsBox), OtherEditions, SeriesCostBox, SeriesFacts
 //   AfterAnime/AfterAnimeBar    the way to where the anime leaves off
+import ShelfSpines from "./ShelfSpines";
+import { bookHolding } from "../../lib/ownedStamps";
+import { useRecordedBooks } from "./useRecordedBooks";
 import { cheaperEdition, waysBooksText } from "../../lib/finishWays";
 import { todayOf } from "../../lib/editionNews";
 import GrowOnSight from "../../components/growOnSight/GrowOnSight";
@@ -26,7 +29,7 @@ import {
 import DealsStrip from "../../components/deals/DealsStrip";
 import RangePager from "../../components/rangePager/RangePager";
 import ToReadButton from "../../components/toRead/ToReadButton";
-import { headlineLine, type EditionLine } from "../../lib/editions";
+import { headlineLine, lineFor, type EditionLine } from "../../lib/editions";
 import {
   finishCost,
   lineCost,
@@ -95,6 +98,9 @@ export default function PriceSeries() {
   const series = useSeriesLoad(name, !params.get("name"));
   // the series on their shelf, if it is: which volumes are theirs
   const mine = useShelfMatch(name);
+  // the edition books they've recorded, for the little shelf and the
+  // covers' stamps alike
+  const recordedBooks = useRecordedBooks(mine?.id ?? null);
   // which they buy first, the next or their gaps (Settings, Next in line)
   const nextFor = useNextFor();
   const scannedSets = useBoxSetScan(name, series.key, Boolean(series.data));
@@ -383,12 +389,30 @@ export default function PriceSeries() {
               completeInEnglish={data.completeInEnglish}
             />
           )}
-          <ToReadButton
-            name={info?.name ?? data.name}
-            altNames={info?.altNames}
-            cover={info?.coverUrl ?? null}
-            genres={info?.genres}
-          />
+          {/* on their shelf: a little shelf of it, by the edition on show;
+              else the To read button */}
+          {mine && !mine.planned ? (
+            <ShelfSpines
+              mangaId={mine.id}
+              total={volumes.length}
+              owned={ownedOf(mine)}
+              recorded={recordedBooks}
+              line={
+                onEditions
+                  ? (lineFor(editionLines, askedEdition) ??
+                    editionLines[0] ??
+                    null)
+                  : null
+              }
+            />
+          ) : (
+            <ToReadButton
+              name={info?.name ?? data.name}
+              altNames={info?.altNames}
+              cover={info?.coverUrl ?? null}
+              genres={info?.genres}
+            />
+          )}
         </div>
         {/* beside the title: a whole run in one buy (its box sets), and its
             editions' bigger books, in one box; neither, nothing */}
@@ -574,16 +598,26 @@ export default function PriceSeries() {
                   : undefined
               }
             >
-              {cardsOf(shown).map((card) => (
-                <SeriesVolumeCard
-                  key={card[0]!.volume}
-                  card={card}
-                  mark={markOf(card, mine, next)}
-                  seriesCoverUrl={info?.coverUrl ?? null}
-                  seriesName={info?.name ?? data.name}
-                  lightNovel={named.lightNovel}
-                />
-              ))}
+              {cardsOf(shown).map((card) => {
+                const mark = markOf(card, mine, next);
+                // a volume of theirs inside one of their books says which:
+                // "Yours · Def. 3", not "Yours" as if a single
+                const holder =
+                  card.length === 1 && mark === "yours"
+                    ? bookHolding(card[0]!.volume, recordedBooks)
+                    : null;
+                return (
+                  <SeriesVolumeCard
+                    key={card[0]!.volume}
+                    card={card}
+                    mark={holder ? "in" : mark}
+                    markAs={holder ?? undefined}
+                    seriesCoverUrl={info?.coverUrl ?? null}
+                    seriesName={info?.name ?? data.name}
+                    lightNovel={named.lightNovel}
+                  />
+                );
+              })}
             </ul>
             {app && grownCount < appList.length && (
               <GrowOnSight
@@ -627,6 +661,7 @@ export default function PriceSeries() {
           name={name}
           asked={askedEdition}
           owned={mine ? ownedOf(mine) : []}
+          recorded={recordedBooks}
           onLines={(lines) => setEditions({ name, lines })}
           singles={singles}
           seriesCoverUrl={info?.coverUrl ?? null}

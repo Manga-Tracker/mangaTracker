@@ -13,12 +13,15 @@ import VolumeCard from "./VolumeCard";
 export function SeriesVolumeCard({
   card,
   mark,
+  markAs,
   seriesCoverUrl,
   seriesName,
   lightNovel,
 }: {
   card: Card;
-  mark: "yours" | "next" | undefined;
+  mark: "yours" | "next" | "in" | undefined;
+  // with "in": the book of theirs it's in ("Def. 3", lib/ownedStamps.ts)
+  markAs?: string;
   seriesCoverUrl: string | null;
   seriesName: string;
   // a light novel series: each cover says so (its "Vol. 3" title can't)
@@ -37,6 +40,7 @@ export function SeriesVolumeCard({
           priceCents={first.knownPriceCents}
           subtitle={oneVolumeSubtitle(first)}
           mark={mark}
+          markAs={markAs}
           seriesCoverUrl={seriesCoverUrl}
           seriesName={seriesName}
           lightNovel={lightNovel}

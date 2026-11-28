@@ -4,6 +4,8 @@
 // the whole run costs in them and in singles. One with an ISBN opens its own
 // price page; one the catalog doesn't list is still shown, so the run has no
 // holes.
+import { editionBookMark } from "../../lib/ownedStamps";
+import type { OwnedBook } from "../../lib/books";
 import { inApp } from "../../lib/inApp";
 import VolumeCard from "./VolumeCard";
 import { useEffect, useState } from "react";
@@ -34,6 +36,9 @@ type Props = {
   asked: string | null;
   // the volumes they own, when the series is on their shelf
   owned: number[];
+  // the edition books they've recorded (useRecordedBooks): a book is "Yours"
+  // only when it's theirs as this edition (lib/ownedStamps.ts)
+  recorded?: OwnedBook[];
   // the series' lines, once they're known: the page's heading shows one
   onLines: (lines: EditionLine[]) => void;
   // what all its singles out now cost new, beside what a line's books do
@@ -43,6 +48,7 @@ type Props = {
 };
 
 export default function OtherEditions({
+  recorded = [],
   name,
   asked,
   owned,
@@ -171,7 +177,12 @@ export default function OtherEditions({
                 seriesCoverUrl={seriesCoverUrl}
                 seriesName={name}
                 priceCents={book.knownPriceCents ?? null}
-                mark={have === book.volumes.length ? "yours" : undefined}
+                {...editionBookMark(
+                  book,
+                  have === book.volumes.length,
+                  line,
+                  recorded,
+                )}
                 subtitle={
                   !book.isbn13 && book.knownPriceCents == null
                     ? "not listed yet"

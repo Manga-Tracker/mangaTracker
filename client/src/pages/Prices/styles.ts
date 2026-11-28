@@ -113,6 +113,10 @@ export const pricesStyles = {
   // no store we check has had it new for a while. Its right is set beside it
   hardFlag:
     "absolute top-0 z-2 grid h-[1.45rem] w-[1.05rem] place-items-center rounded-b-[3px] border-[1.5px] border-t-0 border-line bg-accent font-brand text-[1rem] leading-none text-on-accent",
+  // an edition's book whose volumes they have as another edition's or as
+  // singles ("As Definitive"): the "Yours" stamp, quieter
+  markAs:
+    "absolute top-2 right-1.5 z-1 rotate-6 rounded-[3px] border-2 border-line-soft bg-paper px-1.5 font-brand text-[0.85rem] leading-[1.35] tracking-[1px] text-ink-soft uppercase upto-720:top-auto upto-720:right-auto upto-720:bottom-8 upto-720:left-1.5 upto-720:-rotate-3",
   markNext:
     "absolute top-2 right-1.5 z-1 rotate-6 rounded-[3px] border-2 border-line bg-accent px-1.5 font-brand text-[0.85rem] leading-[1.35] tracking-[1px] text-on-accent uppercase upto-720:top-auto upto-720:right-auto upto-720:bottom-8 upto-720:left-1.5 upto-720:-rotate-3",
   // "Not on your shelf" and what finishing the series costs, side by side; the

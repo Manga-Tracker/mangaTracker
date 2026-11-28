@@ -1,0 +1,93 @@
+// A series on their shelf, under its genres on its price page: a little
+// shelf of spines, theirs inked in, and how many volumes that is. Looked at
+// as an edition (the Editions tab), its spines are that edition's books,
+// laid out by the same rules as their shelf (lib/editionShelf.ts slotsOf): a
+// 3-in-1 a wide spine. Only a book of that edition they've recorded is in
+// the accent; volumes they own some other way are plain ink, so a mixed
+// shelf never reads as more of this edition than they have. A click opens
+// the series on their shelf. The app's own is components/prices/OnShelfChip
+import { NavLink } from "react-router";
+import type { OwnedBook } from "../../lib/books";
+import { isSameBook, type EditionLine } from "../../lib/editions";
+import { shareOwned, slotsOf, type Slot } from "../../lib/editionShelf";
+import { todayOf } from "../../lib/editionNews";
+
+// a single volume's spine, and the room between spines, in pixels
+const SPINE = 5;
+const GAP = 2;
+// the inks the spines take in turn, as books on a real shelf differ
+const INKS = ["bg-accent", "bg-ink", "bg-award-market"] as const;
+// spines a little uneven in height, as books are
+const heightOf = (n: number) => 17 + ((n * 7) % 6);
+
+export default function ShelfSpines({
+  mangaId,
+  total,
+  owned,
+  line = null,
+  recorded = [],
+}: {
+  mangaId: number;
+  // the series' volumes in English: the shelf's length
+  total: number;
+  owned: number[];
+  // the edition being looked at, else null for singles
+  line?: EditionLine | null;
+  recorded?: OwnedBook[];
+}) {
+  const slots: Slot[] = line
+    ? slotsOf(line, total, todayOf(), recorded)
+    : Array.from({ length: total }, (_, i) => ({
+        volumes: [i + 1],
+        book: null,
+      }));
+  const isTheirBook = (slot: Slot) =>
+    Boolean(
+      line &&
+      slot.book &&
+      recorded.some((had) => isSameBook(had, line, slot.book!)),
+    );
+  const count = owned.filter((v) => v >= 1 && v <= total).length;
+  const caption = `${count} of ${total} volumes on your shelf`;
+  return (
+    <NavLink
+      to={`/details/${mangaId}`}
+      className="group flex w-fit flex-col gap-1"
+      aria-label={`${caption}. Open it on your shelf`}
+      viewTransition
+    >
+      <span
+        aria-hidden
+        className="flex items-end border-b-2 border-line pb-px"
+        style={{ gap: GAP }}
+      >
+        {slots.map((slot, i) => {
+          const share = shareOwned(slots, owned, i + 1);
+          const ink = line
+            ? isTheirBook(slot)
+              ? "bg-accent"
+              : "bg-ink"
+            : INKS[i % INKS.length];
+          return (
+            <span
+              key={slot.volumes.join("-")}
+              className={`flex flex-col justify-end overflow-hidden ${share === 1 ? ink : "border border-line-soft"}`}
+              style={{
+                width:
+                  slot.volumes.length * SPINE + (slot.volumes.length - 1) * GAP,
+                height: heightOf(i) + (slot.book ? 2 : 0),
+              }}
+            >
+              {share > 0 && share < 1 && (
+                <span className={ink} style={{ height: `${share * 100}%` }} />
+              )}
+            </span>
+          );
+        })}
+      </span>
+      <span className="font-mono text-[0.78rem] text-ink-soft underline-offset-3 group-hover:underline">
+        {caption}
+      </span>
+    </NavLink>
+  );
+}

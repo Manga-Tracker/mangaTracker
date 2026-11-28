@@ -87,6 +87,7 @@ export default function VolumeCard({
   priceCents,
   wasCents,
   mark,
+  markAs,
   holds,
   rating,
   hardToFindNew = false,
@@ -111,7 +112,11 @@ export default function VolumeCard({
   wasCents?: number | null;
   // on a series page, for a series on their shelf: one they own, or the
   // next one they need
-  mark?: "yours" | "next";
+  mark?: "yours" | "next" | "as" | "in";
+  // with "as": how they have its volumes instead, on an edition's book that
+  // isn't theirs as that edition ("Definitive", "singles"); with "in": the
+  // book of theirs a single volume is in ("Def. 3"), "Yours · Def. 3"
+  markAs?: string;
   // no store we check has had it new for a while (lib/hardToFindWords.ts):
   // a red "!" on its cover, and its used price under it in place of a new
   // one
@@ -164,14 +169,20 @@ export default function VolumeCard({
           />
           <Cover url={coverUrl} sizes={CARD_COVER} />
           {(lightNovel || shown.lightNovel) && <LightNovelBand />}
-          {hardToFindNew && mark !== "yours" && (
+          {hardToFindNew && mark !== "yours" && mark !== "in" && (
             <HardFlag besideMark={Boolean(mark)} />
           )}
           {mark && (
             <span
-              className={`card-mark ${mark === "next" ? styles.markNext : styles.markYours}`}
+              className={`card-mark ${mark === "next" ? styles.markNext : mark === "as" ? styles.markAs : styles.markYours}`}
             >
-              {mark === "next" ? "Next" : "Yours"}
+              {mark === "next"
+                ? "Next"
+                : mark === "as"
+                  ? `As ${markAs ?? "singles"}`
+                  : mark === "in"
+                    ? `Yours · ${markAs}`
+                    : "Yours"}
             </span>
           )}
           {rating != null && (
