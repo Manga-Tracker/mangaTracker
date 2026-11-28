@@ -7,7 +7,9 @@
 // free sources only: eBay, and Books-A-Million and Better World Books when
 // set up), marked as a
 // background one so the home page's "recently checked" leaves it out. To buy
-// lists come before shelves. Once every one of those volumes has had a look,
+// lists come before shelves, then the books of the series' editions (an
+// out-of-print VIZBIG only gets a price this way, as nobody opens its
+// page). Once every one of those volumes has had a look,
 // it prices the most popular series' volumes nobody has opened
 // (popularQueue), then keeps priced volumes fresh, the ones people are
 // waiting on first (staleQueue).
@@ -36,6 +38,7 @@ import {
 } from "../prices/service.js";
 import {
   DAY_MS,
+  editionBooks,
   fillSwitchOn,
   neverLooked,
   olderThan,
@@ -78,16 +81,22 @@ export const resetFiller = () => {
 };
 
 // the volumes a country's eBay has never looked at: To buy lists first, then
-// shelves, owned ones before the ones still to get
+// shelves, owned ones before the ones still to get, then the books of the
+// series' editions (fillShared.ts editionBooks)
 export async function fillQueue(
   now = new Date(),
   country: Country = "us",
 ): Promise<string[]> {
-  const [wanted, { owned, missing }] = await Promise.all([
+  const [wanted, { owned, missing }, editions] = await Promise.all([
     toBuyVolumes(now),
     shelfVolumes(now),
+    editionBooks(now).catch(() => []),
   ]);
-  return neverLooked([...wanted, ...owned, ...missing], "ebay", country);
+  return neverLooked(
+    [...wanted, ...owned, ...missing, ...editions],
+    "ebay",
+    country,
+  );
 }
 
 // how many of the most popular series' volumes a queue takes

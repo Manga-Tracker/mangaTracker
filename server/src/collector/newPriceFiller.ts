@@ -30,6 +30,7 @@ import {
 } from "../prices/service.js";
 import {
   fillSwitchOn,
+  editionBooks,
   neverLooked,
   popularVolumes,
   shelfVolumes,
@@ -56,14 +57,19 @@ const tried = triedLately();
 export const resetNewPriceFiller = () => tried.clear();
 
 // the volumes Books-A-Million has never been asked about: To buy lists,
-// then still to buy, then owned, then the popular series'. Database only
+// then still to buy, then owned, then the books of the series' editions,
+// then the popular series'. Database only
 export async function newPriceQueue(now = new Date()): Promise<string[]> {
-  const [wanted, { owned, missing }, popular] = await Promise.all([
+  const [wanted, { owned, missing }, popular, editions] = await Promise.all([
     toBuyVolumes(now),
     shelfVolumes(now),
     popularVolumes(now).catch(() => []),
+    editionBooks(now).catch(() => []),
   ]);
-  return neverLooked([...wanted, ...missing, ...owned, ...popular], SOURCE);
+  return neverLooked(
+    [...wanted, ...missing, ...owned, ...editions, ...popular],
+    SOURCE,
+  );
 }
 
 // one run: up to A_RUN waiting volumes, while today's share and CJ's own

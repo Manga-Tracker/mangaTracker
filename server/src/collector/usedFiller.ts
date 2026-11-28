@@ -23,6 +23,7 @@ import { checkAlone, getOrCreateBook } from "../prices/service.js";
 import type { Offer } from "../prices/types.js";
 import {
   fillSwitchOn,
+  editionBooks,
   neverLooked,
   shelfVolumes,
   startEvery,
@@ -40,13 +41,16 @@ const REQUEST_TIMEOUT_MS = 30_000;
 export const usedFillerOn = () => fillSwitchOn() && betterWorldBooks.enabled();
 
 // the volumes Better World Books has never been asked about: To buy lists
-// first, then shelves, owned ones before the ones still to get. Database only
+// first, then shelves, owned ones before the ones still to get, then the
+// books of the series' editions (an out-of-print one is often only to be
+// had used). Database only
 export async function usedQueue(now = new Date()): Promise<string[]> {
-  const [wanted, { owned, missing }] = await Promise.all([
+  const [wanted, { owned, missing }, editions] = await Promise.all([
     toBuyVolumes(now),
     shelfVolumes(now),
+    editionBooks(now).catch(() => []),
   ]);
-  return neverLooked([...wanted, ...owned, ...missing], SOURCE);
+  return neverLooked([...wanted, ...owned, ...missing, ...editions], SOURCE);
 }
 
 // saves one volume's answer the way a background check does ("fill": the

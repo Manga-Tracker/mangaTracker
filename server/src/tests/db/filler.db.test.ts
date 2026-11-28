@@ -11,11 +11,12 @@ import {
   resetFiller,
   staleQueue,
 } from "../../collector/filler.js";
+import { finalKey } from "../../prices/seriesCache.js";
 import { forgetKnownVolumes } from "../../prices/service.js";
 import priceQueries from "../../models/priceQueries.js";
 import userQueries from "../../models/userQueries.js";
 import { budgetLabel, resetEbaySync } from "../../prices/providers/ebay.js";
-import { volumesKey } from "../../prices/volumesKey.js";
+import { editionsKey, volumesKey } from "../../prices/volumesKey.js";
 import { closeDb, emptyDb, prisma } from "./testDb.js";
 
 const SERIES = "Zzfiller Test Series";
@@ -67,7 +68,9 @@ const saved = {
 };
 const clean = async () => {
   await prisma.seriesVolumes.deleteMany({
-    where: { key: volumesKey(SERIES) },
+    where: {
+      key: { in: [volumesKey(SERIES), editionsKey(SERIES), finalKey(SERIES)] },
+    },
   });
   await prisma.book.deleteMany({
     where: { isbn13: { in: [1, 2, 3, 4, 5, 6, 7, 9].map(ISBN) } },
@@ -121,6 +124,43 @@ test("a volume on someone's To buy list goes before the shelves", async () => {
   });
   await prisma.toBuy.create({ data: { userId: reader.id, isbn13: ISBN(3) } });
   expect(await fillQueue()).toEqual([ISBN(3), ISBN(2), ISBN(1)]);
+});
+
+test("an edition's books come after the shelves, once its series' list is final", async () => {
+  const line = (isbns: string[]) => [
+    {
+      key: "vizbig",
+      kind: "omnibus",
+      label: "VIZBIG",
+      books: isbns.map((isbn13, i) => ({
+        number: i + 1,
+        volumes: [i * 3 + 1, i * 3 + 2, i * 3 + 3],
+        isbn13,
+        title: null,
+        listed: true,
+      })),
+    },
+  ];
+  // its edition lines, but no final list yet: an omnibus row could pass for
+  // a volume (fillShared.ts editionBooks), so they wait
+  await prisma.seriesVolumes.create({
+    data: {
+      key: editionsKey(SERIES),
+      volumes: line(["9781999999200", ISBN(1)]),
+    },
+  });
+  expect(await fillQueue()).toEqual([ISBN(2), ISBN(1), ISBN(3)]);
+  // the page built its final list: its edition books join, after the
+  // shelves, and a book already queued isn't queued twice
+  await prisma.seriesVolumes.create({
+    data: { key: finalKey(SERIES), volumes: [book(1), book(2), book(3)] },
+  });
+  expect(await fillQueue()).toEqual([
+    ISBN(2),
+    ISBN(1),
+    ISBN(3),
+    "9781999999200",
+  ]);
 });
 
 test("each run prices one volume as a page visit would, then moves on", async () => {

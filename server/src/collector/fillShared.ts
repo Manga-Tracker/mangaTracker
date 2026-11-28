@@ -12,8 +12,8 @@
 // lately, and the timer that runs a job.
 //
 // Whose volumes come first, in every job: the ones on a To buy list (someone
-// is about to buy them), then shelves, then the popular series, then the
-// rest.
+// is about to buy them), then shelves, then the books of the series'
+// editions (editionBooks), then the popular series, then the rest.
 import { asBackground, inBackground } from "../prices/callLog.js";
 import config from "../config/config.js";
 import { tablesOf, type Country } from "../models/priceTables.js";
@@ -25,6 +25,9 @@ import {
 } from "../prices/service.js";
 import { listKnownSeries } from "../prices/sources/anilist.js";
 import { slugify } from "../prices/stores/match.js";
+import { editionsKey } from "../prices/volumesKey.js";
+import { FINAL } from "../prices/seriesCache.js";
+import type { EditionLine } from "../prices/editionLines.js";
 import { isOut, ownedSet, releaseDay } from "./shelfMath.js";
 import { shelfSeries } from "./shelfSeries.js";
 
@@ -240,4 +243,70 @@ export function startEvery(
   const timer = setInterval(safely, everyMs);
   timer.unref();
   return timer;
+}
+
+// The books of every series' editions (Deluxe, Definitive, VIZBIG...), as
+// the edition job saved their lines (editionFiller.ts): the series on
+// readers' shelves first, then the most popular, then the rest. Out now,
+// with an ISBN. Without this no job ever priced them: an out-of-print
+// VIZBIG had no price until someone happened to open its page, so the cost
+// box couldn't weigh it against singles. The jobs only take the ones their
+// store was never asked about (neverLooked). Database only
+//
+// Only a series with its final volume list saved (seriesService.ts
+// saveFinalList): pricing a book saves its row, and every row's title feeds
+// knownVolumesBySeries, which files "One Piece (Omnibus Edition), Vol. 1"
+// under One Piece. A series with a final list ignores such rows (they
+// aren't its volumes); one without would count an omnibus as its vol. 1
+const EDITION_BOOKS = 1000;
+const sharedEditions = sharedByJobs(() => readEditionBooks(new Date()));
+export const editionBooks = (now = new Date()) =>
+  inBackground() ? sharedEditions() : readEditionBooks(now);
+
+async function readEditionBooks(now: Date) {
+  const [rows, finals, everySeries, shelved] = await Promise.all([
+    prisma.seriesVolumes.findMany({
+      where: { key: { endsWith: ":editions" } },
+      select: { key: true, volumes: true },
+    }),
+    prisma.seriesVolumes.findMany({
+      where: { key: { endsWith: FINAL } },
+      select: { key: true },
+    }),
+    knownSeries(),
+    prisma.manga.findMany({
+      where: { userId: { not: null } },
+      select: { name: true },
+      distinct: ["name"],
+    }),
+  ]);
+  const onShelf = new Set(shelved.map((m) => slugify(m.name)));
+  // each series' place: on a shelf first, then by popularity
+  const rank = new Map<string, number>();
+  for (const series of everySeries)
+    rank.set(
+      editionsKey(series.name),
+      (onShelf.has(slugify(series.name)) ? 0 : 1e6) +
+        (series.popularityRank ?? 5e5),
+    );
+  const today = now.toISOString().slice(0, 10);
+  const isbns: string[] = [];
+  const ordered = [...rows].sort(
+    (a, b) => (rank.get(a.key) ?? 2e6) - (rank.get(b.key) ?? 2e6),
+  );
+  const settled = new Set(finals.map((row) => row.key));
+  for (const row of ordered) {
+    if (!settled.has(row.key.slice(0, -":editions".length) + FINAL)) continue;
+    const lines = row.volumes as unknown as EditionLine[];
+    if (!Array.isArray(lines)) continue;
+    for (const line of lines)
+      for (const book of line.books ?? [])
+        if (
+          book.isbn13 &&
+          (!book.published || book.published.slice(0, 10) <= today)
+        )
+          isbns.push(book.isbn13.trim());
+    if (isbns.length >= EDITION_BOOKS) break;
+  }
+  return [...new Set(isbns)].slice(0, EDITION_BOOKS);
 }
