@@ -120,3 +120,25 @@ test("chapters are said whole: a volume starting part way through one rounds up"
   expect(chaptersOutText({ from: 72, to: 74.5 })).toBe("Ch. 72–74 are out");
   expect(chaptersOutText({ from: 1128, to: 1128 })).toBe("Ch. 1,128 is out");
 });
+
+test("nothing backwards and nothing claimed out that isn't", () => {
+  // a volume of only a part chapter: just where it starts
+  expect(chaptersText({ from: 66.2, to: 65.7 })).toBe("ch. 67");
+  // only an extra (ch. 66.5) out past the newest volume, ending at 66
+  expect(chaptersOutText({ from: 67, to: 66.5 })).toBeNull();
+});
+
+test("a book whose last volume's chapters aren't known is named without them", () => {
+  const editionPlace = {
+    label: "VIZBIG",
+    read: null,
+    owned: null,
+    books: [[4, 5, 6]],
+    bookNumbers: [2],
+  };
+  const answer = found(4, 6, 4);
+  // vol. 6 not known
+  answer.chapterRanges = [range(4), range(5)];
+  const { rows } = chapterShelf(reader({ bookmark: 40, editionPlace }), answer);
+  expect(rows[0]).toMatchObject({ label: "VIZBIG 2", chapters: null });
+});

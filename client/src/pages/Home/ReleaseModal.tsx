@@ -73,21 +73,31 @@ export default function ReleaseModal({
   // theirs where the chapter list can't say which volume holds them (said
   // so, never guessed)
   let out: { word: string; text: string } | null = null;
-  if (pastEnglish)
-    out = { word: "Not in a volume yet", text: chaptersOutText(pastEnglish) };
-  else if (byChapter && !books.length && found.nextChapter != null)
+  const outText = pastEnglish
+    ? chaptersOutText(pastEnglish)
+    : byChapter && !books.length && found.nextChapter != null
+      ? chaptersOutText({
+          from: found.nextChapter,
+          to: found.latestChapter ?? found.nextChapter,
+        })
+      : null;
+  // (only a part chapter out: no card, nothing whole to read)
+  if (outText)
     out = {
-      word: "Volume not known yet",
-      text: chaptersOutText({
-        from: found.nextChapter,
-        to: found.latestChapter ?? found.nextChapter,
-      }),
+      word: pastEnglish ? "Not in a volume yet" : "Volume not known yet",
+      text: outText,
     };
-  let title = `${manga.name}: ${volumes.length} ${volumes.length === 1 ? "volume" : "volumes"} behind`;
+  // "On your shelf" over what they own; a reader's place otherwise ("Read
+  // up to vol. 5" isn't anything on a shelf)
+  const markWord =
+    !byChapter && /^You (own|have)\b/.test(place ?? "")
+      ? "On your shelf"
+      : "You're here";
+  let title = `${manga.name}: ${volumes.length} ${volumes.length === 1 ? "volume" : "volumes"} to get`;
   if (byChapter)
     title = `${manga.name}: ch. ${count(found.nextChapter ?? 0)} next`;
   else if (edition)
-    title = `${manga.name}: ${editionBooks.length} ${editionBooks.length === 1 ? "book" : "books"} behind`;
+    title = `${manga.name}: ${editionBooks.length} ${editionBooks.length === 1 ? "book" : "books"} to get`;
 
   return (
     <dialog
@@ -120,9 +130,7 @@ export default function ReleaseModal({
           <li className={styles.modalYours}>
             <span className={styles.modalMark}>
               {/* a reader's place; a collector's shelf */}
-              <span className={styles.modalMarkWord}>
-                {byChapter ? "You're here" : "On your shelf"}
-              </span>
+              <span className={styles.modalMarkWord}>{markWord}</span>
               <span className={styles.modalMarkText}>
                 <KeepRanges text={place} />
               </span>

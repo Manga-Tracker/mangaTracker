@@ -69,17 +69,19 @@ export default function SignInPage() {
     if (!appleDone) return;
     // the server says whether Apple's sign-in took, not the address: a
     // link to ?apple=done alone signs nobody in, nor clears their import
+    const onward = () =>
+      navigater(afterSignIn(params), { replace: true, viewTransition: true });
     void apiFetch("/api/auth/me")
       .then((res) => {
         if (res.ok) {
           signedIn();
-          navigater(afterSignIn(params), {
-            replace: true,
-            viewTransition: true,
-          });
-        } else navigater("/signin", { replace: true });
+          onward();
+        } else if (res.status === 401) navigater("/signin", { replace: true });
+        // a server hiccup says nothing either way: asked again as at
+        // start-up (only a 401 is signed out), and on they go
+        else void useAuth.getState().check().then(onward);
       })
-      .catch(() => navigater("/signin", { replace: true }));
+      .catch(() => void useAuth.getState().check().then(onward));
     // once, on arriving; the address decides
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [appleDone]);

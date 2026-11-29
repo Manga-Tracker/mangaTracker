@@ -56,8 +56,10 @@ function editionBooksOf(m: Reader) {
 function chaptersOver(volumes: number[], ranges: Map<number, Range>) {
   const first = ranges.get(Math.min(...volumes));
   const last = ranges.get(Math.max(...volumes));
-  if (!first) return null;
-  return { from: first.from, to: last?.to ?? null };
+  // either end not known: named without chapters, never "ch. 300 on" for a
+  // book that ends (a last volume's own end may be open: the newest)
+  if (!first || !last) return null;
+  return { from: first.from, to: last.to };
 }
 
 export function chapterShelf(

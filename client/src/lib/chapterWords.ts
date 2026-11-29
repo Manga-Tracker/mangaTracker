@@ -13,7 +13,8 @@ export const chaptersText = (range: ChapterRange) => {
   const from = Math.ceil(range.from);
   if (range.to == null) return `ch. ${from} on`;
   const to = Math.ceil(range.to);
-  return from === to ? `ch. ${from}` : `ch. ${from}–${to}`;
+  // (a volume of only a part chapter: just where it starts)
+  return to <= from ? `ch. ${from}` : `ch. ${from}–${to}`;
 };
 
 // reading by the chapter, with no books and no volume read: their place is a
@@ -34,7 +35,10 @@ export const readsByChapterOnly = (m: {
 export function chaptersOutText(range: { from: number; to: number }) {
   const n = (x: number) => x.toLocaleString("en-US");
   const from = Math.ceil(range.from);
-  const to = Math.max(from, Math.floor(range.to));
+  const to = Math.floor(range.to);
+  // only a part chapter out past the books (an extra, ch. 66.5): no whole
+  // chapter is, so nothing is said
+  if (to < from) return null;
   return from === to
     ? `Ch. ${n(from)} is out`
     : `Ch. ${n(from)}–${n(to)} are out`;

@@ -147,7 +147,7 @@ const CHOICES = [
   {
     name: "Only series I'm nearly caught up on",
     note: "You pick how close.",
-    shows: "Nothing yet: you're 8 behind.",
+    shows: "Nothing yet: 8 volumes to get first.",
   },
 ];
 
