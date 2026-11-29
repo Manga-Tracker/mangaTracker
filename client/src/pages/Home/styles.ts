@@ -168,12 +168,13 @@ export const homeStyles = {
   // dashed and quiet
   modalOut:
     "my-3 flex shrink-0 flex-col gap-0.5 rounded-[4px] border-[1.5px] border-dashed border-line-soft px-3 py-2.5",
-  // a row's stamps: theirs, and the one to read next (as on covers)
+  // a row's stamps, big enough to read at a glance: the one to read next
+  // in red with a sticker's shadow, theirs in solid ink
   modalStamps: "flex shrink-0 items-center gap-1.5",
   modalStamp:
-    "rounded-[2px] border-[1.5px] border-line bg-card px-1 font-brand text-[0.72rem] leading-[1.4] tracking-[0.5px] text-ink uppercase",
+    "rounded-[3px] border-2 border-line bg-ink px-1.5 font-brand text-[0.85rem] leading-[1.35] tracking-[0.5px] text-paper uppercase",
   modalStampNext:
-    "rounded-[2px] border-[1.5px] border-line bg-accent px-1 font-brand text-[0.72rem] leading-[1.4] tracking-[0.5px] text-on-accent uppercase",
+    "rounded-[3px] border-2 border-line bg-accent px-1.5 font-brand text-[0.85rem] leading-[1.35] tracking-[0.5px] text-on-accent uppercase shadow-[2px_2px_0_var(--line)]",
   // chapters out that no English volume holds yet: said beside where they
   // are, a shade stronger
   modalNote:
