@@ -201,6 +201,7 @@ test("the title: the first that fits, naming their own series", () => {
     lastVolume: books * 3,
     inside: books * 3,
     isbn13: null,
+    covers: [],
   });
   expect(
     titleOf(
