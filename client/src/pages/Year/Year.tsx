@@ -22,7 +22,7 @@ import { NavLink, useParams } from "react-router";
 import SeriesPicture from "../../components/cover/SeriesPicture";
 import Mascot from "../../components/mascot/Mascot";
 import { getJson } from "../../lib/api";
-import { getAccount } from "../../lib/account";
+import { getAccount, saveAccount } from "../../lib/account";
 import { orOffline } from "../../lib/offline";
 import { usePrivatePage } from "../../lib/seo";
 import {
@@ -51,6 +51,10 @@ import {
 import { stripOf } from "./yearData";
 import ShareYear from "./ShareYear";
 import { yearStyles as styles } from "./styles";
+
+// their year's page on their shared shelf's link
+const yearLink = (shareCode: string, year: number) =>
+  `${location.origin}/u/${encodeURIComponent(shareCode)}/year/${year}`;
 
 // a fresh page for each year: one year's error or cards never carry over
 // to the next
@@ -98,11 +102,15 @@ function YearPage() {
       <YearCards
         year={year}
         share
-        link={
-          shareCode
-            ? `${location.origin}/u/${encodeURIComponent(shareCode)}/year/${year.year}`
-            : null
-        }
+        link={shareCode ? yearLink(shareCode, year.year) : null}
+        // asked first in the share sheet: their shelf (and year) go public
+        onShareOn={async () => {
+          const account = await saveAccount({ shareEnabled: true });
+          setShareCode(account.shareCode);
+          return account.shareCode
+            ? yearLink(account.shareCode, year.year)
+            : null;
+        }}
       />
     </article>
   );
@@ -114,12 +122,15 @@ export function YearCards({
   year,
   share = false,
   link = null,
+  onShareOn,
   whose = "Your",
 }: {
   year: YearInManga;
   share?: boolean;
   // their shared year page's address (null: their shelf isn't shared)
   link?: string | null;
+  // turns their shelf sharing on; the link, once it's shared
+  onShareOn?: () => Promise<string | null>;
   whose?: string;
 }) {
   const c = year.collector;
@@ -407,7 +418,7 @@ export function YearCards({
       )}
 
       {share && !emptyYear(year) && (
-        <ShareYear year={year} ink={next()} link={link} />
+        <ShareYear year={year} ink={next()} link={link} onShareOn={onShareOn} />
       )}
     </div>
   );

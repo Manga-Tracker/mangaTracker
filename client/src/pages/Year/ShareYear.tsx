@@ -4,7 +4,6 @@
 // shelf's link; with it off, the panel leads to the switch). Native dialogs bring their own focus
 // trap, Escape and backdrop.
 import { useEffect, useRef, useState, type ReactNode } from "react";
-import { useNavigate } from "react-router";
 import { handPicture } from "../../lib/picture";
 import type { YearInManga } from "../../lib/year";
 import { Card, Narration, Stamp } from "./yearParts";
@@ -72,24 +71,40 @@ export default function ShareYear({
   year,
   ink,
   link = null,
+  onShareOn,
 }: {
   year: YearInManga;
   ink: number;
   // the address of their shared year page; null while it isn't shared
   link?: string | null;
+  // turns their shelf sharing on, once they say yes; the link after
+  onShareOn?: () => Promise<string | null>;
 }) {
   const cover = useCover(year);
-  const navigate = useNavigate();
   const [preview, setPreview] = useState(false);
   const [sheet, setSheet] = useState(false);
   const fileName = `my-${year.year}-in-manga.png`;
   const shareCover = () => {
     if (cover) void handPicture(cover.blob, fileName);
   };
-  const shareLink = () => {
-    if (!link) return;
-    if (navigator.share) void navigator.share({ url: link }).catch(() => {});
-    else void navigator.clipboard?.writeText(link);
+  const shareLink = (url: string) => {
+    if (navigator.share) void navigator.share({ url }).catch(() => {});
+    else void navigator.clipboard?.writeText(url);
+  };
+  // their shelf isn't shared: asked once, in the sheet, before it goes public
+  const [asking, setAsking] = useState(false);
+  const [turning, setTurning] = useState(false);
+  const [failed, setFailed] = useState(false);
+  const shareOn = async () => {
+    if (!onShareOn) return;
+    setTurning(true);
+    setFailed(false);
+    const url = await onShareOn().catch(() => null);
+    setTurning(false);
+    if (!url) return setFailed(true);
+    setAsking(false);
+    setSheet(false);
+    shareLink(url);
   };
 
   return (
@@ -159,65 +174,98 @@ export default function ShareYear({
 
       <Dialog
         open={sheet}
-        onClose={() => setSheet(false)}
+        onClose={() => {
+          setSheet(false);
+          setAsking(false);
+        }}
         label="Share your year"
         className={styles.sheetDialog}
       >
         <h2 className={styles.sheetTitle}>Share your year</h2>
-        <div className="flex gap-3">
-          <SharePanel
-            ink="#f8d46b"
-            tilt={-1.5}
-            stamp="Story"
-            title="Post the cover"
-            line="Sized for your story"
-            onClick={() => {
-              setSheet(false);
-              shareCover();
-            }}
-          >
-            {cover && (
-              <img
-                src={cover.url}
-                alt=""
-                className="w-16 -rotate-[5deg] border-[2px] border-[var(--stamp-ink)]"
-              />
+        {asking ? (
+          // the one thing to know before their shelf goes public
+          <div className="flex flex-col gap-3">
+            <p className="text-[1rem] leading-[1.45]">
+              Share your shelf and your year? Anyone with the link can see them.
+              You can turn it off in Settings.
+            </p>
+            {failed && (
+              <p className="font-medium text-accent" role="alert">
+                Couldn't turn sharing on. Try again.
+              </p>
             )}
-          </SharePanel>
-          <SharePanel
-            ink="#cdd6fb"
-            tilt={1.5}
-            stamp="Link"
-            title="Share the whole page"
-            // not shared yet: the switch is in Settings, Profile
-            line={
-              link ? "The full brag, every card" : "Turn on shelf sharing first"
-            }
-            onClick={() => {
-              setSheet(false);
-              if (link) shareLink();
-              else void navigate("/settings/profile");
-            }}
-          >
-            {/* the page in miniature: its cards stacked, a little crooked */}
-            <span className="flex h-[7rem] w-[4.4rem] flex-col justify-center">
-              {["#f8d46b", "#bfe6c8", "#cdd6fb", "#f2c9bf"].map((c, i) => (
-                <span
-                  key={c}
-                  className={styles.miniCard}
-                  style={{
-                    background: c,
-                    marginTop: i ? "-0.4rem" : 0,
-                    rotate: `${[-4, 3, -2, 4][i]}deg`,
-                  }}
-                >
-                  <span className="block h-[3px] w-8 rounded-full bg-[var(--stamp-ink)]" />
-                  <span className="block h-[3px] w-12 rounded-full bg-[var(--stamp-ink)] opacity-40" />
-                </span>
-              ))}
-            </span>
-          </SharePanel>
-        </div>
+            <div className="flex gap-2">
+              <button
+                type="button"
+                className="btn btn-secondary flex-1"
+                onClick={() => setAsking(false)}
+              >
+                Not now
+              </button>
+              <button
+                type="button"
+                className="btn btn-primary flex-1"
+                disabled={turning}
+                onClick={() => void shareOn()}
+              >
+                {turning ? "Sharing…" : "Share"}
+              </button>
+            </div>
+          </div>
+        ) : (
+          <div className="flex gap-3">
+            <SharePanel
+              ink="#f8d46b"
+              tilt={-1.5}
+              stamp="Story"
+              title="Post the cover"
+              line="Sized for your story"
+              onClick={() => {
+                setSheet(false);
+                shareCover();
+              }}
+            >
+              {cover && (
+                <img
+                  src={cover.url}
+                  alt=""
+                  className="w-16 -rotate-[5deg] border-[2px] border-[var(--stamp-ink)]"
+                />
+              )}
+            </SharePanel>
+            <SharePanel
+              ink="#cdd6fb"
+              tilt={1.5}
+              stamp="Link"
+              title="Share the whole page"
+              line="The full brag, every card"
+              onClick={() => {
+                // not shared yet: asked first, right here
+                if (!link) return setAsking(true);
+                setSheet(false);
+                shareLink(link);
+              }}
+            >
+              {/* the page in miniature: its cards stacked, a little crooked */}
+              <span className="flex h-[7rem] w-[4.4rem] flex-col justify-center">
+                {["#f8d46b", "#bfe6c8", "#cdd6fb", "#f2c9bf"].map((c, i) => (
+                  <span
+                    key={c}
+                    className={styles.miniCard}
+                    style={{
+                      background: c,
+                      marginTop: i ? "-0.4rem" : 0,
+                      rotate: `${[-4, 3, -2, 4][i]}deg`,
+                    }}
+                  >
+                    <span className="block h-[3px] w-8 rounded-full bg-[var(--stamp-ink)]" />
+                    <span className="block h-[3px] w-12 rounded-full bg-[var(--stamp-ink)] opacity-40" />
+                  </span>
+                ))}
+              </span>
+            </SharePanel>
+          </div>
+        )}
       </Dialog>
     </Card>
   );
