@@ -72,11 +72,13 @@ export const shareStyles = {
   pictureStamp: "tap stamp-button",
 
   // the shelf in a few numbers: small boxes, then the genre bar and its key
-  numbers: "flex flex-col gap-2.5",
+  // the facts, the bar and its key in one quiet dashed box (the app's too)
+  numbers:
+    "flex flex-col gap-2.5 border-[1.5px] border-dashed border-line-soft px-4 py-3",
   // a word with no spaces (a 100-letter genre) breaks rather than widening the page
-  brag: "flex flex-wrap gap-1.5 text-[0.84rem] text-ink-soft [&>li]:max-w-full [&>li]:wrap-anywhere [&>li]:border-[1.5px] [&>li]:border-line [&>li]:bg-card [&>li]:px-2 [&>li]:py-0.5 [&_b]:font-semibold [&_b]:text-ink",
+  brag: "flex flex-col gap-0.5 text-[0.9rem] text-ink-soft [&>li]:max-w-full [&>li]:wrap-anywhere [&_b]:font-semibold [&_b]:text-ink",
   genreBar:
-    "flex h-3 max-w-[32rem] border-[1.5px] border-line [&>span]:block [&>span]:basis-0",
+    "flex h-3 border-[1.5px] border-line [&>span]:block [&>span]:basis-0",
   genreKey:
     "flex flex-wrap gap-x-4 gap-y-1 font-mono text-[0.72rem] text-muted [&>li]:max-w-full [&>li]:wrap-anywhere [&>li]:flex [&>li]:items-center [&>li]:gap-1.5 [&_span]:block [&_span]:size-2",
 
@@ -112,7 +114,7 @@ export const shareStyles = {
   tabOn:
     "tap flex w-[11rem] min-w-0 shrink upto-720:w-auto upto-720:flex-1 cursor-pointer flex-col items-center gap-1 border-[1.5px] border-line bg-(--tone) px-1 pt-2 pb-1.5 text-(--stamp-ink) -translate-y-0.5 -rotate-1 shadow-[3px_3px_0_var(--hard-shadow)] transition-[translate,rotate,box-shadow,background-color] duration-150 ease-ink focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent focus-visible:outline-dashed",
   tabName:
-    "font-brand text-[1.3rem] leading-none font-normal tracking-[0.03em] uppercase upto-520:text-[1.05rem]",
+    "font-brand text-[1.3rem] leading-none font-normal tracking-[0.03em] uppercase upto-520:text-[0.95rem]",
   tabCount: "font-mono text-[0.74rem] leading-none",
 
   // "To get": a row that is one link to the next volume's prices
@@ -204,8 +206,9 @@ export const shareStyles = {
   rowTapMe:
     "pointer-events-none absolute top-1/2 right-2 z-[1] -translate-y-1/2 -rotate-6 bg-accent px-2 py-0.5 font-brand text-[1rem] leading-[1.3] tracking-[0.06em] text-on-accent shadow-[2px_2px_0_var(--hard-shadow)] animate-drop",
   // "Top pick" with its star: in a row's last line, and on a cover's corner
-  topStamp:
-    "inline-flex shrink-0 -rotate-2 items-center gap-1 bg-accent px-1.5 pt-0.5 font-brand text-[0.82rem] leading-[1.3] tracking-[0.05em] text-on-accent uppercase shadow-[1.5px_1.5px_0_var(--hard-shadow)] [&_svg]:size-2.5",
+  // on a row's small cover: the stamp at its corner, sized for it
+  topStampOnRow:
+    "absolute -top-1.5 -left-2 inline-flex -rotate-6 items-center gap-0.5 bg-accent px-1 pt-0.5 font-brand text-[0.7rem] leading-[1.3] tracking-[0.05em] whitespace-nowrap text-on-accent uppercase shadow-[1.5px_1.5px_0_var(--hard-shadow)] [&_svg]:size-2",
   topStampOnCover:
     "absolute top-2 left-1.5 inline-flex -rotate-3 items-center gap-1 bg-accent px-1.5 pt-0.5 font-brand text-[0.9rem] leading-[1.3] tracking-[0.05em] text-on-accent uppercase shadow-[2px_2px_0_var(--hard-shadow)] [&_svg]:size-3",
 

@@ -263,6 +263,14 @@ export const TrashIcon = (props: IconProps) => (
   </svg>
 );
 
+// writing something new: a pencil (a name changed in place)
+export const PencilIcon = (props: IconProps) => (
+  <svg {...base} {...props}>
+    <path d="M4 20h4L19 9a2.8 2.8 0 0 0-4-4L4 16v4Z" />
+    <path d="m13.5 6.5 4 4" />
+  </svg>
+);
+
 // a book coming back: an arrow turning home
 export const ReturnIcon = (props: IconProps) => (
   <svg {...base} {...props}>

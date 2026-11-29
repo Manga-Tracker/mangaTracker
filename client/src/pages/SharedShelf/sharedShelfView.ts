@@ -1,12 +1,13 @@
-// How a visitor looks at a shared shelf: its tabs (the three reading
-// statuses, and what to get next), the orders it can be put in, and compact
+// How a visitor looks at a shared shelf: its tabs (all of it, the three
+// reading statuses, and what to get next), the orders it can be put in, and compact
 // rows or covers (kept on their device).
 import { readLocal } from "../../lib/prefs";
 import { ownedCountOf, type SharedManga } from "./shareParts";
 
 export const SECTIONS = ["Reading", "Finished", "To read"] as const;
-// the tabs: each status, then the next volume to get for each series
-export const TABS = [...SECTIONS, "To get"] as const;
+// the tabs: the whole shelf first (a collection is looked at whole), each
+// status, then the next volume to get for each series
+export const TABS = ["All", ...SECTIONS, "To get"] as const;
 export type Tab = (typeof TABS)[number];
 
 export const SORTS = {

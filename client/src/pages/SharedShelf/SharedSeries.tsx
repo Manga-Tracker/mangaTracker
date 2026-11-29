@@ -10,6 +10,7 @@ import { SeriesCover } from "./SeriesSheet";
 import {
   ownedVolumesOf,
   shelfOf,
+  toneOf,
   volumeRanges,
   type SharedManga,
 } from "./shareParts";
@@ -52,9 +53,11 @@ function QuickAdd({ m, onAdded }: { m: SharedManga; onAdded: () => void }) {
 // "Top pick", with a star: on a series its owner put at the top of their
 // shelf (TopPick.tsx), so a visitor can tell it's one of their favourites
 // wherever it turns up in the lists
-function TopPickStamp({ onCover = false }: { onCover?: boolean }) {
+function TopPickStamp({ on = "cover" }: { on?: "cover" | "row" }) {
   return (
-    <span className={onCover ? styles.topStampOnCover : styles.topStamp}>
+    <span
+      className={on === "cover" ? styles.topStampOnCover : styles.topStampOnRow}
+    >
       <StarIcon filled />
       Top pick
     </span>
@@ -101,7 +104,7 @@ export function SeriesCard({
 }) {
   const owned = ownedVolumesOf(m);
   return (
-    <li>
+    <li style={toneOf(m)}>
       <button
         type="button"
         className={styles.card}
@@ -115,7 +118,7 @@ export function SeriesCard({
           sizes="(max-width: 720px) 110px, 160px"
         >
           {m.status && <span className={styles.stamp}>Done</span>}
-          {isTopPick && <TopPickStamp onCover />}
+          {isTopPick && <TopPickStamp />}
           {pointHere && (
             <span className={styles.tapMe} aria-hidden>
               Tap me
@@ -167,7 +170,8 @@ export function SeriesRow({
   const owned = ownedVolumesOf(m);
   const more = [!m.status && placeText(m, "both", true)].filter(Boolean);
   return (
-    <li className={styles.row}>
+    // its own status colour, whichever tab it's listed under ("All")
+    <li className={styles.row} style={toneOf(m)}>
       <button
         type="button"
         // room at the right for what sits there: "On yours", "+ To read",
@@ -179,7 +183,10 @@ export function SeriesRow({
         aria-label={`${m.name}: ${owned.length ? `owns ${plural(owned.length, "volume")}` : "no volumes yet"}. Open`}
         onClick={onOpen}
       >
-        <SeriesCover m={m} className={styles.rowCover} sizes="60px" />
+        <SeriesCover m={m} className={styles.rowCover} sizes="60px">
+          {/* stamped on its cover, as the covers view has it */}
+          {isTopPick && <TopPickStamp on="row" />}
+        </SeriesCover>
         <span className={styles.rowText}>
           <span className={styles.rowName}>{m.name}</span>
           <span className={styles.cardMeta}>
@@ -194,7 +201,6 @@ export function SeriesRow({
           <VolumeTicks owned={owned} />
           {/* one line for the rest, so every row is the same height */}
           <span className={styles.rowMore}>
-            {isTopPick && <TopPickStamp />}
             {more.length > 0 && <span>{more.join(" · ")}</span>}
             {m.rating ? <StarRating value={m.rating} size="sm" /> : null}
           </span>

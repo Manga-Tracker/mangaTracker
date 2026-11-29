@@ -11,6 +11,7 @@ export const statusOf = (m: SharedManga) =>
 // each status has its own colour of stamp ink, carried through its section
 // tape, its rows and the spines in its sheet (--tone)
 export const TONES = {
+  All: "var(--accent)",
   Reading: "var(--stamp-market)",
   Finished: "var(--stamp-new)",
   "To read": "var(--stamp-ebook)",

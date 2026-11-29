@@ -22,7 +22,8 @@ export default function CoverRow({
   // on the stamp: "Top picks", "Favourites"
   title: string;
   // beside it, small: who picked them, or why they're here
-  note: string;
+  // a word beside the title, when it adds something ("5-star series")
+  note?: string;
   manga: SharedManga[];
   // five stars under each cover
   stars?: boolean;
@@ -34,7 +35,7 @@ export default function CoverRow({
         <h2 id="share-cover-row" className={styles.favsName}>
           {title}
         </h2>
-        <span className={styles.rowNote}>{note}</span>
+        {note && <span className={styles.rowNote}>{note}</span>}
       </div>
       <ul className={styles.favStrip}>
         {manga.slice(0, MOST).map((m, i) => (

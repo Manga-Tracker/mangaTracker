@@ -205,10 +205,13 @@ export default function SharedShelfPage() {
       .filter((m) => !genre || genreOf(m) === genre)
       .filter((m) => !hideMine || !isMine(m))
       .sort(SORTS[sort].order);
-    return SECTIONS.map((name) => ({
-      name,
-      manga: found.filter((m) => statusOf(m) === name),
-    }));
+    return [
+      { name: "All" as const, manga: found },
+      ...SECTIONS.map((name) => ({
+        name,
+        manga: found.filter((m) => statusOf(m) === name),
+      })),
+    ];
   }, [shelf, query, genre, sort, hideMine, isMine]);
 
   if (!finished) {
@@ -252,7 +255,9 @@ export default function SharedShelfPage() {
     (name) => all.find((m) => m.name === name) ?? [],
   );
   const favourites = favouritesOf(all);
-  const hasFavourites = !topPicks.length && favourites.length >= 3;
+  // their 5-star series, shown with or without top picks: picking some
+  // never hides them
+  const hasFavourites = favourites.length >= 3;
   const hasFan =
     !topPicks.length &&
     !hasFavourites &&
@@ -378,17 +383,12 @@ export default function SharedShelfPage() {
       </header>
 
       {topPicks.length > 0 && (
-        <CoverRow
-          title="Top picks"
-          note={`Picked by ${shelf.displayName}`}
-          manga={topPicks}
-          onOpen={setOpen}
-        />
+        <CoverRow title="Top picks" manga={topPicks} onOpen={setOpen} />
       )}
       {hasFavourites && (
         <CoverRow
           title="Favourites"
-          note="Their 5-star series"
+          note="5-star series"
           manga={favourites}
           stars
           onOpen={setOpen}
