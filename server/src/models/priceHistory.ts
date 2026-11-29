@@ -284,6 +284,32 @@ export async function getKnownPrices(
   return known;
 }
 
+// the store offer behind each volume's known price (getKnownPrices): the
+// same pick, so the store and the price always agree. The /deals page links
+// a deal straight to it
+export async function getKnownOffers(
+  isbns: string[],
+  country: Country = "us",
+): Promise<Map<string, CurrentRow>> {
+  if (!isbns.length) return new Map();
+  const [rows, looked, usual] = await Promise.all([
+    currentRows(isbns, country),
+    lookedAt(isbns, country),
+    newMedians(isbns, country),
+  ]);
+  const offers = new Map<string, CurrentRow>();
+  for (const [isbn, group] of groupBy(rows, (row) => row.isbn13.trim())) {
+    const shown = currentOf(group, looked.get(isbn)).filter((o) =>
+      stillShown(o.fetchedAt),
+    );
+    const cheapest = dropUnlikelyNew(shown, usual.get(isbn))
+      .filter((o) => o.condition === "new" && o.format === "print")
+      .sort((x, y) => x.priceCents - y.priceCents)[0];
+    if (cheapest) offers.set(isbn, cheapest);
+  }
+  return offers;
+}
+
 export type RecentPrice = {
   isbn13: string;
   title: string;

@@ -482,7 +482,18 @@ export type PriceCard = {
 
 // a deal on the /deals page: a card with its series (for the genre filter
 // and "On my shelf") and that series' genres, as far as they're known
-export type DealCard = PriceCard & { series: string; genres: string[] };
+export type DealCard = PriceCard & {
+  series: string;
+  genres: string[];
+  // the store with that price and its link: the card opens it. Missing from
+  // an older server, null when no link is known
+  store?: string | null;
+  url?: string | null;
+  affiliate?: boolean;
+};
+
+// a card that opens a store's listing in place of the volume's page
+export type CardStoreLink = { store: string; url: string; affiliate: boolean };
 
 export type Highlights = {
   trending: SeriesHit[];

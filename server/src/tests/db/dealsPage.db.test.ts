@@ -69,6 +69,7 @@ async function onSale(isbn13: string, title: string, now: number) {
       store: "Amazon",
       priceCents: 900,
       source: "amazon",
+      url: `https://www.amazon.com/dp/${isbn13}`,
       fetchedAt: today,
     },
   });
@@ -118,6 +119,12 @@ test("a volume well under its usual price is a deal, with its series", async () 
     priceCents: 900,
     genres: ["Comedy"],
   });
+});
+
+test("a deal links straight to the store with that price", async () => {
+  const deal = (await getDealsPage()).find((d) => d.isbn13 === ON_SALE);
+  expect(deal?.store).toBe("Amazon");
+  expect(deal?.url).toMatch(/^https:\/\/www\.amazon\.com\/dp\//);
 });
 
 test("on my shelf: only the deals of series the reader has", async () => {

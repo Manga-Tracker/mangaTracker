@@ -1,4 +1,7 @@
 import { StarIcon } from "../../components/icons/Icons";
+import { noteStoreClick } from "../../lib/support";
+import { linkRel } from "./offerLabels";
+import type { CardStoreLink } from "../../lib/types";
 import { HARD_STAMP } from "../../lib/hardToFindWords";
 import { scoreText } from "./reviews/reviewText";
 import { NavLink } from "react-router";
@@ -97,7 +100,10 @@ export default function VolumeCard({
   titleOnCover = false,
   bookNumber = null,
   lightNovel = false,
+  storeLink = null,
 }: {
+  // a deal: the card opens that store's listing, in a new tab
+  storeLink?: CardStoreLink | null;
   // none for a book no catalog lists yet: it's drawn, but opens nothing
   isbn13: string | null;
   title: string;
@@ -255,6 +261,24 @@ export default function VolumeCard({
   );
   // a book no catalog lists yet (an edition's): drawn the same, opening nothing
   if (!isbn13) return <div className={styles.card}>{inner}</div>;
+  // a deal: straight to the store with that price
+  if (storeLink)
+    return (
+      <a
+        href={storeLink.url}
+        target="_blank"
+        rel={linkRel(storeLink)}
+        onClick={noteStoreClick}
+        onAuxClick={noteStoreClick}
+        className={styles.card}
+      >
+        {inner}
+        <span className="sr-only">
+          {" "}
+          at {storeLink.store}. Opens the store in a new tab
+        </span>
+      </a>
+    );
   return (
     <NavLink
       to={volumePath(isbn13, fullTitle ?? title)}

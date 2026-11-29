@@ -36,6 +36,7 @@ import {
 } from "./priceBooks.js";
 import {
   getKnownPrices,
+  getKnownOffers,
   getCheapestCopies,
   getRecordedMedians,
   getPriceHistory,
@@ -89,6 +90,7 @@ export default {
   saveSeriesVolumes,
   forgetSeriesVolumes,
   getKnownPrices,
+  getKnownOffers,
   getCheapestCopies,
   getNewSightings,
   getRecordedMedians,

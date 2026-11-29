@@ -1,6 +1,7 @@
 // The pages that aren't one volume or one series: the series index, link
 // previews and crawler summaries, the deals page and the price home. Reads
 // only what's stored. Part of the price service (service.ts lists the parts).
+import { affiliateOfferUrl, isAffiliateUrl } from "./stores/storeLinks.js";
 import { owns } from "../util/shelf/ownedList.js";
 import { publicReviews } from "../reviews/reviews.js";
 import { volumeAbout } from "./volumeDetails.js";
@@ -468,6 +469,11 @@ export type DealCard = {
   priceCents: number;
   avgCents: number;
   checkedAt: Date;
+  // the store with that price and its link (our affiliate one where we
+  // have it): a deal's card opens it. Null when no link is known
+  store: string | null;
+  url: string | null;
+  affiliate: boolean;
 };
 
 export function getDealsPage(): Promise<DealCard[]> {
@@ -504,9 +510,13 @@ async function workOutDeals(): Promise<DealCard[]> {
     .sort((a, b) => a.priceCents / a.avgCents - b.priceCents / b.avgCents)
     .slice(0, DEALS_MOST);
   const names = [...new Set(deals.map((r) => seriesOfBook(r.title)))];
-  const infos = await savedSeriesInfos(names).catch(
-    () => new Map<string, SeriesInfo>(),
-  );
+  const [infos, offers] = await Promise.all([
+    savedSeriesInfos(names).catch(() => new Map<string, SeriesInfo>()),
+    // the store behind each price, the same pick as the price itself
+    priceQueries
+      .getKnownOffers(deals.map((r) => r.isbn13.trim()))
+      .catch(() => new Map()),
+  ]);
   lookUpLater(names.filter((n) => !infos.has(n)));
   return deals.map((r) => {
     const series = seriesOfBook(r.title);
@@ -522,8 +532,30 @@ async function workOutDeals(): Promise<DealCard[]> {
       priceCents: r.priceCents,
       avgCents: r.avgCents,
       checkedAt: r.fetchedAt,
+      ...dealLink(offers.get(r.isbn13.trim()), r.isbn13.trim(), r.priceCents),
     };
   });
+}
+
+// a deal's store and link: the offer behind its price, when it is that
+// price (else none, rather than a link to a different price)
+function dealLink(
+  offer:
+    | {
+        store: string;
+        url: string | null;
+        format: string;
+        condition: string;
+        priceCents: number;
+      }
+    | undefined,
+  isbn13: string,
+  priceCents: number,
+) {
+  if (!offer || offer.priceCents !== priceCents)
+    return { store: null, url: null, affiliate: false };
+  const url = affiliateOfferUrl(offer, isbn13);
+  return { store: offer.store, url, affiliate: isAffiliateUrl(url) };
 }
 
 function lookUpLater(names: string[]) {
