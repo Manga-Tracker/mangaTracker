@@ -8,7 +8,11 @@ import { verifyAssertion, verifyAttestation } from "node-app-attest";
 import { prisma } from "../config/prisma.js";
 import { isProd } from "../config/config.js";
 
-const BUNDLE = "xyz.mangatracker.app.rn";
+// the app on the App Store (a release build's ID, app.config.js); a local
+// run also takes a development build's own (".rn")
+const BUNDLES = isProd
+  ? ["xyz.mangatracker.app"]
+  : ["xyz.mangatracker.app", "xyz.mangatracker.app.rn"];
 // the Apple developer team (developer.apple.com, Membership)
 const TEAM = "84JH94RQR3";
 
@@ -22,21 +26,25 @@ export async function attest(
   challenge: string,
 ) {
   if (!keyId || keyId.length > MOST_KEY_ID) return false;
-  let publicKey: string;
-  try {
-    ({ publicKey } = verifyAttestation({
-      attestation: Buffer.from(attestation, "base64"),
-      challenge,
-      keyId,
-      bundleIdentifier: BUNDLE,
-      teamIdentifier: TEAM,
-      // TestFlight and App Store builds are production; a build from
-      // Xcode on a local run is development
-      allowDevelopmentEnvironment: !isProd,
-    }));
-  } catch {
-    return false;
+  let publicKey: string | null = null;
+  for (const bundleIdentifier of BUNDLES) {
+    try {
+      ({ publicKey } = verifyAttestation({
+        attestation: Buffer.from(attestation, "base64"),
+        challenge,
+        keyId,
+        bundleIdentifier,
+        teamIdentifier: TEAM,
+        // TestFlight and App Store builds are production; a build from
+        // Xcode on a local run is development
+        allowDevelopmentEnvironment: !isProd,
+      }));
+      break;
+    } catch {
+      // not this app's (or not good at all)
+    }
   }
+  if (!publicKey) return false;
   await prisma.appAttestKey.upsert({
     where: { keyId },
     create: { keyId, publicKey: String(publicKey), signCount: 0 },
@@ -55,19 +63,23 @@ export async function assert(
   if (!keyId || keyId.length > MOST_KEY_ID) return false;
   const key = await prisma.appAttestKey.findUnique({ where: { keyId } });
   if (!key) return false;
-  let signCount: number;
-  try {
-    ({ signCount } = verifyAssertion({
-      assertion: Buffer.from(assertion, "base64"),
-      payload: challenge,
-      publicKey: key.publicKey,
-      bundleIdentifier: BUNDLE,
-      teamIdentifier: TEAM,
-      signCount: key.signCount,
-    }));
-  } catch {
-    return false;
+  let signCount: number | null = null;
+  for (const bundleIdentifier of BUNDLES) {
+    try {
+      ({ signCount } = verifyAssertion({
+        assertion: Buffer.from(assertion, "base64"),
+        payload: challenge,
+        publicKey: key.publicKey,
+        bundleIdentifier,
+        teamIdentifier: TEAM,
+        signCount: key.signCount,
+      }));
+      break;
+    } catch {
+      // not this app's (or not good at all)
+    }
   }
+  if (signCount === null) return false;
   // the count only goes up: saved only if it's still the highest (two
   // signatures checked at once can't both pass on the same count)
   const saved = await prisma.appAttestKey.updateMany({

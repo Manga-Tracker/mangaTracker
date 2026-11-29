@@ -4,9 +4,12 @@
 // Play, unmodified, on a real device, for this very challenge, and lately
 // not asking unusually often
 import { GoogleAuth } from "google-auth-library";
-import config from "../config/config.js";
+import config, { isProd } from "../config/config.js";
 
-export const PACKAGE = "xyz.mangatracker.app.rn";
+// the app on Play (a release build's package, app.config.js); a local run
+// also takes a development build's own (".rn")
+export const PACKAGE = "xyz.mangatracker.app";
+const PACKAGES = isProd ? [PACKAGE] : [PACKAGE, `${PACKAGE}.rn`];
 
 // what Google's decode answers, the parts we read
 export type IntegrityPayload = {
@@ -32,14 +35,15 @@ export function verdictProblem(
   challenge: string,
   now = Date.now(),
 ) {
-  const request = payload.requestDetails;
-  if (request?.requestPackageName !== PACKAGE) return "another app";
+  const request = payload.requestDetails ?? {};
+  const app = request.requestPackageName ?? "";
+  if (!PACKAGES.includes(app)) return "another app";
   if (request.requestHash !== challenge) return "another challenge";
   const made = Number(request.timestampMillis);
   if (!(made > now - FRESH_FOR_MS && made <= now + 60_000)) return "too old";
   if (payload.appIntegrity?.appRecognitionVerdict !== "PLAY_RECOGNIZED")
     return "not the Play app";
-  if (payload.appIntegrity?.packageName !== PACKAGE) return "another app";
+  if (payload.appIntegrity?.packageName !== app) return "another app";
   if (payload.accountDetails?.appLicensingVerdict !== "LICENSED")
     return "not installed from Play";
   if (
@@ -79,6 +83,7 @@ export async function decodeToken(token: string) {
   const client = await googleAuth()!.getClient();
   const res = await client.request<{ tokenPayloadExternal?: IntegrityPayload }>(
     {
+      // (Google decodes tokens of the app it's asked about)
       url: `https://playintegrity.googleapis.com/v1/${PACKAGE}:decodeIntegrityToken`,
       method: "POST",
       data: { integrity_token: token },
