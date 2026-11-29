@@ -4,6 +4,7 @@
 //
 // Runs on the live site only, unless EMAIL_DIGEST=on (a laptop shares the
 // site's mail keys); EMAIL_DIGEST=off stops it anywhere.
+import { oneAtATime } from "../util/oneAtATime.js";
 import config from "../config/config.js";
 import { prisma } from "../config/prisma.js";
 import { DAY_MS, startEvery, triedLately } from "../collector/fillShared.js";
@@ -145,7 +146,13 @@ export function startDigestSender() {
     "weekly email",
     async () => {
       if (new Date().getUTCHours() < FIRST_HOUR_UTC) return;
-      const result = await sendDueDigests();
+      // one server at a time: two would mail the same readers twice
+      const result = await oneAtATime(
+        "weekly-email",
+        () => sendDueDigests(),
+        20 * 60_000,
+      );
+      if (result === "locked") return;
       if (result.sent || result.failed)
         console.log(
           `weekly email: ${result.sent} sent, ${result.failed} failed, ${result.quiet} with no news`,

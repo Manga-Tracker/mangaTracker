@@ -6,6 +6,7 @@
 // Runs on the live site only, unless PUSH_ALERTS=on; PUSH_ALERTS=off stops
 // it anywhere. Browsers are sent to only with the VAPID key pair
 // (config.ts); the phone app's devices go through Expo (expoPush.ts).
+import { oneAtATime } from "../util/oneAtATime.js";
 import * as webPush from "web-push";
 import config from "../config/config.js";
 import { prisma } from "../config/prisma.js";
@@ -226,7 +227,13 @@ export function startAlertSender() {
     "phone alerts",
     async () => {
       if (new Date().getUTCHours() < FIRST_HOUR_UTC) return;
-      const result = await sendDueAlerts();
+      // one server at a time: two would alert the same phones twice
+      const result = await oneAtATime(
+        "phone-alerts",
+        () => sendDueAlerts(),
+        20 * 60_000,
+      );
+      if (result === "locked") return;
       if (result.sent || result.failed || result.gone)
         console.log(
           `phone alerts: ${result.sent} sent, ${result.failed} failed, ${result.gone} devices gone`,
