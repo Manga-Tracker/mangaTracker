@@ -226,14 +226,14 @@ test("a New card says what's next and where they are, apart", () => {
   expect(newsFor(m, chapter, "chapters")).toEqual({
     text: "Ch. 31 next",
     behind: undefined,
-    yours: "Read up to ch. 30",
+    yours: "Ch. 30",
   });
   const chaptersBehind = found({
     nextChapter: 31,
     latestChapter: 34,
   } as Partial<ReleaseStatus>);
   expect(newsFor(m, chaptersBehind, "chapters").behind).toBe(
-    "4 chapters behind",
+    "4 chapters to read",
   );
 });
 

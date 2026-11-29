@@ -312,8 +312,10 @@ function behindWords(
 ) {
   const behind = volumesBehind(found, kind);
   if (!behind) return undefined;
-  const unit = kind === "chapters" ? "chapter" : "volume";
-  return `${behind} ${unit}${behind === 1 ? "" : "s"} behind`;
+  // chapters are there to read, not to catch up on: said calmly
+  if (kind === "chapters")
+    return `${behind} chapter${behind === 1 ? "" : "s"} to read`;
+  return `${behind} volume${behind === 1 ? "" : "s"} behind`;
 }
 
 // a chapter reader's place on a card: "Ch. 400 · Vol. 38 · next

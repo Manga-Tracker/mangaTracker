@@ -33,7 +33,7 @@ export const PILE_TEXT: Record<
   Record<Pile, { name: string; why: string }>
 > = {
   volumes: {
-    one: { name: "Next for you", why: "You're one volume behind" },
+    one: { name: "Next for you", why: "The next volume is out" },
     // volumes not on their shelf, gaps included: not "behind", which reads
     // as unread
     few: { name: "A few behind", why: "2 to 5 volumes not on your shelf" },
@@ -47,8 +47,8 @@ export const PILE_TEXT: Record<
   },
   chapters: {
     one: { name: "One to read", why: "The next chapter is the newest" },
-    few: { name: "A few to read", why: "You're 2 to 10 chapters behind" },
-    way: { name: "Long reads ahead", why: "11 or more chapters still to read" },
+    few: { name: "A few to read", why: "2 to 10 chapters to read" },
+    way: { name: "Long reads ahead", why: "11 or more chapters to read" },
   },
   japan: {
     one: { name: "One ahead", why: "Japan has one more" },
@@ -81,9 +81,8 @@ export function pileOf(
   return behind <= FEW[kind] ? "few" : "way";
 }
 
-// what a pile's line says after what it is: how much there is to catch up
-// on, for the piles where that's more than one each ("· 12 to catch up",
-// and for Long reads ahead, gently, "· 112 in all")
+// what a pile's line says after what it is: how much there is, for the
+// piles where that's more than one each ("· 12 to get", "· 112 in all")
 export function catchUpText(
   pile: Pile,
   list: Manga[],
@@ -92,10 +91,9 @@ export function catchUpText(
 ) {
   if (pile !== "few" && pile !== "way") return "";
   const total = list.reduce((n, m) => n + behindOf(releases[m.id], kind), 0);
-  // volumes are collected ("304 to get"); chapters are caught up on
-  let words = "to catch up";
-  if (pile === "way") words = "in all";
-  else if (kind === "volumes") words = "to get";
+  // volumes are collected ("304 to get"); chapters are just there to read,
+  // counted calmly ("4 in all"), never as something to catch up on
+  const words = kind === "volumes" && pile !== "way" ? "to get" : "in all";
   return ` · ${total.toLocaleString("en-US")} ${words}`;
 }
 
@@ -103,8 +101,8 @@ export function catchUpText(
 // to catch up on first, or by title
 export const PILE_SORTS = [
   { value: "", label: "Shelf order" },
-  { value: "most", label: "Most to catch up" },
-  { value: "least", label: "Least to catch up" },
+  { value: "most", label: "Longest first" },
+  { value: "least", label: "Shortest first" },
   { value: "az", label: "Title, A to Z" },
 ] as const;
 export type PileSort = (typeof PILE_SORTS)[number]["value"];

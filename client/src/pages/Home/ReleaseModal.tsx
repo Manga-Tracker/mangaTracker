@@ -28,14 +28,6 @@ type Props = {
 
 const count = (n: number) => n.toLocaleString("en-US");
 
-// the chapters out past theirs, when the chapter list can't say which
-// volume holds them: said so, never guessed
-function cantTellYet(from: number, to: number) {
-  return from === to
-    ? `Ch. ${count(from)} is out. We can't tell yet if it's in an English volume.`
-    : `Ch. ${count(from)}–${count(to)} are out. We can't tell yet if they're in an English volume.`;
-}
-
 export default function ReleaseModal({
   manga,
   found,
@@ -77,6 +69,20 @@ export default function ReleaseModal({
   const books = shelf?.rows ?? [];
   const place = byChapter ? shelf?.place : yours;
   const pastEnglish = byChapter ? (found.chaptersPastEnglish ?? null) : null;
+  // the chapters out past the books: known to be in none yet, or past
+  // theirs where the chapter list can't say which volume holds them (said
+  // so, never guessed)
+  let out: { word: string; text: string } | null = null;
+  if (pastEnglish)
+    out = { word: "Not in a volume yet", text: chaptersOutText(pastEnglish) };
+  else if (byChapter && !books.length && found.nextChapter != null)
+    out = {
+      word: "Volume not known yet",
+      text: chaptersOutText({
+        from: found.nextChapter,
+        to: found.latestChapter ?? found.nextChapter,
+      }),
+    };
   let title = `${manga.name}: ${volumes.length} ${volumes.length === 1 ? "volume" : "volumes"} behind`;
   if (byChapter)
     title = `${manga.name}: ch. ${count(found.nextChapter ?? 0)} next`;
@@ -124,15 +130,19 @@ export default function ReleaseModal({
           </li>
         )}
         {books.map((b) => {
+          // a chapter reader looks for their chapters, so they lead:
+          // "Ch. 61–63 · Vol. 11"
           const name = (
             <span>
-              {b.label}
               {b.chapters && (
                 <span className={styles.modalChapters}>
-                  {" "}
-                  · {chaptersText(b.chapters)}
+                  {chaptersText(b.chapters).replace(/^ch\./, "Ch.")}
+                  {" · "}
                 </span>
               )}
+              <span className={b.chapters ? styles.modalBook : undefined}>
+                {b.label}
+              </span>
             </span>
           );
           const stamps = (b.next || b.mine) && (
@@ -219,25 +229,12 @@ export default function ReleaseModal({
         {/* chapters out that no English volume holds (or that we can't
             place): last in the list, so under the rows on a laptop and at
             the top of a phone's sheet, whose rows stack up from the foot */}
-        {pastEnglish && (
+        {out && (
           <li className={styles.modalOut}>
-            <span className={styles.modalMarkWord}>Not in a volume yet</span>
-            <span className={styles.modalMarkText}>
-              {chaptersOutText(pastEnglish)}
-            </span>
+            <span className={styles.modalMarkWord}>{out.word}</span>
+            <span className={styles.modalMarkText}>{out.text}</span>
           </li>
         )}
-        {byChapter &&
-          !pastEnglish &&
-          !books.length &&
-          found.nextChapter != null && (
-            <li className={styles.modalNote}>
-              {cantTellYet(
-                found.nextChapter,
-                found.latestChapter ?? found.nextChapter,
-              )}
-            </li>
-          )}
       </ul>
 
       <div className={styles.modalFoot}>

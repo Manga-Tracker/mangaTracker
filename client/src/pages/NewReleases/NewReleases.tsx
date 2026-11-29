@@ -85,10 +85,10 @@ const QUESTIONS = [
         <CardSketch
           cover="15"
           news="Ch. 101 next"
-          behind="2 chapters behind"
-          yours="Read up to ch. 100 · vol. 14"
-          opens="Tap it and New shows: Vol. 15 has ch. 101–115, with its prices."
-          label="A Chapters card: ch. 101 next, 2 chapters behind, read up to ch. 100 in vol. 14. Tapped, it shows vol. 15 holds ch. 101 to 115, with its prices"
+          behind="2 chapters to read"
+          yours="Ch. 100 · Vol. 14"
+          opens="Tap it and New shows: Ch. 101–115 · Vol. 15, marked Read next, and Yours when it is on your shelf."
+          label="A Chapters card: ch. 101 next, 2 chapters to read, at ch. 100 in vol. 14. Tapped, it shows ch. 101 to 115 in vol. 15, marked read next"
         />
       </>
     ),

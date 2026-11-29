@@ -175,12 +175,10 @@ export const homeStyles = {
     "rounded-[3px] border-2 border-line bg-ink px-1.5 font-brand text-[0.85rem] leading-[1.35] tracking-[0.5px] text-paper uppercase",
   modalStampNext:
     "rounded-[3px] border-2 border-line bg-accent px-1.5 font-brand text-[0.85rem] leading-[1.35] tracking-[0.5px] text-on-accent uppercase shadow-[2px_2px_0_var(--line)]",
-  // chapters out that no English volume holds yet: said beside where they
-  // are, a shade stronger
-  modalNote:
-    "shrink-0 pt-3 text-[0.9rem] font-medium text-ink upto-720:border-t upto-720:border-line-soft upto-720:py-3",
-  // a book's chapters, after its name
-  modalChapters: "font-normal text-ink-soft",
+  // a book's chapters, first in a Chapters row ("Ch. 61–63 · Vol. 11"),
+  // then the book in a softer ink
+  modalChapters: "font-semibold text-ink tabular-nums",
+  modalBook: "font-medium text-ink-soft",
   // On phones the rows stack up from the bottom, the first one lowest, so
   // the next volume is under a thumb and the rest go up from it in order
   modalRows:
