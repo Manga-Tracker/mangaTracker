@@ -18,5 +18,7 @@ export const stripOf = (books: JoinedBook[]) =>
       ? b.edition.number === null
         ? shortEditionName(b.edition.label)
         : shortBookName(b.edition.label, b.edition.number)
-      : undefined,
+      : b.holds
+        ? `Vols. ${b.holds.from}–${b.holds.to}`
+        : undefined,
   }));

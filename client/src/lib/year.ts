@@ -53,6 +53,8 @@ export type JoinedBook = {
   volume: number | null;
   // a big book: its edition and number ("Deluxe", 1), for its tab
   edition?: { label: string; number: number | null };
+  // a book the series is only sold as: the volumes it holds ("Vols. 1–2")
+  holds?: { from: number; to: number };
   amount: number;
   image: string | null;
   isbn13: string | null;

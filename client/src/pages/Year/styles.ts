@@ -67,7 +67,8 @@ export const yearStyles = {
     "relative block aspect-[2/3] shrink-0 overflow-hidden border-[2px] border-[var(--stamp-ink)] bg-card shadow-[2px_2px_0_var(--stamp-ink)] [&_img]:size-full [&_img]:object-cover",
   // covers drifting by: the strip runs to the card's edges
   strip: "relative -mx-6 overflow-hidden py-1 upto-760:-mx-5",
-  stripRow: "flex gap-2.5 px-6 pr-3.5 upto-760:px-5",
+  // as wide as its covers (not the card): one lap of the drift is this
+  stripRow: "flex w-max gap-2.5 px-6 pr-3.5 upto-760:px-5",
   // the pile of spines and its words
   pileRow: "flex items-end gap-5",
   pile: "relative flex flex-col gap-[2px]",

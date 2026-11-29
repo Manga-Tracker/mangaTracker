@@ -11,9 +11,13 @@ import type { YearEvent } from "./yearRules.js";
 // book joins the shelf as one book, however many volumes it holds
 export type BookRef = {
   key: string;
+  // its edition ("Deluxe"); empty for a book the series is only sold as
+  // (Vinland Saga's hardcovers hold two volumes each)
   label: string;
   number: number | null;
   isbn13: string | null;
+  // the series' volumes it holds
+  volumes?: number[];
 };
 export type BookOf = (
   mangaId: number | null | undefined,
@@ -42,6 +46,8 @@ export type JoinedShown = {
   volume: number | null;
   // a big book: its edition and number ("Deluxe", 1), for its tab
   edition?: { label: string; number: number | null };
+  // a book the series is only sold as: the volumes it holds ("Vols. 1–2")
+  holds?: { from: number; to: number };
   // more than one: a series added with that many volumes at once
   amount: number;
   image: string | null;
@@ -151,7 +157,16 @@ const shown = (joined: Joined[], coverOf: CoverOf): JoinedShown[] =>
       ? {
           series: j.series,
           volume: null,
-          edition: { label: j.book.label, number: j.book.number },
+          ...(j.book.label
+            ? { edition: { label: j.book.label, number: j.book.number } }
+            : j.book.volumes?.length
+              ? {
+                  holds: {
+                    from: Math.min(...j.book.volumes),
+                    to: Math.max(...j.book.volumes),
+                  },
+                }
+              : {}),
           amount: 1,
           // the book's own cover, by its ISBN (prices covers.ts)
           image: j.book.isbn13

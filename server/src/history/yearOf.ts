@@ -165,6 +165,27 @@ export async function yearOf(userId: number, year: number) {
         number: b.number,
         isbn13: b.isbn13,
       });
+  // and a book the series is only sold as: the catalog lists two volumes
+  // under one ISBN (Vinland Saga's hardcover Book 1 holds vols. 1 and 2)
+  for (const m of shelf) {
+    const byIsbn = new Map<string, number[]>();
+    for (const v of volumesOf.get(m.name) ?? [])
+      if (v.volume !== null && v.isbn13)
+        byIsbn.set(v.isbn13, [...(byIsbn.get(v.isbn13) ?? []), v.volume]);
+    for (const [isbn13, volumes] of byIsbn) {
+      if (volumes.length < 2) continue;
+      const sorted = [...volumes].sort((a, b) => a - b);
+      for (const v of sorted)
+        if (!bookByVolume.has(`${m.id}:${v}`))
+          bookByVolume.set(`${m.id}:${v}`, {
+            key: `${m.id}:${isbn13}`,
+            label: "",
+            number: null,
+            isbn13,
+            volumes: sorted,
+          });
+    }
+  }
   const joined = joinedOf(events, (mangaId, volume) =>
     mangaId != null && volume != null
       ? (bookByVolume.get(`${mangaId}:${volume}`) ?? null)

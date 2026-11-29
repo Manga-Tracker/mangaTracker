@@ -122,9 +122,22 @@ export function VolTab({ volume }: { volume: number }) {
   );
 }
 
-// a big book's tab instead: "Dlx 1"
+// a big book's tab instead: "Dlx 1", or "Vols. 1–2" for a book the series
+// is only sold as (said as a volume's is: the word small, the numbers big)
 function BookTab({ text }: { text: string }) {
-  return <span className={styles.volTab}>{text}</span>;
+  const range = /^Vols\. (.+)$/.exec(text);
+  return (
+    <span className={`${styles.volTab} whitespace-nowrap`}>
+      {range ? (
+        <>
+          <small>Vols.</small>
+          {range[1]}
+        </>
+      ) : (
+        text
+      )}
+    </span>
+  );
 }
 
 // a cover, a volume's with its tab

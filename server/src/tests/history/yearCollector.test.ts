@@ -82,6 +82,32 @@ test("a big book joins as one book, with its own cover", () => {
   ).toEqual([]);
 });
 
+test("a book the series is only sold as shows once, saying what it holds", () => {
+  // Vinland Saga's hardcover Book 1 holds vols. 1 and 2 (one ISBN)
+  const book1 = {
+    key: "7:isbn",
+    label: "",
+    number: null,
+    isbn13: "9781612624204",
+    volumes: [1, 2],
+  };
+  const bookOf = (
+    mangaId: number | null | undefined,
+    volume: number | null | undefined,
+  ) => (mangaId === 7 && (volume === 1 || volume === 2) ? book1 : null);
+  const tick = (volume: number) => ({
+    ...ev("Vinland Saga", "owned", 1, "2026-05-01", volume),
+    mangaId: 7,
+  });
+  const haul = biggestHaul(
+    joinedOf([tick(1), tick(2), tick(3), tick(4)], bookOf),
+    noCover,
+  );
+  expect(haul?.count).toBe(3);
+  expect(haul?.books[0]).toMatchObject({ holds: { from: 1, to: 2 } });
+  expect(haul?.books[0]!.edition).toBeUndefined();
+});
+
 test("the biggest haul and the busiest month, only from 3 volumes", () => {
   const joined = joinedOf([
     ev("Berserk", "owned", 1, "2026-11-21", 9),
