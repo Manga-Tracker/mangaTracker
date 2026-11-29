@@ -111,7 +111,26 @@ export async function yearOf(userId: number, year: number) {
   const infoOf = new Map(
     infos.map((i) => [i.slug, i.info as SeriesInfo | null]),
   );
-  const imageOf = new Map(shelf.map((m) => [m.name, m.image]));
+  // A series' cover all through the year. One collected in big books (the
+  // edition they picked, or big books holding at least half of what they
+  // own, as the shelf decides: core lib/editions.ts) wears its first big
+  // book's own cover, Berserk Deluxe's and not the paperback's
+  const booksOf = new Map<number, typeof bigBooks>();
+  for (const b of bigBooks)
+    booksOf.set(b.mangaId, [...(booksOf.get(b.mangaId) ?? []), b]);
+  const editionCover = (m: (typeof shelf)[number]) => {
+    const books = (booksOf.get(m.id) ?? []).filter((b) => b.isbn13);
+    if (!books.length) return null;
+    const inside = books.reduce((n, b) => n + b.volumes.length, 0);
+    if (!m.edition && inside * 2 < ownedSet(m).size) return null;
+    const first = [...books].sort(
+      (a, b) => (a.number ?? 0) - (b.number ?? 0),
+    )[0]!;
+    return isbnCover(first.isbn13!);
+  };
+  const imageOf = new Map(
+    shelf.map((m) => [m.name, editionCover(m) ?? m.image]),
+  );
   const coverOf: CoverOf = (series, volume) => {
     const book =
       volume === null
@@ -206,7 +225,7 @@ export async function yearOf(userId: number, year: number) {
       name: m.name,
       genre: m.genre,
       rating: m.rating,
-      image: m.image,
+      image: imageOf.get(m.name) ?? null,
       lightNovel: m.lightNovel,
       owned: ownedSet(m).size,
     })),
