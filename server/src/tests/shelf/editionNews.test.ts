@@ -22,10 +22,10 @@ const found = {
   hasNewChapter: true,
 } as ReleaseStatus;
 
-test("a card says the next book, and how many books behind", () => {
+test("a card says the next book, and how many books to get", () => {
   expect(editionNews({ editionPlace: place(5, 8, 4) })).toEqual({
     text: "VIZBIG 5 next",
-    behind: "8 books behind",
+    behind: "8 books to get",
     yours: "You have up to VIZBIG 4",
     count: 8,
   });

@@ -54,7 +54,7 @@ const UPDATES = [
   },
   {
     name: "A New tab that keeps up",
-    body: "A big shelf's new volumes sort themselves into Next for you, A few behind and Way behind, and the tab opens straight away.",
+    body: "A big shelf's new volumes sort themselves into Next for you, A few to get and Long reads ahead, and the tab opens straight away.",
   },
   {
     name: "What your shelf is worth",

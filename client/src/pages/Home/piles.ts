@@ -36,7 +36,7 @@ export const PILE_TEXT: Record<
     one: { name: "Next for you", why: "The next volume is out" },
     // volumes not on their shelf, gaps included: not "behind", which reads
     // as unread
-    few: { name: "A few behind", why: "2 to 5 volumes not on your shelf" },
+    few: { name: "A few to get", why: "2 to 5 volumes not on your shelf" },
     // gently: on day one every series just added lands here. It counts the
     // volumes out that aren't on their shelf, not ones left to read: a reader
     // on ch. 152 owning vol. 6 isn't 16 volumes from reading

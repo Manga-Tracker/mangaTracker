@@ -217,7 +217,7 @@ test("a New card says what's next and where they are, apart", () => {
   // and isn't theirs (5, 6 and 7)
   expect(newsFor(m, behind, "volumes")).toMatchObject({
     text: "Vol. 5 next",
-    behind: "3 volumes behind",
+    behind: "3 volumes to get",
   });
   const chapter = found({
     nextChapter: 31,
@@ -313,7 +313,7 @@ test("behind is the newest volume's number less theirs, holes in the catalog or 
   // out in order, and vol. 33 is out)
   expect(newsFor(manga(1), holed, "volumes")).toMatchObject({
     text: "Vol. 2 next",
-    behind: "32 volumes behind",
+    behind: "32 volumes to get",
   });
   const { knowsNextVolume, nextVolumeName, nextVolumeNumber } =
     await import("../../../../client/src/lib/releaseMath.js");

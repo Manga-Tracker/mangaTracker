@@ -315,7 +315,7 @@ function behindWords(
   // chapters are there to read, not to catch up on: said calmly
   if (kind === "chapters")
     return `${behind} chapter${behind === 1 ? "" : "s"} to read`;
-  return `${behind} volume${behind === 1 ? "" : "s"} behind`;
+  return `${behind} volume${behind === 1 ? "" : "s"} to get`;
 }
 
 // a chapter reader's place on a card: "Ch. 400 · Vol. 38 · next

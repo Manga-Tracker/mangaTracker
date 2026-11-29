@@ -121,8 +121,8 @@ export function editionNews(m: Pick<Manga, "editionPlace">) {
   const text = `${place.label} ${place.next} next`;
   return {
     text,
-    // one behind is just the next one: that's news, never "behind"
-    behind: behind > 1 ? `${behind} books behind` : undefined,
+    // one is just the next one: that's news, not a count
+    behind: behind > 1 ? `${behind} books to get` : undefined,
     yours: yoursIn(place),
     // how many books behind, for the pile it's put in
     count: behind,

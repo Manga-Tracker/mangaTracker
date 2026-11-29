@@ -55,13 +55,13 @@ const QUESTIONS = [
     answer: (
       <>
         Say you own vol. 12, and 13 and 14 are out. New says{" "}
-        <b>“Vol. 13 next”</b>, with <b>“2 volumes behind”</b> under it.
+        <b>“Vol. 13 next”</b>, with <b>“2 volumes to get”</b> under it.
         <CardSketch
           cover="13"
           news="Vol. 13 next"
-          behind="2 volumes behind"
+          behind="2 volumes to get"
           yours="You own up to vol. 12"
-          label="A New card: Vol. 13 next, 2 volumes behind, you own up to vol. 12"
+          label="A New card: Vol. 13 next, 2 volumes to get, you own up to vol. 12"
         />
       </>
     ),
