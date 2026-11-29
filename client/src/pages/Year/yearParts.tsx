@@ -12,6 +12,7 @@ import {
   type ReactNode,
 } from "react";
 import SeriesPicture from "../../components/cover/SeriesPicture";
+import { shortEditionName } from "../../lib/editionShort";
 import {
   ChevronLeftIcon,
   ChevronRightIcon,
@@ -431,10 +432,21 @@ function ShowcasePage({
       {/* the spotlight: only as tall as the books, never behind the words */}
       <span
         className={styles.spotlight}
-        style={small ? { width: "10.5rem", height: "10.5rem" } : undefined}
+        // (a smaller one sits lower, behind the smaller books)
+        style={
+          page.length > 2
+            ? { width: "7.5rem", height: "7.5rem", top: "7.5rem" }
+            : small
+              ? { width: "10.5rem", height: "10.5rem", top: "5.5rem" }
+              : undefined
+        }
         aria-hidden
       />
-      <span className={`flex items-end ${page.length > 2 ? "gap-4" : "gap-7"}`}>
+      {/* the books stand at one height on every page (as tall as a single
+          big book), so the ledge never moves on a swipe */}
+      <span
+        className={`flex h-[15rem] items-end ${page.length > 2 ? "gap-4" : "gap-7"}`}
+      >
         {page.map((stack) => (
           <BookStack
             key={stack.label}
@@ -472,8 +484,11 @@ function BookStack({
   // thicker for more volumes in each book
   const thick = (0.6 + (stack.inside / stack.books) * 0.25) * (small ? 0.7 : 1);
   const behind = Math.min(stack.books, 4) - 1;
+  // three or more side by side: as wide as the screen leaves for each, so
+  // all of them fit on a phone too
+  const TINY = "clamp(2.75rem, 13vw, 4.5rem)";
   const cover = tiny
-    ? { width: "4.5rem" }
+    ? { width: TINY }
     : small
       ? { width: "6.5rem" }
       : undefined;
@@ -503,7 +518,11 @@ function BookStack({
         className={styles.showcaseSpine}
         style={{
           width: `${thick}rem`,
-          ...(small ? { height: "9.75rem" } : {}),
+          ...(tiny
+            ? { height: `calc(${TINY} * 1.5)` }
+            : small
+              ? { height: "9.75rem" }
+              : {}),
         }}
         aria-hidden
       />
@@ -517,7 +536,8 @@ function BookStack({
       </span>
       <span className={styles.showcaseStamp}>
         <Stamp tilt={8} big={!small}>
-          {stack.books > 1 ? `${stack.label} ×${stack.books}` : stack.label}
+          {/* said short beside two others, so the stamps never run together */}
+          {`${tiny ? shortEditionName(stack.label) : stack.label}${stack.books > 1 ? ` ×${stack.books}` : ""}`}
         </Stamp>
       </span>
     </span>
