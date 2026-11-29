@@ -229,7 +229,12 @@ export function Strip({
     </div>
   );
   return (
-    <div ref={box} className={styles.strip}>
+    // standing still (less motion asked for): scrolled by hand instead, so
+    // every cover can still be reached
+    <div
+      ref={box}
+      className={`${styles.strip} ${still ? "overflow-x-auto [scrollbar-width:none]" : ""}`}
+    >
       <div
         className={still ? "relative" : "year-drift relative"}
         style={
@@ -259,7 +264,7 @@ const SPINES = [
   "#bfe6c8",
 ];
 export function Pile({ count }: { count: number }) {
-  const spines = Math.min(10, Math.max(1, count));
+  const spines = Math.min(10, Math.max(0, count));
   return (
     <div className={styles.pile} aria-hidden>
       {Array.from({ length: spines }, (_, i) => (

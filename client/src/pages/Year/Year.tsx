@@ -335,7 +335,8 @@ export function YearCards({
               <div className="flex flex-wrap items-end gap-x-4 gap-y-2">
                 <p className={styles.big}>{monthName(c.busiestMonth.when)}</p>
                 <Sticker tilt={3}>
-                  +{counted(c.busiestMonth.count)} books
+                  +{counted(c.busiestMonth.count)}{" "}
+                  {c.busiestMonth.count === 1 ? "book" : "books"}
                 </Sticker>
               </div>
               <Strip books={stripOf(c.busiestMonth.books)} width="3.4rem" />

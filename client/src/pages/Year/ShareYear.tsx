@@ -87,9 +87,16 @@ export default function ShareYear({
   const shareCover = () => {
     if (cover) void handPicture(cover.blob, fileName);
   };
+  // the link to their phone's share sheet, or copied where there's none (a
+  // laptop's Firefox), said so
+  const [copied, setCopied] = useState(false);
   const shareLink = (url: string) => {
-    if (navigator.share) void navigator.share({ url }).catch(() => {});
-    else void navigator.clipboard?.writeText(url);
+    if (navigator.share) {
+      void navigator.share({ url }).catch(() => {});
+      setSheet(false);
+      return;
+    }
+    void navigator.clipboard?.writeText(url).then(() => setCopied(true));
   };
   // their shelf isn't shared: asked once, in the sheet, before it goes public
   const [asking, setAsking] = useState(false);
@@ -102,10 +109,12 @@ export default function ShareYear({
     const url = await onShareOn().catch(() => null);
     setTurning(false);
     if (!url) return setFailed(true);
+    // a browser shares only straight after a tap, and saving took this one:
+    // the link waits for another ("Share link")
     setAsking(false);
-    setSheet(false);
-    shareLink(url);
+    setReady(url);
   };
+  const [ready, setReady] = useState<string | null>(null);
 
   return (
     <Card ink={ink}>
@@ -165,7 +174,11 @@ export default function ShareYear({
           <button
             type="button"
             className="btn btn-primary flex-1"
-            onClick={shareCover}
+            // the same two ways as the card's own button
+            onClick={() => {
+              setPreview(false);
+              setSheet(true);
+            }}
           >
             Share my year
           </button>
@@ -177,12 +190,33 @@ export default function ShareYear({
         onClose={() => {
           setSheet(false);
           setAsking(false);
+          setReady(null);
+          setCopied(false);
         }}
         label="Share your year"
         className={styles.sheetDialog}
       >
         <h2 className={styles.sheetTitle}>Share your year</h2>
-        {asking ? (
+        {ready || copied ? (
+          // sharing just switched on: a fresh tap for the share sheet; or no
+          // share sheet here, and the link is copied
+          <div className="flex flex-col gap-3">
+            <p className="text-[1rem] leading-[1.45]">
+              {copied
+                ? "Link copied. Paste it anywhere."
+                : "Your shelf and year are shared."}
+            </p>
+            {!copied && ready && (
+              <button
+                type="button"
+                className="btn btn-primary"
+                onClick={() => shareLink(ready)}
+              >
+                Share link
+              </button>
+            )}
+          </div>
+        ) : asking ? (
           // the one thing to know before their shelf goes public
           <div className="flex flex-col gap-3">
             <p className="text-[1rem] leading-[1.45]">
@@ -242,7 +276,6 @@ export default function ShareYear({
               onClick={() => {
                 // not shared yet: asked first, right here
                 if (!link) return setAsking(true);
-                setSheet(false);
                 shareLink(link);
               }}
             >

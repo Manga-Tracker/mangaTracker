@@ -15,40 +15,10 @@ export const yearStyles = {
   // one column on every screen, as a phone scrolls it: cards of different
   // heights side by side left holes on a laptop
   grid: "mx-auto mt-8 flex max-w-[640px] flex-col gap-8 upto-760:mt-5 upto-760:gap-6",
-  // the opening panel: inked, speed lines behind Kenji and the title
-  opening:
-    "year-rays relative flex items-center justify-start gap-8 overflow-hidden border-[3px] border-line bg-ink p-7 text-paper shadow-[7px_7px_0_var(--accent)] upto-560:gap-4 upto-560:p-5 upto-560:[&_.mascot-spot]:w-20",
-  title:
-    "font-brand text-[clamp(2.6rem,9vw,5.5rem)] leading-[0.92] tracking-[0.02em] uppercase",
-  titleHit:
-    "inline-block -rotate-2 bg-paper px-3 text-ink shadow-[6px_6px_0_var(--accent)]",
-  openingSmall: "mt-3 text-[0.95rem] text-paper/80",
-  // the title the year gives them: the headline, inked in the spot colour
-  titleCard: `${panel} col-span-full items-start justify-center bg-accent text-on-accent! border-line!`,
-  titleKicker: "font-mono text-[0.8rem] tracking-[0.08em] uppercase opacity-90",
-  titleName:
-    "font-brand text-[clamp(3rem,10vw,6rem)] leading-[0.9] tracking-[0.02em] uppercase",
-  titleLine: "max-w-[34ch] text-[1.15rem] font-medium",
   card: panel,
   cardWide: `${panel} col-span-full`,
   big: "font-brand text-[clamp(4rem,11vw,6.5rem)] leading-[0.9] tracking-[0.02em]",
-  say: "text-[clamp(1.1rem,2.6vw,1.35rem)] font-semibold",
   small: "text-[0.98rem] leading-[1.45] opacity-85",
-  heading:
-    "font-brand text-[clamp(2.2rem,6vw,3.2rem)] leading-none tracking-[0.02em] uppercase",
-  // Kenji in a corner, with a speech bubble
-  kenji: "mb-auto flex items-start gap-2 self-start",
-  kenjiFace: "printed mascot-spot m-0! w-12! shrink-0 p-1!",
-  bubble:
-    "relative mt-1 max-w-[22ch] rounded-[1.1rem] border-[2px] border-[var(--stamp-ink)] bg-card px-3 py-1.5 text-[0.88rem] leading-[1.3] font-semibold text-[var(--stamp-ink)] before:absolute before:top-3 before:-left-[7px] before:size-3 before:rotate-45 before:border-b-[2px] before:border-l-[2px] before:border-[var(--stamp-ink)] before:bg-card",
-  // the fanned covers, a row of their own at the top right of a card
-  covers: "mb-auto flex self-end pb-3",
-  cover:
-    "relative block aspect-[2/3] w-[4.4rem] overflow-hidden border-[2px] border-[var(--stamp-ink)] shadow-[3px_3px_0_var(--stamp-ink)] [&_img]:size-full [&_img]:object-cover [&:not(:first-child)]:-ml-6 nth-1:-rotate-6 nth-2:rotate-3 nth-3:rotate-8 upto-560:w-14",
-  highlights: "mt-2 grid gap-2.5",
-  highlightLabel:
-    "font-mono text-[0.72rem] tracking-[0.06em] uppercase opacity-80",
-  highlightText: "text-[1.05rem] leading-[1.3] font-semibold",
   // a heading in the lettering ("What kind of reader are you?")
   cardHeading:
     "font-brand text-[clamp(1.7rem,4vw,2.1rem)] leading-[1.05] tracking-[0.02em] uppercase",
@@ -141,10 +111,11 @@ export const yearStyles = {
   outlineButton:
     "btn border-[1.5px] border-[var(--stamp-ink)] bg-transparent text-[var(--stamp-ink)]",
   // Preview: the whole cover on a dark backdrop, Close and Share the same size
+  // the whole screen, never scrolling: the cover fits above its buttons
   previewDialog:
-    "m-auto max-h-none max-w-none bg-transparent p-0 backdrop:bg-black/90 open:flex open:flex-col open:items-center open:gap-5",
+    "fixed inset-0 m-0 h-dvh max-h-none w-screen max-w-none overflow-hidden bg-transparent p-0 backdrop:bg-black/90 open:flex open:flex-col open:items-center open:justify-center open:gap-5",
   previewImage:
-    "block h-auto max-h-[calc(100dvh-9rem)] w-auto max-w-[min(26rem,calc(100vw-3rem))] rounded-[4px]",
+    "block h-auto max-h-[calc(100dvh-8rem)] w-auto max-w-[min(26rem,calc(100vw-3rem))] rounded-[4px]",
   previewButtons: "flex w-[min(26rem,calc(100vw-3rem))] gap-3",
   previewClose:
     "btn flex-1 border-[1.5px] border-white bg-transparent text-white",
