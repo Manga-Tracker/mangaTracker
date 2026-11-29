@@ -14,6 +14,7 @@ import { apiFetch, errorMessages, signInPath } from "../../lib/api";
 import { useAuth } from "../../store/auth";
 import { GENRES } from "../../lib/content/genres";
 import type { CoverHit } from "../../lib/anilist";
+import { genreOfHit } from "../../lib/hitGenre";
 import { useCoverSearch } from "../../components/coverPicker/useCoverSearch";
 import TitleField from "./TitleField";
 import {
@@ -134,6 +135,9 @@ export function AddManga() {
   const [genreFromAniList, setGenreFromAniList] = useState(false);
   // a genre the user picked by hand is never overwritten by a match
   const genreTouched = useRef(false);
+  // the match whose genre is being asked for: an answer for an earlier one
+  // is dropped
+  const genreFor = useRef<number | null>(null);
   const [description, setDescription] = useState("");
   const [validationError, setValidationError] = useState<{ msg: string }[]>([]);
   const [submitting, setSubmitting] = useState(false);
@@ -193,10 +197,17 @@ export function AddManga() {
     // their own link wins over the match's cover
     if (!ownCover) setImage(hit.cover);
     if (!formatTouched.current) setLightNovel(hit.lightNovel);
-    // the match's genre, or none: never one left from an earlier match
+    // the match's genre (the server's pick), or none: never one left from
+    // an earlier match, nor one that comes back after another was picked
     if (!genreTouched.current) {
-      setGenre(hit.genre ?? "");
-      setGenreFromAniList(Boolean(hit.genre));
+      setGenre("");
+      setGenreFromAniList(false);
+      genreFor.current = hit.id;
+      void genreOfHit(hit).then((found) => {
+        if (genreTouched.current || genreFor.current !== hit.id) return;
+        setGenre(found);
+        setGenreFromAniList(Boolean(found));
+      });
     }
   };
   // looked up while they search, and for the price checker's title until
@@ -227,6 +238,7 @@ export function AddManga() {
     // an earlier match's type doesn't carry over to a title it isn't
     if (!formatTouched.current) setLightNovel(novelFromPrices);
     setPicked(null);
+    genreFor.current = null;
     if (!genreTouched.current) {
       setGenre("");
       setGenreFromAniList(false);

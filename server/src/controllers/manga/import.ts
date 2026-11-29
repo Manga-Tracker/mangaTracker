@@ -18,6 +18,7 @@ import {
   type MalEntry,
 } from "../../util/shelf/malEntry.js";
 import { titleKey } from "../../util/shelf/titleKey.js";
+import { fillGenresLater } from "../../util/shelf/fillGenres.js";
 import { oneAtATime } from "../../util/shelf/oneAtATime.js";
 import { knownMatches, tellMatches } from "../../util/shelf/sharedMatches.js";
 import { savePick } from "../../util/shelf/importPicks.js";
@@ -169,8 +170,14 @@ export const importList = [
           });
         if (!input.image) noCover++;
       }
-      if (inputs.length)
+      if (inputs.length) {
         await mangaQueries.addManyManga(userId, inputs, { from: "import" });
+        // the ones the list gave no genre (a book app's export): AniList's
+        fillGenresLater(
+          userId,
+          inputs.filter((i) => !i.genre).map((i) => i.name),
+        );
+      }
       // the new ones have ids now: their books and the complete sets go by
       // name
       const completeSets: number[] = [];

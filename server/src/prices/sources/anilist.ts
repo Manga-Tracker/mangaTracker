@@ -6,6 +6,7 @@
 //   series_info table  a week per series (getSeriesInfo)
 //   memory             an hour per typed search, 6h for trending, the
 //                      server's life for Japanese -> English names
+import { pickGenre, type Tag } from "../../util/shelf/pickGenre.js";
 import { prisma } from "../../config/prisma.js";
 import { seriesOf, slugify } from "../stores/match.js";
 import { Prisma } from "../../../generated/prisma/client.js";
@@ -39,6 +40,8 @@ type Media = {
   volumes: number | null;
   averageScore: number | null;
   genres: string[] | null;
+  // its tags, how strongly each fits (0-100): "Historical" is one
+  tags?: Tag[] | null;
   synonyms: string[] | null;
   // how many AniList readers list it
   popularity?: number | null;
@@ -121,7 +124,7 @@ const BY_MAL_ID_QUERY = `
   query ($ids: [Int]) {
     Page(perPage: 50) {
       media(idMal_in: $ids, type: MANGA) {
-        idMal genres format status chapters volumes
+        idMal genres tags { name rank isMediaSpoiler } format status chapters volumes
         title { english romaji }
         coverImage { large }
       }
@@ -158,7 +161,7 @@ export async function getListingsByMalIds(ids: number[]) {
           // series as "already on your shelf" because a different one said so
           altNames: [m.title.romaji ?? ""].filter(Boolean),
           cover: m.coverImage?.large ?? null,
-          genre: m.genres?.[0] ?? null,
+          genre: pickGenre(m.genres ?? [], m.tags ?? []) || null,
           lightNovel: m.format === "NOVEL",
           // AniList counts the chapters once a series has finished, and that
           // count is its last chapter: asked in the same request, so a fresh
@@ -266,6 +269,7 @@ const SERIES_QUERY = `
     Page(perPage: 5) {
       media(search: $search, type: MANGA, format_in: $formats, sort: SEARCH_MATCH) {
         id siteUrl status volumes averageScore genres synonyms popularity
+        tags { name rank isMediaSpoiler }
         countryOfOrigin
         relations { edges { relationType node { type status episodes } } }
         title { english romaji native }
@@ -374,6 +378,7 @@ const toInfo = (m: Media): SeriesInfo => ({
   popularityRank:
     m.rankings?.find((r) => r.type === "POPULAR" && r.allTime)?.rank ?? null,
   genres: m.genres ?? [],
+  genre: pickGenre(m.genres ?? [], m.tags ?? []),
   description: storyOnly(plainText(m.description)),
   coverUrl: m.coverImage?.large ?? null,
   siteUrl: m.siteUrl,
@@ -455,6 +460,8 @@ export const lacksAnime = (info: unknown) =>
   info != null && !("anime" in (info as object));
 export const lacksOrigin = (info: unknown) =>
   info != null && !("origin" in (info as object));
+export const lacksGenre = (info: unknown) =>
+  info != null && !("genre" in (info as object));
 const mayAskForNative = () => {
   const minute = Math.floor(Date.now() / 60_000);
   if (nativeAsks.minute !== minute) nativeAsks = { minute, count: 0 };
@@ -488,7 +495,8 @@ function savedAnswerStands(saved: SavedInfo, name: string) {
     lacksNativeName(saved.info) ||
     lacksAuthors(saved.info) ||
     lacksAnime(saved.info) ||
-    lacksOrigin(saved.info);
+    lacksOrigin(saved.info) ||
+    lacksGenre(saved.info);
   // only counted against the minute's allowance when it would be used
   if (lacksSomething && mayAskForNative()) return false;
   return true;

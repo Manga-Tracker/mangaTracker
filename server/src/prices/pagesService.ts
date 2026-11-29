@@ -1,6 +1,7 @@
 // The pages that aren't one volume or one series: the series index, link
 // previews and crawler summaries, the deals page and the price home. Reads
 // only what's stored. Part of the price service (service.ts lists the parts).
+import { genreOf } from "../util/shelf/pickGenre.js";
 import { affiliateOfferUrl, isAffiliateUrl } from "./stores/storeLinks.js";
 import { owns } from "../util/shelf/ownedList.js";
 import { publicReviews } from "../reviews/reviews.js";
@@ -76,6 +77,8 @@ export async function getSeriesIndex() {
       ...(info.fewRaters ? { fewRaters: true } : {}),
       popularityRank: info.popularityRank,
       genres: info.genres ?? [],
+      // the one it shows (util/shelf/pickGenre.ts)
+      genre: genreOf(info),
       status: info.status,
       volumes: info.volumes,
       knownVolumes: volumesKnown(info.name),
@@ -382,6 +385,7 @@ export async function getSeriesSummary(asked: string) {
     description: info.description,
     coverUrl: info.coverUrl,
     genres: info.genres,
+    genre: genreOf(info),
     volumes: volumes.map((v) => ({
       isbn13: v.isbn13.trim(),
       title: v.title,

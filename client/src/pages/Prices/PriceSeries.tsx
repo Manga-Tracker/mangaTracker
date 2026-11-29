@@ -432,7 +432,7 @@ export default function PriceSeries() {
               name={info?.name ?? data.name}
               altNames={info?.altNames}
               cover={info?.coverUrl ?? null}
-              genres={info?.genres}
+              genre={info?.genre}
             />
           )}
         </div>

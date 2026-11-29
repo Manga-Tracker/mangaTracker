@@ -288,6 +288,9 @@ export type SeriesInfo = {
   score: number | null;
   popularityRank: number | null;
   genres: string[];
+  // the one genre it shows (server util/shelf/pickGenre.ts). Missing from
+  // an older server, or a row saved before it was picked
+  genre?: string;
   description: string;
   coverUrl: string | null;
   siteUrl: string;
@@ -524,6 +527,9 @@ export type SeriesIndexEntry = {
   fewRaters?: true;
   popularityRank: number | null;
   genres: string[];
+  // the one genre it shows (server util/shelf/pickGenre.ts); missing from
+  // an older server
+  genre?: string;
   status: string | null;
   volumes: number | null;
   knownVolumes: number;

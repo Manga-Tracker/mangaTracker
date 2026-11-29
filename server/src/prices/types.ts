@@ -79,6 +79,9 @@ export type SeriesInfo = {
   score: number | null;
   popularityRank: number | null;
   genres: string[];
+  // the one genre it shows (util/shelf/pickGenre.ts). Missing from rows
+  // saved before it was picked here
+  genre?: string;
   description: string;
   coverUrl: string | null;
   siteUrl: string;

@@ -10,6 +10,12 @@ mangaRouter.use(requireSignIn);
 
 mangaRouter.get("/", manga.list);
 mangaRouter.post("/", manga.add);
+// the Add page's match: its genre, by the one rule
+mangaRouter.post(
+  "/genre",
+  rateLimit({ max: 120, windowMs: 60_000 }),
+  manga.genreFor,
+);
 mangaRouter.post("/restore", manga.restore);
 // the shelf's Select: delete several, and their undo
 mangaRouter.post(

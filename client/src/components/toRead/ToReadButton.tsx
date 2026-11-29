@@ -3,7 +3,6 @@
 import { useEffect, useState } from "react";
 import { NavLink, useLocation } from "react-router";
 import { apiFetch, signInPath } from "../../lib/api";
-import { pickGenre } from "../../lib/anilist";
 import { novelParts } from "../../lib/prices";
 import { useAuth } from "../../store/auth";
 import { useShelf } from "../../store/shelf";
@@ -14,7 +13,8 @@ type Props = {
   name: string;
   altNames?: string[];
   cover: string | null;
-  genres?: string[];
+  // its genre, as the server picked it
+  genre?: string;
 };
 
 const line = "flex flex-wrap items-center gap-x-3 gap-y-1 text-[0.95rem]";
@@ -25,7 +25,7 @@ export default function ToReadButton({
   name,
   altNames = [],
   cover,
-  genres = [],
+  genre,
 }: Props) {
   const { pathname } = useLocation();
   const isSignedIn = useAuth((s) => s.isSignedIn);
@@ -86,7 +86,8 @@ export default function ToReadButton({
           planned: true,
           ...(novel.lightNovel ? { lightNovel: true } : {}),
           ...(cover ? { image: cover } : {}),
-          ...(pickGenre(genres) ? { genre: pickGenre(genres) } : {}),
+          // none known yet: the server fills it in (util/shelf/fillGenres.ts)
+          ...(genre ? { genre } : {}),
         },
       });
       // already there under another name: the shelf will say so once it reloads

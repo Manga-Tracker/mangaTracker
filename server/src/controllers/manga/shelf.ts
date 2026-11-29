@@ -19,6 +19,8 @@ import bookQueries from "../../models/bookQueries.js";
 import { bookFields, purchaseFields } from "../../util/shelf/ownedBooks.js";
 import { getSeriesInfo } from "../../prices/sources/anilist.js";
 import { canonicalTitle } from "../../util/shelf/canonicalTitle.js";
+import { fillGenresLater } from "../../util/shelf/fillGenres.js";
+import { pickGenre, type Tag } from "../../util/shelf/pickGenre.js";
 import type { Manga } from "../../../generated/prisma/client.js";
 import { askAboutFinishedVolume } from "../../reviews/reviews.js";
 import { newestChapterKnown } from "../../util/releases/releaseAnswers.js";
@@ -92,6 +94,8 @@ export const add = [
         return;
       const id = await mangaQueries.addManga(userId, input);
       res.status(201).json({ id });
+      // none given (a scan, a title with no match picked): AniList's
+      if (!input.genre) fillGenresLater(userId, [input.name]);
     });
   },
 ];
@@ -441,5 +445,24 @@ export const setOwned = [
       return now;
     });
     res.json(saved);
+  },
+];
+
+// The genre for a series the Add page matched on AniList, from that match's
+// genres and tags: the same one rule as everything else (pickGenre.ts)
+export const genreFor = [
+  body("genres").isArray({ max: 40 }),
+  body("genres.*").isString().isLength({ max: 60 }),
+  body("tags").optional().isArray({ max: 200 }),
+  body("tags.*.name").isString().isLength({ max: 80 }),
+  body("tags.*.rank").isInt({ min: 0, max: 100 }).toInt(),
+  body("tags.*.isMediaSpoiler").optional().isBoolean().toBoolean(),
+  rejectInvalid,
+  (req: Request, res: Response) => {
+    const { genres, tags = [] } = matchedData(req) as {
+      genres: string[];
+      tags?: Tag[];
+    };
+    res.json({ genre: pickGenre(genres, tags) });
   },
 ];

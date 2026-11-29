@@ -9,7 +9,6 @@ import {
 } from "../../lib/prices";
 import { usePageMeta } from "../../lib/seo";
 import SeriesCard from "./SeriesCard";
-import { pickGenre } from "../../lib/anilist";
 import Mascot from "../../components/mascot/Mascot";
 import SlowLoadQuote from "../../components/slowLoadQuote/SlowLoadQuote";
 import RangePager from "../../components/rangePager/RangePager";
@@ -297,7 +296,7 @@ export default function SeriesIndex() {
                       canonical
                       series={{
                         ...s,
-                        genre: pickGenre(s.genres),
+                        genre: s.genre ?? "",
                         englishVolumes: s.knownVolumes,
                       }}
                     />
@@ -318,7 +317,7 @@ export default function SeriesIndex() {
                   canonical
                   series={{
                     ...s,
-                    genre: pickGenre(s.genres),
+                    genre: s.genre ?? "",
                     englishVolumes: s.knownVolumes,
                   }}
                 />

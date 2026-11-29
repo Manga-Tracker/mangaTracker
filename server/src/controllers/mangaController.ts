@@ -27,6 +27,7 @@ import {
   setImage,
   setOwned,
   setOrdered,
+  genreFor,
 } from "./manga/shelf.js";
 import {
   removeMany,
@@ -53,6 +54,7 @@ export { checkRestored, notOnShelf } from "./manga/many.js";
 export default {
   list,
   add,
+  genreFor,
   detail,
   releases,
   savedReleases,
