@@ -122,13 +122,17 @@ const update = [
     .withMessage(RESERVED_MESSAGE),
   body("avatar").optional({ values: "null" }).isIn(AVATARS),
   emailField("recoveryEmail").optional({ values: "null" }),
+  // asked for when the recovery email is changed or removed (below)
+  body("currentPassword").optional().isString().isLength({ max: 200 }),
   body("shareEnabled").optional().isBoolean({ strict: true }),
   body("shareNotes").optional().isBoolean({ strict: true }),
   body("shareRatings").optional().isBoolean({ strict: true }),
   body("shareProgress").optional().isBoolean({ strict: true }),
   rejectInvalid,
   async (req: Request, res: Response) => {
-    const data = matchedData(req, { includeOptionals: false }) as AccountPatch;
+    const { currentPassword, ...data } = matchedData(req, {
+      includeOptionals: false,
+    }) as AccountPatch & { currentPassword?: string };
     // null clears a field, and validation leaves those out
     for (const key of ["displayName", "avatar", "recoveryEmail"] as const) {
       if (req.body?.[key] === null) data[key] = null;
@@ -145,9 +149,26 @@ const update = [
         return sendError(res, 409, EMAIL_TAKEN);
     }
     // the address before, so saving the same one again mails nothing
-    const before = data.recoveryEmail
-      ? await userQueries.getAccount(req.session.userId!)
-      : null;
+    const before =
+      data.recoveryEmail !== undefined
+        ? await userQueries.getAccount(req.session.userId!)
+        : null;
+    // the recovery email is how a password is reset: changing or removing
+    // one that's set takes the password (when the account has one), so
+    // someone at a signed-in device can't make the account theirs
+    const changesEmail =
+      data.recoveryEmail !== undefined &&
+      Boolean(before?.recoveryEmail) &&
+      data.recoveryEmail !== before?.recoveryEmail;
+    if (changesEmail && before?.hasPassword) {
+      if (!currentPassword)
+        return sendError(res, 403, "Enter your password to change your email.");
+      const right = await userQueries.passwordMatches(
+        req.session.userId!,
+        currentPassword,
+      );
+      if (!right) return sendError(res, 403, "That password isn't right.");
+    }
     const saved = await userQueries.updateAccount(req.session.userId!, data);
     // a new address with the weekly email on: it's asked to confirm again
     const newAddress =

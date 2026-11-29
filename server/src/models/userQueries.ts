@@ -469,6 +469,15 @@ export async function deleteAccount(
   return true;
 }
 
+// whether this is the account's password (false for one with none)
+export async function passwordMatches(id: number, password: string) {
+  const user = await prisma.user.findUnique({
+    where: { id },
+    select: { password: true },
+  });
+  return Boolean(user?.password) && bcrypt.compare(password, user!.password!);
+}
+
 // the account with this recovery email, or null. Emails are saved in
 // lowercase (util/email/emailField.ts), so the one asked for is too
 export const getUserByEmail = (email: string) =>
@@ -557,6 +566,7 @@ export const updatePassword = async (
 
 export default {
   checkCredentials,
+  passwordMatches,
   addUser,
   getPrefs,
   updatePrefs,

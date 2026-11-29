@@ -183,9 +183,10 @@ test("a new address has to be confirmed again, and the old links stop", async ()
   await request(app).post(`/api/email/confirm/${oldCode}`);
   sent.length = 0;
 
-  const changed = await agent
-    .patch("/api/account")
-    .send({ recoveryEmail: "new@example.com" });
+  const changed = await agent.patch("/api/account").send({
+    recoveryEmail: "new@example.com",
+    currentPassword: "a long password",
+  });
   expect(changed.body).toMatchObject({
     weeklyEmail: true,
     emailConfirmed: false,
@@ -200,7 +201,7 @@ test("a new address has to be confirmed again, and the old links stop", async ()
   // taking the address away switches the weekly email off
   const removed = await agent
     .patch("/api/account")
-    .send({ recoveryEmail: null });
+    .send({ recoveryEmail: null, currentPassword: "a long password" });
   expect(removed.body).toMatchObject({ weeklyEmail: false });
 });
 
@@ -249,9 +250,10 @@ test("a confirm link that couldn't be sent is said so, and can be sent again", a
       confirmNotSent: true,
     });
     // a new address while it's down: the same
-    const changed = await agent
-      .patch("/api/account")
-      .send({ recoveryEmail: "new@example.com" });
+    const changed = await agent.patch("/api/account").send({
+      recoveryEmail: "new@example.com",
+      currentPassword: "a long password",
+    });
     expect(changed.body.confirmNotSent).toBe(true);
   } finally {
     (transporter as { sendMail: unknown }).sendMail = send;
@@ -316,9 +318,10 @@ test("switched off, a changed address keeps it off and mails nothing", async () 
   const { agent } = await signedIn();
   await switchOn(agent, false);
   sent.length = 0;
-  const changed = await agent
-    .patch("/api/account")
-    .send({ recoveryEmail: "moved@example.com" });
+  const changed = await agent.patch("/api/account").send({
+    recoveryEmail: "moved@example.com",
+    currentPassword: "a long password",
+  });
   expect(changed.body).toMatchObject({ weeklyEmail: false });
   expect(sent).toEqual([]);
 });

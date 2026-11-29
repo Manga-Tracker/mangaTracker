@@ -93,3 +93,39 @@ test("deleting an account needs its password, and takes everything with it", asy
   // no such account any more: refused like any wrong name or password
   expect(again.status).toBe(401);
 });
+
+test("changing or removing a set recovery email takes the password", async () => {
+  const agent = await signedIn();
+  // the first address needs nothing more
+  const first = await agent
+    .patch("/api/account")
+    .send({ recoveryEmail: "me@example.com" });
+  expect(first.status).toBe(200);
+  // changing it: no password, then a wrong one, are refused
+  const none = await agent
+    .patch("/api/account")
+    .send({ recoveryEmail: "thief@example.com" });
+  expect(none.status).toBe(403);
+  const wrong = await agent
+    .patch("/api/account")
+    .send({ recoveryEmail: "thief@example.com", currentPassword: "not it" });
+  expect(wrong.status).toBe(403);
+  // removing it, too
+  const cleared = await agent
+    .patch("/api/account")
+    .send({ recoveryEmail: null });
+  expect(cleared.status).toBe(403);
+  expect((await agent.get("/api/account")).body.recoveryEmail).toBe(
+    "me@example.com",
+  );
+  // with the password, it changes
+  const right = await agent
+    .patch("/api/account")
+    .send({ recoveryEmail: "new@example.com", currentPassword: PASSWORD });
+  expect(right.status).toBe(200);
+  // and saving the same address again needs nothing
+  const same = await agent
+    .patch("/api/account")
+    .send({ recoveryEmail: "new@example.com" });
+  expect(same.status).toBe(200);
+});
