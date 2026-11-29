@@ -11,12 +11,22 @@
 //   volumes read     slip takes it off again
 //   series finished  marked finished that year, less any taken back
 
+import {
+  namesOf,
+  type EditionStack,
+  type FullSet,
+  type JoinedRun,
+  type Milestone,
+} from "./yearCollector.js";
+
 export type YearEvent = {
   series: string;
   kind: string;
   amount: number;
   at: Date;
   volume?: number | null;
+  // its shelf entry (null once deleted): ties a volume to its big book
+  mangaId?: number | null;
 };
 export type YearBook = { paidCents: number | null; boughtOn: Date | null };
 export type ShelfNow = {
@@ -26,10 +36,50 @@ export type ShelfNow = {
   rating: number | null;
   // its cover, for the cards
   image: string | null;
+  // a light novel series: thicker books, and "volumes read"
+  lightNovel?: boolean;
 };
 
 // who the year says they are, with a line for it (titleOf)
-export type CollectorTitle = { name: string; line: string };
+export type CollectorTitle = {
+  name: string;
+  line: string;
+  // the series the line names, for the cover art over it
+  art: { name: string; image: string | null }[];
+};
+
+// what the collector's cards show (yearCollector.ts): worked out by the
+// route from the shelf's history and the catalog
+export type YearCollector = {
+  haul: JoinedRun | null;
+  busiestMonth: JoinedRun | null;
+  milestone: Milestone | null;
+  editions: EditionStack[];
+  fullSets: FullSet[];
+  // the series that joined the shelf that year, most volumes first
+  joinedSeries: { name: string; volumes: number }[];
+  // series added by hand that year (not imported), first first
+  newSeries: string[];
+  // the first volume that joined, with its cover
+  firstVolume: {
+    series: string;
+    volume: number | null;
+    day: string;
+    image: string | null;
+    isbn13: string | null;
+  } | null;
+};
+
+const NO_COLLECTOR: YearCollector = {
+  haul: null,
+  busiestMonth: null,
+  milestone: null,
+  editions: [],
+  fullSets: [],
+  joinedSeries: [],
+  newSeries: [],
+  firstVolume: null,
+};
 
 export type YearInManga = {
   year: number;
@@ -61,17 +111,23 @@ export type YearInManga = {
   // the first volume ticked that year, and the last series finished
   firstVolume: { series: string; volume: number; day: string } | null;
   lastFinished: { series: string; day: string } | null;
-  // the shelf as it is now
+  // the shelf as it is now: series with a volume owned
   shelf: {
     series: number;
     volumes: number;
+    // of those, in light novels (thicker books, for how tall it stands)
+    novelVolumes: number;
     topGenre: string | null;
     fiveStars: { name: string; image: string | null }[];
+    // the biggest series on it, most volumes first, for the strip
+    biggest: { name: string; image: string | null }[];
   };
+  collector: YearCollector;
 };
 
 const MOST_TOP = 3;
 const MOST_FIVE_STARS = 3;
+const MOST_BIGGEST = 30;
 const atLeast0 = (n: number) => Math.max(0, n);
 const inYear = (date: Date, year: number) => date.getUTCFullYear() === year;
 
@@ -81,8 +137,8 @@ export function yearInManga(
   books: YearBook[],
   reviewDates: Date[],
   shelf: ShelfNow[],
-  // the omnibus, deluxe and box set books on the shelf, for the title
-  editionBooks = 0,
+  // what the collector's cards show (the route works it out)
+  collector: YearCollector = NO_COLLECTOR,
 ): YearInManga {
   const theYear = events.filter((e) => inYear(e.at, year));
   const sum = (kind: string) =>
@@ -115,8 +171,10 @@ export function yearInManga(
   const most = Math.max(...perMonth);
 
   const bought = books.filter((b) => b.boughtOn && inYear(b.boughtOn, year));
+  // the shelf: only series with a volume owned (one only on a list isn't on it)
+  const owned = shelf.filter((s) => s.owned > 0);
   const genres = new Map<string, number>();
-  for (const s of shelf)
+  for (const s of owned)
     if (s.genre) genres.set(s.genre, (genres.get(s.genre) ?? 0) + 1);
   const topGenre =
     [...genres.entries()].sort((a, b) => b[1] - a[1])[0]?.[0] ?? null;
@@ -171,14 +229,22 @@ export function yearInManga(
     topSeries,
     busiestMonth: most > 0 ? perMonth.indexOf(most) + 1 : null,
     shelf: {
-      series: shelf.length,
-      volumes: shelf.reduce((n, s) => n + s.owned, 0),
+      series: owned.length,
+      volumes: owned.reduce((n, s) => n + s.owned, 0),
+      novelVolumes: owned
+        .filter((s) => s.lightNovel)
+        .reduce((n, s) => n + s.owned, 0),
       topGenre,
-      fiveStars: shelf
+      fiveStars: owned
         .filter((s) => s.rating === 5)
         .map((s) => ({ name: s.name, image: s.image }))
         .slice(0, MOST_FIVE_STARS),
+      biggest: [...owned]
+        .sort((a, b) => b.owned - a.owned)
+        .slice(0, MOST_BIGGEST)
+        .map((s) => ({ name: s.name, image: s.image })),
     },
+    collector,
     biggestDay,
     longestStreak,
     firstVolume: firstOwned
@@ -190,39 +256,158 @@ export function yearInManga(
       : null,
     lastFinished: last ? { series: last.series, day: dayOf(last.at) } : null,
   };
-  return { ...summary, title: titleOf(summary, editionBooks) };
+  return { ...summary, title: titleOf(summary, shelf) };
 }
 
-// The title, the first that fits, in this order; everyone has one
+// "Nov 21"
+const dayName = (day: string) =>
+  new Date(`${day}T12:00:00Z`).toLocaleString("en-US", {
+    month: "short",
+    day: "numeric",
+    timeZone: "UTC",
+  });
+
+// The title, the first that fits, in this order (the rarer and more
+// particular first, so a big year doesn't always land on the same one);
+// everyone has one. Each line names their own series, the ones its cover
+// art shows. A small year is told about its taste, never its size
 export function titleOf(
   y: Omit<YearInManga, "title">,
-  editionBooks: number,
+  shelf: ShelfNow[] = [],
 ): CollectorTitle {
+  const c = y.collector;
+  const imageOf = new Map(shelf.map((s) => [s.name, s.image]));
+  const novels = new Set(shelf.filter((s) => s.lightNovel).map((s) => s.name));
+  const titled = (name: string, line: string, series: string[]) => ({
+    name,
+    line,
+    art: [...new Set(series)]
+      .slice(0, 3)
+      .map((n) => ({ name: n, image: imageOf.get(n) ?? null })),
+  });
+  // the series of the year: read most, or else the most that joined
+  const read = y.topSeries.map((t) => t.name);
+  const joined = c.joinedSeries.map((j) => j.name);
+  const theirs = (read.length ? read : joined).slice(0, 3);
+  const say = (series: string[]) => namesOf(series.slice(0, 3));
+  const editionBooks = c.editions.reduce((n, e) => n + e.books, 0);
+  const joinedVolumes = c.joinedSeries.reduce((n, j) => n + j.volumes, 0);
+  const novelVolumes = c.joinedSeries
+    .filter((j) => novels.has(j.name))
+    .reduce((n, j) => n + j.volumes, 0);
+  const novelRead = y.topSeries.filter((t) => novels.has(t.name));
+  // the genre most of what joined is in
+  const genreOf = new Map(shelf.map((s) => [s.name, s.genre]));
+  const byGenre = new Map<string, number>();
+  for (const j of c.joinedSeries) {
+    const genre = genreOf.get(j.name);
+    if (genre) byGenre.set(genre, (byGenre.get(genre) ?? 0) + j.volumes);
+  }
+  const [genre, inGenre] = [...byGenre.entries()].sort(
+    (a, b) => b[1] - a[1],
+  )[0] ?? [null, 0];
   const top = y.topSeries[0];
-  if (editionBooks >= 3)
-    return {
-      name: "The Deluxe Hunter",
-      line: "Why own one volume when one book can hold three?",
-    };
+  const topJoined = c.joinedSeries[0];
+
+  if (editionBooks >= 3) {
+    const series = [...new Set(c.editions.map((e) => e.series))];
+    return titled(
+      "The Deluxe Hunter",
+      `This year, ${say(series)} came home in the big books.`,
+      series,
+    );
+  }
+  if (c.fullSets.length >= 2) {
+    const series = c.fullSets.map((f) => f.series);
+    return titled(
+      "The Completionist",
+      `This year, ${say(series)}: every volume, on your shelf.`,
+      series,
+    );
+  }
   if (y.chaptersRead >= 300 || (y.biggestDay?.chapters ?? 0) >= 30)
-    return {
-      name: "The Binge Reader",
-      line: "You treat 'one more chapter' as a lifestyle.",
-    };
-  if (y.seriesFinished >= 3)
-    return {
-      name: "The Completionist",
-      line: "You don't start what you won't finish.",
-    };
+    return titled(
+      "The Binge Reader",
+      `This year, ${say(theirs)} owe you some sleep.`,
+      theirs,
+    );
+  if (
+    (joinedVolumes >= 5 && novelVolumes * 2 > joinedVolumes) ||
+    (novelRead.length > 0 && novelRead.length * 2 > y.topSeries.length)
+  ) {
+    const series = [
+      ...novelRead.map((t) => t.name),
+      ...c.joinedSeries.filter((j) => novels.has(j.name)).map((j) => j.name),
+    ];
+    return titled(
+      "The Page Turner",
+      `This year, ${say([...new Set(series)])} had more words than pictures.`,
+      series,
+    );
+  }
+  if (c.haul && c.haul.count >= 10) {
+    const series = [...new Set(c.haul.books.map((b) => b.series))];
+    return titled(
+      "The Haul Champion",
+      `${dayName(String(c.haul.when))}: ${say(series)}, all at once.`,
+      series,
+    );
+  }
   if (top && y.chaptersRead >= 50 && top.chapters * 2 >= y.chaptersRead)
-    return {
-      name: "The Loyalist",
-      line: `One series had your heart: ${top.name}.`,
-    };
+    return titled(
+      "The Loyalist",
+      `One series had your heart this year: ${namesOf([top.name])}.`,
+      [top.name],
+    );
+  if (
+    topJoined &&
+    joinedVolumes >= 10 &&
+    topJoined.volumes * 2 >= joinedVolumes
+  )
+    return titled(
+      "The Loyalist",
+      `One series had your heart this year: ${namesOf([topJoined.name])}.`,
+      [topJoined.name],
+    );
+  if (c.newSeries.length >= 8)
+    return titled(
+      "The Explorer",
+      `${namesOf(c.newSeries)}, all new to your shelf this year.`,
+      c.newSeries,
+    );
+  if (y.longestStreak >= 14 && top)
+    return titled(
+      "The Streak Keeper",
+      `${namesOf([top.name])}, ${y.longestStreak} days in a row this year.`,
+      [top.name],
+    );
+  if (genre && joinedVolumes >= 10 && inGenre * 10 >= joinedVolumes * 7) {
+    const series = c.joinedSeries
+      .filter((j) => genreOf.get(j.name) === genre)
+      .map((j) => j.name);
+    return titled(
+      `The ${genre} Devotee`,
+      `This year was all ${genre.toLowerCase()}: ${say(series)}.`,
+      series,
+    );
+  }
   if (y.volumesAdded >= 30)
-    return {
-      name: "The Shelf Builder",
-      line: "Your shelf grew. Your floor space didn't.",
-    };
-  return { name: "The Collector", line: "Every shelf starts somewhere." };
+    return titled(
+      "The Shelf Builder",
+      `${say(theirs)} moved in this year.`,
+      theirs,
+    );
+  if (y.volumesAdded > 0 && y.volumesAdded <= 5 && joined.length)
+    return titled(
+      "The Hand-Picker",
+      `${say(joined)}. Every pick a keeper this year.`,
+      joined,
+    );
+  return titled(
+    "The Curator",
+    theirs.length
+      ? `${say(theirs)} made the cut this year.`
+      : "Your shelf, your rules.",
+    theirs,
+  );
 }

@@ -25,6 +25,15 @@ const NONE: VolumeFacts = { next: null, ownsAll: false };
 
 // `owned`: the numbers of the volumes they have. `listed`: the series'
 // volumes as the catalog knows them
+// the newest volume of a series that's out (0: none the catalog knows)
+export function newestOutOf(listed: ListedVolume[], now = new Date()) {
+  const out = listed.filter(
+    (v): v is ListedVolume & { volume: number } =>
+      v.volume !== null && notOutYet(v.published, now) === null,
+  );
+  return Math.max(0, ...out.map((v) => v.volume));
+}
+
 export function volumeFacts(
   owned: number[],
   listed: ListedVolume[],
@@ -35,8 +44,7 @@ export function volumeFacts(
   const numbered = listed.filter(
     (v): v is ListedVolume & { volume: number } => v.volume !== null,
   );
-  const isOut = (v: ListedVolume) => notOutYet(v.published, now) === null;
-  const newestOut = Math.max(0, ...numbered.filter(isOut).map((v) => v.volume));
+  const newestOut = newestOutOf(listed, now);
 
   // the one right after their highest, and only that one: where the catalog
   // has a hole, naming a later volume as "next" would be wrong

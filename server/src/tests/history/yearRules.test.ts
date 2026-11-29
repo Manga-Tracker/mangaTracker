@@ -49,7 +49,11 @@ test("a year adds up from its history, books and reviews", () => {
     // 30 chapters in one day is a binge
     title: {
       name: "The Binge Reader",
-      line: "You treat 'one more chapter' as a lifestyle.",
+      line: "This year, Blue Box and Vagabond owe you some sleep.",
+      art: [
+        { name: "Blue Box", image: null },
+        { name: "Vagabond", image: "v.jpg" },
+      ],
     },
     biggestDay: { day: "2026-05-01", chapters: 30, series: "Blue Box" },
     longestStreak: 2,
@@ -73,11 +77,27 @@ test("a year adds up from its history, books and reviews", () => {
     shelf: {
       series: 3,
       volumes: 81,
+      novelVolumes: 0,
       topGenre: "Action",
       fiveStars: [
         { name: "Berserk", image: "b.jpg" },
         { name: "Vagabond", image: "v.jpg" },
       ],
+      biggest: [
+        { name: "Berserk", image: "b.jpg" },
+        { name: "Vagabond", image: "v.jpg" },
+        { name: "Blue Box", image: null },
+      ],
+    },
+    collector: {
+      haul: null,
+      busiestMonth: null,
+      milestone: null,
+      editions: [],
+      fullSets: [],
+      joinedSeries: [],
+      newSeries: [],
+      firstVolume: null,
     },
   });
 });
@@ -128,32 +148,177 @@ test("the highlights: biggest day, longest run, first volume", () => {
   expect(year.lastFinished).toBeNull();
 });
 
-test("the title: the first that fits", () => {
-  const base = yearInManga(2026, [], [], [], []);
-  expect(titleOf(base, 3).name).toBe("The Deluxe Hunter");
-  expect(titleOf({ ...base, chaptersRead: 320 }, 0).name).toBe(
-    "The Binge Reader",
+test("the shelf counts only series with a volume owned", () => {
+  const year = yearInManga(
+    2026,
+    [],
+    [],
+    [],
+    [
+      ...shelf,
+      // only on their to-buy list
+      {
+        name: "Dandadan",
+        genre: "Action",
+        owned: 0,
+        rating: null,
+        image: null,
+      },
+      {
+        name: "Overlord",
+        genre: "Fantasy",
+        owned: 16,
+        rating: null,
+        image: null,
+        lightNovel: true,
+      },
+    ],
   );
-  expect(titleOf({ ...base, seriesFinished: 3 }, 0).name).toBe(
-    "The Completionist",
-  );
+  expect(year.shelf).toMatchObject({
+    series: 4,
+    volumes: 97,
+    novelVolumes: 16,
+  });
+  expect(year.shelf.biggest.map((s) => s.name)).not.toContain("Dandadan");
+});
+
+const empty = yearInManga(2026, [], [], [], []);
+const withCollector = (c: Partial<typeof empty.collector>) => ({
+  ...empty,
+  collector: { ...empty.collector, ...c },
+});
+const joined = (name: string, volumes: number) => ({ name, volumes });
+
+test("the title: the first that fits, naming their own series", () => {
+  const deluxe = (series: string, books: number) => ({
+    series,
+    label: "Deluxe",
+    from: 1,
+    to: books,
+    books,
+    firstVolume: 1,
+    lastVolume: books * 3,
+    inside: books * 3,
+    isbn13: null,
+  });
   expect(
     titleOf(
-      {
-        ...base,
-        chaptersRead: 100,
-        topSeries: [
-          { name: "Blue Box", chapters: 60, volumes: 0, image: null },
-        ],
-      },
-      0,
+      withCollector({
+        editions: [deluxe("Berserk", 2), deluxe("Vagabond", 1)],
+      }),
     ),
   ).toEqual({
-    name: "The Loyalist",
-    line: "One series had your heart: Blue Box.",
+    name: "The Deluxe Hunter",
+    line: "This year, Berserk and Vagabond came home in the big books.",
+    art: [
+      { name: "Berserk", image: null },
+      { name: "Vagabond", image: null },
+    ],
   });
-  expect(titleOf({ ...base, volumesAdded: 40 }, 0).name).toBe(
-    "The Shelf Builder",
+  const set = (series: string) => ({
+    series,
+    image: null,
+    volumes: 8,
+    ongoing: false,
+  });
+  expect(
+    titleOf(withCollector({ fullSets: [set("Pluto"), set("Yotsuba&!")] })).name,
+  ).toBe("The Completionist");
+  expect(titleOf({ ...empty, chaptersRead: 320 }).name).toBe(
+    "The Binge Reader",
   );
-  expect(titleOf(base, 0).name).toBe("The Collector");
+  const novels = [
+    {
+      name: "Overlord",
+      genre: "Fantasy",
+      owned: 16,
+      rating: null,
+      image: null,
+      lightNovel: true,
+    },
+  ];
+  expect(
+    titleOf(withCollector({ joinedSeries: [joined("Overlord", 6)] }), novels)
+      .line,
+  ).toBe("This year, Overlord had more words than pictures.");
+  expect(
+    titleOf(
+      withCollector({
+        haul: {
+          when: "2026-11-21",
+          count: 12,
+          books: [
+            {
+              series: "Berserk",
+              volume: 9,
+              amount: 1,
+              image: null,
+              isbn13: null,
+            },
+            {
+              series: "Vagabond",
+              volume: null,
+              amount: 11,
+              image: null,
+              isbn13: null,
+            },
+          ],
+        },
+      }),
+    ).line,
+  ).toBe("Nov 21: Berserk and Vagabond, all at once.");
+  expect(
+    titleOf({
+      ...empty,
+      chaptersRead: 100,
+      topSeries: [{ name: "Blue Box", chapters: 60, volumes: 0, image: null }],
+    }).line,
+  ).toBe("One series had your heart this year: Blue Box.");
+  expect(
+    titleOf(
+      withCollector({
+        newSeries: ["A", "B", "C", "D", "E", "F", "G", "H"],
+      }),
+    ).name,
+  ).toBe("The Explorer");
+  const action = ["Berserk", "Vagabond", "Dorohedoro"].map((name) => ({
+    name,
+    genre: "Action",
+    owned: 10,
+    rating: null,
+    image: null,
+  }));
+  expect(
+    titleOf(
+      withCollector({
+        joinedSeries: [
+          joined("Berserk", 6),
+          joined("Vagabond", 4),
+          joined("Dorohedoro", 4),
+        ],
+      }),
+      action,
+    ).name,
+  ).toBe("The Action Devotee");
+  expect(
+    titleOf({
+      ...withCollector({
+        joinedSeries: [
+          joined("Berserk", 12),
+          joined("Vagabond", 10),
+          joined("Dorohedoro", 10),
+        ],
+      }),
+      volumesAdded: 32,
+    }).name,
+  ).toBe("The Shelf Builder");
+  expect(
+    titleOf({
+      ...withCollector({
+        joinedSeries: [joined("Frieren", 1), joined("Blue Period", 1)],
+      }),
+      volumesAdded: 2,
+    }).line,
+  ).toBe("Frieren and Blue Period. Every pick a keeper this year.");
+  expect(titleOf(empty).name).toBe("The Curator");
 });

@@ -1,0 +1,178 @@
+// The collector's side of a year (src/history/yearCollector.ts): what joined
+// the shelf, the biggest haul, the busiest month, the milestone, the big
+// books and the full sets. Imports never count
+import {
+  biggestHaul,
+  busiestMonthOf,
+  editionsOf,
+  fullSetsOf,
+  joinedOf,
+  milestoneOf,
+  namesOf,
+  shortSeries,
+} from "../../history/yearCollector.js";
+import type { YearEvent } from "../../history/yearRules.js";
+
+const at = (iso: string) => new Date(`${iso}T12:00:00Z`);
+const ev = (
+  series: string,
+  kind: string,
+  amount: number,
+  iso: string,
+  volume: number | null = null,
+): YearEvent => ({ series, kind, amount, at: at(iso), volume });
+const noCover = () => ({ image: null, isbn13: null });
+
+test("what joined: ticked volumes and series added by hand, never imports", () => {
+  const joined = joinedOf([
+    ev("Berserk", "owned", 1, "2026-03-02", 9),
+    ev("Berserk", "owned", -1, "2026-03-03", 9),
+    ev("Vagabond", "added", 4, "2026-03-01"),
+    ev("Akira", "imported", 6, "2026-01-05"),
+    ev("Vagabond", "chapters", 30, "2026-03-04"),
+  ]);
+  expect(joined.map((j) => [j.series, j.volume, j.amount])).toEqual([
+    ["Vagabond", null, 4],
+    ["Berserk", 9, 1],
+  ]);
+});
+
+test("the biggest haul and the busiest month, only from 3 volumes", () => {
+  const joined = joinedOf([
+    ev("Berserk", "owned", 1, "2026-11-21", 9),
+    ev("Berserk", "owned", 1, "2026-11-21", 10),
+    ev("Vagabond", "added", 3, "2026-11-21"),
+    ev("Pluto", "owned", 1, "2026-03-02", 1),
+  ]);
+  const haul = biggestHaul(joined, (series, volume) => ({
+    image: `${series}-${volume}.jpg`,
+    isbn13: null,
+  }));
+  expect(haul).toMatchObject({ when: "2026-11-21", count: 5 });
+  expect(haul?.books[0]).toEqual({
+    series: "Berserk",
+    volume: 9,
+    amount: 1,
+    image: "Berserk-9.jpg",
+    isbn13: null,
+  });
+  expect(busiestMonthOf(joined, noCover)).toMatchObject({ when: 11, count: 5 });
+  // two volumes in a day isn't a haul
+  expect(
+    biggestHaul(
+      joinedOf([
+        ev("A", "owned", 1, "2026-01-01", 1),
+        ev("A", "owned", 1, "2026-01-01", 2),
+      ]),
+      noCover,
+    ),
+  ).toBeNull();
+});
+
+test("the milestone: the biggest round number passed, never by an import", () => {
+  // 260 on the shelf now; 10 joined this year, 200 imported in January
+  const since = [
+    ev("Old", "imported", 200, "2026-01-02"),
+    ...Array.from({ length: 10 }, (_, i) =>
+      ev(
+        "Berserk",
+        "owned",
+        1,
+        `2026-03-${String(i + 10).padStart(2, "0")}`,
+        i + 1,
+      ),
+    ),
+  ];
+  // the year began at 50; the import took it to 250 (no milestone); the
+  // ticks after that passed nothing more till 260
+  expect(milestoneOf(2026, 260, since, noCover)).toBeNull();
+  // 245 at the import's end: the 5th tick after it is the 250th volume
+  const passed = milestoneOf(2026, 255, since, noCover);
+  expect(passed).toMatchObject({
+    number: 250,
+    series: "Berserk",
+    volume: 5,
+    day: "2026-03-14",
+  });
+});
+
+test("big books join with their volumes; one line's books stack", () => {
+  const book = (number: number, volumes: number[]) => ({
+    mangaId: 1,
+    series: "Berserk",
+    label: "Deluxe",
+    number,
+    volumes,
+    isbn13: `97800000000${number}`,
+  });
+  const ticked = [1, 2, 3, 4, 5, 6].map((volume) => ({
+    mangaId: 1,
+    volume,
+    at: at("2026-05-01"),
+  }));
+  const stacks = editionsOf(
+    2026,
+    [book(2, [4, 5, 6]), book(1, [1, 2, 3]), book(3, [7, 8, 9])],
+    ticked,
+  );
+  // Deluxe 3's volumes weren't ticked this year: not this year's
+  expect(stacks).toEqual([
+    {
+      series: "Berserk",
+      label: "Deluxe",
+      from: 1,
+      to: 2,
+      books: 2,
+      firstVolume: 1,
+      lastVolume: 6,
+      inside: 6,
+      isbn13: "978000000001",
+    },
+  ]);
+});
+
+test("full sets: every volume out, complete only once the series has ended", () => {
+  const joined = joinedOf([
+    ev("Pluto", "owned", 1, "2026-02-01", 8),
+    ev("Dandadan", "owned", 1, "2026-02-01", 17),
+  ]);
+  const sets = fullSetsOf(
+    [
+      { name: "Pluto", image: null, ownsAll: true, out: 8, lastVolume: 8 },
+      {
+        name: "Dandadan",
+        image: null,
+        ownsAll: true,
+        out: 17,
+        lastVolume: null,
+      },
+      // nothing joined this year: not this year's
+      { name: "Akira", image: null, ownsAll: true, out: 6, lastVolume: 6 },
+      {
+        name: "Berserk",
+        image: null,
+        ownsAll: false,
+        out: 42,
+        lastVolume: null,
+      },
+    ],
+    joined,
+  );
+  expect(sets.map((s) => [s.series, s.ongoing])).toEqual([
+    ["Pluto", false],
+    ["Dandadan", true],
+  ]);
+});
+
+test("long names: the subtitle off, then 'and N more'", () => {
+  expect(shortSeries("Kaguya-sama: Love is War")).toBe("Kaguya-sama");
+  expect(namesOf(["Frieren", "Blue Period"])).toBe("Frieren and Blue Period");
+  expect(namesOf(["A", "B", "C"])).toBe("A, B and C");
+  expect(
+    namesOf([
+      "That Time I Got Reincarnated as a Slime",
+      "Mushoku Tensei: Jobless Reincarnation",
+      "The Apothecary Diaries",
+    ]),
+  ).toBe("That Time I Got Reincarnated as a Slime and 2 more");
+});
