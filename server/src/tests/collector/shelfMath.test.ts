@@ -7,6 +7,7 @@ import {
   upcoming,
   type Copies,
   type ListedVolume,
+  outOn,
 } from "../../collector/shelfMath.js";
 
 const vol = (
@@ -477,4 +478,15 @@ test("a shelf priced only through edition books still estimates the rest", () =>
   );
   // the four unlisted volumes at a VIZBIG volume's share: 500 each, not 0
   expect(value.estimateCents).toBe(1500 + 4 * 500);
+});
+
+test("the job queues count a book out by the same rule as the shelf", () => {
+  // listed only to the month: still coming until the month is over
+  expect(outOn("2026-11", "2026-11-01")).toBe(false);
+  expect(outOn("2026-11", "2026-11-30")).toBe(true);
+  // to the day
+  expect(outOn("2026-11-28", "2026-11-27")).toBe(false);
+  expect(outOn("2026-11-28", "2026-11-28")).toBe(true);
+  // no day known: taken as out
+  expect(outOn(null, "2026-11-28")).toBe(true);
 });

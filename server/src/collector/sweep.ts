@@ -29,6 +29,7 @@
 // Never a paid search: SerpApi is nowhere in here. PRICE_SWEEP=off stops it.
 // One sweep at a time even with two servers (a database lock); what's done is
 // in the database, so a restart carries on where it was.
+import { outOn } from "./shelfMath.js";
 import config from "../config/config.js";
 import { prisma } from "../config/prisma.js";
 import priceQueries, { type Country } from "../models/priceQueries.js";
@@ -235,7 +236,7 @@ function pricedVolumesOf(
         v.number >= 1 &&
         Number.isInteger(v.number) &&
         isEnglishIsbn(v.isbn13) &&
-        (!v.published || v.published.slice(0, 10) <= today),
+        outOn(v.published, today),
     )
     .sort((a, b) => a.number! - b.number!)
     .map((v) => ({ isbn13: v.isbn13, title: v.title, volume: v.number! }));

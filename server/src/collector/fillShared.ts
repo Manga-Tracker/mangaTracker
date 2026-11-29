@@ -28,7 +28,7 @@ import { slugify } from "../prices/stores/match.js";
 import { editionsKey, VOLUMES_KEY_VERSION } from "../prices/volumesKey.js";
 import { FINAL } from "../prices/seriesCache.js";
 import type { EditionLine } from "../prices/editionLines.js";
-import { isOut, ownedSet, releaseDay } from "./shelfMath.js";
+import { isOut, outOn, ownedSet, releaseDay } from "./shelfMath.js";
 import { shelfSeries } from "./shelfSeries.js";
 
 export const DAY_MS = 24 * 60 * 60_000;
@@ -161,7 +161,7 @@ export async function popularVolumes(now = new Date()): Promise<string[]> {
           volume.number >= 1 &&
           Number.isInteger(volume.number) &&
           !isRebind(volume.isbn13) &&
-          (!volume.published || volume.published.slice(0, 10) <= today),
+          outOn(volume.published, today),
       )
       .sort((one, other) => one.number! - other.number!);
     isbns.push(...volumes.map((volume) => volume.isbn13.trim()));
@@ -234,11 +234,19 @@ export function startEvery(
   run: () => Promise<unknown>,
   { everyMs, firstAfterMs }: { everyMs: number; firstAfterMs: number },
 ) {
-  // its calls count as the background's, apart from visitors' (callLog.ts)
-  const safely = () =>
-    asBackground(run, name).catch((e: Error) =>
-      console.error(`${name} failed:`, e.message),
-    );
+  // its calls count as the background's, apart from visitors' (callLog.ts).
+  // A run still going when the next is due: that turn is skipped, never two
+  // at once
+  let running = false;
+  const safely = () => {
+    if (running) return;
+    running = true;
+    void asBackground(run, name)
+      .catch((e: Error) => console.error(`${name} failed:`, e.message))
+      .finally(() => {
+        running = false;
+      });
+  };
   setTimeout(safely, firstAfterMs).unref();
   const timer = setInterval(safely, everyMs);
   timer.unref();
@@ -306,10 +314,7 @@ async function readEditionBooks(now: Date) {
     if (!Array.isArray(lines)) continue;
     for (const line of lines)
       for (const book of line.books ?? [])
-        if (
-          book.isbn13 &&
-          (!book.published || book.published.slice(0, 10) <= today)
-        )
+        if (book.isbn13 && outOn(book.published, today))
           isbns.push(book.isbn13.trim());
   }
   return [...new Set(isbns)];

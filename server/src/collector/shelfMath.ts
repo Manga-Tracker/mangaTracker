@@ -47,6 +47,12 @@ export const releaseDay = (published?: string | null) => {
   if (!y || !m) return null;
   return d ? new Date(Date.UTC(y, m - 1, d)) : new Date(Date.UTC(y, m, 0));
 };
+// out by a day ("2026-11-28"), by the same rule: the job queues use it, so
+// a book listed only to the month isn't priced as out on the 1st
+export const outOn = (published: string | null | undefined, today: string) => {
+  const day = releaseDay(published);
+  return !day || day.toISOString().slice(0, 10) <= today;
+};
 export const isOut = (v: ListedVolume, now: Date) => {
   const day = releaseDay(v.published);
   return !day || day <= now;
