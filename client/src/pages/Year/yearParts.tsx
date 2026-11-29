@@ -17,9 +17,10 @@ import {
   ChevronRightIcon,
 } from "../../components/icons/Icons";
 import {
+  pageInside,
+  pageName,
   shortSeries,
-  stackInside,
-  stackName,
+  showcasePages,
   type YearCollector,
 } from "../../lib/year";
 import { INKS } from "./yearData";
@@ -333,6 +334,8 @@ export function FullRun({
 // soft spotlight, biggest first; swipe or tap the dots for the next. A holo
 // shine sweeps each cover once as it comes into view
 export function Showcase({ stacks }: { stacks: YearCollector["editions"] }) {
+  // one page a series, its editions side by side
+  const pages = showcasePages(stacks);
   const row = useRef<HTMLDivElement>(null);
   const [at, setAt] = useState(0);
   useEffect(() => {
@@ -347,7 +350,7 @@ export function Showcase({ stacks }: { stacks: YearCollector["editions"] }) {
       left: i * row.current.clientWidth,
       behavior: "smooth",
     });
-  const last = stacks.length - 1;
+  const last = pages.length - 1;
   return (
     <div>
       <div className="relative">
@@ -355,7 +358,7 @@ export function Showcase({ stacks }: { stacks: YearCollector["editions"] }) {
           ref={row}
           className={styles.showcase}
           // a laptop's keyboard: left and right go through the books
-          tabIndex={stacks.length > 1 ? 0 : undefined}
+          tabIndex={pages.length > 1 ? 0 : undefined}
           aria-label="The big books"
           onKeyDown={(e) => {
             if (e.key === "ArrowRight" && at < last) {
@@ -368,12 +371,8 @@ export function Showcase({ stacks }: { stacks: YearCollector["editions"] }) {
             }
           }}
         >
-          {stacks.map((s, i) => (
-            <ShowcaseBook
-              key={`${s.series}-${s.label}`}
-              stack={s}
-              shown={i === at}
-            />
+          {pages.map((page, i) => (
+            <ShowcasePage key={page[0]!.series} page={page} shown={i === at} />
           ))}
         </div>
         {/* a mouse can't swipe: arrows either side of the book, on a laptop
@@ -399,15 +398,15 @@ export function Showcase({ stacks }: { stacks: YearCollector["editions"] }) {
           </button>
         )}
       </div>
-      {stacks.length > 1 && (
+      {pages.length > 1 && (
         <div className={styles.showcaseDots}>
-          {stacks.map((s, i) => (
+          {pages.map((page, i) => (
             <button
-              key={`${s.series}-${s.label}`}
+              key={page[0]!.series}
               type="button"
               className={styles.showcaseDot}
               data-on={i === at || undefined}
-              aria-label={stackName(s)}
+              aria-label={pageName(page)}
               onClick={() => go(i)}
             />
           ))}
@@ -417,63 +416,100 @@ export function Showcase({ stacks }: { stacks: YearCollector["editions"] }) {
   );
 }
 
-function ShowcaseBook({
-  stack,
+// one page of the case: a series' big books on one ledge under a soft
+// spotlight, each edition its own stack, smaller when there's more than one
+function ShowcasePage({
+  page,
   shown,
 }: {
-  stack: YearCollector["editions"][number];
+  page: YearCollector["editions"];
   shown: boolean;
 }) {
-  // thicker for more volumes in each book
-  const thick = 0.6 + (stack.inside / stack.books) * 0.25;
-  const behind = Math.min(stack.books, 4) - 1;
+  const small = page.length > 1;
   return (
     <figure className={styles.showcaseBook}>
       <span className={styles.spotlight} aria-hidden />
-      <span className={styles.showcaseStack}>
-        {Array.from({ length: behind }, (_, i) => (
-          <span
-            key={i}
-            className={styles.showcaseBehind}
-            style={{
-              left: `${(behind - i) * 0.75}rem`,
-              bottom: `${(behind - i) * 0.375}rem`,
-              rotate: `${(behind - i) * 3}deg`,
-            }}
-            aria-hidden
-          >
-            {/* each book behind the front one, with its own cover */}
-            <SeriesPicture
-              name={stack.series}
-              url={stack.covers?.[behind - i] ?? stack.image ?? null}
-              sizes="160px"
-            />
-          </span>
-        ))}
-        <span
-          className={styles.showcaseSpine}
-          style={{ width: `${thick}rem` }}
-          aria-hidden
-        />
-        <span className={styles.showcaseFront}>
-          <SeriesPicture
-            name={stack.series}
-            url={stack.image ?? null}
-            sizes="200px"
+      <span className="flex items-end gap-7">
+        {page.map((stack) => (
+          <BookStack
+            key={stack.label}
+            stack={stack}
+            shown={shown}
+            small={small}
           />
-          <span className={shown ? "year-shine" : "hidden"} aria-hidden />
-        </span>
-        <span className={styles.showcaseStamp}>
-          <Stamp tilt={8} big>
-            {stack.books > 1 ? `${stack.label} ×${stack.books}` : stack.label}
-          </Stamp>
-        </span>
+        ))}
       </span>
-      <span className={styles.ledge} aria-hidden />
+      <span
+        className={styles.ledge}
+        style={small ? { width: "min(100%, 22rem)" } : undefined}
+        aria-hidden
+      />
       <figcaption className={styles.showcaseCaption}>
-        <strong>{stackName(stack)}</strong>
-        <span>{stackInside(stack)}</span>
+        <strong>{pageName(page)}</strong>
+        <span>{pageInside(page)}</span>
       </figcaption>
     </figure>
+  );
+}
+
+// one edition's books: the front book, the rest fanned behind it, its spine
+// and its stamp
+function BookStack({
+  stack,
+  shown,
+  small,
+}: {
+  stack: YearCollector["editions"][number];
+  shown: boolean;
+  small: boolean;
+}) {
+  // thicker for more volumes in each book
+  const thick = (0.6 + (stack.inside / stack.books) * 0.25) * (small ? 0.7 : 1);
+  const behind = Math.min(stack.books, 4) - 1;
+  const cover = small ? { width: "6.5rem" } : undefined;
+  return (
+    <span className={styles.showcaseStack}>
+      {Array.from({ length: behind }, (_, i) => (
+        <span
+          key={i}
+          className={styles.showcaseBehind}
+          style={{
+            ...cover,
+            left: `${(behind - i) * (small ? 0.5 : 0.75)}rem`,
+            bottom: `${(behind - i) * (small ? 0.25 : 0.375)}rem`,
+            rotate: `${(behind - i) * 3}deg`,
+          }}
+          aria-hidden
+        >
+          {/* each book behind the front one, with its own cover */}
+          <SeriesPicture
+            name={stack.series}
+            url={stack.covers?.[behind - i] ?? stack.image ?? null}
+            sizes="160px"
+          />
+        </span>
+      ))}
+      <span
+        className={styles.showcaseSpine}
+        style={{
+          width: `${thick}rem`,
+          ...(small ? { height: "9.75rem" } : {}),
+        }}
+        aria-hidden
+      />
+      <span className={styles.showcaseFront} style={cover}>
+        <SeriesPicture
+          name={stack.series}
+          url={stack.image ?? null}
+          sizes="200px"
+        />
+        <span className={shown ? "year-shine" : "hidden"} aria-hidden />
+      </span>
+      <span className={styles.showcaseStamp}>
+        <Stamp tilt={8} big={!small}>
+          {stack.books > 1 ? `${stack.label} ×${stack.books}` : stack.label}
+        </Stamp>
+      </span>
+    </span>
   );
 }

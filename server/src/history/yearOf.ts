@@ -93,7 +93,14 @@ export async function yearOf(userId: number, year: number) {
       },
     }),
   ]);
-  const events: YearEvent[] = since.filter(
+  // Books of a series since deleted from the shelf didn't stay: they never
+  // count as joining it (its reading still counts, it was read). The shelf
+  // keeps a deleted series' history (its manga_id cleared, its name kept)
+  const shelfKinds = new Set(["owned", "added", "imported"]);
+  const kept = since.filter(
+    (e) => !(shelfKinds.has(e.kind) && e.mangaId == null),
+  );
+  const events: YearEvent[] = kept.filter(
     (e) => e.at.getUTCFullYear() === year,
   );
 
@@ -174,7 +181,7 @@ export async function yearOf(userId: number, year: number) {
     milestone: milestoneOf(
       year,
       shelf.reduce((n, m) => n + ownedSet(m).size, 0),
-      since,
+      kept,
       coverOf,
     ),
     editions: editionsOf(

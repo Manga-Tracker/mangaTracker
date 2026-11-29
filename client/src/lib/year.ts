@@ -230,6 +230,44 @@ export function stackName(e: YearCollector["editions"][number]) {
   return `${shortSeries(e.series)} ${e.label}${numbers}`;
 }
 
+// The display case's pages: one a series, its editions side by side on one
+// ledge (Vagabond Definitive and VIZBIG together), in the order the server
+// sends them (collector's editions first)
+export function showcasePages(stacks: YearCollector["editions"]) {
+  const pages: YearCollector["editions"][] = [];
+  for (const stack of stacks) {
+    const page = pages.find((p) => p[0]!.series === stack.series);
+    if (page) page.push(stack);
+    else pages.push([stack]);
+  }
+  return pages;
+}
+
+// a page's caption: "Vagabond Definitive 1–4 + VIZBIG 5–9"
+export const pageName = (page: YearCollector["editions"]) =>
+  [
+    stackName(page[0]!),
+    ...page
+      .slice(1)
+      .map((s) => stackName(s).replace(`${shortSeries(s.series)} `, "")),
+  ].join(" + ");
+
+// "vols. 1–27 in 8 books"
+export function pageInside(page: YearCollector["editions"]) {
+  if (page.length === 1) return stackInside(page[0]!);
+  const firsts = page.flatMap((s) =>
+    s.firstVolume === null ? [] : [s.firstVolume],
+  );
+  const lasts = page.flatMap((s) =>
+    s.lastVolume === null ? [] : [s.lastVolume],
+  );
+  const books = page.reduce((n, s) => n + s.books, 0);
+  const range = firsts.length
+    ? `vols. ${Math.min(...firsts)}–${Math.max(...lasts)}`
+    : `${page.reduce((n, s) => n + s.inside, 0)} volumes`;
+  return `${range} in ${books} books`;
+}
+
 // "vols. 1–12 in 4 books"
 export function stackInside(e: YearCollector["editions"][number]) {
   const range =
