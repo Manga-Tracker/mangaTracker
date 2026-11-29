@@ -214,12 +214,30 @@ describe("their own books where the edition has none", () => {
     expect(runOf(shelf[10]!, definitive, recorded).label).toBe("Singles");
   });
 
-  test("where the edition has the book, the shelf keeps it", () => {
-    // VIZBIG 5 and 6 hold what Definitive 5 and 6 do: the edition's books,
-    // named by what they really are
-    expect(shelf[4]!.book?.number).toBe(5);
+  test("where the edition has the book too, theirs stands as itself", () => {
+    // VIZBIG 5 and 6 hold what Definitive 5 and 6 would: the books they
+    // have, drawn as what they are, whichever edition the shelf is seen as
+    expect(shelf[4]!.book).toBeNull();
+    expect(shelf[4]!.otherEdition).toMatchObject({
+      label: "VIZBIG",
+      number: 5,
+    });
     expect(runOf(shelf[4]!, definitive, recorded).label).toBe("VIZBIG");
-    expect(ownedCaption(shelf, owned)).toBe("All 6 yours");
+    // every book on the shelf counts: four Definitive and six VIZBIG
+    expect(ownedCaption(shelf, owned)).toBe("All 10 yours");
+  });
+
+  test("seen as VIZBIG, their Definitive books keep their name", () => {
+    const vizbig = lineOf(12, "VIZBIG");
+    const seen = slotsOf(vizbig, 37, undefined, recorded);
+    expect(seen.slice(0, 4).map((slot) => slot.otherEdition?.label)).toEqual([
+      "Definitive",
+      "Definitive",
+      "Definitive",
+      "Definitive",
+    ]);
+    // their VIZBIG 5 is VIZBIG's own book: drawn as VIZBIG 5
+    expect(seen[4]!.book?.number).toBe(5);
   });
 
   test("ticking one off takes its three volumes, and one tap brings it back", () => {
@@ -242,7 +260,7 @@ describe("their own books where the edition has none", () => {
   });
 
   test("the caption names the volumes left over, not their VIZBIGs again", () => {
-    expect(ownedCaption(shelf, upTo(37))).toBe("All 6 yours, and vols. 31–37");
+    expect(ownedCaption(shelf, upTo(37))).toBe("All 10 yours, and vols. 31–37");
   });
 
   test("a single volume, a box set, or a book past what's out isn't one", () => {

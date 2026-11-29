@@ -25,6 +25,7 @@ import {
   volumesAfterPaint,
   type EditionShelf,
   runLabelOf,
+  SINGLES_LINE,
 } from "../../lib/editionShelf";
 import { rangesText } from "../../lib/ownedVolumes";
 import { readLocal, writeLocal } from "../../lib/prefs";
@@ -193,7 +194,10 @@ export default function ShelfBox({
     totalKnown ? ` of ${total} volumes` : ` volume${onShelf === 1 ? "" : "s"}`
   }`;
   const editionCount = edition && showCount ? ownedCaption(slots, owned) : null;
-  const ownCount = edition ? editionCount : singlesCount;
+  // seen as single volumes (their big books standing among them): counted
+  // as volumes, as singles are
+  const asSingles = edition?.line.key === SINGLES_LINE.key;
+  const ownCount = edition && !asSingles ? editionCount : singlesCount;
 
   const books = edition ? slots.length : total;
   // a tablet's page is drawn bigger (index.css): its books and room too

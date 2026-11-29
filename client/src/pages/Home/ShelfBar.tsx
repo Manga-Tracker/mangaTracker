@@ -299,7 +299,10 @@ export function SortMenu<T extends string>({
   compact = false,
   id,
   footer,
+  note,
 }: {
+  // a line at the top of the open list saying what picking does
+  note?: string;
   // a way on, under the options: "See all editions →" under
   // the Buy next edition picker
   footer?: { to: string; label: string };
@@ -420,6 +423,7 @@ export function SortMenu<T extends string>({
       </button>
       {open && (
         <Menu label={menuLabel} alignRight={!fromLeft}>
+          {note && <li className={styles.menuNote}>{note}</li>}
           {optionRows}
           {/* how the shelf lists them, right where it's sorted, not only in
               Settings */}

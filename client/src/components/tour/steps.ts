@@ -259,7 +259,7 @@ const COLLECTOR: { name: string; lines: Line[] }[] = [
       {
         path: DELUXE,
         exact: true,
-        // the "Collected as" picker under the title
+        // the "Collecting as" picker under the title
         target: "edition",
         say: "Collect a different edition? Pick it here: Single, Deluxe, or whatever the series comes in.",
       },

@@ -41,7 +41,26 @@ type Recorded = {
   edition?: string | null;
   number?: number | null;
   volumes: number[];
+  // its ISBN: a book of the edition being looked at is that edition's own
+  isbn13?: string | null;
 };
+
+// The shelf seen as single volumes, by someone who has big books recorded:
+// a "line" with no books of its own, so their Definitive 1 still stands as
+// Definitive 1 and the rest are singles (slotsOf)
+export const SINGLES_LINE: EditionLine = {
+  key: "singles",
+  kind: "omnibus",
+  label: "Single volumes",
+  books: [],
+};
+// whether they've recorded a big book (one holding two volumes or more)
+export const hasBigBooks = (recorded: Recorded[]) =>
+  recorded.some(
+    (book) =>
+      (book.edition === "omnibus" || book.edition === "deluxe") &&
+      book.volumes.length > 1,
+  );
 
 // a series' shelf seen as one edition: what the details page passes around
 export type EditionShelf = { line: EditionLine; slots: Slot[] };
@@ -95,18 +114,25 @@ export const fullDayOf = (published?: string | null) =>
 const sorted = (volumes: Iterable<number>) =>
   [...new Set(volumes)].sort((a, b) => a - b);
 
-// The books they recorded of another edition that stand where `line` has
-// no book: all their volumes are out (up to `total`) and in no book of the
-// line. Vagabond seen as Definitive (books end at vol. 18) with VIZBIG 7
-// recorded: VIZBIG 7 stands for vols. 19-21. A single volume or a box set
-// isn't one (a box set is single volumes in a box), nor is a book that
-// shares a volume with one of the line's or with another of theirs
+// The books they recorded of another edition: each stands as itself on any
+// shelf, whichever edition it's seen as, since it's the book they have.
+// Vagabond seen as VIZBIG with Definitive 1 to 4 recorded: those four stand
+// for vols. 1-12, and VIZBIG's books come after. All their volumes are out
+// (up to `total`). A single volume or a box set isn't one (a box set is
+// single volumes in a box), nor is a book of the edition seen (it's that
+// edition's own), nor one that shares a volume with another of theirs
 function otherEditionBooks(
   recorded: Recorded[],
-  inABook: Set<number>,
+  line: EditionLine,
   total: number,
 ): { volumes: number[]; otherEdition: OtherEditionBook }[] {
-  const taken = new Set(inABook);
+  const lineIsbns = new Set(
+    line.books.flatMap((book) => (book.isbn13 ? [book.isbn13] : [])),
+  );
+  const ofTheLine = (book: Recorded) =>
+    Boolean(book.isbn13 && lineIsbns.has(book.isbn13)) ||
+    (book.label ?? null) === line.label;
+  const taken = new Set<number>();
   const found: { volumes: number[]; otherEdition: OtherEditionBook }[] = [];
   const byFirstVolume = [...recorded].sort(
     (a, b) => Math.min(...a.volumes) - Math.min(...b.volumes),
@@ -114,6 +140,7 @@ function otherEditionBooks(
   for (const book of byFirstVolume) {
     if (book.edition !== "omnibus" && book.edition !== "deluxe") continue;
     if (book.volumes.length < 2) continue;
+    if (ofTheLine(book)) continue;
     if (book.volumes.some((v) => v > total || taken.has(v))) continue;
     for (const v of book.volumes) taken.add(v);
     found.push({
@@ -137,8 +164,9 @@ function otherEditionBooks(
 // volumes are shown as the singles they're sold as. A line with no listed
 // book at all keeps what it has (nothing says where it ends), less any book
 // that starts past the last volume out.
-// Where the line has no book, a book of another edition they recorded
-// stands as itself (otherEditionBooks), and the rest are single volumes
+// A book of another edition they recorded stands as itself first
+// (otherEditionBooks); the line's books fill the rest, each only where none
+// of its volumes is in one of theirs, and what's left is single volumes
 export function slotsOf(
   line: EditionLine,
   total: number,
@@ -148,11 +176,14 @@ export function slotsOf(
   // the books they've recorded (useEditions' keptWhole)
   recorded: Recorded[] = [],
 ): Slot[] {
+  const others = otherEditionBooks(recorded, line, total);
+  const theirs = new Set(others.flatMap((book) => book.volumes));
   const books = shelfBooksOf(line, today).filter(
-    (book) => Math.min(...book.volumes) <= total,
+    (book) =>
+      Math.min(...book.volumes) <= total &&
+      !book.volumes.some((v) => theirs.has(v)),
   );
   const inABook = new Set(books.flatMap((book) => book.volumes));
-  const others = otherEditionBooks(recorded, inABook, total);
   const placed = new Set([
     ...inABook,
     ...others.flatMap((book) => book.volumes),
@@ -314,7 +345,8 @@ export const ownsEveryBook = (slots: Slot[], owned: number[]) =>
 // It never says they're "sold singly": an edition
 // still coming out (Vagabond Definitive, 6 of 13 books) has more on the way
 export function ownedCaption(slots: Slot[], owned: number[]) {
-  const books = slots.filter((slot) => slot.book);
+  // every book on the shelf: the edition's and their own of another
+  const books = slots.filter((slot) => !isSingleSlot(slot));
   const singles = slots.filter(isSingleSlot);
   const booksOwned = books.filter((s) => stateOf(s, owned) === "all").length;
   if (booksOwned < books.length)
