@@ -112,28 +112,24 @@ export function chapterShelf(
   // the first holds their next chapter (the list starts there)
   if (rows[0]) rows[0] = { ...rows[0], next: true };
 
-  return { rows, place: placeText(m, found, bookHolding, edition, rows) };
+  return { rows, place: placeText(m, found, bookHolding, edition) };
 }
 
-// Where they are, in the books they'd hold: "Reading vol. 38, at ch. 400"
-// while their next chapter is in the same book, else "Read Deluxe 9, up to
-// ch. 262". Without a book sure to hold their chapter, "Read up to ch. 400"
+// Where they are, short enough to take in at a glance: "Ch. 400 · Vol. 38",
+// "Ch. 250 · Deluxe 9" (the book holding their chapter, as they collect).
+// Without a book sure to hold it, just "Ch. 400"
 function placeText(
   m: Reader,
   found: ReleaseStatus | null | undefined,
   bookHolding: (volume: number) => { number: number } | null,
   edition: { label: string } | null,
-  rows: ChapterShelfRow[],
 ) {
   const chapter = m.bookmark;
   if (!chapter) return null;
   const volume = found?.readingVolume ?? null;
-  if (volume == null) return `Read up to ch. ${chapter}`;
+  if (volume == null) return `Ch. ${chapter}`;
   const book = bookHolding(volume);
-  const key = book && edition ? `e${book.number}` : `sVol. ${volume}`;
   const name =
-    book && edition ? bookName(edition.label, book.number) : `vol. ${volume}`;
-  return rows[0]?.key === key
-    ? `Reading ${name}, at ch. ${chapter}`
-    : `Read ${name}, up to ch. ${chapter}`;
+    book && edition ? bookName(edition.label, book.number) : `Vol. ${volume}`;
+  return `Ch. ${chapter} · ${name}`;
 }

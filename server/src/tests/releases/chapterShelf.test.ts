@@ -47,17 +47,17 @@ test("a singles reader: the books from their next chapter, theirs marked, the fi
     ["Vol. 6", false, false],
   ]);
   expect(rows[0]!.chapters).toEqual({ from: 37, to: 48 });
-  expect(place).toBe("Reading vol. 4, at ch. 40");
+  expect(place).toBe("Ch. 40 · Vol. 4");
 });
 
-test("finished a volume: said as read up to its end", () => {
+test("finished a volume: the next one is the one to read", () => {
   // on ch. 48, the end of vol. 4: vol. 5 holds ch. 49
   const { rows, place } = chapterShelf(
     reader({ bookmark: 48, ownedList: [1, 2, 3, 4] }),
     found(5, 6, 4),
   );
   expect(rows[0]).toMatchObject({ label: "Vol. 5", mine: false, next: true });
-  expect(place).toBe("Read vol. 4, up to ch. 48");
+  expect(place).toBe("Ch. 48 · Vol. 4");
 });
 
 test("an edition collector: their edition's books, each once, with its chapters", () => {
@@ -87,7 +87,7 @@ test("an edition collector: their edition's books, each once, with its chapters"
   ]);
   // the whole book's chapters, from vol. 4's start
   expect(rows[0]!.chapters).toEqual({ from: 37, to: 72 });
-  expect(place).toBe("Reading Deluxe 2, at ch. 60");
+  expect(place).toBe("Ch. 60 · Deluxe 2");
 });
 
 test("a book whose first volume's chapters aren't known is named without them", () => {
@@ -108,9 +108,7 @@ test("a book whose first volume's chapters aren't known is named without them", 
 test("no volume sure to hold their chapter: just the chapter", () => {
   const answer = found(5, 6, 5);
   answer.readingVolume = null;
-  expect(chapterShelf(reader({ bookmark: 50 }), answer).place).toBe(
-    "Read up to ch. 50",
-  );
+  expect(chapterShelf(reader({ bookmark: 50 }), answer).place).toBe("Ch. 50");
 });
 
 test("chapters are said whole: a volume starting part way through one rounds up", () => {

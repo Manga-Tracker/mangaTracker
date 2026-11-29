@@ -316,7 +316,7 @@ function behindWords(
   return `${behind} ${unit}${behind === 1 ? "" : "s"} behind`;
 }
 
-// a chapter reader's place on a card: "Reading vol. 38, at ch. 400 · next
+// a chapter reader's place on a card: "Ch. 400 · Vol. 38 · next
 // is on your shelf"
 function chapterYours(m: Manga, found: ReleaseStatus | null | undefined) {
   const { rows, place } = chapterShelf(m, found);
