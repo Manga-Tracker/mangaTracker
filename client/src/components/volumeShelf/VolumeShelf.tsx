@@ -78,6 +78,7 @@ type Props = {
 // about how wide one letter of a run's name is (index.css: Bangers at
 // 0.78rem, spaced 0.06em), to tell whether a name fits over its run
 const LETTER = 7.5;
+const BREATHE = 8;
 
 // room for the ‹ › on a paged shelf
 const NAV = 36;
@@ -136,7 +137,9 @@ export default function VolumeShelf({
       if (n !== v && n !== firstShown && startsRun(n)) break;
       room += widthAt(n);
     }
-    if (name.length * LETTER <= room) return { name, short: false, room };
+    // (with a little room after it, so the next run's name never touches)
+    if (name.length * LETTER + BREATHE <= room)
+      return { name, short: false, room };
     // (the short form without its full stop: "DEF" over the one book)
     const short = (slots?.shortRunName?.(v) ?? name).replace(/\.$/, "");
     return { name: short, short: true, room };

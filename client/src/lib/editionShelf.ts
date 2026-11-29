@@ -45,6 +45,23 @@ type Recorded = {
   isbn13?: string | null;
 };
 
+// The shelf seen as single volumes, by someone who has big books recorded:
+// a "line" with no books of its own, so their Definitive 1 still stands as
+// Definitive 1 and the rest are singles (slotsOf)
+export const SINGLES_LINE: EditionLine = {
+  key: "singles",
+  kind: "omnibus",
+  label: "Single volumes",
+  books: [],
+};
+// whether they've recorded a big book (one holding two volumes or more)
+export const hasBigBooks = (recorded: Recorded[]) =>
+  recorded.some(
+    (book) =>
+      (book.edition === "omnibus" || book.edition === "deluxe") &&
+      book.volumes.length > 1,
+  );
+
 // a series' shelf seen as one edition: what the details page passes around
 export type EditionShelf = { line: EditionLine; slots: Slot[] };
 
@@ -131,8 +148,13 @@ function otherEditionBooks(
     if (ofTheLine(book)) continue;
     if (book.volumes.some((v) => v > total || taken.has(v))) continue;
     const theirs = book.volumes.every((v) => owned.has(v));
-    // one not theirs only fills where the edition seen has no book
-    if (!theirs && book.volumes.some((v) => inLine.has(v))) continue;
+    // one not theirs only fills where the edition seen has no book; seen
+    // as single volumes, it doesn't stand at all (those are singles)
+    if (
+      !theirs &&
+      (line.key === "singles" || book.volumes.some((v) => inLine.has(v)))
+    )
+      continue;
     for (const v of book.volumes) taken.add(v);
     found.push({
       volumes: sorted(book.volumes),
@@ -372,21 +394,14 @@ export type RunKind = "single" | "omnibus" | "deluxe";
 export const runOf = (
   slot: Slot,
   line: EditionLine,
-  recorded: Recorded[],
 ): { label: string; kind: RunKind } => {
   if (slot.otherEdition)
     return { label: slot.otherEdition.label, kind: slot.otherEdition.kind };
   if (!slot.book) return { label: "Singles", kind: "single" };
-  const same = slot.volumes.join();
-  const book = recorded.find((b) => b.volumes.join() === same);
-  const kind =
-    book?.edition === "deluxe" || book?.edition === "omnibus"
-      ? book.edition
-      : line.kind;
-  return { label: book?.label ?? line.label, kind };
+  // one of the edition's own books: named as that edition (a book of theirs
+  // in another edition is its own slot, otherEdition, above; one they only
+  // recorded and don't own never renames the edition's book)
+  return { label: line.label, kind: line.kind };
 };
-export const runLabelOf = (
-  slot: Slot,
-  line: EditionLine,
-  recorded: Recorded[],
-) => runOf(slot, line, recorded).label;
+export const runLabelOf = (slot: Slot, line: EditionLine) =>
+  runOf(slot, line).label;

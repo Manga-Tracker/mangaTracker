@@ -23,6 +23,7 @@ import {
   volumesAfterPaint,
   type EditionShelf,
   runLabelOf,
+  SINGLES_LINE,
 } from "../../lib/editionShelf";
 import { rangesText } from "../../lib/ownedVolumes";
 import { readLocal, writeLocal } from "../../lib/prefs";
@@ -70,9 +71,6 @@ type Props = {
   // the edition they collect, and its books on this shelf; null for single
   // volumes
   edition?: EditionShelf | null;
-  // the books they've recorded: a spine is named by the edition its book
-  // really is
-  recorded?: { label?: string | null; volumes: number[] }[];
   // single volumes ordered and on their way: drawn as such
   ordered?: number[];
   // the app's "Your shelf" heading; the Volumes tab's rows have their own
@@ -91,7 +89,6 @@ export default function ShelfBox({
   ownedVolumes,
   place = null,
   edition = null,
-  recorded = [],
   ordered = [],
   heading = true,
   opensAt = null,
@@ -188,9 +185,12 @@ export default function ShelfBox({
   const singlesCount = `You own ${onShelf}${
     totalKnown ? ` of ${total} volumes` : ` volume${onShelf === 1 ? "" : "s"}`
   }`;
+  // seen as single volumes (their big books standing among them): counted
+  // as volumes, as singles are
+  const asSingles = edition?.line.key === SINGLES_LINE.key;
   // seen as an edition: no count, only where they are (a count of books
   // across two editions, "6 of 12", read as 6 of that edition's 12)
-  const ownCount = edition ? null : singlesCount;
+  const ownCount = edition && !asSingles ? null : singlesCount;
 
   const books = edition ? slots.length : total;
   // a tablet's page is drawn bigger (index.css): its books and room too
@@ -246,14 +246,12 @@ export default function ShelfBox({
               spine: (n) => spineOf(slots[n - 1]!),
               // a long edition name is cut short to fit over a spine
               runName: (n) => {
-                const label = runLabelOf(slots[n - 1]!, edition.line, recorded);
+                const label = runLabelOf(slots[n - 1]!, edition.line);
                 return label.length > 10 ? shortEditionName(label) : label;
               },
               // for a run too narrow for its whole name ("Def.")
               shortRunName: (n) =>
-                shortEditionName(
-                  runLabelOf(slots[n - 1]!, edition.line, recorded),
-                ),
+                shortEditionName(runLabelOf(slots[n - 1]!, edition.line)),
               name: (n) => slotName(edition.line, slots[n - 1]!, owned),
               share: (n) => shareOwned(slots, owned, n),
               isSingle: (n) => isSingleSlot(slots[n - 1]!),
@@ -287,7 +285,8 @@ export default function ShelfBox({
             {placeInEdition && (
               <span className={styles.shelfPlace}>{placeInEdition.text}</span>
             )}
-            {/* said beside the heading in the app (ownCount) */}
+            {/* singles with their big books among them: counted as
+                volumes, beside the heading in the app (ownCount) */}
             {ownCount && (
               <span className={heading ? "app-web-only" : undefined}>
                 {placeInEdition && (

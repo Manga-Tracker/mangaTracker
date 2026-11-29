@@ -11,6 +11,7 @@ import {
   slotName,
   slotOfVolume,
   slotsIn,
+  SINGLES_LINE,
   slotsOf,
   slotsRead,
   spineOf,
@@ -207,11 +208,11 @@ describe("their own books where the edition has none", () => {
     expect(slotName(definitive, shelf[6]!, owned)).toBe(
       "VIZBIG 7, vols. 19–21",
     );
-    expect(runOf(shelf[6]!, definitive, recorded)).toEqual({
+    expect(runOf(shelf[6]!, definitive)).toEqual({
       label: "VIZBIG",
       kind: "omnibus",
     });
-    expect(runOf(shelf[10]!, definitive, recorded).label).toBe("Singles");
+    expect(runOf(shelf[10]!, definitive).label).toBe("Singles");
   });
 
   test("where the edition has the book too, theirs stands as itself", () => {
@@ -222,7 +223,7 @@ describe("their own books where the edition has none", () => {
       label: "VIZBIG",
       number: 5,
     });
-    expect(runOf(shelf[4]!, definitive, recorded).label).toBe("VIZBIG");
+    expect(runOf(shelf[4]!, definitive).label).toBe("VIZBIG");
     // every book on the shelf counts: four Definitive and six VIZBIG
     expect(ownedCaption(shelf, owned)).toBe("All 10 yours");
   });
@@ -316,6 +317,21 @@ describe("a recorded book they don't own doesn't collide", () => {
       "8",
       "9",
       "v28",
+    ]);
+  });
+
+  test("seen as single volumes: their books, then singles", () => {
+    expect(
+      named(slotsOf(SINGLES_LINE, 37, undefined, recorded, owned)).slice(0, 8),
+    ).toEqual([
+      "Definitive 1",
+      "Definitive 2",
+      "Definitive 3",
+      "Definitive 4",
+      "VIZBIG 5",
+      "VIZBIG 6",
+      "v19",
+      "v20",
     ]);
   });
 

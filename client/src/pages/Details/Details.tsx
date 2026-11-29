@@ -27,7 +27,7 @@ import {
   type EditionBook,
   type EditionLine,
 } from "../../lib/editions";
-import { slotsOf } from "../../lib/editionShelf";
+import { hasBigBooks, SINGLES_LINE, slotsOf } from "../../lib/editionShelf";
 import { todayOf } from "../../lib/editionNews";
 import { SortMenu } from "../Home/ShelfBar";
 import {
@@ -537,6 +537,22 @@ function SeriesDetails() {
           ),
         }
       : null;
+  // The spines, as single volumes, by someone with big books recorded: their
+  // books still stand as themselves (their Definitive 1 isn't vols. 1 to 3)
+  const spinesShelf =
+    editionShelf ??
+    (shelfTotal.isKnown && hasBigBooks(editions.keptWhole)
+      ? {
+          line: SINGLES_LINE,
+          slots: slotsOf(
+            SINGLES_LINE,
+            shelfTotal.size,
+            todayOf(),
+            editions.keptWhole,
+            owned,
+          ),
+        }
+      : null);
   // offline, a series they collect in an edition that can't be drawn yet
   // (its books were never kept here) isn't drawn as single volumes instead
   const editionWaits = offline && editions.collects && !editionShelf;
@@ -645,8 +661,7 @@ function SeriesDetails() {
                 totalKnown={shelfTotal.isKnown}
                 ownedVolumes={ownedVolumes}
                 place={shelfPlace}
-                edition={editionShelf}
-                recorded={editions.books}
+                edition={spinesShelf}
                 ordered={ordered}
               />
             )}
