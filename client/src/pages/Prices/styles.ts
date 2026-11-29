@@ -214,9 +214,10 @@ export const pricesStyles = {
   vsUnder: "text-[0.8rem] text-ink-soft",
   vsLine:
     "font-display text-[1.2rem] leading-[1.6] whitespace-nowrap text-ink-soft upto-520:text-[1.02rem] max-[350px]:text-[0.95rem]! [&_small]:font-body [&_small]:text-[0.78rem] [&_strong]:font-semibold [&_strong]:text-ink [&_strong]:tabular-nums [&_span]:font-body [&_span]:text-[0.8rem] [&_span]:font-semibold",
-  // what an edition saves: a red stamp, as "Hard to find" is
+  // what an edition saves, and in which condition: a red stamp, as "Hard
+  // to find" is. On the smallest phones "Saves $1,366 new" may take two lines
   saveStamp:
-    "inline-block -rotate-[3deg] rounded-[2px] border-2 border-line bg-accent px-[0.4rem] font-brand text-[0.85rem] leading-[1.4] tracking-[0.5px] whitespace-nowrap text-on-accent uppercase shadow-[2px_2px_0_var(--line)]",
+    "inline-block -rotate-[3deg] rounded-[2px] border-2 border-line bg-accent px-[0.4rem] font-brand text-[0.85rem] leading-[1.4] tracking-[0.5px] whitespace-nowrap text-on-accent uppercase shadow-[2px_2px_0_var(--line)] max-[350px]:whitespace-normal!",
   // on the edition's corner, when its used price takes the line
   saveCorner: "absolute -top-3 -right-2",
   costLabel:

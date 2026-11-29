@@ -107,7 +107,8 @@ function Versus({
 }
 
 // what the edition saves, on the totals as shown so the sum on the screen
-// adds up: new when it clearly wins new, else used. Null when it doesn't
+// adds up: new when it clearly wins new, else used, saying which ("Saves
+// $366 new"). Null when it doesn't
 function savesText(
   cheaper: CheaperWords,
   singles: { new: Total | null; used: Total | null },
@@ -116,7 +117,7 @@ function savesText(
   const by = (a: Total | null, b: Total | null) =>
     a && b ? shownCents(a) - shownCents(b) : 0;
   const onNew = cheaper.clearlyNew ? by(singles.new, edition.new) : 0;
-  if (onNew > 0) return `Saves ${wholeMoney(onNew)}`;
+  if (onNew > 0) return `Saves ${wholeMoney(onNew)} new`;
   const onUsed = cheaper.clearlyUsed ? by(singles.used, edition.used) : 0;
   return onUsed > 0 ? `Saves ${wholeMoney(onUsed)} used` : null;
 }
