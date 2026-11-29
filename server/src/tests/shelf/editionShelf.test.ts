@@ -11,7 +11,6 @@ import {
   slotName,
   slotOfVolume,
   slotsIn,
-  SINGLES_LINE,
   slotsOf,
   slotsRead,
   spineOf,
@@ -317,21 +316,6 @@ describe("a recorded book they don't own doesn't collide", () => {
       "8",
       "9",
       "v28",
-    ]);
-  });
-
-  test("seen as single volumes: their books, then singles", () => {
-    expect(
-      named(slotsOf(SINGLES_LINE, 37, undefined, recorded, owned)).slice(0, 8),
-    ).toEqual([
-      "Definitive 1",
-      "Definitive 2",
-      "Definitive 3",
-      "Definitive 4",
-      "VIZBIG 5",
-      "VIZBIG 6",
-      "v19",
-      "v20",
     ]);
   });
 

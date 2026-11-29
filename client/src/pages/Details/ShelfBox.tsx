@@ -23,7 +23,6 @@ import {
   volumesAfterPaint,
   type EditionShelf,
   runLabelOf,
-  SINGLES_LINE,
 } from "../../lib/editionShelf";
 import { rangesText } from "../../lib/ownedVolumes";
 import { readLocal, writeLocal } from "../../lib/prefs";
@@ -189,12 +188,9 @@ export default function ShelfBox({
   const singlesCount = `You own ${onShelf}${
     totalKnown ? ` of ${total} volumes` : ` volume${onShelf === 1 ? "" : "s"}`
   }`;
-  // seen as single volumes (their big books standing among them): counted
-  // as volumes, as singles are
-  const asSingles = edition?.line.key === SINGLES_LINE.key;
   // seen as an edition: no count, only where they are (a count of books
   // across two editions, "6 of 12", read as 6 of that edition's 12)
-  const ownCount = edition && !asSingles ? null : singlesCount;
+  const ownCount = edition ? null : singlesCount;
 
   const books = edition ? slots.length : total;
   // a tablet's page is drawn bigger (index.css): its books and room too
@@ -286,8 +282,7 @@ export default function ShelfBox({
             {placeInEdition && (
               <span className={styles.shelfPlace}>{placeInEdition.text}</span>
             )}
-            {/* singles with their big books among them: counted as
-                volumes, beside the heading in the app (ownCount) */}
+            {/* said beside the heading in the app (ownCount) */}
             {ownCount && (
               <span className={heading ? "app-web-only" : undefined}>
                 {placeInEdition && (
