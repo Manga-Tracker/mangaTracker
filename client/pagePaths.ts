@@ -8,6 +8,8 @@ const PAGES = [
   /^\/settings(\/[^/]+)?\/?$/i,
   // a year in manga, this year's or one asked for
   /^\/year(\/[^/]+)?\/?$/i,
+  // someone's year in manga, on their shared shelf's link
+  /^\/u\/[^/]+\/year(\/[^/]+)?\/?$/i,
   // the confirm and unsubscribe links in our emails
   /^\/email\/(confirm|unsubscribe)\/[^/]+\/?$/i,
   // the list of shows, and the owner's review page (a show's own page has
