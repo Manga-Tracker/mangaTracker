@@ -3,8 +3,9 @@
 // notes, a way to keep it on their own shelf (AddToShelf), a link to this
 // series on this shelf, and the way to its prices. A native dialog brings the
 // focus trap, Escape and the backdrop
+import { useCopied } from "../../components/useCopied";
 import { hasBottomBar } from "../../lib/bottomBar";
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useEffect, useRef, type ReactNode } from "react";
 import { NavLink } from "react-router";
 import SeriesPicture from "../../components/cover/SeriesPicture";
 import { CheckIcon, CloseIcon, LinkIcon } from "../../components/icons/Icons";
@@ -68,7 +69,7 @@ export function SeriesCover({
 
 // the page's address already names the series (?series=): that's the link
 function CopySeriesLink() {
-  const [copied, setCopied] = useState(false);
+  const { copied, copy: copyText } = useCopied();
   // on a phone, the phone's own share sheet, as Settings' Share link does
   const sharesBySheet = hasBottomBar() && "share" in navigator;
   const copy = async () => {
@@ -77,13 +78,8 @@ function CopySeriesLink() {
       await navigator.share({ url: window.location.href }).catch(() => {});
       return;
     }
-    try {
-      await navigator.clipboard.writeText(window.location.href);
-      setCopied(true);
-      window.setTimeout(() => setCopied(false), 2000);
-    } catch {
-      // no clipboard: the address bar has it
-    }
+    // no clipboard: the address bar has it
+    await copyText(window.location.href);
   };
   return (
     <button

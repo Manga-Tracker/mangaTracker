@@ -1,6 +1,6 @@
 // The top of a shared shelf: the covers its owner has most of, fanned out,
 // and the buttons that copy or share the link.
-import { useState } from "react";
+import { useCopied } from "../../components/useCopied";
 import CoverCaption, {
   COVER_WITH_CAPTION,
 } from "../../components/coverCaption/CoverCaption";
@@ -63,18 +63,11 @@ export function CoverFan({
 // they stack beside the fanned covers; with no covers there, they sit in a
 // row of their own
 export function ShareButtons({ besideCovers }: { besideCovers: boolean }) {
-  const [copied, setCopied] = useState(false);
+  const { copied, copy: copyText } = useCopied();
   const url = typeof window !== "undefined" ? window.location.href : "";
   const canShare = typeof navigator !== "undefined" && "share" in navigator;
-  const copy = async () => {
-    try {
-      await navigator.clipboard.writeText(url);
-      setCopied(true);
-      window.setTimeout(() => setCopied(false), 2000);
-    } catch {
-      // no clipboard (an old browser, or blocked): the address bar has it
-    }
-  };
+  // no clipboard (an old browser, or blocked): the address bar has it
+  const copy = () => void copyText(url);
   return (
     <div className={besideCovers ? styles.actions : styles.actionsRow}>
       <button type="button" className={styles.action} onClick={copy}>

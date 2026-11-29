@@ -1,5 +1,6 @@
 // What other people see, if they share their list: a name and a picture. The
 // username stays out of it, since it's half of how they sign in.
+import { useCopied } from "../../components/useCopied";
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { NavLink, useLocation } from "react-router";
 import Avatar from "../../components/avatar/Avatar";
@@ -24,7 +25,7 @@ export default function ProfileTab({ account }: { account: Account }) {
   const saveAccount = useAccount((s) => s.save);
   const [name, setName] = useState(account.displayName ?? "");
   const [note, setNote] = useState<Note | null>(null);
-  const [copied, setCopied] = useState(false);
+  const { copied, copy: copyText, reset: resetCopied } = useCopied();
   const [allPictures, setAllPictures] = useState(false);
   const shareSection = useRef<HTMLElement>(null);
   const { hash } = useLocation();
@@ -101,16 +102,12 @@ export default function ProfileTab({ account }: { account: Account }) {
         .catch(() => {});
       return;
     }
-    try {
-      await navigator.clipboard.writeText(shareUrl(account.shareCode));
-      setCopied(true);
-    } catch {
+    if (!(await copyText(shareUrl(account.shareCode))))
       setNote({
         where: "share",
         text: "Couldn't copy that. Select the link instead.",
         failed: true,
       });
-    }
   };
 
   return (
@@ -225,7 +222,7 @@ export default function ProfileTab({ account }: { account: Account }) {
             className="app-switch"
             checked={account.shareEnabled}
             onChange={(e) => {
-              setCopied(false);
+              resetCopied();
               save(
                 "share",
                 { shareEnabled: e.target.checked },
