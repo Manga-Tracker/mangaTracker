@@ -170,7 +170,8 @@ export function cheaperWords(way: CheaperWay) {
 }
 export type CheaperWords = ReturnType<typeof cheaperWords>;
 
-// "Definitive 7–9", "VIZBIG 5, 8": the books to buy, by their numbers
+// "Definitive books 7–9", "VIZBIG books 5, 8": the books to buy, by their
+// numbers ("books" keeps a "3-in-1" apart from the numbers after it)
 export function waysBooksText(way: CheaperWay) {
   const numbers = way.books.map((b) => b.number);
   const runs: string[] = [];
@@ -185,5 +186,5 @@ export function waysBooksText(way: CheaperWay) {
     start = n;
     prev = n;
   }
-  return `${way.line.label} ${runs.join(", ")}`;
+  return `${way.line.label} books ${runs.join(", ")}`;
 }

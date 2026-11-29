@@ -47,7 +47,7 @@ test("an edition clearly cheaper: its books, and what singles would cost", () =>
   ])!;
   expect(way.newCents).toBe(4000);
   expect(way.clearlyNew).toBe(true);
-  expect(waysBooksText(way)).toBe("Definitive 2–3");
+  expect(waysBooksText(way)).toBe("Definitive books 2–3");
 });
 
 test("not clearly cheaper: nothing said", () => {
@@ -119,5 +119,5 @@ test("the cheapest of several editions; books named with their gaps", () => {
       ...way,
       books: [way.line.books[0]!, way.line.books[2]!],
     }),
-  ).toBe("Omnibus 1, 3");
+  ).toBe("Omnibus books 1, 3");
 });
