@@ -445,11 +445,8 @@ function ShowcasePage({
           />
         ))}
       </span>
-      <span
-        className={styles.ledge}
-        style={small ? { width: "min(100%, 22rem)" } : undefined}
-        aria-hidden
-      />
+      {/* one width on every page, so the ledge never jumps on a swipe */}
+      <span className={styles.ledge} aria-hidden />
       <figcaption className={styles.showcaseCaption}>
         <strong>{pageName(page)}</strong>
         <span>{pageInside(page)}</span>

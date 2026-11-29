@@ -99,7 +99,7 @@ export const yearStyles = {
   showcaseFront:
     "relative block aspect-[2/3] w-[9.5rem] overflow-hidden border-[2px] border-[var(--stamp-ink)] shadow-[4px_4px_0_var(--stamp-ink)] [&_img]:size-full [&_img]:object-cover",
   showcaseStamp: "absolute -top-3 -right-4",
-  ledge: "block h-2.5 w-[14rem] rounded-[2px] bg-[var(--stamp-ink)]",
+  ledge: "block h-2.5 w-[min(100%,22rem)] rounded-[2px] bg-[var(--stamp-ink)]",
   showcaseCaption:
     "mt-2 flex flex-col items-center text-center [&_strong]:text-[1.05rem] [&_span]:text-[0.92rem]",
   // laptop only (a pointer that hovers): round arrows either side of the book
