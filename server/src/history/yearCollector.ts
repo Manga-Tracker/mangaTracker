@@ -349,7 +349,7 @@ export function editionsOf(
 // which big books lead the display case: the collector's editions first
 // (Deluxe, Definitive, Perfect, Collector's...), then the big value ones
 // (VIZBIG, All-in-One), then the 2-in-1s, 3-in-1s and omnibuses
-function tierOf(label: string) {
+export function tierOf(label: string) {
   if (/^(VIZBIG|All-in-One)$/i.test(label)) return 1;
   if (/-in-1$|^omnibus$/i.test(label)) return 2;
   return 0;

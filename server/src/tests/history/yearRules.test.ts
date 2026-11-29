@@ -216,6 +216,24 @@ test("the title: the first that fits, naming their own series", () => {
       { name: "Vagabond", image: null },
     ],
   });
+  const vizbig = (series: string, books: number) => ({
+    ...deluxe(series, books),
+    label: "VIZBIG",
+  });
+  expect(
+    titleOf(withCollector({ editions: [vizbig("Vagabond", 6)] })),
+  ).toMatchObject({
+    name: "The Omnibus Hunter",
+    line: "This year, Vagabond came home 3 volumes at a time.",
+  });
+  // four Definitive and four VIZBIG: half collector's editions, a deluxe hunter
+  expect(
+    titleOf(
+      withCollector({
+        editions: [deluxe("Vagabond", 4), vizbig("Vagabond", 4)],
+      }),
+    ).name,
+  ).toBe("The Deluxe Hunter");
   const set = (series: string) => ({
     series,
     image: null,

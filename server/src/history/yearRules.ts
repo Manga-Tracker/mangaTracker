@@ -15,6 +15,7 @@
 import {
   joinedOf,
   namesOf,
+  tierOf,
   type EditionStack,
   type FullSet,
   type JoinedRun,
@@ -320,9 +321,22 @@ export function titleOf(
 
   if (editionBooks >= 3) {
     const series = [...new Set(c.editions.map((e) => e.series))];
+    // collector's editions (Deluxe, Definitive...) at least half of them: a
+    // deluxe hunter; mostly VIZBIGs, 3-in-1s and omnibuses: an omnibus one
+    const deluxeBooks = c.editions
+      .filter((e) => tierOf(e.label) === 0)
+      .reduce((n, e) => n + e.books, 0);
+    if (deluxeBooks * 2 >= editionBooks)
+      return titled(
+        "The Deluxe Hunter",
+        `This year, ${say(series)} came home in the big books.`,
+        series,
+      );
+    const inside = c.editions.reduce((n, e) => n + e.inside, 0);
+    const each = Math.round(inside / editionBooks);
     return titled(
-      "The Deluxe Hunter",
-      `This year, ${say(series)} came home in the big books.`,
+      "The Omnibus Hunter",
+      `This year, ${say(series)} came home ${each} volumes at a time.`,
       series,
     );
   }
