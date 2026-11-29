@@ -8,7 +8,7 @@
 import { useEffect, useRef } from "react";
 import { NavLink } from "react-router";
 import KeepRanges from "../../components/keepRanges/KeepRanges";
-import { chaptersText } from "../../lib/chapterWords";
+import { chaptersText, notInAVolumeYet } from "../../lib/chapterWords";
 import { volumePath } from "../../lib/prices";
 import { volumesToGet } from "../../lib/releaseMath";
 import { bookName } from "../../lib/bookName";
@@ -33,24 +33,6 @@ function cantTellYet(from: number, to: number) {
   return from === to
     ? `Ch. ${count(from)} is out. We can't tell yet if it's in an English volume.`
     : `Ch. ${count(from)}–${count(to)} are out. We can't tell yet if they're in an English volume.`;
-}
-
-// "Vol. 28 ends at ch. 210. Ch. 211–220 are out, but they aren't in an
-// English volume yet."
-function notInEnglishYet(
-  past: NonNullable<ReleaseStatus["chaptersPastEnglish"]>,
-) {
-  const { volume, endsAt, from, to } = past;
-  // (an answer saved before these were sent has neither)
-  const ends =
-    volume != null && endsAt != null
-      ? `Vol. ${volume} ends at ch. ${count(endsAt)}.`
-      : "";
-  const out =
-    from === to
-      ? `Ch. ${count(from)} is out, but it isn't in an English volume yet.`
-      : `Ch. ${count(from)}–${count(to)} are out, but they aren't in an English volume yet.`;
-  return ends ? `${ends} ${out}` : out;
 }
 
 export default function ReleaseModal({
@@ -204,7 +186,7 @@ export default function ReleaseModal({
             place): last in the list, so under the rows on a laptop and at
             the top of a phone's sheet, whose rows stack up from the foot */}
         {pastEnglish && (
-          <li className={styles.modalNote}>{notInEnglishYet(pastEnglish)}</li>
+          <li className={styles.modalNote}>{notInAVolumeYet(pastEnglish)}</li>
         )}
         {byChapter &&
           !pastEnglish &&

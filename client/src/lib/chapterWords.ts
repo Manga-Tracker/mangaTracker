@@ -22,3 +22,12 @@ export const readsByChapterOnly = (m: {
   !m.volumesOwned &&
   !m.readVolume &&
   !m.ownedList?.length;
+
+// chapters out that no volume holds yet, said plainly: "Ch. 409–420 are
+// out, but not in a volume yet." (the New card's list, web and app)
+export function notInAVolumeYet(range: { from: number; to: number }) {
+  const n = (x: number) => x.toLocaleString("en-US");
+  return range.from === range.to
+    ? `Ch. ${n(range.from)} is out, but not in a volume yet.`
+    : `Ch. ${n(range.from)}–${n(range.to)} are out, but not in a volume yet.`;
+}
