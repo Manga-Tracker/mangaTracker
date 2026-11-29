@@ -227,8 +227,6 @@ export const pricesStyles = {
   vsStampLine: "leading-[1.6]",
   costLabel:
     "font-brand text-[1.05rem] leading-none font-normal tracking-[0.04em] text-accent uppercase",
-  costTotal:
-    "font-display text-[1.45rem] leading-tight text-ink-soft upto-520:text-[1.25rem] [&_strong]:font-semibold [&_strong]:text-ink [&_strong]:tabular-nums",
   costNote: "max-w-[60ch] text-[0.85rem] text-ink-soft",
   // "Not on your shelf": the series page's filter, for one on their shelf
   toGet:

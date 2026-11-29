@@ -22,17 +22,8 @@ const shownCents = ({ cents, exact }: Total) =>
 const money = (total: Total) =>
   total.exact ? formatCents(total.cents) : wholeMoney(shownCents(total));
 
-// "$1,059.43 new" when exact, else "About $1,060 new" (to the nearest $10)
-function TotalLine({ total, kind }: { total: Total; kind: string }) {
-  return (
-    <p className={styles.costTotal}>
-      {total.exact ? "" : "About "}
-      <strong>{money(total)}</strong> {kind}
-    </p>
-  );
-}
-
-// one price in the split: "about $460 new". Nothing at all when nothing's
+// one price: "about $460 new", "$1,059.43 used" once every volume is
+// priced. The same line alone or in the split. Nothing at all when nothing's
 // on sale in that condition
 function Price({ total, kind }: { total: Total | null; kind: "new" | "used" }) {
   if (!total) return null;
@@ -213,8 +204,8 @@ export default function SeriesCostBox({
           />
         ) : (
           <>
-            {run && <TotalLine total={run} kind="new" />}
-            {usedRun && <TotalLine total={usedRun} kind="used" />}
+            <Price total={run} kind="new" />
+            <Price total={usedRun} kind="used" />
           </>
         )}
         {also && <p className="mt-1 text-ink-soft">{also}</p>}
