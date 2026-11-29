@@ -97,6 +97,7 @@ test("a year adds up from its history, books and reviews", () => {
       fullSets: [],
       joinedSeries: [],
       newSeries: [],
+      joined: null,
       firstVolume: null,
     },
   });

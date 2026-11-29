@@ -120,24 +120,35 @@ export function VolTab({ volume }: { volume: number }) {
   );
 }
 
+// a big book's tab instead: "Dlx 1"
+function BookTab({ text }: { text: string }) {
+  return <span className={styles.volTab}>{text}</span>;
+}
+
 // a cover, a volume's with its tab
 export function BookCover({
   series,
   image,
   volume = null,
+  tab,
   width,
   tilt = 0,
 }: {
   series: string;
   image: string | null;
   volume?: number | null;
+  tab?: string;
   width: string;
   tilt?: number;
 }) {
   return (
     <span className={styles.bookCover} style={{ width, rotate: `${tilt}deg` }}>
       <SeriesPicture name={series} url={image} sizes="120px" />
-      {volume !== null && <VolTab volume={volume} />}
+      {tab ? (
+        <BookTab text={tab} />
+      ) : (
+        volume !== null && <VolTab volume={volume} />
+      )}
     </span>
   );
 }
@@ -159,7 +170,12 @@ export function Strip({
   books,
   width = "4.2rem",
 }: {
-  books: { series: string; image: string | null; volume?: number | null }[];
+  books: {
+    series: string;
+    image: string | null;
+    volume?: number | null;
+    tab?: string;
+  }[];
   width?: string;
 }) {
   const box = useRef<HTMLDivElement>(null);
@@ -190,6 +206,7 @@ export function Strip({
           series={b.series}
           image={b.image}
           volume={b.volume ?? null}
+          tab={b.tab}
           width={width}
           tilt={TILTS[i % TILTS.length]}
         />

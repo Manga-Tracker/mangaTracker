@@ -51,6 +51,8 @@ export type YearInManga = {
 export type JoinedBook = {
   series: string;
   volume: number | null;
+  // a big book: its edition and number ("Deluxe", 1), for its tab
+  edition?: { label: string; number: number | null };
   amount: number;
   image: string | null;
   isbn13: string | null;

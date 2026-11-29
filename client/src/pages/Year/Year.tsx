@@ -209,7 +209,7 @@ export function YearCards({
                     <span className={styles.addedNumber}>
                       {counted(year.volumesAdded)}
                     </span>{" "}
-                    new {year.volumesAdded === 1 ? "volume" : "volumes"} joined{" "}
+                    new {year.volumesAdded === 1 ? "book" : "books"} joined{" "}
                     {whoseShelf} shelf this year
                   </p>
                   {year.seriesAdded > 0 && (
@@ -230,7 +230,7 @@ export function YearCards({
                 <Sticker tilt={3}>{dayText(c.haul.when)}</Sticker>
               </div>
               <Strip books={stripOf(c.haul.books)} />
-              <Stat value={counted(c.haul.count)} label="volumes in one go" />
+              <Stat value={counted(c.haul.count)} label="books in one go" />
             </Card>
           )}
 
@@ -324,7 +324,7 @@ export function YearCards({
               <div className="flex flex-wrap items-end gap-x-4 gap-y-2">
                 <p className={styles.big}>{monthName(c.busiestMonth.when)}</p>
                 <Sticker tilt={3}>
-                  +{counted(c.busiestMonth.count)} volumes
+                  +{counted(c.busiestMonth.count)} books
                 </Sticker>
               </div>
               <Strip books={stripOf(c.busiestMonth.books)} width="3.4rem" />

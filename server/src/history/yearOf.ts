@@ -17,6 +17,7 @@ import {
   fullSetsOf,
   joinedOf,
   milestoneOf,
+  type BookRef,
   type CoverOf,
 } from "./yearCollector.js";
 
@@ -146,7 +147,22 @@ export async function yearOf(userId: number, year: number) {
     };
   };
 
-  const joined = joinedOf(events);
+  // the big book each of its volumes is in, so it joins as one book
+  const bookByVolume = new Map<string, BookRef>();
+  for (const b of bigBooks)
+    for (const v of b.volumes)
+      bookByVolume.set(`${b.mangaId}:${v}`, {
+        key: `${b.mangaId}:${b.number ?? b.isbn13 ?? b.volumes.join(",")}`,
+        label:
+          editionNameOf(b.title ?? "")?.label ?? LABEL[b.edition] ?? "Edition",
+        number: b.number,
+        isbn13: b.isbn13,
+      });
+  const joined = joinedOf(events, (mangaId, volume) =>
+    mangaId != null && volume != null
+      ? (bookByVolume.get(`${mangaId}:${volume}`) ?? null)
+      : null,
+  );
   const perSeries = new Map<string, number>();
   for (const j of joined)
     perSeries.set(j.series, (perSeries.get(j.series) ?? 0) + j.amount);
@@ -199,6 +215,7 @@ export async function yearOf(userId: number, year: number) {
       }),
       joined,
     ),
+    joined: joined.reduce((n, j) => n + j.amount, 0),
     joinedSeries: [...perSeries.entries()]
       .sort((a, b) => b[1] - a[1])
       .map(([name, volumes]) => ({ name, volumes })),

@@ -39,6 +39,49 @@ test("what joined: ticked volumes and series added by hand, never imports", () =
   ]);
 });
 
+test("a big book joins as one book, with its own cover", () => {
+  const deluxe1 = {
+    key: "1:1",
+    label: "Deluxe",
+    number: 1,
+    isbn13: "9781506711980",
+  };
+  const bookOf = (
+    mangaId: number | null | undefined,
+    volume: number | null | undefined,
+  ) =>
+    mangaId === 1 && volume !== null && volume !== undefined && volume <= 3
+      ? deluxe1
+      : null;
+  const tick = (volume: number) => ({
+    ...ev("Berserk", "owned", 1, "2026-05-01", volume),
+    mangaId: 1,
+  });
+  const joined = joinedOf([tick(1), tick(2), tick(3), tick(4)], bookOf);
+  // Deluxe 1 (vols. 1 to 3) and vol. 4: two books
+  expect(joined.map((j) => [j.volume, j.book?.label ?? null])).toEqual([
+    [null, "Deluxe"],
+    [4, null],
+  ]);
+  const haul = biggestHaul(
+    joinedOf([tick(1), tick(2), tick(3), tick(4), tick(5)], bookOf),
+    noCover,
+  );
+  expect(haul?.count).toBe(3);
+  expect(haul?.books[0]).toMatchObject({
+    edition: { label: "Deluxe", number: 1 },
+    image: "/api/prices/cover/9781506711980",
+  });
+  // all three of its volumes taken off: the book didn't join
+  const off = (volume: number) => ({
+    ...ev("Berserk", "owned", -1, "2026-05-02", volume),
+    mangaId: 1,
+  });
+  expect(
+    joinedOf([tick(1), tick(2), tick(3), off(1), off(2), off(3)], bookOf),
+  ).toEqual([]);
+});
+
 test("the biggest haul and the busiest month, only from 3 volumes", () => {
   const joined = joinedOf([
     ev("Berserk", "owned", 1, "2026-11-21", 9),

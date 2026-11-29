@@ -7,13 +7,28 @@
 // import ("imported"): a library brought over wasn't bought that year.
 import type { YearEvent } from "./yearRules.js";
 
-// one thing that joined the shelf: a volume (its number known), or a series
-// added with some volumes at once (which ones isn't recorded, so no number)
+// A big book a volume is in (Berserk Deluxe 1 holds vols. 1 to 3): such a
+// book joins the shelf as one book, however many volumes it holds
+export type BookRef = {
+  key: string;
+  label: string;
+  number: number | null;
+  isbn13: string | null;
+};
+export type BookOf = (
+  mangaId: number | null | undefined,
+  volume: number | null | undefined,
+) => BookRef | null;
+
+// one thing that joined the shelf: a volume (its number known), a big book,
+// or a series added with some volumes at once (which ones isn't recorded,
+// so no number)
 export type Joined = {
   series: string;
   volume: number | null;
   amount: number;
   at: Date;
+  book?: BookRef;
 };
 
 // a cover for a volume or a series, from the catalog and the shelf
@@ -25,6 +40,8 @@ export type CoverOf = (
 export type JoinedShown = {
   series: string;
   volume: number | null;
+  // a big book: its edition and number ("Deluxe", 1), for its tab
+  edition?: { label: string; number: number | null };
   // more than one: a series added with that many volumes at once
   amount: number;
   image: string | null;
@@ -39,7 +56,7 @@ export type JoinedRun = {
   books: JoinedShown[];
 };
 
-// a haul or a busy month is only one from this many volumes
+// a haul or a busy month is only one from this many books
 export const AT_LEAST = 3;
 // the most covers a strip of them shows
 export const MOST_SHOWN = 24;
@@ -47,14 +64,21 @@ export const MOST_SHOWN = 24;
 const dayOf = (d: Date) => d.toISOString().slice(0, 10);
 
 // what joined the shelf, in order. A volume ticked and then taken off again
-// didn't join: the tick is dropped (as the year's total nets it out)
-export function joinedOf(events: YearEvent[]): Joined[] {
+// didn't join: the tick is dropped (as the year's total nets it out). The
+// volumes of one big book are that book, joining once (`bookOf`)
+export function joinedOf(
+  events: YearEvent[],
+  bookOf: BookOf = () => null,
+): Joined[] {
   const inOrder = [...events].sort((a, b) => a.at.getTime() - b.at.getTime());
   const joined: (Joined | null)[] = [];
   // where each volume's latest tick sits in `joined`, to drop it if undone;
   // and each series' latest add, for a volume it came with taken off
   const tickAt = new Map<string, number>();
   const addedAt = new Map<string, number>();
+  // each big book's place in `joined`, and how many of its volumes are ticked
+  const bookAt = new Map<string, { at: number; ticked: number }>();
+  const bookOfTick = new Map<string, string>();
   for (const e of inOrder) {
     if (e.kind === "added" && e.amount > 0) {
       addedAt.set(e.series, joined.length);
@@ -67,6 +91,34 @@ export function joinedOf(events: YearEvent[]): Joined[] {
     }
     if (e.kind !== "owned") continue;
     const key = `${e.series}:${e.volume ?? ""}`;
+    const book = bookOf(e.mangaId, e.volume);
+    if (book && e.amount > 0) {
+      bookOfTick.set(key, book.key);
+      const had = bookAt.get(book.key);
+      if (had) had.ticked++;
+      else {
+        bookAt.set(book.key, { at: joined.length, ticked: 1 });
+        joined.push({
+          series: e.series,
+          volume: null,
+          amount: 1,
+          at: e.at,
+          book,
+        });
+      }
+      continue;
+    }
+    if (e.amount < 0 && bookOfTick.has(key)) {
+      // a volume of a big book taken off: the book goes once none are left
+      const bookKey = bookOfTick.get(key)!;
+      bookOfTick.delete(key);
+      const had = bookAt.get(bookKey);
+      if (had && --had.ticked === 0) {
+        joined[had.at] = null;
+        bookAt.delete(bookKey);
+      }
+      continue;
+    }
     if (e.amount > 0) {
       tickAt.set(key, joined.length);
       joined.push({
@@ -94,12 +146,26 @@ export function joinedOf(events: YearEvent[]): Joined[] {
 }
 
 const shown = (joined: Joined[], coverOf: CoverOf): JoinedShown[] =>
-  joined.map((j) => ({
-    series: j.series,
-    volume: j.volume,
-    amount: j.amount,
-    ...coverOf(j.series, j.volume),
-  }));
+  joined.map((j) =>
+    j.book
+      ? {
+          series: j.series,
+          volume: null,
+          edition: { label: j.book.label, number: j.book.number },
+          amount: 1,
+          // the book's own cover, by its ISBN (prices covers.ts)
+          image: j.book.isbn13
+            ? `/api/prices/cover/${j.book.isbn13}`
+            : coverOf(j.series, null).image,
+          isbn13: j.book.isbn13,
+        }
+      : {
+          series: j.series,
+          volume: j.volume,
+          amount: j.amount,
+          ...coverOf(j.series, j.volume),
+        },
+  );
 
 // the group with the most volumes, the earliest on a tie; null under AT_LEAST
 function biggest<K extends string | number>(

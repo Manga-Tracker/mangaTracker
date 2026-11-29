@@ -62,6 +62,9 @@ export type YearCollector = {
   joinedSeries: { name: string; volumes: number }[];
   // series added by hand that year (not imported), first first
   newSeries: string[];
+  // the books that joined that year, a big book as one (null: count them
+  // from the history, each volume as one)
+  joined: number | null;
   // the first volume that joined, with its cover
   firstVolume: {
     series: string;
@@ -80,6 +83,7 @@ const NO_COLLECTOR: YearCollector = {
   fullSets: [],
   joinedSeries: [],
   newSeries: [],
+  joined: null,
   firstVolume: null,
 };
 
@@ -222,7 +226,8 @@ export function yearInManga(
     since: first ? first.toISOString().slice(0, 10) : null,
     // what joined the shelf (yearCollector.ts joinedOf): the same count the
     // haul and the busiest month are taken from
-    volumesAdded: joinedOf(theYear).reduce((n, j) => n + j.amount, 0),
+    volumesAdded:
+      collector.joined ?? joinedOf(theYear).reduce((n, j) => n + j.amount, 0),
     seriesAdded: theYear.filter((e) => e.kind === "added").length,
     chaptersRead: atLeast0(sum("chapters")),
     volumesRead: atLeast0(sum("volumes")),
