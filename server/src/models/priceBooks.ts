@@ -14,7 +14,7 @@ import {
 import { notShownYet } from "../prices/stores/affiliates.js";
 import type { Offer } from "../prices/types.js";
 import { tablesOf, type Country } from "./priceTables.js";
-import { shownOnItsPage } from "./priceAge.js";
+import { olderButKept, shownOnItsPage } from "./priceAge.js";
 
 export type { Book };
 
@@ -264,6 +264,21 @@ export async function getCurrentOffers(
   const rows = await getCurrentRows(isbn13, country);
   return rows
     .filter((row) => shownOnItsPage(row.fetchedAt))
+    .map(
+      // eslint-disable-next-line @typescript-eslint/no-unused-vars
+      ({ isbn13: _isbn, source: _source, ...offer }) => offer,
+    );
+}
+
+// a volume's last prices from 90 days to a year ago (priceAge.ts
+// olderButKept): what its page shows while today's are being checked
+export async function getOlderOffers(
+  isbn13: string,
+  country: Country = "us",
+): Promise<StoredOffer[]> {
+  const rows = await getCurrentRows(isbn13, country);
+  return rows
+    .filter((row) => olderButKept(row.fetchedAt))
     .map(
       // eslint-disable-next-line @typescript-eslint/no-unused-vars
       ({ isbn13: _isbn, source: _source, ...offer }) => offer,

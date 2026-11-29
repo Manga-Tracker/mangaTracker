@@ -5,6 +5,7 @@
 //   volumePageRules.ts    what shows, which stores get a link (pure)
 //   VolumePageStates.tsx  loading and not-found
 //   OfferList, ShelfAction, BoxSetNote, canada/ (the Canadian prices)
+import OlderPrices from "./OlderPrices";
 import { InfoIcon } from "../../components/icons/Icons";
 import {
   HARD_STAMP,
@@ -141,6 +142,7 @@ export default function PriceVolume() {
     siblings,
     edition,
     offers: allOffers,
+    olderOffers,
     history: allHistory,
     checkedAt,
     liveSources,
@@ -161,6 +163,12 @@ export default function PriceVolume() {
   const hideEbooks = readLocal("hideEbooks") === "yes";
   const inCanada = country === "ca";
   const { shown: offers, hiddenEbooks } = shownOffers(allOffers, hideEbooks);
+  // nothing recent and today's being checked: the last ones, from months
+  // ago, meanwhile (OlderPrices). Gone if the check can't run
+  const older =
+    page.refreshing && !offers.length
+      ? shownOffers(olderOffers ?? [], hideEbooks).shown
+      : [];
   // what the headline and the history are about: the country's own prices
   const { shown: countryOffers } = inCanada
     ? shownOffers(canada?.offers ?? [], hideEbooks)
@@ -406,7 +414,8 @@ export default function PriceVolume() {
                   Prices
                 </h2>
                 <span className={styles.checkedRow}>
-                  {page.refreshing ? (
+                  {/* (older prices say it under them) */}
+                  {page.refreshing && older.length ? null : page.refreshing ? (
                     <span className={styles.checked} role="status">
                       checking stores…
                     </span>
@@ -456,6 +465,8 @@ export default function PriceVolume() {
                     )}
                   </div>
                 </div>
+              ) : older.length > 0 ? (
+                <OlderPrices key={isbn} offers={older} volume={volume} />
               ) : offers.length > 0 ? (
                 <OfferList
                   key={isbn}

@@ -33,6 +33,7 @@ import {
   getSourceChecks,
   getCurrentRows,
   getCurrentOffers,
+  getOlderOffers,
 } from "./priceBooks.js";
 import {
   getKnownPrices,
@@ -104,6 +105,7 @@ export default {
   getSourceChecks,
   getCurrentRows,
   getCurrentOffers,
+  getOlderOffers,
   getPriceHistory,
   getNewPriceMedian,
   getCoverIds,

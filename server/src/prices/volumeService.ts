@@ -616,6 +616,16 @@ export async function getVolumePrices(
   ]);
   // checks saved before a rule changed still get held to it
   const offers = dropUnlikelyNew(stored, usual);
+  // nothing from the last 90 days, and a live check about to run: its last
+  // prices from up to a year ago, for the page to show (dimmed, with their
+  // month) while today's come in, so it isn't empty meanwhile
+  const olderOffers =
+    refreshable && !offers.length
+      ? dropUnlikelyNew(
+          await priceQueries.getOlderOffers(isbn13).catch(() => []),
+          usual,
+        )
+      : [];
 
   // a book holding several volumes says which, rather than a volume number
   const inBook =
@@ -630,6 +640,15 @@ export async function getVolumePrices(
       ? { lastNewAt: seen?.lastNewAt?.toISOString() ?? null }
       : null,
     refreshable,
+    olderOffers: olderOffers.map((o) => {
+      const url = affiliateOfferUrl(o, isbn13);
+      return {
+        ...o,
+        url,
+        affiliate: isAffiliateUrl(url),
+        knownStore: isWellKnown(o.store),
+      };
+    }),
     heading: volumeHeading(ownTitle, series.info?.name ?? series.name, listed),
     series: { name: series.name, slug: series.slug, info: series.info },
     volume: inBook ? null : titleVolume(book.title),

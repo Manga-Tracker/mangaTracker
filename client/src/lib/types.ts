@@ -433,6 +433,10 @@ export type VolumePrices = {
   // a live check would look again (prices old or missing, a volume we know):
   // the page shows these stored prices first, then asks for one
   refreshable?: boolean;
+  // with no prices from the last 90 days and a check about to run: its last
+  // ones from up to a year ago, shown faded while today's come in
+  // (OlderPrices); missing from an older server
+  olderOffers?: Offer[];
   // no store we check has had it new for a while: when one last did (null,
   // never seen new); null when it isn't hard to find (prices/hardToFind.ts)
   hardToFindNew?: { lastNewAt: string | null } | null;

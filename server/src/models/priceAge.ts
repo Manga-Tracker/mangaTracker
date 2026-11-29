@@ -29,3 +29,11 @@ export const stillShown = (
 // the same, on the volume's own page
 export const shownOnItsPage = (at: Date | string, now = Date.now()) =>
   stillShown(at, now, ON_ITS_OWN_PAGE_FOR_MS);
+
+// Older than that, up to a year: a volume's last prices, shown on its page
+// only while a live check is running for it (dimmed, with their month), so
+// nobody waits on an empty page; replaced by the check's answer, or gone if
+// it can't run (getOlderOffers, volumeService.ts)
+export const LAST_SEEN_FOR_MS = 365 * DAY_MS;
+export const olderButKept = (at: Date | string, now = Date.now()) =>
+  !shownOnItsPage(at, now) && stillShown(at, now, LAST_SEEN_FOR_MS);
