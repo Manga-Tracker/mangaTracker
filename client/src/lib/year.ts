@@ -5,8 +5,13 @@ import { isDemo } from "./demo";
 // (server/src/history/yearRules.ts YearInManga)
 export type YearInManga = {
   year: number;
-  // who the year says they are (server yearRules.ts titleOf)
-  title: { name: string; line: string };
+  // who the year says they are (server yearRules.ts titleOf), and the
+  // series its line names, for the cover art over it
+  title: {
+    name: string;
+    line: string;
+    art?: { name: string; image: string | null }[];
+  };
   biggestDay: { day: string; chapters: number; series: string } | null;
   longestStreak: number;
   firstVolume: { series: string; volume: number; day: string } | null;
@@ -27,12 +32,71 @@ export type YearInManga = {
     image: string | null;
   }[];
   busiestMonth: number | null;
+  // the shelf now: series with a volume owned
   shelf: {
     series: number;
     volumes: number;
+    // of those, light novels (thicker books)
+    novelVolumes?: number;
     topGenre: string | null;
     fiveStars: { name: string; image: string | null }[];
+    // its biggest series, most volumes first, for the strip
+    biggest?: { name: string; image: string | null }[];
   };
+  // the collector's cards (server history/yearCollector.ts)
+  collector?: YearCollector;
+};
+
+// a volume (its number known) or a series added with some at once
+export type JoinedBook = {
+  series: string;
+  volume: number | null;
+  amount: number;
+  image: string | null;
+  isbn13: string | null;
+};
+
+export type YearCollector = {
+  // the day ("2026-11-21") or month (1 to 12) the most volumes joined
+  haul: { when: string; count: number; books: JoinedBook[] } | null;
+  busiestMonth: { when: number; count: number; books: JoinedBook[] } | null;
+  milestone: {
+    number: number;
+    series: string;
+    volume: number | null;
+    day: string;
+    image: string | null;
+    isbn13: string | null;
+  } | null;
+  // big books that joined, one line's books as a stack, biggest first
+  editions: {
+    series: string;
+    label: string;
+    from: number | null;
+    to: number | null;
+    books: number;
+    firstVolume: number | null;
+    lastVolume: number | null;
+    inside: number;
+    isbn13: string | null;
+    image?: string | null;
+  }[];
+  // series they own every volume of: ended, or still coming out
+  fullSets: {
+    series: string;
+    image: string | null;
+    volumes: number;
+    ongoing: boolean;
+  }[];
+  joinedSeries: { name: string; volumes: number }[];
+  newSeries: string[];
+  firstVolume: {
+    series: string;
+    volume: number | null;
+    day: string;
+    image: string | null;
+    isbn13: string | null;
+  } | null;
 };
 
 // "1,204"
@@ -108,21 +172,69 @@ export const dayText = (day: string) =>
     timeZone: "UTC",
   });
 
-// How long the shelf is, spine to spine, from a typical manga spine of
-// about 1.7 cm, said "about": "about 52 m". With a building to picture it
-// by (a storey is about 3 m); null for a shelf too small to brag about
-const SPINE_M = 0.017;
-export function shelfLength(volumes: number) {
+// How tall the shelf stands, its books stacked: a manga about 1.7 cm thick,
+// a light novel about 2.2 cm. Said with something everyone can picture,
+// growing with the shelf; null for one under 100 volumes
+const MANGA_M = 0.017;
+const NOVEL_M = 0.022;
+export function shelfHeight(volumes: number, novelVolumes = 0) {
   if (volumes < 100) return null;
-  const metres = Math.round(volumes * SPINE_M);
-  const storeys = Math.floor(metres / 3);
-  return {
-    metres,
-    picture:
-      storeys >= 2
-        ? `as tall as a ${storeys}-storey building, stood on end`
-        : "longer than a sofa",
-  };
+  const metres = Math.round(
+    (volumes - novelVolumes) * MANGA_M + novelVolumes * NOVEL_M,
+  );
+  return { metres, picture: stackedUp(metres) };
+}
+export function stackedUp(metres: number) {
+  if (metres < 4) return "Taller than a door";
+  if (metres < 6) return "Taller than a giraffe";
+  if (metres < 9) return "As tall as a 2-story house";
+  return `As tall as a ${Math.floor(metres / 3)}-story building`;
+}
+
+// "a new one every 1.7 days": only for a big year, where it brags
+export function paceText(volumes: number, year: number, now = new Date()) {
+  if (volumes < 50) return null;
+  const start = Date.UTC(year, 0, 1);
+  const end = Math.min(now.getTime(), Date.UTC(year + 1, 0, 1));
+  const days = (end - start) / 86_400_000;
+  const every = days / volumes;
+  return every >= 1
+    ? `a new one every ${every.toFixed(1).replace(/\.0$/, "")} days`
+    : `about ${Math.round(volumes / days)} a day`;
+}
+
+// "about 3 a day": chapters read, only when it's at least one a day
+export function readPace(chapters: number, year: number, now = new Date()) {
+  const start = Date.UTC(year, 0, 1);
+  const end = Math.min(now.getTime(), Date.UTC(year + 1, 0, 1));
+  const perDay = chapters / Math.max(1, (end - start) / 86_400_000);
+  return perDay >= 1 ? `about ${Math.round(perDay)} a day` : null;
+}
+
+// A series' name for a card: the subtitle off ("Kaguya-sama: Love is War"
+// is "Kaguya-sama"), as the server's lines say it (yearCollector.ts)
+export const shortSeries = (name: string) => name.split(":")[0]!.trim() || name;
+
+// "Berserk Deluxe 1–4", "Vagabond VIZBIG 3"
+export function stackName(e: YearCollector["editions"][number]) {
+  const numbers =
+    e.from === null
+      ? ""
+      : e.to !== null && e.to !== e.from
+        ? ` ${e.from}–${e.to}`
+        : ` ${e.from}`;
+  return `${shortSeries(e.series)} ${e.label}${numbers}`;
+}
+
+// "vols. 1–12 in 4 books"
+export function stackInside(e: YearCollector["editions"][number]) {
+  const range =
+    e.firstVolume === null
+      ? `${e.inside} volumes`
+      : e.lastVolume !== e.firstVolume
+        ? `vols. ${e.firstVolume}–${e.lastVolume}`
+        : `vol. ${e.firstVolume}`;
+  return `${range} in ${e.books === 1 ? "one book" : `${e.books} books`}`;
 }
 
 // What Kenji says on a card, by how big the number is
@@ -132,13 +244,13 @@ export const kenjiSays = {
       ? "Where do you even keep them all?!"
       : n >= 10
         ? "That's a proper haul."
-        : "Every shelf starts with one.",
+        : "Good picks, all of them.",
   chapters: (n: number) =>
     n >= 300
       ? "Sleep is optional, I see."
       : n >= 100
         ? "You really kept turning pages."
-        : "Slow and steady.",
+        : "Savoring every page.",
   finished: (n: number) =>
     n >= 3 ? "Finishing things? Show-off." : "The last page always stings.",
   spent: () => "Worth every yen.",

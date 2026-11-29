@@ -3,9 +3,8 @@
 // design (no real magazine's name or look). A red masthead, their top three
 // series' covers as the cover art over a screentone gradient and speed
 // lines, the title the year gave them as the shouted headline, their numbers
-// in starburst blurbs, what they spent as the price, and a barcode with the
-// site's address. Drawn in the browser, in the site's own lettering.
-import { formatCents } from "../../lib/prices";
+// in starburst blurbs, and a barcode with the site's address (never what
+// they spent: a cover is posted for anyone to see). Drawn in the browser, in the site's own lettering.
 import {
   ACCENT,
   CARD,
@@ -248,27 +247,6 @@ export async function drawYearPicture(y: YearInManga): Promise<Blob | null> {
     const spot = spots[covers.length === 1 ? 2 : i]!;
     drawCover(ctx, cover, spot.x, spot.y, spot.w, spot.tilt);
   });
-
-  // what they spent, as the issue's price
-  if (y.booksBought > 0 && y.spentCents > 0) {
-    ctx.save();
-    ctx.translate(930, 410);
-    ctx.rotate(rad(10));
-    ctx.beginPath();
-    ctx.arc(0, 0, 105, 0, Math.PI * 2);
-    ctx.fillStyle = CARD;
-    ctx.fill();
-    ctx.lineWidth = 7;
-    ctx.strokeStyle = INK;
-    ctx.stroke();
-    ctx.fillStyle = INK;
-    ctx.textAlign = "center";
-    ctx.font = '500 26px "IBM Plex Mono"';
-    ctx.fillText("SPENT", 0, -30);
-    fitText(ctx, formatCents(y.spentCents), "Bangers", 64, 170);
-    ctx.fillText(formatCents(y.spentCents), 0, 32);
-    ctx.restore();
-  }
 
   // the headline: the title the year gave them, shouted
   ctx.save();

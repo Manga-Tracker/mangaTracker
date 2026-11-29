@@ -5,13 +5,15 @@
 //
 // What counts:
 //   volumes added    volumes ticked that year, and the ones a series came
-//                    with when it was added by hand (never an import: a
-//                    library brought over wasn't bought that year)
+//                    with when it was added by hand, less any taken off
+//                    again (never an import: a library brought over
+//                    wasn't bought that year)
 //   chapters read,   what the place moved that year; going back to fix a
 //   volumes read     slip takes it off again
 //   series finished  marked finished that year, less any taken back
 
 import {
+  joinedOf,
   namesOf,
   type EditionStack,
   type FullSet,
@@ -218,7 +220,9 @@ export function yearInManga(
   const summary = {
     year,
     since: first ? first.toISOString().slice(0, 10) : null,
-    volumesAdded: atLeast0(sum("owned") + sum("added")),
+    // what joined the shelf (yearCollector.ts joinedOf): the same count the
+    // haul and the busiest month are taken from
+    volumesAdded: joinedOf(theYear).reduce((n, j) => n + j.amount, 0),
     seriesAdded: theYear.filter((e) => e.kind === "added").length,
     chaptersRead: atLeast0(sum("chapters")),
     volumesRead: atLeast0(sum("volumes")),

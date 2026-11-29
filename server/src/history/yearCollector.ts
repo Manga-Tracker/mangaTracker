@@ -46,21 +46,51 @@ export const MOST_SHOWN = 24;
 
 const dayOf = (d: Date) => d.toISOString().slice(0, 10);
 
-// what joined the shelf, in order
+// what joined the shelf, in order. A volume ticked and then taken off again
+// didn't join: the tick is dropped (as the year's total nets it out)
 export function joinedOf(events: YearEvent[]): Joined[] {
-  return events
-    .filter(
-      (e) =>
-        (e.kind === "owned" && e.amount > 0) ||
-        (e.kind === "added" && e.amount > 0),
-    )
-    .map((e) => ({
-      series: e.series,
-      volume: e.kind === "owned" ? (e.volume ?? null) : null,
-      amount: e.kind === "owned" ? 1 : e.amount,
-      at: e.at,
-    }))
-    .sort((a, b) => a.at.getTime() - b.at.getTime());
+  const inOrder = [...events].sort((a, b) => a.at.getTime() - b.at.getTime());
+  const joined: (Joined | null)[] = [];
+  // where each volume's latest tick sits in `joined`, to drop it if undone;
+  // and each series' latest add, for a volume it came with taken off
+  const tickAt = new Map<string, number>();
+  const addedAt = new Map<string, number>();
+  for (const e of inOrder) {
+    if (e.kind === "added" && e.amount > 0) {
+      addedAt.set(e.series, joined.length);
+      joined.push({
+        series: e.series,
+        volume: null,
+        amount: e.amount,
+        at: e.at,
+      });
+    }
+    if (e.kind !== "owned") continue;
+    const key = `${e.series}:${e.volume ?? ""}`;
+    if (e.amount > 0) {
+      tickAt.set(key, joined.length);
+      joined.push({
+        series: e.series,
+        volume: e.volume ?? null,
+        amount: 1,
+        at: e.at,
+      });
+    } else if (tickAt.has(key)) {
+      joined[tickAt.get(key)!] = null;
+      tickAt.delete(key);
+    } else if (addedAt.has(e.series)) {
+      // one the series came with: that add brought one fewer
+      const at = addedAt.get(e.series)!;
+      const add = joined[at];
+      if (add && add.amount > 1)
+        joined[at] = { ...add, amount: add.amount - 1 };
+      else {
+        joined[at] = null;
+        addedAt.delete(e.series);
+      }
+    }
+  }
+  return joined.filter((j): j is Joined => j !== null);
 }
 
 const shown = (joined: Joined[], coverOf: CoverOf): JoinedShown[] =>

@@ -1,0 +1,416 @@
+// The pieces Your year in manga is drawn with, the same set as the app's
+// (MangaTrackerNative app/year.tsx): stamps that shout a card's title,
+// stickers for a date or a count, narration boxes for the quiet lines, big
+// numbers, covers drifting by, a pile of spines, full sets stamped
+// COMPLETE, and a display case for the big books. Every card is a printed
+// page in the stamp inks, so its lettering is always the stamp ink.
+import {
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+  type ReactNode,
+} from "react";
+import SeriesPicture from "../../components/cover/SeriesPicture";
+import {
+  shortSeries,
+  stackInside,
+  stackName,
+  type YearCollector,
+} from "../../lib/year";
+import { INKS } from "./yearData";
+import { yearStyles as styles } from "./styles";
+
+export function Card({
+  ink,
+  wide = false,
+  children,
+}: {
+  ink: number;
+  wide?: boolean;
+  children: ReactNode;
+}) {
+  return (
+    <section
+      className={wide ? styles.cardWide : styles.card}
+      style={{ background: INKS[ink % INKS.length] }}
+      data-tilt={ink % 2 ? "right" : "left"}
+    >
+      {children}
+    </section>
+  );
+}
+
+// a card's title, shouted: paper, an ink line, a little crooked
+export function Stamp({
+  children,
+  tilt = -2,
+  big = false,
+}: {
+  children: ReactNode;
+  tilt?: number;
+  big?: boolean;
+}) {
+  return (
+    <span
+      className={big ? styles.stampBig : styles.stamp}
+      style={{ rotate: `${tilt}deg` }}
+    >
+      {children}
+    </span>
+  );
+}
+
+// a date or a count on a slip of paper, stuck on
+export function Sticker({
+  children,
+  tilt = 2,
+}: {
+  children: ReactNode;
+  tilt?: number;
+}) {
+  return (
+    <span className={styles.sticker} style={{ rotate: `${tilt}deg` }}>
+      {children}
+    </span>
+  );
+}
+
+// the narrator's voice: a manga caption box
+export function Narration({
+  children,
+  tilt = -1,
+  small = false,
+}: {
+  children: ReactNode;
+  tilt?: number;
+  small?: boolean;
+}) {
+  return (
+    <p
+      className={small ? styles.narrationSmall : styles.narration}
+      style={{ rotate: `${tilt}deg` }}
+    >
+      {children}
+    </p>
+  );
+}
+
+// a number to see at a glance, its few words under it
+export function Stat({ value, label }: { value: ReactNode; label: string }) {
+  return (
+    <div>
+      <p className={styles.statValue}>{value}</p>
+      <p className={styles.statLabel}>{label}</p>
+    </div>
+  );
+}
+
+// the "Vol. 9" tab across a volume's cover, as the price pages have it
+export function VolTab({ volume }: { volume: number }) {
+  return (
+    <span className={styles.volTab}>
+      <small>Vol.</small>
+      {volume}
+    </span>
+  );
+}
+
+// a cover, a volume's with its tab
+export function BookCover({
+  series,
+  image,
+  volume = null,
+  width,
+  tilt = 0,
+}: {
+  series: string;
+  image: string | null;
+  volume?: number | null;
+  width: string;
+  tilt?: number;
+}) {
+  return (
+    <span className={styles.bookCover} style={{ width, rotate: `${tilt}deg` }}>
+      <SeriesPicture name={series} url={image} sizes="120px" />
+      {volume !== null && <VolTab volume={volume} />}
+    </span>
+  );
+}
+
+// the visitor asks for less motion: what moves stands still
+function usesLessMotion() {
+  return (
+    typeof window !== "undefined" &&
+    window.matchMedia("(prefers-reduced-motion: reduce)").matches
+  );
+}
+
+const TILTS = [-4, 2, -1, 3];
+
+// Covers drifting slowly right to left. Each cover once: one leaving on the
+// left comes back in on the right, after a gap when there are only a few.
+// Still when the visitor asks for less motion
+export function Strip({
+  books,
+  width = "4.2rem",
+}: {
+  books: { series: string; image: string | null; volume?: number | null }[];
+  width?: string;
+}) {
+  const box = useRef<HTMLDivElement>(null);
+  const row = useRef<HTMLDivElement>(null);
+  const [lap, setLap] = useState(0);
+  const still = usesLessMotion();
+  useLayoutEffect(() => {
+    if (still) return;
+    const measure = () =>
+      setLap(
+        Math.max(row.current?.offsetWidth ?? 0, box.current?.offsetWidth ?? 0),
+      );
+    measure();
+    const watch = new ResizeObserver(measure);
+    if (box.current) watch.observe(box.current);
+    return () => watch.disconnect();
+  }, [still, books.length]);
+  const covers = (copy: number) => (
+    <div
+      ref={copy ? undefined : row}
+      className={styles.stripRow}
+      style={copy ? { position: "absolute", left: lap, top: 0 } : undefined}
+      aria-hidden={copy ? true : undefined}
+    >
+      {books.map((b, i) => (
+        <BookCover
+          key={`${b.series}-${b.volume ?? "s"}-${i}`}
+          series={b.series}
+          image={b.image}
+          volume={b.volume ?? null}
+          width={width}
+          tilt={TILTS[i % TILTS.length]}
+        />
+      ))}
+    </div>
+  );
+  return (
+    <div ref={box} className={styles.strip}>
+      <div
+        className={still ? "relative" : "year-drift relative"}
+        style={
+          lap
+            ? ({
+                "--lap": `${lap}px`,
+                // about 24 pixels a second: slow enough to see each cover
+                animationDuration: `${lap / 24}s`,
+              } as React.CSSProperties)
+            : undefined
+        }
+      >
+        {covers(0)}
+        {!still && lap > 0 && covers(1)}
+      </div>
+    </div>
+  );
+}
+
+// a pile of book spines lying flat: one a volume, never more than ten
+const SPINES = [
+  "#b14a3c",
+  "#f8d46b",
+  "#1d1a16",
+  "#cdd6fb",
+  "#f2c9bf",
+  "#bfe6c8",
+];
+export function Pile({ count }: { count: number }) {
+  const spines = Math.min(10, Math.max(1, count));
+  return (
+    <div className={styles.pile} aria-hidden>
+      {Array.from({ length: spines }, (_, i) => (
+        <span
+          key={i}
+          className={styles.spine}
+          style={{
+            width: `${6.5 + (((i * 37) % 30) - 15) / 16}rem`,
+            marginLeft: `${((i * 23) % 14) / 16}rem`,
+            background: SPINES[i % SPINES.length],
+            rotate: `${((i * 13) % 5) - 2}deg`,
+          }}
+        />
+      ))}
+    </div>
+  );
+}
+
+// once, as it comes into view: true from then on
+function useSeen<T extends HTMLElement>() {
+  const ref = useRef<T>(null);
+  const [seen, setSeen] = useState(false);
+  useEffect(() => {
+    const el = ref.current;
+    if (!el || seen) return;
+    const watch = new IntersectionObserver(
+      ([entry]) => {
+        if (entry?.isIntersecting) {
+          setSeen(true);
+          watch.disconnect();
+        }
+      },
+      { threshold: 0.4 },
+    );
+    watch.observe(el);
+    return () => watch.disconnect();
+  }, [seen]);
+  return [ref, seen] as const;
+}
+
+const HUES = ["#7fb069", "#c0392b", "#5b6770", "#d9822b", "#3d6fb6", "#8e5ba8"];
+
+// A series they own every volume of: its whole run of spines, as on a shelf,
+// and a red stamp that thumps down on it once as it comes into view
+export function FullRun({
+  set,
+  order,
+}: {
+  set: YearCollector["fullSets"][number];
+  order: number;
+}) {
+  const [ref, seen] = useSeen<HTMLDivElement>();
+  const hue = HUES[order % HUES.length];
+  return (
+    <div ref={ref} className={styles.fullRun}>
+      <div className={styles.fullRunShelf}>
+        <BookCover series={set.series} image={set.image} width="2.6rem" />
+        <div className={styles.fullRunSpines} aria-hidden>
+          {Array.from({ length: Math.min(set.volumes, 60) }, (_, v) => (
+            <span
+              key={v}
+              className={styles.fullRunSpine}
+              style={{
+                background: hue,
+                height: `${3.2 + ((v * 7) % 5) / 16}rem`,
+              }}
+            />
+          ))}
+        </div>
+        <span
+          className={`${styles.fullRunStamp} ${seen ? "year-thump" : "opacity-0"}`}
+          style={{ animationDelay: `${order * 0.45}s` }}
+        >
+          {set.ongoing ? "All caught up" : "Complete"}
+        </span>
+      </div>
+      <Narration small tilt={-0.5}>
+        {shortSeries(set.series)} · {set.volumes} of {set.volumes}
+        {set.ongoing ? " out so far" : ""}
+      </Narration>
+    </div>
+  );
+}
+
+// The big books in a display case: one at a time, large, on a ledge under a
+// soft spotlight, biggest first; swipe or tap the dots for the next. A holo
+// shine sweeps each cover once as it comes into view
+export function Showcase({ stacks }: { stacks: YearCollector["editions"] }) {
+  const row = useRef<HTMLDivElement>(null);
+  const [at, setAt] = useState(0);
+  useEffect(() => {
+    const el = row.current;
+    if (!el) return;
+    const look = () => setAt(Math.round(el.scrollLeft / el.clientWidth));
+    el.addEventListener("scroll", look, { passive: true });
+    return () => el.removeEventListener("scroll", look);
+  }, []);
+  const go = (i: number) =>
+    row.current?.scrollTo({
+      left: i * row.current.clientWidth,
+      behavior: "smooth",
+    });
+  return (
+    <div>
+      <div ref={row} className={styles.showcase}>
+        {stacks.map((s, i) => (
+          <ShowcaseBook
+            key={`${s.series}-${s.label}`}
+            stack={s}
+            shown={i === at}
+          />
+        ))}
+      </div>
+      {stacks.length > 1 && (
+        <div className={styles.showcaseDots}>
+          {stacks.map((s, i) => (
+            <button
+              key={`${s.series}-${s.label}`}
+              type="button"
+              className={styles.showcaseDot}
+              data-on={i === at || undefined}
+              aria-label={stackName(s)}
+              onClick={() => go(i)}
+            />
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}
+
+function ShowcaseBook({
+  stack,
+  shown,
+}: {
+  stack: YearCollector["editions"][number];
+  shown: boolean;
+}) {
+  // thicker for more volumes in each book
+  const thick = 0.6 + (stack.inside / stack.books) * 0.25;
+  const behind = Math.min(stack.books, 4) - 1;
+  return (
+    <figure className={styles.showcaseBook}>
+      <span className={styles.spotlight} aria-hidden />
+      <span className={styles.showcaseStack}>
+        {Array.from({ length: behind }, (_, i) => (
+          <span
+            key={i}
+            className={styles.showcaseBehind}
+            style={{
+              left: `${(behind - i) * 0.75}rem`,
+              bottom: `${(behind - i) * 0.375}rem`,
+              rotate: `${(behind - i) * 3}deg`,
+            }}
+            aria-hidden
+          >
+            <SeriesPicture
+              name={stack.series}
+              url={stack.image ?? null}
+              sizes="160px"
+            />
+          </span>
+        ))}
+        <span
+          className={styles.showcaseSpine}
+          style={{ width: `${thick}rem` }}
+          aria-hidden
+        />
+        <span className={styles.showcaseFront}>
+          <SeriesPicture
+            name={stack.series}
+            url={stack.image ?? null}
+            sizes="200px"
+          />
+          <span className={shown ? "year-shine" : "hidden"} aria-hidden />
+        </span>
+        <span className={styles.showcaseStamp}>
+          <Stamp tilt={8} big>
+            {stack.books > 1 ? `${stack.label} ×${stack.books}` : stack.label}
+          </Stamp>
+        </span>
+      </span>
+      <span className={styles.ledge} aria-hidden />
+      <figcaption className={styles.showcaseCaption}>
+        <strong>{stackName(stack)}</strong>
+        <span>{stackInside(stack)}</span>
+      </figcaption>
+    </figure>
+  );
+}

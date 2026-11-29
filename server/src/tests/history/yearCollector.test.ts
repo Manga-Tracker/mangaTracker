@@ -30,10 +30,12 @@ test("what joined: ticked volumes and series added by hand, never imports", () =
     ev("Vagabond", "added", 4, "2026-03-01"),
     ev("Akira", "imported", 6, "2026-01-05"),
     ev("Vagabond", "chapters", 30, "2026-03-04"),
+    // one of the four Vagabond came with, taken off
+    ev("Vagabond", "owned", -1, "2026-03-05", 4),
   ]);
+  // Berserk 9 was ticked and taken off again: it didn't join
   expect(joined.map((j) => [j.series, j.volume, j.amount])).toEqual([
-    ["Vagabond", null, 4],
-    ["Berserk", 9, 1],
+    ["Vagabond", null, 3],
   ]);
 });
 

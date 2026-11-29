@@ -750,6 +750,53 @@
     }
   }
 
+  /* Your year in manga (pages/Year/yearParts.tsx). Covers drifting right
+     to left, a lap at a time (--lap: the row, or the box when it's wider) */
+  .year-drift {
+    animation: year-drift linear infinite;
+  }
+  @keyframes year-drift {
+    to {
+      transform: translateX(calc(-1 * var(--lap)));
+    }
+  }
+  /* a red stamp thumping down on a full set, once */
+  .year-thump {
+    animation: year-thump 0.22s cubic-bezier(0.16, 1, 0.3, 1) backwards;
+  }
+  @keyframes year-thump {
+    from {
+      opacity: 0;
+      scale: 1.8;
+    }
+  }
+  /* a holo shine sweeping a big book's cover once */
+  .year-shine {
+    position: absolute;
+    inset: -40% auto -40% 0;
+    width: 30%;
+    background: rgb(255 255 255 / 0.55);
+    rotate: 20deg;
+    animation: year-shine 1.3s 0.25s ease-in-out both;
+  }
+  @keyframes year-shine {
+    from {
+      translate: -150% 0;
+    }
+    to {
+      translate: 450% 0;
+    }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .year-drift,
+    .year-thump {
+      animation: none;
+    }
+    .year-shine {
+      display: none;
+    }
+  }
+
   .fade-in {
     /* not kept after it ends: a kept transform would wrap the page in its own
      layer, and its sticky toolbar could no longer sit above the tour's highlight */
