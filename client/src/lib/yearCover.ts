@@ -317,8 +317,9 @@ export function drawYearCover<I extends PenImage>(
 
   // the blurbs: their two biggest numbers
   const blurbs: string[][] = [];
-  if (y.chaptersRead) blurbs.push([counted(y.chaptersRead), "CHAPTERS!"]);
-  else if (y.volumesRead)
+  // reading only when it's worth shouting, as the cards show it
+  if (y.chaptersRead >= 50) blurbs.push([counted(y.chaptersRead), "CHAPTERS!"]);
+  else if (!y.chaptersRead && y.volumesRead >= 5)
     blurbs.push([counted(y.volumesRead), "VOLUMES READ!"]);
   if (y.volumesAdded)
     blurbs.push([`+${counted(y.volumesAdded)}`, "NEW VOLUMES!"]);
