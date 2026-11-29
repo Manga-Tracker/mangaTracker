@@ -1304,6 +1304,59 @@ Sitemap: ${origin}/sitemap.xml
 `);
 });
 
+// Links that open the app instead, for anyone who has it (the app's
+// +native-intent.tsx takes each to its screen). Only the pages the app has:
+// signing in, help and the legal pages stay in the browser. iPhone: Universal
+// Links, for the App Store app (team 84JH94RQR3)
+const APP_PAGES = [
+  "/u/*",
+  "/prices",
+  "/prices/*",
+  "/deals",
+  "/series",
+  "/year",
+  "/year/*",
+  "/after-the-anime",
+  "/after-the-anime/*",
+  "/calendar",
+  "/to-buy",
+  "/new-releases",
+  "/details/*",
+];
+app.get("/.well-known/apple-app-site-association", (_req, res) => {
+  res.type("application/json").send({
+    applinks: {
+      details: [
+        {
+          appIDs: ["84JH94RQR3.xyz.mangatracker.app"],
+          components: APP_PAGES.map((page) => ({ "/": page })),
+        },
+      ],
+    },
+  });
+});
+
+// Android: App Links, for the Play app. Its signing key's SHA-256 (Play
+// Console, Setup, App signing), from ANDROID_APP_FINGERPRINTS (comma
+// separated). Without it, none: Android links open the browser, as before
+app.get("/.well-known/assetlinks.json", (_req, res) => {
+  const fingerprints = (process.env.ANDROID_APP_FINGERPRINTS ?? "")
+    .split(",")
+    .map((f) => f.trim().toUpperCase())
+    .filter(Boolean);
+  if (!fingerprints.length) return void res.status(404).end();
+  res.type("application/json").send([
+    {
+      relation: ["delegate_permission/common.handle_all_urls"],
+      target: {
+        namespace: "android_app",
+        package_name: "xyz.mangatracker.app",
+        sha256_cert_fingerprints: fingerprints,
+      },
+    },
+  ]);
+});
+
 // hashed build files never change; everything else is checked each time
 app.use(
   "/assets",
