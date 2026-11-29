@@ -67,8 +67,19 @@ export default function SignInPage() {
   const appleDone = params.get("apple") === "done";
   useEffect(() => {
     if (!appleDone) return;
-    signedIn();
-    navigater(afterSignIn(params), { replace: true, viewTransition: true });
+    // the server says whether Apple's sign-in took, not the address: a
+    // link to ?apple=done alone signs nobody in, nor clears their import
+    void apiFetch("/api/auth/me")
+      .then((res) => {
+        if (res.ok) {
+          signedIn();
+          navigater(afterSignIn(params), {
+            replace: true,
+            viewTransition: true,
+          });
+        } else navigater("/signin", { replace: true });
+      })
+      .catch(() => navigater("/signin", { replace: true }));
     // once, on arriving; the address decides
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [appleDone]);
