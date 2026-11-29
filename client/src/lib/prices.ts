@@ -285,3 +285,10 @@ const PLACES: Record<string, string> = {
 };
 export const originPlace = (origin: string | null | undefined) =>
   PLACES[origin ?? ""] ?? "Japan";
+
+// how far under its usual price a deal is, in whole percent: the sticker on
+// a deal's cover, on the Deals page and the Prices page alike
+export const percentOff = (d: {
+  priceCents: number;
+  avgCents?: number | null;
+}) => Math.round(100 - (100 * d.priceCents) / (d.avgCents ?? d.priceCents));

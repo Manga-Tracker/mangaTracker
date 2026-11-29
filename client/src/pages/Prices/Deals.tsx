@@ -11,17 +11,19 @@ import Mascot from "../../components/mascot/Mascot";
 import RangePager from "../../components/rangePager/RangePager";
 import { useUrlPages } from "../../components/rangePager/useUrlPages";
 import SlowLoadQuote from "../../components/slowLoadQuote/SlowLoadQuote";
-import { getDeals, getDealsOnShelf, novelParts } from "../../lib/prices";
+import {
+  getDeals,
+  getDealsOnShelf,
+  novelParts,
+  percentOff,
+} from "../../lib/prices";
 import { inCanada } from "../../lib/country";
 import { usePageMeta } from "../../lib/seo";
-import type { CardStoreLink, DealCard, PriceCard } from "../../lib/types";
+import type { CardStoreLink, DealCard } from "../../lib/types";
 import { useAuth } from "../../store/auth";
 import { SortMenu } from "../Home/ShelfBar";
 import VolumeCard from "./VolumeCard";
 import { pricesStyles as styles } from "./styles";
-
-const percentOff = (d: PriceCard) =>
-  Math.round(100 - (100 * d.priceCents) / (d.avgCents ?? d.priceCents));
 
 // the ways to order the deals; the first is the one with no ?sort= in the URL
 const SORTS = [

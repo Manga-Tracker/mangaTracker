@@ -12,7 +12,12 @@ import {
 } from "react-router";
 import type { Highlights as HighlightsData, SeriesHit } from "../../lib/types";
 import { probablySignedIn, useAuth } from "../../store/auth";
-import { findSeries, getHighlights, seriesPath } from "../../lib/prices";
+import {
+  findSeries,
+  getHighlights,
+  percentOff,
+  seriesPath,
+} from "../../lib/prices";
 import SeriesSearchBox from "./SeriesSearchBox";
 import VolumeCard from "./VolumeCard";
 import SeriesCard from "./SeriesCard";
@@ -427,6 +432,8 @@ function Highlights() {
                   {...d}
                   priceCents={d.priceCents}
                   wasCents={d.avgCents}
+                  // how much off, as a sticker on the cover, as on Deals
+                  offPercent={percentOff(d)}
                 />
               </li>
             ))}
