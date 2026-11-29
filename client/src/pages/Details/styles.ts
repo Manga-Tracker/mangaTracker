@@ -206,9 +206,11 @@ export const detailsStyles = {
   placeLine:
     "flex flex-wrap items-center gap-x-3 gap-y-2 [&+&]:mt-2 upto-720:gap-x-2 upto-720:text-[1.05rem]",
   // "Keep my place by [Chapter] [Volume]": under what they own, for a
-  // series with no place saved. Small plain words, then the two buttons
+  // series with no place saved. Small plain words, then the two buttons. On
+  // a big screen a little apart from the shelf above, so it reads as its
+  // own step (reading, not owning)
   pickPlace:
-    "mt-2 flex min-h-12 flex-wrap items-center gap-x-2.5 gap-y-2 font-sans text-[0.92rem] text-ink-soft not-italic first:mt-0",
+    "mt-2 flex min-h-12 flex-wrap items-center gap-x-2.5 gap-y-2 font-sans text-[0.92rem] text-ink-soft not-italic first:mt-0 from-721:first:mt-4",
   pickButtons: "inline-flex gap-2.5",
   // "Track chapters too": a quiet way to the counter
   chaptersToo:
