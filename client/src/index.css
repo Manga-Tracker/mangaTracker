@@ -1335,6 +1335,14 @@ body {
   color: var(--ink-soft);
   pointer-events: none;
 }
+/* a run too narrow for its whole name: said short ("DEF"), centred over
+   the whole run (VolumeShelf.tsx runNameAt), so two names never overlap */
+.vshelf-book[data-run-short]::before {
+  left: 0;
+  right: auto;
+  width: var(--run-room);
+  text-align: center;
+}
 /* a paged shelf (touch, long series): full-size books between ‹ › */
 .vshelf-paged {
   display: flex;

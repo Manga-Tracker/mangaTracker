@@ -17,6 +17,7 @@ import {
   useEffect,
   useRef,
   useState,
+  type CSSProperties,
   type KeyboardEvent,
   type PointerEvent,
 } from "react";
@@ -69,8 +70,14 @@ type Props = {
     // the name over a run's first spine: the edition's ("Definitive"), or
     // "Singles". Said again over the first spine of a phone's page
     runName?: (slot: number) => string;
+    // the same name cut short ("Def."), for a run too narrow for all of it
+    shortRunName?: (slot: number) => string;
   };
 };
+
+// about how wide one letter of a run's name is (index.css: Bangers at
+// 0.78rem, spaced 0.06em), to tell whether a name fits over its run
+const LETTER = 7.5;
 
 // room for the ‹ › on a paged shelf
 const NAV = 36;
@@ -101,14 +108,38 @@ export default function VolumeShelf({
   const slotMarks = (v: number, theirs: boolean, firstShown = 1) => {
     const share = !theirs && slots ? slots.share(v) : 0;
     const named = v === 1 || v === firstShown || startsRun(v);
+    const run = named ? runNameAt(v, firstShown) : null;
     return {
       "data-part": share > 0 || undefined,
       "data-ordered": (!theirs && onTheWay.has(v)) || undefined,
       "data-apart": startsRun(v) || undefined,
-      "data-run": (named && slots?.runName?.(v)) || undefined,
-      // never so far down that its number sits on ink
-      style: share > 0 ? { "--part": `${20 + share * 35}%` } : undefined,
+      "data-run": run?.name || undefined,
+      "data-run-short": run?.short || undefined,
+      style: {
+        // never so far down that its number sits on ink
+        ...(share > 0 ? { "--part": `${20 + share * 35}%` } : {}),
+        // a short name is centred over its whole run
+        ...(run?.short ? { "--run-room": `${run.room}px` } : {}),
+      } as CSSProperties,
     };
+  };
+  // A run's name hangs over its first book with the run's own width to sit
+  // in: where it doesn't fit (one or two books, a Definitive beside a
+  // VIZBIG), it's said short and centred over the run, so two never
+  // overlap, as on the app's phone shelf (VolumeStrip.tsx)
+  const widthAt = (v: number) => (paged ? FULL : (widths[v - 1] ?? FULL));
+  const runNameAt = (v: number, firstShown: number) => {
+    const name = slots?.runName?.(v);
+    if (!name) return null;
+    let room = 0;
+    for (let n = v; n <= total; n++) {
+      if (n !== v && n !== firstShown && startsRun(n)) break;
+      room += widthAt(n);
+    }
+    if (name.length * LETTER <= room) return { name, short: false, room };
+    // (the short form without its full stop: "DEF" over the one book)
+    const short = (slots?.shortRunName?.(v) ?? name).replace(/\.$/, "");
+    return { name: short, short: true, room };
   };
   const box = useRef<HTMLDivElement>(null);
   const shelf = useRef<HTMLDivElement>(null);

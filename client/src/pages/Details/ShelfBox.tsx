@@ -249,6 +249,11 @@ export default function ShelfBox({
                 const label = runLabelOf(slots[n - 1]!, edition.line, recorded);
                 return label.length > 10 ? shortEditionName(label) : label;
               },
+              // for a run too narrow for its whole name ("Def.")
+              shortRunName: (n) =>
+                shortEditionName(
+                  runLabelOf(slots[n - 1]!, edition.line, recorded),
+                ),
               name: (n) => slotName(edition.line, slots[n - 1]!, owned),
               share: (n) => shareOwned(slots, owned, n),
               isSingle: (n) => isSingleSlot(slots[n - 1]!),
