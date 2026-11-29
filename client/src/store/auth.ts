@@ -37,6 +37,13 @@ export const useAuth = create<AuthState>()((set) => ({
   check: async () => {
     try {
       const res = await apiFetch("/api/auth/me");
+      // only "not signed in" (401) means signed out: a server error (a
+      // deploy, a proxy hiccup) says nothing about their session, so they're
+      // taken as they were last time, as with no answer at all
+      if (!res.ok && res.status !== 401) {
+        set({ isSignedIn: probablySignedIn() });
+        return;
+      }
       set({ isSignedIn: res.ok });
       remember(res.ok);
       // the account's background and theme follow the user
