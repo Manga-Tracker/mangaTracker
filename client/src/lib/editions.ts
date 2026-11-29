@@ -28,6 +28,19 @@ export type EditionLine = {
   books: EditionBook[];
 };
 
+// What one of a line's books holds, for the "Collect as" choice: "3 volumes
+// a book", "2–3 volumes a book" where they differ. null when none of its
+// books are known (said by name only, never guessed)
+export function perBookText(line: Pick<EditionLine, "books">) {
+  const sizes = line.books.map((book) => book.volumes.length).filter(Boolean);
+  if (!sizes.length) return null;
+  const least = Math.min(...sizes);
+  const most = Math.max(...sizes);
+  return least === most
+    ? `${most} volumes a book`
+    : `${least}–${most} volumes a book`;
+}
+
 // "Deluxe 3", "2-in-1 Book 1"
 export const editionBookLabel = (line: EditionLine, book: EditionBook) =>
   bookName(line.label, book.number);

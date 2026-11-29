@@ -299,10 +299,7 @@ export function SortMenu<T extends string>({
   compact = false,
   id,
   footer,
-  note,
 }: {
-  // a line at the top of the open list saying what picking does
-  note?: string;
   // a way on, under the options: "See all editions →" under
   // the Buy next edition picker
   footer?: { to: string; label: string };
@@ -327,7 +324,8 @@ export function SortMenu<T extends string>({
   wordy?: boolean;
   sortBy: T;
   onSort: (value: T) => void;
-  options?: readonly { value: T; label: string }[];
+  // `hint`: a few words under an option's name ("3 volumes a book")
+  options?: readonly { value: T; label: string; hint?: string | null }[];
   layout?: "covers" | "rows";
   onLayout?: (layout: "covers" | "rows") => void;
 }) {
@@ -351,7 +349,14 @@ export function SortMenu<T extends string>({
           setOpen(false);
         }}
       >
-        {o.label}
+        {o.hint ? (
+          <span className="flex flex-col">
+            <span>{o.label}</span>
+            <span className={styles.optionHint}>{o.hint}</span>
+          </span>
+        ) : (
+          o.label
+        )}
         {o.value === picked.value && <CheckIcon className={styles.tick} />}
       </button>
     </li>
@@ -423,7 +428,6 @@ export function SortMenu<T extends string>({
       </button>
       {open && (
         <Menu label={menuLabel} alignRight={!fromLeft}>
-          {note && <li className={styles.menuNote}>{note}</li>}
           {optionRows}
           {/* how the shelf lists them, right where it's sorted, not only in
               Settings */}

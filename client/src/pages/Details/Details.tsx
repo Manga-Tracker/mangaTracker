@@ -22,7 +22,11 @@ import {
   withChanges,
 } from "../../lib/offlineChanges";
 import { CAME_BACK } from "../../lib/comeBack";
-import { type EditionBook, type EditionLine } from "../../lib/editions";
+import {
+  perBookText,
+  type EditionBook,
+  type EditionLine,
+} from "../../lib/editions";
 import { hasBigBooks, SINGLES_LINE, slotsOf } from "../../lib/editionShelf";
 import { todayOf } from "../../lib/editionNews";
 import { SortMenu } from "../Home/ShelfBar";
@@ -587,18 +591,22 @@ function SeriesDetails() {
                   <li className={styles.metaEdition} data-tour="edition">
                     <SortMenu
                       lead=""
-                      menuLabel="Collecting as"
-                      // what picking an edition does to the spines below
-                      note="Tapping a spine adds that edition's book to your shelf."
+                      menuLabel="Collect as"
                       alignLeft="auto"
                       wordy
                       sortBy={editions.line?.key ?? "singles"}
                       onSort={(edition) => saveReading({ edition })}
                       options={[
-                        { value: "singles", label: "Single volumes" },
+                        // each says what one of its books holds
+                        {
+                          value: "singles",
+                          label: "Single volumes",
+                          hint: "one a book",
+                        },
                         ...editions.lines.map((l) => ({
                           value: l.key,
                           label: l.label,
+                          hint: perBookText(l),
                         })),
                       ]}
                     />
