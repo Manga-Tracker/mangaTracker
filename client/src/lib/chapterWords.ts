@@ -6,9 +6,15 @@
 
 export type ChapterRange = { from: number; to: number | null };
 
-// "ch. 34–42", "ch. 213 on"
-export const chaptersText = (range: ChapterRange) =>
-  range.to == null ? `ch. ${range.from} on` : `ch. ${range.from}–${range.to}`;
+// "ch. 34–42", "ch. 213 on". In whole chapters (half ones aren't counted):
+// a volume starting at ch. 66.7 holds ch. 66 in the one before it, so a
+// start rounds up and an end that runs to a part chapter rounds up too
+export const chaptersText = (range: ChapterRange) => {
+  const from = Math.ceil(range.from);
+  if (range.to == null) return `ch. ${from} on`;
+  const to = Math.ceil(range.to);
+  return from === to ? `ch. ${from}` : `ch. ${from}–${to}`;
+};
 
 // reading by the chapter, with no books and no volume read: their place is a
 // chapter, so a card says it in chapters
@@ -23,11 +29,13 @@ export const readsByChapterOnly = (m: {
   !m.readVolume &&
   !m.ownedList?.length;
 
-// chapters out that no volume holds yet, said plainly: "Ch. 409–420 are
-// out, but not in a volume yet." (the New card's list, web and app)
-export function notInAVolumeYet(range: { from: number; to: number }) {
+// chapters out that no volume holds yet, in whole ones: "Ch. 72–74 are
+// out" (with ch. 74.5 out too). The New tab's list, web and app
+export function chaptersOutText(range: { from: number; to: number }) {
   const n = (x: number) => x.toLocaleString("en-US");
-  return range.from === range.to
-    ? `Ch. ${n(range.from)} is out, but not in a volume yet.`
-    : `Ch. ${n(range.from)}–${n(range.to)} are out, but not in a volume yet.`;
+  const from = Math.ceil(range.from);
+  const to = Math.max(from, Math.floor(range.to));
+  return from === to
+    ? `Ch. ${n(from)} is out`
+    : `Ch. ${n(from)}–${n(to)} are out`;
 }

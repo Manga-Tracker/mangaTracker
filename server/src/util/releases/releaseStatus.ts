@@ -132,6 +132,11 @@ export type ReleaseStatus = {
     title?: string;
     chapters: { from: number; to: number | null } | null;
   }[];
+  // the chapters in each volume from a few before their next chapter's to
+  // the newest in English: a book of an edition holding several volumes
+  // says its chapters from these (client lib/chapterShelf.ts). Only volumes
+  // whose start is known
+  chapterRanges: { volume: number; from: number; to: number | null }[];
   // the chapters out that no English volume holds yet: from just past the
   // newest English volume's last chapter to the newest out, with that
   // volume and where it ends ("Vol. 28 ends at ch. 210"). Null when there
@@ -382,6 +387,14 @@ export function getReleaseStatus(
       : null;
   const firstHolding =
     nextChapter != null ? volumeSurelyHolding(nextChapter, starts) : null;
+  // an edition's book holds up to a few volumes, so it can start this many
+  // before the one with their next chapter
+  const chapterRanges: ReleaseStatus["chapterRanges"] = [];
+  if (firstHolding != null && latestVolume != null)
+    for (let n = Math.max(1, firstHolding - 4); n <= latestVolume; n++) {
+      const range = chaptersIn(n, starts);
+      if (range) chapterRanges.push({ volume: n, ...range });
+    }
   const chapterBooks: ReleaseStatus["chapterBooks"] = [];
   if (firstHolding != null && latestVolume != null) {
     const seen = new Set<string>();
@@ -434,6 +447,7 @@ export function getReleaseStatus(
     latestJapaneseVolume,
     readingVolume: volumeSurelyHolding(bookmark, starts),
     chapterBooks,
+    chapterRanges,
     chaptersPastEnglish,
   };
 }

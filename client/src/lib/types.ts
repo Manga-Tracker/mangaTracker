@@ -51,6 +51,8 @@ export type Manga = {
     // the volumes in each of its books that are out, in order (the Volumes
     // tab's bar); missing from an older server
     books?: number[][];
+    // each of those books' number, in the same order (lib/chapterShelf.ts)
+    bookNumbers?: number[];
   } | null;
   // the series it's an entry of, edition or not: two entries with the same
   // key are one series ("Vagabond" and "Vagabond VIZBIG Edition"), and the
@@ -176,6 +178,9 @@ export type ReleaseStatus = {
     title?: string;
     chapters: { from: number; to: number | null } | null;
   }[];
+  // the chapters in each volume around theirs, for an edition's books
+  // (lib/chapterShelf.ts)
+  chapterRanges?: { volume: number; from: number; to: number | null }[];
   chaptersPastEnglish?: {
     volume: number;
     endsAt: number;

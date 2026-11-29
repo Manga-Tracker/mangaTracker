@@ -2,6 +2,7 @@
 // names them, what each side of the New tab is called, which series a view
 // shows and in what order, the counts on the tabs, and what a New card says.
 // Pure, so server/src/tests/shelf/shelfViews.test.ts can test it.
+import { chapterShelf } from "../../lib/chapterShelf";
 import { editionNews } from "../../lib/editionNews";
 import {
   ownedCount,
@@ -315,6 +316,14 @@ function behindWords(
   return `${behind} ${unit}${behind === 1 ? "" : "s"} behind`;
 }
 
+// a chapter reader's place on a card: "Reading vol. 38, at ch. 400 · next
+// is on your shelf"
+function chapterYours(m: Manga, found: ReleaseStatus | null | undefined) {
+  const { rows, place } = chapterShelf(m, found);
+  if (!place) return undefined;
+  return rows[0]?.mine ? `${place} · next is on your shelf` : place;
+}
+
 export function newsFor(
   m: Manga,
   found: ReleaseStatus | null | undefined,
@@ -340,10 +349,10 @@ export function newsFor(
     return {
       text: `Ch. ${nextChapter} next`,
       behind: behindWords(found, kind),
-      // and the volume that chapter is in, when the chapter list is sure
-      yours: m.bookmark
-        ? `Read up to ch. ${m.bookmark}${found?.readingVolume ? ` · vol. ${found.readingVolume}` : ""}`
-        : undefined,
+      // where they are, in the books they collect, and when the book
+      // holding their next chapter is already theirs, that it is
+      // (lib/chapterShelf.ts)
+      yours: chapterYours(m, found),
     };
   }
   // collected as an edition: what's next is one of its books, "VIZBIG 5

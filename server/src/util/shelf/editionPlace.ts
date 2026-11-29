@@ -50,6 +50,9 @@ export type EditionPlace = {
   // the volumes in each of the line's books that are out, in order: the
   // Volumes tab draws a row's bar in them (books, then any singles after)
   books: number[][];
+  // each of those books' number, in the same order ("VIZBIG 13"): the
+  // Chapters list names a book by it (client lib/chapterShelf.ts)
+  bookNumbers: number[];
 };
 
 export function editionPlaceOf(
@@ -115,5 +118,6 @@ export function editionPlaceOf(
     })),
     upTo: furthest < 0 ? null : books[furthest]!.number,
     books: books.filter((book) => !comesLater(book)).map((b) => b.volumes),
+    bookNumbers: books.filter((book) => !comesLater(book)).map((b) => b.number),
   };
 }

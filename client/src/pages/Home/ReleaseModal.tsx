@@ -8,7 +8,8 @@
 import { useEffect, useRef } from "react";
 import { NavLink } from "react-router";
 import KeepRanges from "../../components/keepRanges/KeepRanges";
-import { chaptersText, notInAVolumeYet } from "../../lib/chapterWords";
+import { chaptersOutText, chaptersText } from "../../lib/chapterWords";
+import { chapterShelf } from "../../lib/chapterShelf";
 import { volumePath } from "../../lib/prices";
 import { volumesToGet } from "../../lib/releaseMath";
 import { bookName } from "../../lib/bookName";
@@ -70,7 +71,11 @@ export default function ReleaseModal({
   const edition = byChapter ? null : (found.editionBooks ?? null);
   const editionBooks = edition?.toGet ?? [];
   const volumes = byChapter || edition ? [] : volumesToGet(found);
-  const books = byChapter ? (found.chapterBooks ?? []) : [];
+  // the books holding their next chapter and on, as they collect, theirs
+  // and the next marked (lib/chapterShelf.ts)
+  const shelf = byChapter ? chapterShelf(manga, found) : null;
+  const books = shelf?.rows ?? [];
+  const place = byChapter ? shelf?.place : yours;
   const pastEnglish = byChapter ? (found.chaptersPastEnglish ?? null) : null;
   let title = `${manga.name}: ${volumes.length} ${volumes.length === 1 ? "volume" : "volumes"} behind`;
   if (byChapter)
@@ -105,44 +110,73 @@ export default function ReleaseModal({
       <ul className={styles.modalRows} ref={rows}>
         {/* first in the list: above the rows on a laptop, and at the foot
             on a phone, where the rows stack up from it */}
-        {yours && (
+        {place && (
           <li className={styles.modalYours}>
-            <KeepRanges text={yours} />
+            <span className={styles.modalMark}>
+              {/* a reader's place; a collector's shelf */}
+              <span className={styles.modalMarkWord}>
+                {byChapter ? "You're here" : "On your shelf"}
+              </span>
+              <span className={styles.modalMarkText}>
+                <KeepRanges text={place} />
+              </span>
+            </span>
           </li>
         )}
-        {books.map((b) => (
-          <li key={b.isbn13 ?? b.volume} className={styles.modalRow}>
-            {b.isbn13 ? (
-              <NavLink
-                to={volumePath(b.isbn13, b.title ?? "")}
-                className={styles.modalRowLink}
-                onClick={keepSpot}
-                viewTransition
-              >
-                <span>
-                  {b.label}
-                  {b.chapters && (
-                    <span className={styles.modalChapters}>
-                      {" "}
-                      · {chaptersText(b.chapters)}
-                    </span>
-                  )}
+        {books.map((b) => {
+          const name = (
+            <span>
+              {b.label}
+              {b.chapters && (
+                <span className={styles.modalChapters}>
+                  {" "}
+                  · {chaptersText(b.chapters)}
                 </span>
-                <span className={styles.modalRowGo}>See price</span>
-              </NavLink>
-            ) : (
-              <span className={styles.modalName}>
-                {b.label}
-                {b.chapters && (
-                  <span className={styles.modalChapters}>
-                    {" "}
-                    · {chaptersText(b.chapters)}
+              )}
+            </span>
+          );
+          const stamps = (b.next || b.mine) && (
+            <span className={styles.modalStamps}>
+              {b.next && (
+                <span className={styles.modalStampNext}>Read next</span>
+              )}
+              {b.mine && <span className={styles.modalStamp}>Yours</span>}
+            </span>
+          );
+          // theirs: to the series, to mark their place; else its price
+          const to = b.mine
+            ? `/details/${manga.id}`
+            : b.isbn13
+              ? volumePath(b.isbn13, "")
+              : null;
+          return (
+            <li key={b.key} className={styles.modalRow}>
+              {to ? (
+                <NavLink
+                  to={to}
+                  className={styles.modalRowLink}
+                  onClick={keepSpot}
+                  viewTransition
+                >
+                  {name}
+                  <span className={styles.modalStamps}>
+                    {stamps}
+                    {!b.mine && (
+                      <span className={styles.modalRowGo}>See price</span>
+                    )}
                   </span>
-                )}
-              </span>
-            )}
-          </li>
-        ))}
+                </NavLink>
+              ) : (
+                <span
+                  className={`${styles.modalName} flex flex-1 items-center justify-between gap-4`}
+                >
+                  {name}
+                  {stamps}
+                </span>
+              )}
+            </li>
+          );
+        })}
         {editionBooks.map((b) => {
           const name = bookName(edition!.label, b.number);
           return (
@@ -186,7 +220,12 @@ export default function ReleaseModal({
             place): last in the list, so under the rows on a laptop and at
             the top of a phone's sheet, whose rows stack up from the foot */}
         {pastEnglish && (
-          <li className={styles.modalNote}>{notInAVolumeYet(pastEnglish)}</li>
+          <li className={styles.modalOut}>
+            <span className={styles.modalMarkWord}>Not in a volume yet</span>
+            <span className={styles.modalMarkText}>
+              {chaptersOutText(pastEnglish)}
+            </span>
+          </li>
         )}
         {byChapter &&
           !pastEnglish &&

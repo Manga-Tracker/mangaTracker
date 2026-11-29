@@ -156,8 +156,24 @@ export const homeStyles = {
   modalFoot: "hidden border-t-[1.5px] border-line p-3 upto-720:block",
   // where they are, in line with the rows: over them on a laptop, under
   // them on a phone (what they have, then what's next, going up)
+  // where they are, as a bookmark in the stack: a red edge, a small red
+  // word, their place in bold
   modalYours:
-    "shrink-0 pt-3 text-[0.9rem] text-ink-soft upto-720:border-t upto-720:border-line-soft upto-720:py-3",
+    "my-3 flex shrink-0 overflow-hidden rounded-[4px] bg-accent-wash before:w-[5px] before:shrink-0 before:bg-accent",
+  modalMark: "flex flex-col gap-0.5 px-3 py-2.5",
+  modalMarkWord:
+    "font-brand text-[0.8rem] leading-none tracking-[0.04em] text-accent uppercase",
+  modalMarkText: "font-semibold text-ink",
+  // the chapters out that no volume holds yet: the bookmark's shape, but
+  // dashed and quiet
+  modalOut:
+    "my-3 flex shrink-0 flex-col gap-0.5 rounded-[4px] border-[1.5px] border-dashed border-line-soft px-3 py-2.5",
+  // a row's stamps: theirs, and the one to read next (as on covers)
+  modalStamps: "flex shrink-0 items-center gap-1.5",
+  modalStamp:
+    "rounded-[2px] border-[1.5px] border-line bg-card px-1 font-brand text-[0.72rem] leading-[1.4] tracking-[0.5px] text-ink uppercase",
+  modalStampNext:
+    "rounded-[2px] border-[1.5px] border-line bg-accent px-1 font-brand text-[0.72rem] leading-[1.4] tracking-[0.5px] text-on-accent uppercase",
   // chapters out that no English volume holds yet: said beside where they
   // are, a shade stronger
   modalNote:
