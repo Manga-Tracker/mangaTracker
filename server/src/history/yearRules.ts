@@ -290,10 +290,16 @@ export function titleOf(
   const c = y.collector;
   const imageOf = new Map(shelf.map((s) => [s.name, s.image]));
   const novels = new Set(shelf.filter((s) => s.lightNovel).map((s) => s.name));
+  // their biggest series as the shelf is now: the art for a year that
+  // names none of its own (The Curator, nothing read or added)
+  const biggest = [...shelf]
+    .filter((s) => s.owned > 0)
+    .sort((a, b) => b.owned - a.owned)
+    .map((s) => s.name);
   const titled = (name: string, line: string, series: string[]) => ({
     name,
     line,
-    art: [...new Set(series)]
+    art: [...new Set(series.length ? series : biggest)]
       .slice(0, 3)
       .map((n) => ({ name: n, image: imageOf.get(n) ?? null })),
   });
@@ -322,25 +328,45 @@ export function titleOf(
   const topJoined = c.joinedSeries[0];
 
   if (editionBooks >= 3) {
-    const series = [...new Set(c.editions.map((e) => e.series))];
     // collector's editions (Deluxe, Definitive...) at least half of them: a
     // deluxe hunter; mostly VIZBIGs, 3-in-1s and omnibuses: an omnibus one
+    const isDeluxe = (e: (typeof c.editions)[number]) => tierOf(e.label) === 0;
     const deluxeBooks = c.editions
-      .filter((e) => tierOf(e.label) === 0)
+      .filter(isDeluxe)
       .reduce((n, e) => n + e.books, 0);
-    if (deluxeBooks * 2 >= editionBooks)
-      return titled(
-        "The Deluxe Hunter",
-        `This year, ${say(series)} came home in the big books.`,
-        series,
-      );
+    const deluxe = deluxeBooks * 2 >= editionBooks;
+    // the books that earned the title lead, and the card wears their
+    // covers: a VIZBIG's for the omnibus hunter, never the Definitive the
+    // same series also came in
+    const stacks = [
+      ...c.editions.filter((e) => isDeluxe(e) === deluxe),
+      ...c.editions.filter((e) => isDeluxe(e) !== deluxe),
+    ];
+    const series = [...new Set(stacks.map((e) => e.series))];
+    const art = series.slice(0, 3).map((name) => {
+      const stack = stacks.find((e) => e.series === name)!;
+      const own = stack.covers.find(Boolean) ?? null;
+      return { name, image: own ?? imageOf.get(name) ?? null };
+    });
+    if (deluxe)
+      return {
+        ...titled(
+          "The Deluxe Hunter",
+          `This year, ${say(series)} came home in the big books.`,
+          series,
+        ),
+        art,
+      };
     const inside = c.editions.reduce((n, e) => n + e.inside, 0);
     const each = Math.round(inside / editionBooks);
-    return titled(
-      "The Omnibus Hunter",
-      `This year, ${say(series)} came home ${each === 1 ? "a volume" : `${each} volumes`} at a time.`,
-      series,
-    );
+    return {
+      ...titled(
+        "The Omnibus Hunter",
+        `This year, ${say(series)} came home ${each === 1 ? "a volume" : `${each} volumes`} at a time.`,
+        series,
+      ),
+      art,
+    };
   }
   if (c.fullSets.length >= 2) {
     const series = c.fullSets.map((f) => f.series);

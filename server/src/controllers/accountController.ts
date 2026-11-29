@@ -18,7 +18,11 @@ import { mailConfirmLink } from "../digest/digestSender.js";
 import { googleSignIn } from "../auth/googleSignIn.js";
 import { newPassword } from "./authController.js";
 import { AVATARS } from "../util/shelf/avatars.js";
-import { defaultReaderName, READER_NAMES } from "../util/shelf/readerNames.js";
+import {
+  defaultReaderName,
+  READER_NAMES,
+  readerName,
+} from "../util/shelf/readerNames.js";
 import { shelfSeries } from "../collector/shelfSeries.js";
 import { ownedVolumes } from "../util/shelf/ownedList.js";
 import { toSharedShelf } from "../util/shelf/sharedShelf.js";
@@ -331,7 +335,8 @@ const sharedYear = [
       reading: user.shareProgress !== false,
     });
     res.json({
-      displayName: user.displayName,
+      // their chosen name, or the one the shelf gives them (never "null")
+      displayName: readerName(user),
       yours: req.session.userId === user.id,
       year: {
         ...year,

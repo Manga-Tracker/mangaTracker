@@ -227,6 +227,19 @@ test("the title: the first that fits, naming their own series", () => {
     name: "The Omnibus Hunter",
     line: "This year, Vagabond came home 3 volumes at a time.",
   });
+  // Definitive and more VIZBIG of one series: the omnibus hunter's card
+  // wears the VIZBIG's cover, never the Definitive's (the user's Vagabond)
+  expect(
+    titleOf(
+      withCollector({
+        editions: [
+          { ...deluxe("Vagabond", 1), covers: ["/api/prices/cover/def1"] },
+          { ...vizbig("Vagabond", 3), covers: ["/api/prices/cover/viz1"] },
+        ],
+      }),
+      [{ name: "Vagabond", image: "/api/prices/cover/def1" } as never],
+    ).art,
+  ).toEqual([{ name: "Vagabond", image: "/api/prices/cover/viz1" }]);
   // four Definitive and four VIZBIG: half collector's editions, a deluxe hunter
   expect(
     titleOf(
@@ -341,4 +354,18 @@ test("the title: the first that fits, naming their own series", () => {
     }).line,
   ).toBe("Frieren and Blue Period. Every pick a keeper this year.");
   expect(titleOf(empty).name).toBe("The Curator");
+});
+
+test("the curator with nothing this year wears their biggest series", () => {
+  const shelf = [
+    { name: "Small", image: "s.jpg", owned: 2 },
+    { name: "Big", image: "b.jpg", owned: 40 },
+    { name: "Wish", image: "w.jpg", owned: 0 },
+  ] as never[];
+  const title = titleOf(withCollector({}), shelf);
+  expect(title.name).toBe("The Curator");
+  expect(title.art).toEqual([
+    { name: "Big", image: "b.jpg" },
+    { name: "Small", image: "s.jpg" },
+  ]);
 });

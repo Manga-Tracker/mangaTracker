@@ -38,6 +38,10 @@ export const yearStyles = {
   // covers drifting by: the strip runs to the card's edges
   strip: "relative -mx-6 overflow-hidden py-1 upto-760:-mx-5",
   // as wide as its covers (not the card): one lap of the drift is this
+  // drifting: a resting mouse pauses it, and it can be dragged either way
+  // (an up or down swipe still scrolls the page)
+  stripMoving:
+    "cursor-grab touch-pan-y select-none active:cursor-grabbing [&:hover>.year-drift]:[animation-play-state:paused] [&_img]:pointer-events-none",
   stripRow: "flex w-max gap-2.5 px-6 pr-3.5 upto-760:px-5",
   // the pile of spines and its words
   pileRow: "flex items-end gap-5",
@@ -86,8 +90,10 @@ export const yearStyles = {
   tradingTitle:
     "min-w-0 truncate font-brand text-[clamp(1.4rem,4vw,1.9rem)] leading-[1.15] tracking-[0.02em] uppercase",
   tradingYear: "font-brand text-[0.95rem]",
+  // speed lines bursting from behind the covers, as on the share picture
+  // (and the deals page's empty panel): drawn under the covers, not over
   tradingArt:
-    "flex h-[11rem] items-center justify-center border-b-[3px] border-[var(--stamp-ink)] bg-[#e9e1cf] upto-560:h-[9.5rem]",
+    "relative isolate flex h-[11rem] items-center justify-center overflow-hidden border-b-[3px] border-[var(--stamp-ink)] bg-[#e9e1cf] before:absolute before:inset-0 before:-z-10 before:bg-[repeating-conic-gradient(from_0deg_at_50%_50%,#b9ab90_0deg_2deg,transparent_2deg_10deg)] before:opacity-60 upto-560:h-[9.5rem]",
   tradingCover:
     "relative -mx-2 block aspect-[2/3] h-[88%] overflow-hidden border-[2px] border-[var(--stamp-ink)] bg-card [&_img]:size-full [&_img]:object-cover nth-1:-rotate-[7deg] nth-2:z-10 nth-2:-translate-y-1 nth-3:rotate-[7deg]",
   tradingLine: "px-3 py-2.5 font-display text-[1.02rem] leading-[1.45] italic",

@@ -195,8 +195,45 @@ export function Strip({
 }) {
   const box = useRef<HTMLDivElement>(null);
   const row = useRef<HTMLDivElement>(null);
+  const mover = useRef<HTMLDivElement>(null);
   const [lap, setLap] = useState(0);
   const still = usesLessMotion();
+  // Dragged by hand: the drift stops where it is and follows the pointer
+  // either way, then drifts on from there once let go. (A mouse resting on
+  // it pauses it too: styles.strip)
+  const dragging = useRef<{ startX: number; from: number } | null>(null);
+  // kept within one lap, so the copy behind always fills the gap
+  const withinLap = (x: number) => {
+    const w = ((x % lap) + lap) % lap;
+    return w === 0 ? 0 : w - lap;
+  };
+  const shiftNow = (el: HTMLElement) =>
+    new DOMMatrixReadOnly(getComputedStyle(el).transform).m41;
+  const grab = (e: React.PointerEvent) => {
+    const el = mover.current;
+    if (still || !lap || !el) return;
+    const from = shiftNow(el);
+    el.style.animationName = "none";
+    el.style.transform = `translateX(${from}px)`;
+    dragging.current = { startX: e.clientX, from };
+    box.current?.setPointerCapture(e.pointerId);
+  };
+  const slide = (e: React.PointerEvent) => {
+    const el = mover.current;
+    const drag = dragging.current;
+    if (!el || !drag) return;
+    el.style.transform = `translateX(${withinLap(drag.from + e.clientX - drag.startX)}px)`;
+  };
+  const letGo = () => {
+    const el = mover.current;
+    if (!el || !dragging.current) return;
+    const at = shiftNow(el);
+    dragging.current = null;
+    // the drift again, started part way through its lap: from here on
+    el.style.transform = "";
+    el.style.animationDelay = `${(at / lap) * (lap / 24)}s`;
+    el.style.animationName = "";
+  };
   useLayoutEffect(() => {
     if (still) return;
     const measure = () =>
@@ -233,9 +270,14 @@ export function Strip({
     // every cover can still be reached
     <div
       ref={box}
-      className={`${styles.strip} ${still ? "overflow-x-auto [scrollbar-width:none]" : ""}`}
+      className={`${styles.strip} ${still ? "overflow-x-auto [scrollbar-width:none]" : styles.stripMoving}`}
+      onPointerDown={grab}
+      onPointerMove={slide}
+      onPointerUp={letGo}
+      onPointerCancel={letGo}
     >
       <div
+        ref={mover}
         className={still ? "relative" : "year-drift relative"}
         style={
           lap

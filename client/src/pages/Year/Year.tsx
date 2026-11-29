@@ -189,7 +189,7 @@ export function YearCards({
                 <span className={styles.tradingTitle}>{year.title.name}</span>
                 <span className={styles.tradingYear}>{year.year}</span>
               </p>
-              {art.length > 0 && (
+              {art.length > 0 ? (
                 <div className={styles.tradingArt} aria-hidden>
                   {art.slice(0, 3).map((a) => (
                     <span key={a.name} className={styles.tradingCover}>
@@ -200,6 +200,14 @@ export function YearCards({
                       />
                     </span>
                   ))}
+                </div>
+              ) : (
+                // a shelf with nothing on it yet: Kenji, reading, in the
+                // picture's place
+                <div className={styles.tradingArt} aria-hidden>
+                  <span className="block w-[7rem]">
+                    <Mascot mood="reading" />
+                  </span>
                 </div>
               )}
               <p className={styles.tradingLine}>“{year.title.line}”</p>
