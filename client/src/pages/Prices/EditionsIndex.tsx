@@ -289,7 +289,8 @@ function SeriesFold({ entry }: { entry: EditionsEntry }) {
         <span className={styles.seriesLines}>
           {lines.map((line) => (
             <span key={line.key} className="block">
-              {line.label} · {lineFacts(line).books}
+              {/* just the edition: its books show once it's opened */}
+              {line.label}
             </span>
           ))}
         </span>

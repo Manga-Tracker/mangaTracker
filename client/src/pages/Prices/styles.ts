@@ -144,7 +144,7 @@ export const pricesStyles = {
   noDealsKenji: "block w-[150px] shrink-0 upto-520:ml-2 upto-520:w-[120px]",
   noDealsBubble:
     "relative mb-14 flex-1 rounded-[22px] border-[2.5px] border-line bg-paper px-[18px] py-3.5 font-letter text-[1.3rem] leading-[1.3] text-ink before:absolute before:bottom-[18px] before:-left-3 before:size-5 before:rotate-45 before:border-b-[2.5px] before:border-l-[2.5px] before:border-line before:bg-paper before:content-[''] upto-520:mb-3 upto-520:self-stretch upto-520:before:top-auto upto-520:before:-bottom-[11px] upto-520:before:left-12 upto-520:before:rotate-[-45deg]",
-  noDealsButton: "relative mt-5 inline-flex",
+  noDealsButton: "relative mx-auto mt-5 flex w-fit",
   markNext: `${coverMark} border-line bg-accent! text-on-accent`,
   // "Not on your shelf": as wide as what's in it: the tour's ring goes round just that
   toGetRow:
