@@ -87,7 +87,11 @@ export async function saveAccount(
       | "emailConfirmed"
       | "confirmNotSent"
     >
-  >,
+  > & {
+    // changing or removing a recovery email that's set: the password, for
+    // an account that has one (server accountController.ts update)
+    currentPassword?: string;
+  },
 ) {
   const res = await apiFetch("/api/account", { method: "PATCH", body: patch });
   if (!res.ok)

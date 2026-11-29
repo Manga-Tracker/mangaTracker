@@ -23,6 +23,13 @@ export function AccountTab({ account }: { account: Account }) {
   const saveAccount = useAccount((s) => s.save);
   const navigate = useNavigate();
   const [email, setEmail] = useState(account.recoveryEmail ?? "");
+  // changing or removing the address they have: their password too (it's
+  // how a password is reset), for an account that has one
+  const [emailPassword, setEmailPassword] = useState("");
+  const changesEmail =
+    Boolean(account.recoveryEmail) &&
+    email.trim().toLowerCase() !== account.recoveryEmail?.toLowerCase();
+  const needsPassword = account.hasPassword && changesEmail;
   const [emailNote, setEmailNote] = useState<{
     text: string;
     failed?: boolean;
@@ -37,7 +44,11 @@ export function AccountTab({ account }: { account: Account }) {
     e.preventDefault();
     setEmailNote(null);
     try {
-      await saveAccount({ recoveryEmail: email.trim() || null });
+      await saveAccount({
+        recoveryEmail: email.trim() || null,
+        ...(needsPassword ? { currentPassword: emailPassword } : {}),
+      });
+      setEmailPassword("");
       setEmailNote({ text: email.trim() ? "Saved." : "Removed." });
       // a new address with the weekly email on: its confirm link didn't go
       if (useAccount.getState().account?.confirmNotSent)
@@ -123,6 +134,21 @@ export function AccountTab({ account }: { account: Account }) {
           <p className={styles.body}>
             For password resets and the weekly email (Settings, New releases).
           </p>
+          {needsPassword && (
+            <>
+              <label htmlFor="email-password">
+                Your password, to change it
+              </label>
+              <input
+                id="email-password"
+                type="password"
+                className={styles.input}
+                value={emailPassword}
+                autoComplete="current-password"
+                onChange={(e) => setEmailPassword(e.target.value)}
+              />
+            </>
+          )}
           <div className={styles.actions}>
             <button type="submit" className="btn btn-secondary">
               Save email
