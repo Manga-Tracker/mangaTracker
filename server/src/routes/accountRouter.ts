@@ -1,5 +1,5 @@
 // /api/account,  /api/share  and  /api/email
-import { Router } from "express";
+import { Router, type RequestHandler } from "express";
 import account from "../controllers/accountController.js";
 import { requireSignIn } from "../middlewares/auth.js";
 import { rateLimit } from "../middlewares/rateLimit.js";
@@ -12,7 +12,15 @@ accountRouter.get("/", account.get);
 accountRouter.get("/plan", account.plan);
 // Collector bought or restored in the iPhone app: Apple's signed transaction
 accountRouter.post("/plan/apple", account.applePurchase);
-accountRouter.patch("/", account.update);
+// changing a set recovery email checks the password (accountController
+// update): those tries are as few as deleting's. Other saves (a name, the
+// sharing switches) aren't counted
+const passwordTries = rateLimit({ max: 10, windowMs: 60_000 });
+const triesWithPassword: RequestHandler = (req, res, next) =>
+  req.body?.currentPassword !== undefined
+    ? passwordTries(req, res, next)
+    : next();
+accountRouter.patch("/", triesWithPassword, account.update);
 // checks a password, so not as many tries as anything else
 accountRouter.delete(
   "/",

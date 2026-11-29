@@ -159,7 +159,8 @@ const update = [
     const changesEmail =
       data.recoveryEmail !== undefined &&
       Boolean(before?.recoveryEmail) &&
-      data.recoveryEmail !== before?.recoveryEmail;
+      data.recoveryEmail?.toLowerCase() !==
+        before?.recoveryEmail?.toLowerCase();
     if (changesEmail && before?.hasPassword) {
       if (!currentPassword)
         return sendError(res, 403, "Enter your password to change your email.");

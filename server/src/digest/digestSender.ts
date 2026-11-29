@@ -150,7 +150,9 @@ export function startDigestSender() {
       const result = await oneAtATime(
         "weekly-email",
         () => sendDueDigests(),
-        20 * 60_000,
+        // as long as a run may take (each sends at most so many), well
+        // under the hour between runs, so two never overlap
+        50 * 60_000,
       );
       if (result === "locked") return;
       if (result.sent || result.failed)
