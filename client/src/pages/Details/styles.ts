@@ -69,7 +69,10 @@ export const detailsStyles = {
   metaGenre: `${tag} border-line-soft text-ink-soft`,
   // the edition they collect, a menu among the tags
   // (the menu's own button is sized for a line of text; here it's a tag)
-  metaEdition: `${tag} border-line-soft text-ink-soft [&_button]:min-h-0 [&_button]:text-[0.8rem] [&_button_span_span]:no-underline`,
+  // "Edition VIZBIG ▾": its own line under the status and genre, the
+  // edition in the spot colour (the app's details screen)
+  editionLine:
+    "mt-2 [&_button]:min-h-0 [&_button]:text-[0.95rem] [&_button_span_span]:font-semibold [&_button_span_span]:text-accent [&_button_span_span]:no-underline",
   metaReading: `${tag} border-accent text-accent`,
   metaDone: `${tag} border-ok text-ok`,
   // the "Buy it" heading

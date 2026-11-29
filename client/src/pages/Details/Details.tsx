@@ -585,36 +585,37 @@ function SeriesDetails() {
                   {statusWord}
                 </li>
                 {genre && <li className={styles.metaGenre}>{genre}</li>}
-                {/* how they collect it, when the series comes in more than
-                    single volumes: the shelf, the counter and Buy next all
-                    follow it. The same choice as Buy next's "as" */}
-                {editions.lines.length > 0 && (
-                  // the tour's "Collect a different edition?" points here
-                  <li className={styles.metaEdition} data-tour="edition">
-                    <SortMenu
-                      lead=""
-                      menuLabel="Collect as"
-                      alignLeft="auto"
-                      wordy
-                      sortBy={editions.line?.key ?? "singles"}
-                      onSort={(edition) => saveReading({ edition })}
-                      options={[
-                        // each says what one of its books holds
-                        {
-                          value: "singles",
-                          label: "Single volumes",
-                          hint: "one a book",
-                        },
-                        ...editions.lines.map((l) => ({
-                          value: l.key,
-                          label: l.label,
-                          hint: perBookText(l),
-                        })),
-                      ]}
-                    />
-                  </li>
-                )}
               </ul>
+              {/* how they collect it, when the series comes in more than
+                  single volumes: the shelf, the counter and Buy next all
+                  follow it. The same choice as Buy next's "as". Its own
+                  line under the status and genre, as the app has it */}
+              {editions.lines.length > 0 && (
+                // the tour's "Collect a different edition?" points here
+                <div className={styles.editionLine} data-tour="edition">
+                  <SortMenu
+                    lead="Edition"
+                    menuLabel="Collect as"
+                    alignLeft="auto"
+                    wordy
+                    sortBy={editions.line?.key ?? "singles"}
+                    onSort={(edition) => saveReading({ edition })}
+                    options={[
+                      // each says what one of its books holds
+                      {
+                        value: "singles",
+                        label: "Single volumes",
+                        hint: "one a book",
+                      },
+                      ...editions.lines.map((l) => ({
+                        value: l.key,
+                        label: l.label,
+                        hint: perBookText(l),
+                      })),
+                    ]}
+                  />
+                </div>
+              )}
             </header>
             {/* phones: Buy it here, above the spines, folded under one line
                 that names the book and its price */}
