@@ -26,6 +26,9 @@ export async function attest(
   challenge: string,
 ) {
   if (!keyId || keyId.length > MOST_KEY_ID) return false;
+  // Apple vouches for a key once: a key already known isn't set up again
+  // (that would start its count over)
+  if (await prisma.appAttestKey.findUnique({ where: { keyId } })) return false;
   let publicKey: string | null = null;
   for (const bundleIdentifier of BUNDLES) {
     try {
@@ -45,11 +48,14 @@ export async function attest(
     }
   }
   if (!publicKey) return false;
-  await prisma.appAttestKey.upsert({
-    where: { keyId },
-    create: { keyId, publicKey: String(publicKey), signCount: 0 },
-    update: { publicKey: String(publicKey), signCount: 0, usedAt: new Date() },
-  });
+  try {
+    await prisma.appAttestKey.create({
+      data: { keyId, publicKey: String(publicKey), signCount: 0 },
+    });
+  } catch {
+    // the same key set up twice at once: only the first counts
+    return false;
+  }
   return true;
 }
 
@@ -88,14 +94,3 @@ export async function assert(
   });
   return saved.count === 1;
 }
-
-// whether this phone's key is known yet (else it attests first)
-export const knownKey = async (keyId: string) =>
-  Boolean(
-    keyId &&
-    keyId.length <= MOST_KEY_ID &&
-    (await prisma.appAttestKey.findUnique({
-      where: { keyId },
-      select: { keyId: true },
-    })),
-  );

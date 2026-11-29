@@ -5,7 +5,6 @@
 //     { platform: "ios", challenge, keyId, attestation } a new phone's key
 //     { platform: "ios", challenge, keyId, assertion }   a known key's
 //     { platform: "dev" }   a simulator, on a local run only
-//   GET  /key/:keyId  whether an iPhone's key is known (else it attests)
 import { Router, type Request, type Response } from "express";
 import { rateLimit } from "../middlewares/rateLimit.js";
 import { sendError } from "../middlewares/errorHandler.js";
@@ -16,7 +15,7 @@ import {
   playIntegrityOn,
   verdictProblem,
 } from "./playIntegrity.js";
-import { assert, attest, knownKey } from "./appAttest.js";
+import { assert, attest } from "./appAttest.js";
 
 export const appPassRouter = Router();
 // a pass lasts an hour: a phone asks a few times a day, a script more
@@ -27,10 +26,6 @@ appPassRouter.post("/challenge", (_req: Request, res: Response) => {
   const challenge = newChallenge();
   if (!challenge) return sendError(res, 503, "App passes aren't on.");
   res.json({ challenge });
-});
-
-appPassRouter.get("/key/:keyId", async (req: Request, res: Response) => {
-  res.json({ known: await knownKey(String(req.params.keyId)) });
 });
 
 const text = (value: unknown, most: number) =>
