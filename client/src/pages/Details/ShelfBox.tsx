@@ -12,8 +12,6 @@ import { shortEditionName } from "../../lib/editionShort";
 import VolumeShelf from "../../components/volumeShelf/VolumeShelf";
 import {
   isSingleSlot,
-  ownedCaption,
-  ownsEveryBook,
   placeInSlots,
   shareOwned,
   slotName,
@@ -186,18 +184,17 @@ export default function ShelfBox({
   };
   const askedSlot = asking ? slots[asking - 1] : null;
   const placeInEdition = edition ? placeInSlots(slots, place) : null;
-  // the count goes once every book is theirs, unless it's all the line has
-  const showCount = !ownsEveryBook(slots, owned) || !placeInEdition;
   // "You own 2 of 7": in the app it stands beside the section's heading, and
   // the caption keeps the rest (where they are, any extras)
   const singlesCount = `You own ${onShelf}${
     totalKnown ? ` of ${total} volumes` : ` volume${onShelf === 1 ? "" : "s"}`
   }`;
-  const editionCount = edition && showCount ? ownedCaption(slots, owned) : null;
   // seen as single volumes (their big books standing among them): counted
   // as volumes, as singles are
   const asSingles = edition?.line.key === SINGLES_LINE.key;
-  const ownCount = edition && !asSingles ? editionCount : singlesCount;
+  // seen as an edition: no count, only where they are (a count of books
+  // across two editions, "6 of 12", read as 6 of that edition's 12)
+  const ownCount = edition && !asSingles ? null : singlesCount;
 
   const books = edition ? slots.length : total;
   // a tablet's page is drawn bigger (index.css): its books and room too
@@ -289,14 +286,15 @@ export default function ShelfBox({
             {placeInEdition && (
               <span className={styles.shelfPlace}>{placeInEdition.text}</span>
             )}
-            {/* said beside the heading in the app (ownCount) */}
-            {showCount && (
+            {/* singles with their big books among them: counted as
+                volumes, beside the heading in the app (ownCount) */}
+            {ownCount && (
               <span className={heading ? "app-web-only" : undefined}>
                 {placeInEdition && (
                   // hidden with the place on a phone
                   <span className="upto-720:hidden"> · </span>
                 )}
-                {ownedCaption(slots, owned)}
+                {ownCount}
               </span>
             )}
             {offShelf.length > 0 &&
