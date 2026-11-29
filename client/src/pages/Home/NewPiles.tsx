@@ -190,15 +190,18 @@ export function NewPiles({
               <h2 id={`pile-${p}`} className={styles.pileName}>
                 {name} <span className={styles.pileCount}>{list.length}</span>
               </h2>
-              <button
-                type="button"
-                id={`see-all-${p}`}
-                className={styles.seeAll}
-                onClick={() => onOpen(p)}
-                aria-label={`See all ${list.length}: ${name}`}
-              >
-                See all
-              </button>
+              {/* one series: it's all there already, nothing more to see */}
+              {list.length > 1 && (
+                <button
+                  type="button"
+                  id={`see-all-${p}`}
+                  className={styles.seeAll}
+                  onClick={() => onOpen(p)}
+                  aria-label={`See all ${list.length}: ${name}`}
+                >
+                  See all
+                </button>
+              )}
             </header>
             <p className={styles.why}>
               {why}
