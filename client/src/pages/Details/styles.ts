@@ -78,8 +78,11 @@ export const detailsStyles = {
   // the "Buy it" heading
   deskTitle:
     "mb-[0.6rem] font-brand text-[1.4rem] leading-none font-normal tracking-[1px] uppercase",
+  // where they are in their reading ("You've read up to Definitive 4", or
+  // "Keep my place by"). On a big screen a little apart from the shelf
+  // above, so it reads as its own step (reading, not owning)
   progress:
-    "font-display text-[1.4rem] leading-[1.3] text-ink-soft upto-720:order-3 upto-720:col-span-full upto-720:text-[1.1rem]",
+    "font-display text-[1.4rem] leading-[1.3] text-ink-soft from-721:mt-4 upto-720:order-3 upto-720:col-span-full upto-720:text-[1.1rem]",
   // "chapter 140", underlined with a wash of spot colour
   chapter:
     "bg-[linear-gradient(to_top,var(--accent-wash)_0_40%,transparent_40%)] text-ink italic",
@@ -206,11 +209,9 @@ export const detailsStyles = {
   placeLine:
     "flex flex-wrap items-center gap-x-3 gap-y-2 [&+&]:mt-2 upto-720:gap-x-2 upto-720:text-[1.05rem]",
   // "Keep my place by [Chapter] [Volume]": under what they own, for a
-  // series with no place saved. Small plain words, then the two buttons. On
-  // a big screen a little apart from the shelf above, so it reads as its
-  // own step (reading, not owning)
+  // series with no place saved. Small plain words, then the two buttons
   pickPlace:
-    "mt-2 flex min-h-12 flex-wrap items-center gap-x-2.5 gap-y-2 font-sans text-[0.92rem] text-ink-soft not-italic first:mt-0 from-721:first:mt-4",
+    "mt-2 flex min-h-12 flex-wrap items-center gap-x-2.5 gap-y-2 font-sans text-[0.92rem] text-ink-soft not-italic first:mt-0",
   pickButtons: "inline-flex gap-2.5",
   // "Track chapters too": a quiet way to the counter
   chaptersToo:
