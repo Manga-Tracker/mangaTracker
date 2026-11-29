@@ -19,7 +19,7 @@ import {
 } from "../../lib/prices";
 import { inCanada } from "../../lib/country";
 import { usePageMeta } from "../../lib/seo";
-import type { CardStoreLink, DealCard } from "../../lib/types";
+import { storeLinkOf, type DealCard } from "../../lib/types";
 import { useAuth } from "../../store/auth";
 import { SortMenu } from "../Home/ShelfBar";
 import VolumeCard from "./VolumeCard";
@@ -34,12 +34,6 @@ const SORTS = [
 type Sort = (typeof SORTS)[number][0];
 const share = (d: DealCard) => d.priceCents / (d.avgCents || d.priceCents);
 const sortName = (name: string) => name.replace(/^the\s+/i, "").toLowerCase();
-// a deal's store link, when the server knows it
-const storeLinkOf = (d: DealCard): CardStoreLink | null =>
-  d.url && d.store
-    ? { store: d.store, url: d.url, affiliate: Boolean(d.affiliate) }
-    : null;
-
 const ORDER: Record<Sort, (a: DealCard, b: DealCard) => number> = {
   discount: (a, b) => share(a) - share(b),
   price: (a, b) => a.priceCents - b.priceCents || share(a) - share(b),

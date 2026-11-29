@@ -10,7 +10,11 @@ import {
   useNavigate,
   useSearchParams,
 } from "react-router";
-import type { Highlights as HighlightsData, SeriesHit } from "../../lib/types";
+import {
+  storeLinkOf,
+  type Highlights as HighlightsData,
+  type SeriesHit,
+} from "../../lib/types";
 import { probablySignedIn, useAuth } from "../../store/auth";
 import {
   findSeries,
@@ -434,6 +438,8 @@ function Highlights() {
                   wasCents={d.avgCents}
                   // how much off, as a sticker on the cover, as on Deals
                   offPercent={percentOff(d)}
+                  // straight to the store with that price, as on Deals
+                  storeLink={storeLinkOf(d)}
                 />
               </li>
             ))}

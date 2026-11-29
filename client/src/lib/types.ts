@@ -495,9 +495,20 @@ export type DealCard = PriceCard & {
 // a card that opens a store's listing in place of the volume's page
 export type CardStoreLink = { store: string; url: string; affiliate: boolean };
 
+// a deal's store link, when the server knows it
+export const storeLinkOf = (d: {
+  store?: string | null;
+  url?: string | null;
+  affiliate?: boolean;
+}): CardStoreLink | null =>
+  d.url && d.store
+    ? { store: d.store, url: d.url, affiliate: Boolean(d.affiliate) }
+    : null;
+
 export type Highlights = {
   trending: SeriesHit[];
-  deals: PriceCard[];
+  // the top of the deals page, each with its store and link
+  deals: DealCard[];
   recent: PriceCard[];
 };
 
