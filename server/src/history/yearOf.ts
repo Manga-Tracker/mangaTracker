@@ -31,6 +31,9 @@ export const yearAsked = (asked: unknown) => {
     : thisYear;
 };
 
+// a book's own cover by its ISBN: our cover route (prices covers.ts)
+const isbnCover = (isbn13: string) => `/api/prices/cover/${isbn13}`;
+
 // a big book's label: "Deluxe", "VIZBIG" (from its title), or its kind
 const LABEL: Record<string, string> = {
   omnibus: "Omnibus",
@@ -115,7 +118,11 @@ export async function yearOf(userId: number, year: number) {
         ? undefined
         : volumesOf.get(series)?.find((v) => v.volume === volume);
     return {
-      image: book?.coverUrl ?? imageOf.get(series) ?? null,
+      image:
+        book?.coverUrl ??
+        (book?.isbn13 ? isbnCover(book.isbn13) : null) ??
+        imageOf.get(series) ??
+        null,
       isbn13: book?.isbn13 ?? null,
     };
   };
@@ -126,18 +133,6 @@ export async function yearOf(userId: number, year: number) {
     perSeries.set(j.series, (perSeries.get(j.series) ?? 0) + j.amount);
   const first = joined[0];
   const nameOf = new Map(shelf.map((m) => [m.id, m.name]));
-  // each big book's own cover, from the catalog by its ISBN
-  const editionIsbns = bigBooks.flatMap((b) => (b.isbn13 ? [b.isbn13] : []));
-  const bookCovers = new Map(
-    (
-      await prisma.book
-        .findMany({
-          where: { isbn13: { in: editionIsbns } },
-          select: { isbn13: true, coverUrl: true },
-        })
-        .catch(() => [])
-    ).map((b) => [b.isbn13, b.coverUrl]),
-  );
   const collector = {
     haul: biggestHaul(joined, coverOf),
     busiestMonth: busiestMonthOf(joined, coverOf),
@@ -161,8 +156,10 @@ export async function yearOf(userId: number, year: number) {
       since.filter((e) => e.kind === "owned" && e.amount > 0),
     ).map((e) => ({
       ...e,
-      image:
-        (e.isbn13 && bookCovers.get(e.isbn13)) ?? imageOf.get(e.series) ?? null,
+      // the book's own cover (Vagabond Definitive, not the series'), by its
+      // ISBN through our cover route, which finds one when the catalog
+      // saved none
+      image: e.isbn13 ? isbnCover(e.isbn13) : (imageOf.get(e.series) ?? null),
     })),
     fullSets: fullSetsOf(
       shelf.flatMap((m) => {

@@ -100,6 +100,9 @@ export const yearStyles = {
   ledge: "block h-2.5 w-[14rem] rounded-[2px] bg-[var(--stamp-ink)]",
   showcaseCaption:
     "mt-2 flex flex-col items-center text-center [&_strong]:text-[1.05rem] [&_span]:text-[0.92rem]",
+  // laptop only (a pointer that hovers): round arrows either side of the book
+  showcaseArrow:
+    "absolute top-[38%] hidden size-11 -translate-y-1/2 items-center justify-center rounded-full border-[2px] border-[var(--stamp-ink)] bg-[#fbf8f0] text-[var(--stamp-ink)] shadow-[3px_3px_0_var(--stamp-ink)] transition-transform hover:-translate-y-[55%] [@media(hover:hover)]:flex [&_svg]:size-5",
   showcaseDots: "mt-2 flex justify-center gap-1.5",
   showcaseDot:
     "size-2.5 rounded-full bg-[var(--stamp-ink)] opacity-25 data-[on]:opacity-100",

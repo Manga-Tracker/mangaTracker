@@ -13,6 +13,10 @@ import {
 } from "react";
 import SeriesPicture from "../../components/cover/SeriesPicture";
 import {
+  ChevronLeftIcon,
+  ChevronRightIcon,
+} from "../../components/icons/Icons";
+import {
   shortSeries,
   stackInside,
   stackName,
@@ -326,16 +330,57 @@ export function Showcase({ stacks }: { stacks: YearCollector["editions"] }) {
       left: i * row.current.clientWidth,
       behavior: "smooth",
     });
+  const last = stacks.length - 1;
   return (
     <div>
-      <div ref={row} className={styles.showcase}>
-        {stacks.map((s, i) => (
-          <ShowcaseBook
-            key={`${s.series}-${s.label}`}
-            stack={s}
-            shown={i === at}
-          />
-        ))}
+      <div className="relative">
+        <div
+          ref={row}
+          className={styles.showcase}
+          // a laptop's keyboard: left and right go through the books
+          tabIndex={stacks.length > 1 ? 0 : undefined}
+          aria-label="The big books"
+          onKeyDown={(e) => {
+            if (e.key === "ArrowRight" && at < last) {
+              e.preventDefault();
+              go(at + 1);
+            }
+            if (e.key === "ArrowLeft" && at > 0) {
+              e.preventDefault();
+              go(at - 1);
+            }
+          }}
+        >
+          {stacks.map((s, i) => (
+            <ShowcaseBook
+              key={`${s.series}-${s.label}`}
+              stack={s}
+              shown={i === at}
+            />
+          ))}
+        </div>
+        {/* a mouse can't swipe: arrows either side of the book, on a laptop
+          only, and not past either end */}
+        {at > 0 && (
+          <button
+            type="button"
+            className={`${styles.showcaseArrow} left-0`}
+            aria-label="The big book before"
+            onClick={() => go(at - 1)}
+          >
+            <ChevronLeftIcon />
+          </button>
+        )}
+        {at < last && (
+          <button
+            type="button"
+            className={`${styles.showcaseArrow} right-0`}
+            aria-label="The next big book"
+            onClick={() => go(at + 1)}
+          >
+            <ChevronRightIcon />
+          </button>
+        )}
       </div>
       {stacks.length > 1 && (
         <div className={styles.showcaseDots}>
@@ -380,9 +425,10 @@ function ShowcaseBook({
             }}
             aria-hidden
           >
+            {/* each book behind the front one, with its own cover */}
             <SeriesPicture
               name={stack.series}
-              url={stack.image ?? null}
+              url={stack.covers?.[behind - i] ?? stack.image ?? null}
               sizes="160px"
             />
           </span>

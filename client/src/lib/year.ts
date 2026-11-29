@@ -80,6 +80,8 @@ export type YearCollector = {
     inside: number;
     isbn13: string | null;
     image?: string | null;
+    // every book's own cover, in order (the stack behind the front book)
+    covers?: string[];
   }[];
   // series they own every volume of: ended, or still coming out
   fullSets: {

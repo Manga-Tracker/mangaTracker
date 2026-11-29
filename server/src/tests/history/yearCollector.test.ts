@@ -129,8 +129,36 @@ test("big books join with their volumes; one line's books stack", () => {
       lastVolume: 6,
       inside: 6,
       isbn13: "978000000001",
+      covers: [
+        "/api/prices/cover/978000000001",
+        "/api/prices/cover/978000000002",
+      ],
     },
   ]);
+});
+
+test("the collector's editions lead the display case, VIZBIG after", () => {
+  const book = (mangaId: number, label: string, volumes: number[]) => ({
+    mangaId,
+    series: `S${mangaId}`,
+    label,
+    number: 1,
+    volumes,
+    isbn13: null,
+  });
+  const ticked = [1, 2, 3, 4, 5, 6].flatMap((volume) =>
+    [1, 2, 3].map((mangaId) => ({ mangaId, volume, at: at("2026-05-01") })),
+  );
+  const order = editionsOf(
+    2026,
+    [
+      book(1, "3-in-1", [1, 2, 3]),
+      book(2, "VIZBIG", [1, 2, 3, 4, 5, 6]),
+      book(3, "Deluxe", [1, 2]),
+    ],
+    ticked,
+  ).map((s) => s.label);
+  expect(order).toEqual(["Deluxe", "VIZBIG", "3-in-1"]);
 });
 
 test("full sets: every volume out, complete only once the series has ended", () => {

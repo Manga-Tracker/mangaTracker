@@ -211,6 +211,8 @@ export type EditionStack = {
   inside: number;
   // the front book's cover, by its ISBN
   isbn13: string | null;
+  // every book's own cover, in order (the stack's books behind the front)
+  covers: string[];
 };
 
 // The big books that joined the shelf that year: a book joins when its
@@ -255,9 +257,21 @@ export function editionsOf(
         lastVolume: volumes.length ? Math.max(...volumes) : null,
         inside: volumes.length,
         isbn13: inOrder[0]!.isbn13,
+        covers: inOrder.flatMap((b) =>
+          b.isbn13 ? [`/api/prices/cover/${b.isbn13}`] : [],
+        ),
       };
     })
-    .sort((a, b) => b.inside - a.inside);
+    .sort((a, b) => tierOf(a.label) - tierOf(b.label) || b.inside - a.inside);
+}
+
+// which big books lead the display case: the collector's editions first
+// (Deluxe, Definitive, Perfect, Collector's...), then the big value ones
+// (VIZBIG, All-in-One), then the 2-in-1s, 3-in-1s and omnibuses
+function tierOf(label: string) {
+  if (/^(VIZBIG|All-in-One)$/i.test(label)) return 1;
+  if (/-in-1$|^omnibus$/i.test(label)) return 2;
+  return 0;
 }
 
 // A series they own every volume of: finished ("complete") or still coming
