@@ -70,7 +70,15 @@ import { savedLatestVolume } from "../../lib/releaseCache";
 
 const DIDNT_SAVE = "That didn't save. Try again.";
 
+// a fresh page for each series: going straight from one series to another
+// (Undo's new id, back and forward, the tour) never shows the last one's
+// series, error or counters under the new address
 export default function Details() {
+  const { id } = useParams();
+  return <SeriesDetails key={id} />;
+}
+
+function SeriesDetails() {
   const { id } = useParams();
   const navigate = useNavigate();
   const trackBy = useTrackBy();
@@ -162,6 +170,9 @@ export default function Details() {
 
   // ---------- loading ----------
   useEffect(() => {
+    // asked again before this answered (Try again, back after a while): the
+    // older answer is dropped, never shown over the newer one
+    let stale = false;
     // The series from the shelf list this device keeps (the service worker's
     // copy of /api/manga): with no signal, every series on the shelf opens,
     // not only the ones opened online before. Null when it isn't there
@@ -190,6 +201,7 @@ export default function Details() {
         }
         // what the server says, not what this page last thought: a session
         // that's expired since still needs a sign in
+        if (stale) return;
         if (response.status === 401) {
           setLoadError("signin");
           return;
@@ -212,6 +224,7 @@ export default function Details() {
         if (!fromServer) throw new Error("Not found");
         // as it is on this device: with what was changed offline, not sent
         const thisManga = withChanges(fromServer, await waitingChanges());
+        if (stale) return;
         setMangaData(thisManga);
         if (cameBackNow.current) {
           cameBackNow.current = false;
@@ -220,10 +233,13 @@ export default function Details() {
         setMangaStatus(thisManga.status);
         setPlanned(Boolean(thisManga.planned));
       } catch {
-        setLoadError("network");
+        if (!stale) setLoadError("network");
       }
     }
     getManga();
+    return () => {
+      stale = true;
+    };
   }, [id, loadTry, navigate]);
 
   // back after a while away (lib/comeBack.ts): the series is asked for

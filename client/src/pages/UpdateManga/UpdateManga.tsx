@@ -34,7 +34,14 @@ import {
 
 const DESC_MAX = 450;
 
+// a fresh form for each series: going from one series' edit page straight
+// to another never shows the last one's details or covers
 export function UpdateManga() {
+  const { id } = useParams();
+  return <EditSeries key={id} />;
+}
+
+function EditSeries() {
   usePrivatePage("Edit manga");
   const navigation = useNavigate();
   const { id } = useParams();

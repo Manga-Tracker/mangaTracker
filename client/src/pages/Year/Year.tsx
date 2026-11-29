@@ -132,7 +132,14 @@ function Dots({ count, at }: { count: number; at: number }) {
   );
 }
 
+// a fresh page for each year: one year's error or cards never carry over
+// to the next
 export default function Year() {
+  const params = useParams();
+  return <YearPage key={params.year ?? ""} />;
+}
+
+function YearPage() {
   const params = useParams();
   const [year, setYear] = useState<YearInManga | null>(null);
   const [failed, setFailed] = useState("");
