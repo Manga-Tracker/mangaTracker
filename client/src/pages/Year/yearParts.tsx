@@ -428,14 +428,20 @@ function ShowcasePage({
   const small = page.length > 1;
   return (
     <figure className={styles.showcaseBook}>
-      <span className={styles.spotlight} aria-hidden />
-      <span className="flex items-end gap-7">
+      {/* the spotlight: only as tall as the books, never behind the words */}
+      <span
+        className={styles.spotlight}
+        style={small ? { width: "10.5rem", height: "10.5rem" } : undefined}
+        aria-hidden
+      />
+      <span className={`flex items-end ${page.length > 2 ? "gap-4" : "gap-7"}`}>
         {page.map((stack) => (
           <BookStack
             key={stack.label}
             stack={stack}
             shown={shown}
             small={small}
+            tiny={page.length > 2}
           />
         ))}
       </span>
@@ -458,15 +464,22 @@ function BookStack({
   stack,
   shown,
   small,
+  tiny,
 }: {
   stack: YearCollector["editions"][number];
   shown: boolean;
+  // beside another edition; `tiny`: beside two or more, so all fit
   small: boolean;
+  tiny: boolean;
 }) {
   // thicker for more volumes in each book
   const thick = (0.6 + (stack.inside / stack.books) * 0.25) * (small ? 0.7 : 1);
   const behind = Math.min(stack.books, 4) - 1;
-  const cover = small ? { width: "6.5rem" } : undefined;
+  const cover = tiny
+    ? { width: "4.5rem" }
+    : small
+      ? { width: "6.5rem" }
+      : undefined;
   return (
     <span className={styles.showcaseStack}>
       {Array.from({ length: behind }, (_, i) => (
