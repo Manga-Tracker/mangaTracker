@@ -324,6 +324,8 @@ test("the shelf says where they are in the edition they collect", async () => {
         i * 3 + 2,
         i * 3 + 3,
       ]),
+      // and each book's number, in the same order (the Chapters list)
+      bookNumbers: Array.from({ length: 12 }, (_, i) => i + 1),
     });
     // single volumes: nothing to say
     expect(

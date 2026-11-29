@@ -67,6 +67,11 @@ const saved = {
   COLLECTOR_TOOLS: config.COLLECTOR_TOOLS,
 };
 const clean = async () => {
+  // every series' edition lists too: the queues take every edition's books,
+  // and other test files leave theirs behind
+  await prisma.seriesVolumes.deleteMany({
+    where: { key: { endsWith: ":editions" } },
+  });
   await prisma.seriesVolumes.deleteMany({
     where: {
       key: {
