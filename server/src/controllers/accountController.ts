@@ -23,6 +23,7 @@ import { shelfSeries } from "../collector/shelfSeries.js";
 import { ownedVolumes } from "../util/shelf/ownedList.js";
 import { toSharedShelf } from "../util/shelf/sharedShelf.js";
 import { volumeFacts } from "../util/shelf/sharedVolumes.js";
+import { yearAsked, yearOf } from "../history/yearOf.js";
 import { isReservedName, RESERVED_MESSAGE } from "../util/reservedNames.js";
 import { follows } from "../friends/friends.js";
 import { eitherBlocked } from "../blocks/blocks.js";
@@ -314,6 +315,43 @@ const shared = [
   },
 ];
 
+// Their year in manga, for anyone with their shared shelf's link
+// (/u/:code/year): only while it's shared, never what they spent, and their
+// reading and ratings only if the shelf shares those
+const sharedYear = [
+  param("code").matches(/^[\w-]{4,16}$/),
+  rejectInvalid,
+  async (req: Request, res: Response) => {
+    const user = await userQueries.getSharedShelf(matchedData(req).code);
+    if (!user || (await eitherBlocked(req.session.userId, user.id)))
+      return sendError(res, 404, "This shelf isn't shared.");
+    const year = await yearOf(user.id, yearAsked(req.query.year));
+    const reading = user.shareProgress !== false;
+    res.json({
+      displayName: user.displayName,
+      yours: req.session.userId === user.id,
+      year: {
+        ...year,
+        booksBought: 0,
+        spentCents: 0,
+        ...(reading
+          ? {}
+          : {
+              chaptersRead: 0,
+              volumesRead: 0,
+              topSeries: [],
+              biggestDay: null,
+              longestStreak: 0,
+            }),
+        shelf: {
+          ...year.shelf,
+          fiveStars: user.shareRatings !== false ? year.shelf.fiveStars : [],
+        },
+      },
+    });
+  },
+];
+
 export default {
   applePurchase,
   plan,
@@ -323,6 +361,7 @@ export default {
   linkGoogle,
   setPassword,
   shared,
+  sharedYear,
   weeklyEmail,
   confirmEmail,
   unsubscribe,

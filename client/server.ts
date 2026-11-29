@@ -1467,6 +1467,37 @@ app.get(
   }),
 );
 
+// someone's year in manga, on their shared shelf's link: their title and
+// its line, with the covers of their shelf (the magazine cover is drawn in
+// the browser, so the preview uses the shelf's fanned covers)
+type SharedYear = {
+  displayName: string;
+  year: { year: number; title: { name: string; line: string } };
+};
+app.get(
+  "/u/:code/year{/:year}",
+  withTags(async (req, origin) => {
+    const code = String(req.params.code);
+    if (!/^[\w-]{4,40}$/.test(code)) return null;
+    const asked = req.params.year
+      ? `?year=${encodeURIComponent(String(req.params.year))}`
+      : "";
+    const { data } = await summary<SharedYear>(
+      `/api/share/${encodeURIComponent(code)}/year${asked}`,
+      ipOf(req),
+    );
+    if (!data) return null;
+    const { displayName, year } = data;
+    return {
+      title: `${displayName}'s ${year.year} in manga: ${year.title.name}`,
+      description: clip(year.title.line, 200),
+      path: `/u/${encodeURIComponent(code)}/year/${year.year}`,
+      image: `${origin}/api/prices/cover/shelf/${encodeURIComponent(code)}`,
+      noindex: true,
+    };
+  }),
+);
+
 // the home page and the full series list: their own tags and a body of
 // links. A page of the list (?page=2) or a filter is the plain app, which
 // sets its own canonical

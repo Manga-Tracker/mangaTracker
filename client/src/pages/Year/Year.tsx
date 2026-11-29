@@ -22,6 +22,7 @@ import { NavLink, useParams } from "react-router";
 import SeriesPicture from "../../components/cover/SeriesPicture";
 import Mascot from "../../components/mascot/Mascot";
 import { getJson } from "../../lib/api";
+import { getAccount } from "../../lib/account";
 import { orOffline } from "../../lib/offline";
 import { usePrivatePage } from "../../lib/seo";
 import {
@@ -62,6 +63,8 @@ function YearPage() {
   const params = useParams();
   const [year, setYear] = useState<YearInManga | null>(null);
   const [failed, setFailed] = useState("");
+  // their shared shelf's link, the year's page on it (null: not shared)
+  const [shareCode, setShareCode] = useState<string | null>(null);
   usePrivatePage("Your year in manga");
 
   // out of season (lib/year.ts yearSeason): not shown, whatever the link
@@ -73,6 +76,9 @@ function YearPage() {
     getJson<YearInManga>(`/api/history/year?year=${encodeURIComponent(which)}`)
       .then(setYear)
       .catch(() => setFailed(orOffline("Your year didn't load. Try again.")));
+    getAccount()
+      .then((a) => setShareCode(a.shareEnabled ? a.shareCode : null))
+      .catch(() => {});
   }, [params.year, season]);
 
   if (season === null)
@@ -89,7 +95,15 @@ function YearPage() {
   if (!year) return <div className="min-h-[70dvh]" aria-busy />;
   return (
     <article className={`${styles.page} fade-in`}>
-      <YearCards year={year} share />
+      <YearCards
+        year={year}
+        share
+        link={
+          shareCode
+            ? `${location.origin}/u/${encodeURIComponent(shareCode)}/year/${year.year}`
+            : null
+        }
+      />
     </article>
   );
 }
@@ -99,10 +113,13 @@ function YearPage() {
 export function YearCards({
   year,
   share = false,
+  link = null,
   whose = "Your",
 }: {
   year: YearInManga;
   share?: boolean;
+  // their shared year page's address (null: their shelf isn't shared)
+  link?: string | null;
   whose?: string;
 }) {
   const c = year.collector;
@@ -130,16 +147,23 @@ export function YearCards({
     <div className={styles.grid}>
       {emptyYear(year) ? (
         <Card ink={next()} wide>
-          <h2 className={styles.cardHeading}>It fills in as you go</h2>
-          <ul className={`${styles.small} list-disc pl-5`}>
-            <li>Tick the volumes you buy.</li>
-            <li>Move your place as you read.</li>
-            <li>Mark a series finished.</li>
-          </ul>
-          {share && (
-            <NavLink to="/shelf" className="btn btn-primary self-start">
-              To your shelf
-            </NavLink>
+          {own ? (
+            <>
+              <h2 className={styles.cardHeading}>It fills in as you go</h2>
+              <ul className={`${styles.small} list-disc pl-5`}>
+                <li>Tick the volumes you buy.</li>
+                <li>Move your place as you read.</li>
+                <li>Mark a series finished.</li>
+              </ul>
+              {share && (
+                <NavLink to="/shelf" className="btn btn-primary self-start">
+                  To your shelf
+                </NavLink>
+              )}
+            </>
+          ) : (
+            // someone else's: their year has only just begun
+            <h2 className={styles.cardHeading}>Their year is just beginning</h2>
           )}
         </Card>
       ) : (
@@ -382,7 +406,9 @@ export function YearCards({
         </Card>
       )}
 
-      {share && !emptyYear(year) && <ShareYear year={year} ink={next()} />}
+      {share && !emptyYear(year) && (
+        <ShareYear year={year} ink={next()} link={link} />
+      )}
     </div>
   );
 }

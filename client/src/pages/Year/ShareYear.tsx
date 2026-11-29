@@ -1,9 +1,10 @@
 // Post your year: the last card. Their cover (yearPicture.ts) small on the
 // left; Preview shows the whole of it, Share my year opens the two ways to
-// share: the cover for a story, or a link to the whole page (when their
-// year is shared: shared shelf on). Native dialogs bring their own focus
+// share: the cover for a story, or a link to the whole page (their shared
+// shelf's link; with it off, the panel leads to the switch). Native dialogs bring their own focus
 // trap, Escape and backdrop.
 import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useNavigate } from "react-router";
 import { handPicture } from "../../lib/picture";
 import type { YearInManga } from "../../lib/year";
 import { Card, Narration, Stamp } from "./yearParts";
@@ -78,6 +79,7 @@ export default function ShareYear({
   link?: string | null;
 }) {
   const cover = useCover(year);
+  const navigate = useNavigate();
   const [preview, setPreview] = useState(false);
   const [sheet, setSheet] = useState(false);
   const fileName = `my-${year.year}-in-manga.png`;
@@ -116,7 +118,7 @@ export default function ShareYear({
               type="button"
               className="btn btn-primary"
               disabled={!cover}
-              onClick={() => (link ? setSheet(true) : shareCover())}
+              onClick={() => setSheet(true)}
             >
               Share my year
             </button>
@@ -187,10 +189,14 @@ export default function ShareYear({
             tilt={1.5}
             stamp="Link"
             title="Share the whole page"
-            line="The full brag, every card"
+            // not shared yet: the switch is in Settings, Profile
+            line={
+              link ? "The full brag, every card" : "Turn on shelf sharing first"
+            }
             onClick={() => {
               setSheet(false);
-              shareLink();
+              if (link) shareLink();
+              else void navigate("/settings/profile");
             }}
           >
             {/* the page in miniature: its cards stacked, a little crooked */}

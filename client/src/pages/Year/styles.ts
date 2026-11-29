@@ -8,6 +8,9 @@ const ink = "text-[var(--stamp-ink)]";
 const paper = "bg-[#fbf8f0]";
 
 export const yearStyles = {
+  // a shared year: whose it is, back to their shelf
+  sharedLead:
+    "mx-auto max-w-[640px] text-[0.95rem] font-semibold text-ink-soft",
   page: "px-gutter mx-auto max-w-[1040px] py-10 upto-760:py-6",
   // one column on every screen, as a phone scrolls it: cards of different
   // heights side by side left holes on a laptop

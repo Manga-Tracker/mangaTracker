@@ -111,6 +111,13 @@ const routes = [
         element: <Navigate to="/settings/profile" replace />,
       },
       { path: "/u/:code", element: <SharedShelfPage /> },
+      {
+        path: "/u/:code/year/:year?",
+        lazy: page(
+          () => import("./Year/SharedYear"),
+          (m) => m.default,
+        ),
+      },
       { path: "/signup", element: <SignUp /> },
       { path: "/forgot-password", element: <ForgotPassword /> },
       { path: "/reset-password/:token", element: <ResetPassword /> },

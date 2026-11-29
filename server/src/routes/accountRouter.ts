@@ -73,3 +73,9 @@ shareRouter.get(
   rateLimit({ max: 60, windowMs: 60_000 }),
   account.shared,
 );
+// their year in manga, on the same link
+shareRouter.get(
+  "/:code/year",
+  rateLimit({ max: 30, windowMs: 60_000 }),
+  account.sharedYear,
+);
