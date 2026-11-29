@@ -9,6 +9,9 @@ import { getVolume } from "../../lib/prices";
 import { humanQuery } from "../../lib/turnstile";
 import type { VolumePrices } from "../../lib/types";
 
+// how long the older prices show at least, while today's are checked
+const OLDER_AT_LEAST_MS = 1200;
+
 export function useVolumeLoad(isbn: string, country: string) {
   // which ISBN the data is for, so an answer for another volume never shows
   const [state, setState] = useState<{
@@ -38,8 +41,18 @@ export function useVolumeLoad(isbn: string, country: string) {
           return;
         }
         setRefreshing(isbn);
+        // the last prices from months ago, shown while today's come in
+        // (OlderPrices), stay a moment at least: a check that answers at
+        // once would only flash them
+        const shownFrom = Date.now();
+        const atLeast = data.olderOffers?.length ? OLDER_AT_LEAST_MS : 0;
         return getVolume(isbn, controller.signal, false, human)
-          .then((fresh) => setState({ isbn, data: fresh, error: "" }))
+          .then(async (fresh) => {
+            const left = atLeast - (Date.now() - shownFrom);
+            if (left > 0) await new Promise((done) => setTimeout(done, left));
+            if (!controller.signal.aborted)
+              setState({ isbn, data: fresh, error: "" });
+          })
           .catch(() => {
             // a failed or refused live check leaves the stored prices
           })
