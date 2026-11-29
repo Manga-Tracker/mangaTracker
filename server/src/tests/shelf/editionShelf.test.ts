@@ -347,4 +347,13 @@ describe("a recorded book they don't own doesn't collide", () => {
       "6",
     ]);
   });
+
+  test("one just unticked stays one book, so a tap brings it back", () => {
+    const kept = recorded.map((b) =>
+      b.number === 5 ? { ...b, kept: true } : b,
+    );
+    const unticked = owned.filter((v) => v < 13 || v > 15);
+    const seen = slotsOf(definitive, 37, undefined, kept, unticked);
+    expect(named(seen)[4]).toBe("VIZBIG 5");
+  });
 });

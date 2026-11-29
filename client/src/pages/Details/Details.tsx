@@ -541,7 +541,7 @@ function SeriesDetails() {
   // books still stand as themselves (their Definitive 1 isn't vols. 1 to 3)
   const spinesShelf =
     editionShelf ??
-    (shelfTotal.isKnown && hasBigBooks(editions.keptWhole)
+    (shelfTotal.isKnown && hasBigBooks(editions.keptWhole, owned)
       ? {
           line: SINGLES_LINE,
           slots: slotsOf(

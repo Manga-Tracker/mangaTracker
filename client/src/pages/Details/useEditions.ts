@@ -100,7 +100,10 @@ export function useEditions(
     // VIZBIG 7 on a Definitive shelf leaves it one empty book, so a tap
     // ticks it back, rather than three volumes to tick one by one. Open the
     // page again and it's those three volumes
-    keptWhole: state.name === name ? [...state.books, ...state.unticked] : [],
+    keptWhole:
+      state.name === name
+        ? [...state.books, ...state.unticked.map((b) => ({ ...b, kept: true }))]
+        : [],
     // they collect an edition, known even before its line is (offline, it
     // may be missing): picked, or their recorded edition books hold at least
     // half of what they own, as guessEdition decides it

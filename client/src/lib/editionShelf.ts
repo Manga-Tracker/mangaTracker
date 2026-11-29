@@ -43,6 +43,10 @@ type Recorded = {
   volumes: number[];
   // its ISBN: a book of the edition being looked at is that edition's own
   isbn13?: string | null;
+  // unticked since the page opened (useEditions keptWhole): still theirs to
+  // the shelf, so it stays one book a tap brings back, never splitting under
+  // the finger
+  kept?: boolean;
 };
 
 // The shelf seen as single volumes, by someone who has big books recorded:
@@ -54,13 +58,17 @@ export const SINGLES_LINE: EditionLine = {
   label: "Single volumes",
   books: [],
 };
-// whether they've recorded a big book (one holding two volumes or more)
-export const hasBigBooks = (recorded: Recorded[]) =>
-  recorded.some(
+// whether they have a big book recorded (one holding two volumes or more):
+// owned, or unticked since the page opened
+export const hasBigBooks = (recorded: Recorded[], owned: number[]) => {
+  const have = new Set(owned);
+  return recorded.some(
     (book) =>
       (book.edition === "omnibus" || book.edition === "deluxe") &&
-      book.volumes.length > 1,
+      book.volumes.length > 1 &&
+      (book.kept || book.volumes.every((v) => have.has(v))),
   );
+};
 
 // a series' shelf seen as one edition: what the details page passes around
 export type EditionShelf = { line: EditionLine; slots: Slot[] };
@@ -147,7 +155,7 @@ function otherEditionBooks(
     if (book.volumes.length < 2) continue;
     if (ofTheLine(book)) continue;
     if (book.volumes.some((v) => v > total || taken.has(v))) continue;
-    const theirs = book.volumes.every((v) => owned.has(v));
+    const theirs = book.kept || book.volumes.every((v) => owned.has(v));
     // one not theirs only fills where the edition seen has no book; seen
     // as single volumes, it doesn't stand at all (those are singles)
     if (
