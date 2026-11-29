@@ -285,7 +285,7 @@ export function HeldBack({ count }: { count: number }) {
 // a reader who owns no volumes, every series further back than the
 // Chapters list waits for: where they are, plainly, and the way to change
 // what the list waits for. Never the Volumes list's backlog
-export function FarBehind({ series }: { series: FarBehindSeries[] }) {
+function FarBehind({ series }: { series: FarBehindSeries[] }) {
   const shown = series.slice(0, FAR_BEHIND_NAMED);
   const more = series.length - shown.length;
   return (

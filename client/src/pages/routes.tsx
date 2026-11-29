@@ -37,7 +37,7 @@ const loadShelf = () => import("./Home/Home");
 // beside the first download, not after it
 if (probablySignedIn()) void loadShelf();
 
-export const routes = [
+const routes = [
   {
     path: "/",
     element: <App />,

@@ -30,10 +30,10 @@ import {
   volumePath,
   seriesCanonicalPath,
   seriesPath,
-  seriesTitle,
   novelParts,
   timeAgo,
   olderThanDays,
+  seriesName as seriesOfTitle,
   shopName,
 } from "../../lib/prices";
 import SeriesFacts from "./SeriesFacts";
@@ -368,7 +368,7 @@ export default function PriceVolume() {
                 series={seriesLabel}
                 alsoCalled={series.name}
                 // a book of an edition goes on its series' own entry
-                title={edition ? seriesLabel : seriesTitle(book.title)}
+                title={edition ? seriesLabel : seriesOfTitle(book.title)}
                 volume={volume}
                 editionBook={
                   edition && volume != null

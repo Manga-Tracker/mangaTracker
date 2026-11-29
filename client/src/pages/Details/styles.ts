@@ -410,8 +410,6 @@ export const detailsStyles = {
   buyPrice: "text-right font-mono font-medium text-accent-ink",
   // "ch. 35–43" under "Vol. 5" in Next for you, for a chapter reader
   buyChapters: "block font-mono text-[0.78rem] font-normal text-ink-soft",
-  // "(est)" beside a count: quieter than the ticket's own words
-  buyAside: "font-normal text-ink-soft italic",
   // "caught up": the same ticket shape, but nothing to click
   buyNote: `${ticket} flex-col border-dashed border-line-soft text-ink-soft`,
   buySkeleton: "h-[110px] upto-720:order-5 upto-720:col-span-full",

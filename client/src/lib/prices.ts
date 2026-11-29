@@ -187,8 +187,6 @@ export const seriesName = (title: string) =>
     .replace(/\s+/g, " ")
     .trim();
 
-export const seriesTitle = seriesName;
-
 // ---------- covers ----------
 
 // edition covers come from our server's cover route (it finds the edition's
