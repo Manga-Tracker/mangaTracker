@@ -3,7 +3,7 @@
 import express from "express";
 import request from "supertest";
 import { rateLimit } from "../middlewares/rateLimit.js";
-import { clientIp } from "../util/clientIp.js";
+import { clientIp, fromTrustedProxy } from "../util/clientIp.js";
 
 const echo = express();
 echo.get("/ip", (req, res) => {
@@ -46,4 +46,16 @@ test("two readers behind one Cloudflare edge each get their own limit", async ()
   expect((await as("198.51.100.1")).status).toBe(429);
   // ...and the second, arriving through the same edge, isn't
   expect((await as("198.51.100.2")).status).toBe(200);
+});
+
+test("the header is believed only from Cloudflare or this machine", () => {
+  expect(fromTrustedProxy("172.70.1.2")).toBe(true);
+  expect(fromTrustedProxy("::ffff:104.16.5.5")).toBe(true);
+  expect(fromTrustedProxy("2606:4700::1")).toBe(true);
+  expect(fromTrustedProxy("127.0.0.1")).toBe(true);
+  // someone reaching the server around Cloudflare
+  expect(fromTrustedProxy("203.0.113.9")).toBe(false);
+  expect(fromTrustedProxy("2001:db8::9")).toBe(false);
+  expect(fromTrustedProxy(undefined)).toBe(false);
+  expect(fromTrustedProxy("not an address")).toBe(false);
 });
