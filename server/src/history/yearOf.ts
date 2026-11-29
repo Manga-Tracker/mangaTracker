@@ -65,6 +65,21 @@ export function keptEvents<E extends Pick<YearEvent, "kind" | "mangaId">>(
   });
 }
 
+// Each event as its series is named now: an event keeps the name it had
+// when it happened, so one renamed since ("Berserk" to "Berserk Deluxe")
+// would split in two, and a tick before it never met its untick after. A
+// series since deleted keeps the name it had
+export function currentNames<E extends Pick<YearEvent, "series" | "mangaId">>(
+  events: E[],
+  shelf: { id: number; name: string }[],
+) {
+  const nameOf = new Map(shelf.map((m) => [m.id, m.name]));
+  return events.map((e) => {
+    const now = e.mangaId == null ? undefined : nameOf.get(e.mangaId);
+    return now && now !== e.series ? { ...e, series: now } : e;
+  });
+}
+
 export async function yearOf(
   userId: number,
   year: number,
@@ -122,7 +137,7 @@ export async function yearOf(
       },
     }),
   ]);
-  const kept = keptEvents(since, shared);
+  const kept = currentNames(keptEvents(since, shared), shelf);
   const events: YearEvent[] = kept.filter(
     (e) => e.at.getUTCFullYear() === year,
   );

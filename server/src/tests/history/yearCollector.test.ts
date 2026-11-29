@@ -300,3 +300,17 @@ test("a shared year: no deleted series, and reading left out when private", asyn
     "owned",
   ]);
 });
+
+test("a series renamed since: its events carry the name it has now", async () => {
+  const { currentNames } = await import("../../history/yearOf.js");
+  const events = [
+    { series: "Berserk", mangaId: 7 },
+    { series: "Berserk Deluxe", mangaId: 7 },
+    { series: "Gone", mangaId: null },
+  ];
+  expect(
+    currentNames(events, [{ id: 7, name: "Berserk Deluxe" }]).map(
+      (e) => e.series,
+    ),
+  ).toEqual(["Berserk Deluxe", "Berserk Deluxe", "Gone"]);
+});
