@@ -85,10 +85,12 @@ export const yearStyles = {
     "absolute top-1 right-1.5 -rotate-[8deg] rounded-[4px] border-[3px] border-accent bg-[#fbf8f0]/85 px-2 font-brand text-[1.25rem] leading-[1.6] tracking-[0.04em] text-accent uppercase",
   // the display case
   showcase: "flex snap-x snap-mandatory overflow-x-auto [scrollbar-width:none]",
+  // its own layer, so the spotlight can sit behind everything in it
   showcaseBook:
-    "relative flex w-full shrink-0 snap-center flex-col items-center pt-3",
+    "relative isolate flex w-full shrink-0 snap-center flex-col items-center pt-3",
+  // behind the books and the caption, never over them
   spotlight:
-    "absolute top-0 left-1/2 size-[14rem] -translate-x-1/2 rounded-full bg-white/45",
+    "absolute -z-10 top-0 left-1/2 size-[14rem] -translate-x-1/2 rounded-full bg-white/45",
   showcaseStack: "relative flex -rotate-2 items-end",
   showcaseBehind:
     "absolute block aspect-[2/3] w-[9.5rem] overflow-hidden border-[2px] border-[var(--stamp-ink)] opacity-90 [&_img]:size-full [&_img]:object-cover",
