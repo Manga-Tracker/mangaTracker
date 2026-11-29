@@ -91,7 +91,7 @@ function Versus({
           <Price total={edition.used} kind="used" />
         ) : (
           saves && (
-            <p className={styles.vsLine}>
+            <p className={styles.vsStampLine}>
               <span className={styles.saveStamp}>{saves}</span>
             </p>
           )

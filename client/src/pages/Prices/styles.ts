@@ -201,9 +201,9 @@ export const pricesStyles = {
   // on the smallest (320) a little tighter, so "$1,234.56 used" still fits
   vs: "mt-2 grid grid-cols-[1fr_30px_1fr] rounded-[6px] border-2 border-line bg-paper upto-520:grid-cols-[1fr_22px_1fr] max-[350px]:grid-cols-[1fr_16px_1fr]!",
   vsHalf:
-    "flex min-w-0 flex-col gap-0.5 px-3 py-2 upto-520:px-2.5 upto-520:pt-3.5 max-[350px]:px-2!",
+    "flex min-w-0 flex-col gap-0.5 px-3 pt-3.5 pb-2 upto-520:px-2.5 max-[350px]:px-2!",
   vsHalfWon:
-    "relative flex min-w-0 flex-col gap-0.5 rounded-r-[4px] bg-card px-3 py-2 upto-520:px-2.5 upto-520:pt-3.5 max-[350px]:px-2!",
+    "relative flex min-w-0 flex-col gap-0.5 rounded-r-[4px] bg-card px-3 pt-3.5 pb-2 upto-520:px-2.5 max-[350px]:px-2!",
   vsSlash:
     "relative bg-[linear-gradient(to_bottom_left,transparent_calc(50%_-_1px),var(--line)_50%,transparent_calc(50%_+_1px))]",
   vsWord:
@@ -219,9 +219,12 @@ export const pricesStyles = {
   saveStamp:
     "inline-block -rotate-[3deg] rounded-[2px] border-2 border-line bg-accent px-[0.4rem] font-brand text-[0.85rem] leading-[1.4] tracking-[0.5px] whitespace-nowrap text-on-accent uppercase shadow-[2px_2px_0_var(--line)] max-[350px]:whitespace-normal!",
   // on the edition's corner, when its used price takes the line
-  // on a phone the halves start a little lower, so the stamp has room
+  // the halves start a little lower than they end, so the stamp has room
   // above the name
-  saveCorner: "absolute -top-3 -right-2 upto-520:-top-3.5",
+  saveCorner: "absolute -top-3.5 -right-2",
+  // the stamp in the line the edition's used price would take: the line's
+  // height only, none of a price line's word styles
+  vsStampLine: "leading-[1.6]",
   costLabel:
     "font-brand text-[1.05rem] leading-none font-normal tracking-[0.04em] text-accent uppercase",
   costTotal:
@@ -394,7 +397,7 @@ export const pricesStyles = {
   // a volume not out yet: when it's out and where to preorder it
   preorder:
     "flex flex-col gap-3 border-[1.5px] border-line bg-card px-4 py-4 text-[0.95rem] text-ink-soft shadow-ink scroll-mt-24 [&_b]:font-semibold [&_b]:text-ink",
-  // Amazon, Bookshop.org and eBay side by side; stacked on phones
+  // Amazon, Better World Books and eBay side by side; stacked on phones
   preorderButtons:
     "flex flex-wrap gap-3 upto-520:flex-col upto-520:[&>a]:w-full",
   note: "border-[1.5px] border-dashed border-line-soft px-4 py-[0.85rem] text-[0.95rem] text-ink-soft [&_.btn]:mt-3 [&_a]:font-medium [&_a]:text-ink [&_a]:underline [&_a]:decoration-accent [&_a]:underline-offset-3",

@@ -117,8 +117,9 @@ const sameStore = (a: string, b: string) => {
 // which stores get a link on the page.
 //   buttons: a preorder's main buttons, in PREORDER_STORES order
 //   others:  the stores with no row in the price list (a row would just be
-//            repeated). A preorder shows no price list, so then every store
-//            that isn't a button is listed. eBay stays either way, and goes
+//            repeated). A preorder's list sits above its buttons, its rows
+//            each a preorder, so then every store that isn't a button is
+//            listed. eBay stays either way, and goes
 //            first: a row there is one seller, and many more may have it
 export function storeLinksToShow(
   storeLinks: StoreLink[],
