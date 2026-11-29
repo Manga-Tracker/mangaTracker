@@ -42,7 +42,36 @@ const LABEL: Record<string, string> = {
   boxset: "Box set",
 };
 
-export async function yearOf(userId: number, year: number) {
+// For their shared year (/u/:code/year): what the page may show of it
+export type SharedAs = { reading: boolean };
+
+// The history a year is added up from. Books of a series since deleted from
+// the shelf didn't stay: they never count as joining it (its reading still
+// counts on their own page: it was read). The shelf keeps a deleted series'
+// history, its manga_id cleared and its name kept. On their shared page a
+// deleted series isn't shown at all, and with their reading kept private
+// (shareProgress off) none of it is used: not hidden after the title is
+// chosen, which would still say it ("The Binge Reader"), but left out first
+const SHELF_KINDS = new Set(["owned", "added", "imported"]);
+const READING_KINDS = new Set(["chapters", "volumes", "finished"]);
+export function keptEvents<E extends Pick<YearEvent, "kind" | "mangaId">>(
+  since: E[],
+  shared?: SharedAs,
+) {
+  return since.filter((e) => {
+    if (e.mangaId == null && (shared || SHELF_KINDS.has(e.kind))) return false;
+    if (shared && !shared.reading && READING_KINDS.has(e.kind)) return false;
+    return true;
+  });
+}
+
+export async function yearOf(
+  userId: number,
+  year: number,
+  // their shared page's year: never what they spent, and their reading
+  // only if they share it
+  shared?: SharedAs,
+) {
   const from = new Date(Date.UTC(year, 0, 1));
   const to = new Date(Date.UTC(year + 1, 0, 1));
   const [since, books, reviews, shelf, bigBooks] = await Promise.all([
@@ -93,13 +122,7 @@ export async function yearOf(userId: number, year: number) {
       },
     }),
   ]);
-  // Books of a series since deleted from the shelf didn't stay: they never
-  // count as joining it (its reading still counts, it was read). The shelf
-  // keeps a deleted series' history (its manga_id cleared, its name kept)
-  const shelfKinds = new Set(["owned", "added", "imported"]);
-  const kept = since.filter(
-    (e) => !(shelfKinds.has(e.kind) && e.mangaId == null),
-  );
+  const kept = keptEvents(since, shared);
   const events: YearEvent[] = kept.filter(
     (e) => e.at.getUTCFullYear() === year,
   );
@@ -247,8 +270,10 @@ export async function yearOf(userId: number, year: number) {
     joinedSeries: [...perSeries.entries()]
       .sort((a, b) => b[1] - a[1])
       .map(([name, volumes]) => ({ name, volumes })),
+    // series added with a volume owned (one only on a list isn't new to
+    // the shelf, as the shelf counts it)
     newSeries: events
-      .filter((e) => e.kind === "added")
+      .filter((e) => e.kind === "added" && e.amount > 0)
       .sort((a, b) => a.at.getTime() - b.at.getTime())
       .map((e) => e.series),
     firstVolume: first
@@ -264,7 +289,8 @@ export async function yearOf(userId: number, year: number) {
   return yearInManga(
     year,
     events,
-    books,
+    // what they spent stays theirs
+    shared ? [] : books,
     reviews.map((r) => r.createdAt),
     shelf.map((m) => ({
       name: m.name,

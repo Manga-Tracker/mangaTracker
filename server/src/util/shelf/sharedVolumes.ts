@@ -23,8 +23,6 @@ export type VolumeFacts = { next: NextVolume | null; ownsAll: boolean };
 
 const NONE: VolumeFacts = { next: null, ownsAll: false };
 
-// `owned`: the numbers of the volumes they have. `listed`: the series'
-// volumes as the catalog knows them
 // the newest volume of a series that's out (0: none the catalog knows)
 export function newestOutOf(listed: ListedVolume[], now = new Date()) {
   const out = listed.filter(
@@ -34,6 +32,8 @@ export function newestOutOf(listed: ListedVolume[], now = new Date()) {
   return Math.max(0, ...out.map((v) => v.volume));
 }
 
+// `owned`: the numbers of the volumes they have. `listed`: the series'
+// volumes as the catalog knows them
 export function volumeFacts(
   owned: number[],
   listed: ListedVolume[],

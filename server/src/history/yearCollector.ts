@@ -1,6 +1,6 @@
 // The collector's side of a year in manga (yearRules.ts): what joined the
 // shelf and when, from its dated history (shelf_events). Pure, so it can be
-// tested on its own; yearRouter.ts reads the rows and the catalog.
+// tested on its own; yearOf.ts reads the rows and the catalog.
 //
 // What counts as joining the shelf: a volume ticked ("owned" +1), and the
 // volumes a series came with when it was added by hand ("added"). Never an
@@ -292,12 +292,13 @@ export type EditionStack = {
   inside: number;
   // the front book's cover, by its ISBN
   isbn13: string | null;
-  // every book's own cover, in order (the stack's books behind the front)
-  covers: string[];
+  // every book's own cover, in order (the stack's books behind the front);
+  // null for one with no ISBN, so each stays in its own place
+  covers: (string | null)[];
 };
 
 // The big books that joined the shelf that year: a book joins when its
-// volumes were ticked (the shelf ticks them as it's recorded). Books from
+// volumes are ticked (the shelf ticks them as it's recorded). Books from
 // one line come together as a stack; the biggest stacks first
 export function editionsOf(
   year: number,
@@ -309,10 +310,12 @@ export function editionsOf(
       .filter((t) => t.at.getUTCFullYear() === year && t.volume !== null)
       .map((t) => `${t.mangaId}:${t.volume}`),
   );
+  // a volume of it ticked that year: the book joined then (as the haul
+  // counts it, joinedOf), even if one of its volumes was had before
   const joined = books.filter(
     (b) =>
       b.volumes.length > 0 &&
-      b.volumes.every((v) => tickedIn.has(`${b.mangaId}:${v}`)),
+      b.volumes.some((v) => tickedIn.has(`${b.mangaId}:${v}`)),
   );
   const stacks = new Map<string, EditionBook[]>();
   for (const b of joined) {
@@ -338,8 +341,8 @@ export function editionsOf(
         lastVolume: volumes.length ? Math.max(...volumes) : null,
         inside: volumes.length,
         isbn13: inOrder[0]!.isbn13,
-        covers: inOrder.flatMap((b) =>
-          b.isbn13 ? [`/api/prices/cover/${b.isbn13}`] : [],
+        covers: inOrder.map((b) =>
+          b.isbn13 ? `/api/prices/cover/${b.isbn13}` : null,
         ),
       };
     })

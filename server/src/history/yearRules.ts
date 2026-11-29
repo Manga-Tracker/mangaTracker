@@ -1,7 +1,7 @@
 // A reader's year in manga, added up from what the database keeps: the
 // shelf's dated history (shelf_events), the books they said they bought and
 // when, their reviews, and the shelf as it is now. Pure, so it can be tested
-// on its own (yearInManga.ts reads the rows).
+// on its own (yearOf.ts reads the rows).
 //
 // What counts:
 //   volumes added    volumes ticked that year, and the ones a series came
@@ -229,7 +229,9 @@ export function yearInManga(
     // haul and the busiest month are taken from
     volumesAdded:
       collector.joined ?? joinedOf(theYear).reduce((n, j) => n + j.amount, 0),
-    seriesAdded: theYear.filter((e) => e.kind === "added").length,
+    // with a volume owned: one only on a list isn't new to the shelf
+    seriesAdded: theYear.filter((e) => e.kind === "added" && e.amount > 0)
+      .length,
     chaptersRead: atLeast0(sum("chapters")),
     volumesRead: atLeast0(sum("volumes")),
     seriesFinished: atLeast0(sum("finished")),
@@ -336,7 +338,7 @@ export function titleOf(
     const each = Math.round(inside / editionBooks);
     return titled(
       "The Omnibus Hunter",
-      `This year, ${say(series)} came home ${each} volumes at a time.`,
+      `This year, ${say(series)} came home ${each === 1 ? "a volume" : `${each} volumes`} at a time.`,
       series,
     );
   }

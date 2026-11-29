@@ -275,3 +275,28 @@ test("long names: the subtitle off, then 'and N more'", () => {
     ]),
   ).toBe("That Time I Got Reincarnated as a Slime and 2 more");
 });
+
+test("a shared year: no deleted series, and reading left out when private", async () => {
+  const { keptEvents } = await import("../../history/yearOf.js");
+  const e = (kind: string, mangaId: number | null) => ({ kind, mangaId });
+  const since = [
+    e("owned", 1),
+    e("owned", null),
+    e("chapters", 1),
+    e("chapters", null),
+    e("finished", 1),
+  ];
+  // their own page: a deleted series' reading still counts, its books don't
+  expect(keptEvents(since).map((x) => `${x.kind}:${x.mangaId}`)).toEqual([
+    "owned:1",
+    "chapters:1",
+    "chapters:null",
+    "finished:1",
+  ]);
+  // shared, reading shared: no deleted series at all
+  expect(keptEvents(since, { reading: true })).toHaveLength(3);
+  // shared, reading private: no reading at all, so no title can say it
+  expect(keptEvents(since, { reading: false }).map((x) => x.kind)).toEqual([
+    "owned",
+  ]);
+});

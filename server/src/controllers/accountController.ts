@@ -325,24 +325,16 @@ const sharedYear = [
     const user = await userQueries.getSharedShelf(matchedData(req).code);
     if (!user || (await eitherBlocked(req.session.userId, user.id)))
       return sendError(res, 404, "This shelf isn't shared.");
-    const year = await yearOf(user.id, yearAsked(req.query.year));
-    const reading = user.shareProgress !== false;
+    // reading left out before the year is added up (yearOf keptEvents), so
+    // its title can't say it either; spending never comes in
+    const year = await yearOf(user.id, yearAsked(req.query.year), {
+      reading: user.shareProgress !== false,
+    });
     res.json({
       displayName: user.displayName,
       yours: req.session.userId === user.id,
       year: {
         ...year,
-        booksBought: 0,
-        spentCents: 0,
-        ...(reading
-          ? {}
-          : {
-              chaptersRead: 0,
-              volumesRead: 0,
-              topSeries: [],
-              biggestDay: null,
-              longestStreak: 0,
-            }),
         shelf: {
           ...year.shelf,
           fiveStars: user.shareRatings !== false ? year.shelf.fiveStars : [],
