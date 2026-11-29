@@ -196,26 +196,29 @@ export const pricesStyles = {
   costHead: "flex flex-wrap items-center gap-x-3 gap-y-1",
   costLeft:
     "-rotate-[4deg] rounded-[3px] border-2 border-line bg-paper px-[0.4rem] font-brand text-[0.85rem] leading-[1.4] tracking-[0.5px] text-ink uppercase",
-  // singles against the edition: two little comic panels, "vs" between;
-  // the one that wins inked in, the other dashed and quiet
-  // side by side; on a narrow phone one above the other, so a four-figure
-  // total still fits on its line
-  vs: "mt-2 flex items-center gap-2 upto-520:flex-col upto-520:items-stretch",
+  // singles against the edition: one frame split down the middle by a
+  // slanted "vs", the edition's half inked in. Side by side on a phone too;
+  // on the smallest (320) a little tighter, so "$1,234.56 used" still fits
+  vs: "mt-2 grid grid-cols-[1fr_30px_1fr] rounded-[6px] border-2 border-line bg-paper upto-520:grid-cols-[1fr_22px_1fr] max-[350px]:grid-cols-[1fr_16px_1fr]!",
+  vsHalf:
+    "flex min-w-0 flex-col gap-0.5 px-3 py-2 upto-520:px-2.5 max-[350px]:px-2!",
+  vsHalfWon:
+    "relative flex min-w-0 flex-col gap-0.5 rounded-r-[4px] bg-card px-3 py-2 upto-520:px-2.5 max-[350px]:px-2!",
+  vsSlash:
+    "relative bg-[linear-gradient(to_bottom_left,transparent_calc(50%_-_1px),var(--line)_50%,transparent_calc(50%_+_1px))]",
   vsWord:
-    "font-brand text-[1.05rem] text-accent uppercase upto-520:self-center",
-  vsPanel:
-    "relative flex flex-1 flex-col rounded-[6px] border-[1.5px] border-dashed border-line-soft bg-paper px-3 pt-2 pb-2.5",
-  vsPanelWon:
-    "relative flex flex-1 flex-col rounded-[6px] border-2 border-line bg-paper px-3 pt-2 pb-2.5 [&>span:last-child]:absolute [&>span:last-child]:-top-3.5 [&>span:last-child]:-right-2 [&>span:last-child]:rotate-[4deg]",
-  vsName: "text-[0.95rem] font-medium text-ink",
+    "absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 -rotate-[8deg] bg-paper px-[3px] py-[2px] font-brand text-[1rem] leading-none text-accent uppercase",
+  vsName: "mb-0.5 text-[0.95rem] font-medium text-ink",
   vsNameLink:
-    "tap self-start text-left text-[0.95rem] font-medium text-ink underline decoration-1 underline-offset-3 hover:text-accent",
+    "tap mb-0.5 self-start text-left text-[0.95rem] font-medium text-ink underline decoration-1 underline-offset-3 hover:text-accent",
   vsUnder: "text-[0.8rem] text-ink-soft",
   vsLine:
-    "font-display text-[1.3rem] leading-snug whitespace-nowrap text-ink-soft upto-520:text-[1.05rem] [&_small]:font-body [&_small]:text-[0.8rem] [&_strong]:font-semibold [&_strong]:text-ink [&_strong]:tabular-nums [&_span]:font-body [&_span]:text-[0.85rem] [&_span]:font-semibold",
+    "font-display text-[1.2rem] leading-[1.6] whitespace-nowrap text-ink-soft upto-520:text-[1.02rem] max-[350px]:text-[0.95rem]! [&_small]:font-body [&_small]:text-[0.78rem] [&_strong]:font-semibold [&_strong]:text-ink [&_strong]:tabular-nums [&_span]:font-body [&_span]:text-[0.8rem] [&_span]:font-semibold",
   // what an edition saves: a red stamp, as "Hard to find" is
   saveStamp:
-    "rounded-[2px] border-2 border-line bg-accent px-[0.4rem] font-brand text-[0.85rem] leading-[1.4] tracking-[0.5px] whitespace-nowrap text-on-accent uppercase",
+    "inline-block -rotate-[3deg] rounded-[2px] border-2 border-line bg-accent px-[0.4rem] font-brand text-[0.85rem] leading-[1.4] tracking-[0.5px] whitespace-nowrap text-on-accent uppercase shadow-[2px_2px_0_var(--line)]",
+  // on the edition's corner, when its used price takes the line
+  saveCorner: "absolute -top-3 -right-2",
   costLabel:
     "font-brand text-[1.05rem] leading-none font-normal tracking-[0.04em] text-accent uppercase",
   costTotal:

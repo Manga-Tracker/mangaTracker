@@ -4,10 +4,10 @@
 // volumes to go on a sticker after it). "About $1,060 new",
 // "About $830 used", each exact once every volume has a price. When an
 // edition's books are clearly cheaper than singles (lib/finishWays.ts), the
-// two as little comic panels, "vs" between: each says new, then used, never
-// mixed, so every number is compared with its like; the edition's is inked
-// in, with what it saves stamped on its corner. Never asks for a
-// price (lib/finishCost.ts)
+// two side by side in one frame, a slanted "vs" between: each says new,
+// then used, never mixed, so every number is compared with its like; what
+// the edition saves is stamped on its side. Never asks for a price
+// (lib/finishCost.ts)
 import { NavLink, useLocation } from "react-router";
 import { formatCents, wholeMoney } from "../../lib/prices";
 import { runTotal, toNearestTen, type SeriesCost } from "../../lib/finishCost";
@@ -32,15 +32,10 @@ function TotalLine({ total, kind }: { total: Total; kind: string }) {
   );
 }
 
-// one line of a panel: "about $460 new"; blank where nothing's on sale in
-// that condition, so the two panels still read across
-function Line({ total, kind }: { total: Total | null; kind: "new" | "used" }) {
-  if (!total)
-    return (
-      <p className={styles.vsLine} aria-hidden>
-        &nbsp;
-      </p>
-    );
+// one price in the split: "about $460 new". Nothing at all when nothing's
+// on sale in that condition
+function Price({ total, kind }: { total: Total | null; kind: "new" | "used" }) {
+  if (!total) return null;
   return (
     <p className={styles.vsLine}>
       {!total.exact && <small>about </small>}
@@ -60,39 +55,53 @@ function Line({ total, kind }: { total: Total | null; kind: "new" | "used" }) {
   );
 }
 
-// a way to buy as a little comic panel: its name, new, used. The one that
-// wins is inked in, with what it saves stamped on its corner
-function Panel({
-  name,
-  under,
-  onClick,
-  newTotal,
-  used,
-  showUsed,
-  saves,
+// singles against the edition in one frame, split down the middle by a
+// slanted "vs", side by side on a phone too: no blank lines. What the
+// edition saves is stamped in the line its used price would take, or on
+// its corner when it has one
+function Versus({
+  cheaper,
+  onCheaper,
+  singles,
+  edition,
 }: {
-  name: string;
-  under?: string | null;
-  onClick?: () => void;
-  newTotal: Total | null;
-  used: Total | null;
-  // a used line on either panel: neither has one, no line at all
-  showUsed: boolean;
-  saves: string | null;
+  cheaper: CheaperWords;
+  onCheaper?: () => void;
+  singles: { new: Total | null; used: Total | null };
+  edition: { new: Total | null; used: Total | null };
 }) {
+  const saves = savesText(cheaper, singles, edition);
   return (
-    <div className={saves ? styles.vsPanelWon : styles.vsPanel}>
-      {onClick ? (
-        <button type="button" className={styles.vsNameLink} onClick={onClick}>
-          {name}
+    <div className={styles.vs}>
+      <div className={styles.vsHalf}>
+        <p className={styles.vsName}>Singles</p>
+        <Price total={singles.new} kind="new" />
+        <Price total={singles.used} kind="used" />
+      </div>
+      <div className={styles.vsSlash} aria-hidden>
+        <span className={styles.vsWord}>vs</span>
+      </div>
+      <div className={styles.vsHalfWon}>
+        <button type="button" className={styles.vsNameLink} onClick={onCheaper}>
+          {cheaper.books}
         </button>
-      ) : (
-        <p className={styles.vsName}>{name}</p>
-      )}
-      <p className={styles.vsUnder}>{under ?? "\u00A0"}</p>
-      <Line total={newTotal} kind="new" />
-      {showUsed && <Line total={used} kind="used" />}
-      {saves && <span className={styles.saveStamp}>{saves}</span>}
+        {cheaper.plus && <p className={styles.vsUnder}>{cheaper.plus}</p>}
+        <Price total={edition.new} kind="new" />
+        {edition.used ? (
+          <Price total={edition.used} kind="used" />
+        ) : (
+          saves && (
+            <p className={styles.vsLine}>
+              <span className={styles.saveStamp}>{saves}</span>
+            </p>
+          )
+        )}
+        {edition.used && saves && (
+          <span className={`${styles.saveStamp} ${styles.saveCorner}`}>
+            {saves}
+          </span>
+        )}
+      </div>
     </div>
   );
 }
@@ -195,34 +204,12 @@ export default function SeriesCostBox({
           )}
         </div>
         {cheaper ? (
-          // singles against the edition: two little panels, "vs" between
-          <>
-            <div className={styles.vs}>
-              <Panel
-                name="Singles"
-                newTotal={run}
-                used={usedRun}
-                showUsed={Boolean(usedRun || editionUsed)}
-                saves={null}
-              />
-              <span className={styles.vsWord} aria-hidden>
-                vs
-              </span>
-              <Panel
-                name={cheaper.books}
-                under={cheaper.plus}
-                onClick={onCheaper}
-                newTotal={editionNew}
-                used={editionUsed}
-                showUsed={Boolean(usedRun || editionUsed)}
-                saves={savesText(
-                  cheaper,
-                  { new: run, used: usedRun },
-                  { new: editionNew, used: editionUsed },
-                )}
-              />
-            </div>
-          </>
+          <Versus
+            cheaper={cheaper}
+            onCheaper={onCheaper}
+            singles={{ new: run, used: usedRun }}
+            edition={{ new: editionNew, used: editionUsed }}
+          />
         ) : (
           <>
             {run && <TotalLine total={run} kind="new" />}
