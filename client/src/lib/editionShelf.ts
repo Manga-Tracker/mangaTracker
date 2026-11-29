@@ -114,17 +114,22 @@ export const fullDayOf = (published?: string | null) =>
 const sorted = (volumes: Iterable<number>) =>
   [...new Set(volumes)].sort((a, b) => a - b);
 
-// The books they recorded of another edition: each stands as itself on any
-// shelf, whichever edition it's seen as, since it's the book they have.
-// Vagabond seen as VIZBIG with Definitive 1 to 4 recorded: those four stand
-// for vols. 1-12, and VIZBIG's books come after. All their volumes are out
-// (up to `total`). A single volume or a box set isn't one (a box set is
-// single volumes in a box), nor is a book of the edition seen (it's that
-// edition's own), nor one that shares a volume with another of theirs
+// The books they recorded of another edition that stand as themselves: one
+// they own (all its volumes ticked) stands wherever it is, whichever edition
+// the shelf is seen as, since it's the book they have (Vagabond seen as
+// VIZBIG with Definitive 1 to 4 theirs: those four stand for vols. 1-12).
+// One they don't own stands only where the edition seen has no book (their
+// unticked VIZBIG 7 on a Definitive shelf is Definitive 7, a book to get).
+// All its volumes are out (up to `total`). A single volume or a box set
+// isn't one (a box set is single volumes in a box), nor is a book of the
+// edition seen (it's that edition's own), nor one that shares a volume with
+// another of theirs
 function otherEditionBooks(
   recorded: Recorded[],
   line: EditionLine,
   total: number,
+  inLine: Set<number>,
+  owned: Set<number>,
 ): { volumes: number[]; otherEdition: OtherEditionBook }[] {
   const lineIsbns = new Set(
     line.books.flatMap((book) => (book.isbn13 ? [book.isbn13] : [])),
@@ -142,6 +147,14 @@ function otherEditionBooks(
     if (book.volumes.length < 2) continue;
     if (ofTheLine(book)) continue;
     if (book.volumes.some((v) => v > total || taken.has(v))) continue;
+    const theirs = book.volumes.every((v) => owned.has(v));
+    // one not theirs only fills where the edition seen has no book; seen
+    // as single volumes, it doesn't stand at all (those are singles)
+    if (
+      !theirs &&
+      (line.key === "singles" || book.volumes.some((v) => inLine.has(v)))
+    )
+      continue;
     for (const v of book.volumes) taken.add(v);
     found.push({
       volumes: sorted(book.volumes),
@@ -164,9 +177,10 @@ function otherEditionBooks(
 // volumes are shown as the singles they're sold as. A line with no listed
 // book at all keeps what it has (nothing says where it ends), less any book
 // that starts past the last volume out.
-// A book of another edition they recorded stands as itself first
-// (otherEditionBooks); the line's books fill the rest, each only where none
-// of its volumes is in one of theirs, and what's left is single volumes
+// A book of another edition they recorded stands as itself where they own
+// it, or where the line has no book (otherEditionBooks); the line's books
+// fill the rest, each only where none of its volumes is in one of theirs,
+// and what's left is single volumes
 export function slotsOf(
   line: EditionLine,
   total: number,
@@ -175,13 +189,23 @@ export function slotsOf(
   today?: string,
   // the books they've recorded (useEditions' keptWhole)
   recorded: Recorded[] = [],
+  // the volumes they own: a recorded book they own stands as itself even
+  // where the edition seen has its own book
+  owned: number[] = [],
 ): Slot[] {
-  const others = otherEditionBooks(recorded, line, total);
+  const lineBooks = shelfBooksOf(line, today).filter(
+    (book) => Math.min(...book.volumes) <= total,
+  );
+  const others = otherEditionBooks(
+    recorded,
+    line,
+    total,
+    new Set(lineBooks.flatMap((book) => book.volumes)),
+    new Set(owned),
+  );
   const theirs = new Set(others.flatMap((book) => book.volumes));
-  const books = shelfBooksOf(line, today).filter(
-    (book) =>
-      Math.min(...book.volumes) <= total &&
-      !book.volumes.some((v) => theirs.has(v)),
+  const books = lineBooks.filter(
+    (book) => !book.volumes.some((v) => theirs.has(v)),
   );
   const inABook = new Set(books.flatMap((book) => book.volumes));
   const placed = new Set([

@@ -360,6 +360,7 @@ function SeriesShelf({
             shelfTotal.size,
             todayOf(),
             editions.keptWhole,
+            owned,
           ),
         }
       : null;

@@ -533,6 +533,7 @@ function SeriesDetails() {
             shelfTotal.size,
             todayOf(),
             editions.keptWhole,
+            owned,
           ),
         }
       : null;
@@ -548,6 +549,7 @@ function SeriesDetails() {
             shelfTotal.size,
             todayOf(),
             editions.keptWhole,
+            owned,
           ),
         }
       : null);

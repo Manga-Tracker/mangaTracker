@@ -43,7 +43,7 @@ export default function ShelfSpines({
   // nothing out yet (only preorders listed): no shelf to draw
   if (total < 1) return null;
   const slots: Slot[] = line
-    ? slotsOf(line, total, todayOf(), recorded)
+    ? slotsOf(line, total, todayOf(), recorded, owned)
     : Array.from({ length: total }, (_, i) => ({
         volumes: [i + 1],
         book: null,

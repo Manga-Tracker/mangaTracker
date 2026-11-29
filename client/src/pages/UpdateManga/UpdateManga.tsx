@@ -89,7 +89,13 @@ function EditSeries() {
     editions.line && out
       ? {
           line: editions.line,
-          slots: slotsOf(editions.line, out, todayOf(), editions.keptWhole),
+          slots: slotsOf(
+            editions.line,
+            out,
+            todayOf(),
+            editions.keptWhole,
+            mangaData ? ownedOf(mangaData) : [],
+          ),
         }
       : null,
   );

@@ -11,6 +11,7 @@ import {
   slotName,
   slotOfVolume,
   slotsIn,
+  SINGLES_LINE,
   slotsOf,
   slotsRead,
   spineOf,
@@ -194,8 +195,8 @@ describe("their own books where the edition has none", () => {
     ...[1, 2, 3, 4].map((n) => mine("Definitive", n, "deluxe")),
     ...[5, 6, 7, 8, 9, 10].map((n) => mine("VIZBIG", n)),
   ];
-  const shelf = slotsOf(definitive, 37, undefined, recorded);
   const owned = upTo(30);
+  const shelf = slotsOf(definitive, 37, undefined, recorded, owned);
 
   test("VIZBIG 7 to 10 stand as books, not as twelve singles", () => {
     // six Definitive, four VIZBIG, then vols. 31-37
@@ -229,7 +230,7 @@ describe("their own books where the edition has none", () => {
 
   test("seen as VIZBIG, their Definitive books keep their name", () => {
     const vizbig = lineOf(12, "VIZBIG");
-    const seen = slotsOf(vizbig, 37, undefined, recorded);
+    const seen = slotsOf(vizbig, 37, undefined, recorded, owned);
     expect(seen.slice(0, 4).map((slot) => slot.otherEdition?.label)).toEqual([
       "Definitive",
       "Definitive",
@@ -272,5 +273,78 @@ describe("their own books where the edition has none", () => {
     const plain = slotsOf(definitive, 37, undefined, others);
     expect(plain).toHaveLength(6 + 19);
     expect(plain.slice(6).every(isSingleSlot)).toBe(true);
+  });
+});
+
+// Vagabond as someone has it: Definitive 1-4 and VIZBIG 5-6 theirs (vols.
+// 1-18), VIZBIG 7 and 9 recorded but not ticked. Their own books stand as
+// themselves; the unticked ones never push in among another edition's
+// (a Definitive shelf read Def 4, VIZBIG 7, Def 8, VIZBIG 9 once)
+describe("a recorded book they don't own doesn't collide", () => {
+  const definitive = lineOf(9, "Definitive");
+  const vizbig = lineOf(12, "VIZBIG");
+  const book = (label: string, edition: string, number: number) => ({
+    label,
+    edition,
+    number,
+    volumes: three(number),
+  });
+  const recorded = [
+    ...[1, 2, 3, 4].map((n) => book("Definitive", "deluxe", n)),
+    ...[5, 6, 7, 9].map((n) => book("VIZBIG", "omnibus", n)),
+  ];
+  const owned = upTo(18);
+  const named = (slots: ReturnType<typeof slotsOf>) =>
+    slots.map((s) =>
+      s.book
+        ? `${s.book.number}`
+        : s.otherEdition
+          ? `${s.otherEdition.label} ${s.otherEdition.number}`
+          : `v${s.volumes[0]}`,
+    );
+
+  test("seen as Definitive: their VIZBIG 5 and 6, then Definitive 7 to 9", () => {
+    expect(
+      named(slotsOf(definitive, 37, undefined, recorded, owned)).slice(0, 10),
+    ).toEqual([
+      "1",
+      "2",
+      "3",
+      "4",
+      "VIZBIG 5",
+      "VIZBIG 6",
+      "7",
+      "8",
+      "9",
+      "v28",
+    ]);
+  });
+
+  test("seen as single volumes: their books, then singles", () => {
+    expect(
+      named(slotsOf(SINGLES_LINE, 37, undefined, recorded, owned)).slice(0, 8),
+    ).toEqual([
+      "Definitive 1",
+      "Definitive 2",
+      "Definitive 3",
+      "Definitive 4",
+      "VIZBIG 5",
+      "VIZBIG 6",
+      "v19",
+      "v20",
+    ]);
+  });
+
+  test("seen as VIZBIG: their Definitive 1 to 4, then VIZBIG 5 on", () => {
+    expect(
+      named(slotsOf(vizbig, 37, undefined, recorded, owned)).slice(0, 6),
+    ).toEqual([
+      "Definitive 1",
+      "Definitive 2",
+      "Definitive 3",
+      "Definitive 4",
+      "5",
+      "6",
+    ]);
   });
 });
