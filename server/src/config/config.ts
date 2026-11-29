@@ -109,6 +109,15 @@ const schema = z.object({
   MAL_CLIENT_ID: optional,
   // Cloudflare Turnstile's secret: live price checks only for people
   TURNSTILE_SECRET_KEY: optional,
+  // The phone apps' stand-in for Turnstile (app/appPass.ts): signs the
+  // challenges and the hour-long passes an app earns by proving it's the
+  // real app on a real phone. Any long random string. Without it, no passes
+  APP_PASS_SECRET: optional,
+  // Google Play Integrity, for the Android app's proof: the service
+  // account key (play-integrity-server in Google Cloud project 788599309893)
+  // as its JSON text (Railway), or the path to its file (a local run)
+  PLAY_INTEGRITY_KEY: optional,
+  PLAY_INTEGRITY_KEY_FILE: optional,
 
   // Open Library allows 3 requests a second instead of 1 with a contact email
   EMAIL_FOR_OPEN_LIB: optional,

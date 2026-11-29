@@ -2,6 +2,7 @@
 // server.ts (which only listens) so tests can import it with supertest.
 //
 //   request ─> helmet ─> cors ─> session ─> body parsers ─> router ─> errorHandler
+import { appPassRouter } from "./appPass/appPassRoutes.js";
 import express from "express";
 import { appleRouter } from "./plan/appleRouter.js";
 import cors from "cors";
@@ -86,6 +87,8 @@ app.use("/api/email", emailRouter);
 app.use("/api/push", pushRouter);
 app.use("/api/manga", mangaRouter);
 app.use("/api/prices", pricesRouter);
+// a phone app's pass, its stand-in for Turnstile (appPass/)
+app.use("/api/app", appPassRouter);
 app.use("/api/after-anime", afterAnimeRouter);
 app.use("/api/editions", editionsRouter);
 app.use("/api/reviews", reviewsRouter);

@@ -793,3 +793,16 @@ model VolumeDetail {
 
   @@map("volume_details")
 }
+
+// An iPhone's App Attest key, once Apple has vouched for it (app/appPass.ts):
+// its public key, and how many times it has signed, which only goes up, so
+// an old signature can't be played again
+model AppAttestKey {
+  keyId     String   @id @map("key_id") @db.VarChar(100)
+  publicKey String   @map("public_key")
+  signCount Int      @default(0) @map("sign_count")
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  usedAt    DateTime @default(now()) @map("used_at") @db.Timestamptz(6)
+
+  @@map("app_attest_keys")
+}

@@ -1,6 +1,7 @@
 // Public price checker endpoints: no account needed. Upstream failures
 // (Open Library, AniList, stores) become 502s with a friendly message, so
 // pages can show "try again" instead of a blank error.
+import { carriesAppPass } from "../appPass/passes.js";
 import { countScan, roomFor } from "../plan/plan.js";
 import { currentIsbn } from "../prices/trustedBooks.js";
 import { nearSeriesNames } from "../prices/seriesNames.js";
@@ -175,7 +176,9 @@ const volume = [
     const human =
       crawler || req.query.stored === "1"
         ? "no"
-        : await humanCheck(req.query.human, clientIp(req));
+        : carriesAppPass(req)
+          ? "yes"
+          : await humanCheck(req.query.human, clientIp(req));
     const live = human !== "no";
     const data = await upstream(
       "price lookup",
@@ -232,7 +235,9 @@ const canadaVolume = [
   async (req: Request, res: Response) => {
     const human = isCrawler(req.get("user-agent"))
       ? "no"
-      : await humanCheck(req.query.human, clientIp(req));
+      : carriesAppPass(req)
+        ? "yes"
+        : await humanCheck(req.query.human, clientIp(req));
     res.json(
       await upstream(
         "Canadian price lookup",
@@ -339,7 +344,7 @@ const seriesSets = [
     const country = countryOf(req.query.country);
     const allowed =
       !isCrawler(req.get("user-agent")) &&
-      (await isHuman(req.query.human, clientIp(req)));
+      (carriesAppPass(req) || (await isHuman(req.query.human, clientIp(req))));
     const data = allowed
       ? await getSeries(name, country).catch(() => null)
       : null;
