@@ -9,6 +9,8 @@
 // smaller spines, ten to a row.
 // The form reads `volumesOwned` and `ownedList` (comma separated) from its
 // fields, as it reads everything else.
+// A long run they own folds shut into one box, and so does a box set of
+// theirs ("Box set 28–48"): locked until opened (lib/pickerShelves.ts).
 // For a series collected as an edition (`edition`), the bookcase holds that
 // edition's books instead, as the details page's shelf does: tap a book to
 // own every volume in it (lib/editionShelf.ts). What the form sends is still
@@ -32,13 +34,24 @@ import {
   type EditionShelf,
 } from "../../lib/editionShelf";
 import { ownedOf, ownedVolumes, rangesText } from "../../lib/ownedVolumes";
+import {
+  boxKey,
+  fullRuns,
+  openFold,
+  isLocked,
+  keepShut,
+  pickerRows,
+  SHELF as MORE,
+  shutBoxes,
+  type PickerBox,
+  type Run,
+} from "../../lib/pickerShelves";
 import { formStyles } from "../../styles/form";
 import { volumePickerStyles as styles } from "./styles";
 import Spine from "./Spine";
 
 // spines to start with, and how many more each tap adds: whole shelves
 const FIRST_SHOWN = 20;
-const MORE = 10;
 // how far past the newest the list knows "Up to vol." goes
 const PAST_THE_NEWEST = 3;
 const roundUp = (n: number) => Math.ceil(n / MORE) * MORE;
@@ -47,28 +60,6 @@ const sorted = (set: Set<number>) => [...set].sort((a, b) => a - b);
 
 type Start = { volumesOwned: number | null; ownedList?: number[] };
 
-// whole shelves of ten they own, two or more in a row, as [first, last]
-// shelf: a long run (One Piece 1 to 100) folds into one box set, so the
-// shelves that still matter aren't eleven rows down
-type Run = [number, number];
-function fullRuns(list: number[]): Run[] {
-  const set = new Set(list);
-  const full = (shelf: number) =>
-    Array.from({ length: MORE }, (_, i) => shelf * MORE + i + 1).every((v) =>
-      set.has(v),
-    );
-  const last = list.length ? Math.floor(list[list.length - 1]! / MORE) : -1;
-  const runs: Run[] = [];
-  for (let shelf = 0; shelf <= last; shelf++) {
-    if (!full(shelf)) continue;
-    let end = shelf;
-    while (end + 1 <= last && full(end + 1)) end++;
-    if (end > shelf) runs.push([shelf, end]);
-    shelf = end;
-  }
-  return runs;
-}
-
 export function useVolumePicker(
   start: Start,
   // how many volumes are out, as far as the price list knows: the count
@@ -76,6 +67,9 @@ export function useVolumePicker(
   out?: number | null,
   // the edition they collect, and its books; null for single volumes
   edition: EditionShelf | null = null,
+  // their box sets (lib/editionShelf.ts theirBoxSets): each shut in a box
+  // until opened
+  boxSets: PickerBox[] = [],
 ): {
   field: ReactNode;
   // the edit form's manga arrives after the page: start from it
@@ -88,6 +82,9 @@ export function useVolumePicker(
   // box sets: what was already theirs, or typed as "up to". Never mid-drag, so
   // nothing folds away from under a finger
   const [folds, setFolds] = useState<Run[]>(() => fullRuns(ownedOf(start)));
+  // the box sets they've opened, by boxKey
+  const [opened, setOpened] = useState<string[]>([]);
+  const shut = shutBoxes(boxSets, owned, opened);
   const top = owned[owned.length - 1] ?? 0;
   const [shown, setShown] = useState(() =>
     Math.max(FIRST_SHOWN, roundUp(top + 1)),
@@ -134,10 +131,9 @@ export function useVolumePicker(
   const between = (a: number, b: number) =>
     Array.from({ length: Math.abs(b - a) + 1 }, (_, i) => Math.min(a, b) + i);
   // the drag, now over spine `to`: the range set, everything else as it was
-  // a folded box set is locked until it's opened: a drag or shift-click
+  // a fold or box set is locked until it's opened: a drag or shift-click
   // across it leaves its volumes alone, so "all yours" stays true
-  const inBox = (v: number) =>
-    folds.some(([first, last]) => v > first * MORE && v <= (last + 1) * MORE);
+  const inBox = (v: number) => isLocked(v, folds, boxSets, shut);
   const paintTo = (to: number) => {
     const drag = painting.current;
     if (!drag) return;
@@ -271,12 +267,10 @@ export function useVolumePicker(
     const n = Math.min(999, most, typed);
     if (!(n >= 1)) return;
     if (n < typed) setUpToText(String(n));
-    const list = [
-      ...new Set([
-        ...ownedOf({ volumesOwned: n }),
-        ...before.filter((v) => v > n),
-      ]),
-    ].sort((a, b) => a - b);
+    const list = keepShut(
+      [...ownedOf({ volumesOwned: n }), ...before.filter((v) => v > n)],
+      shut,
+    );
     setOwned(list);
     setFolds(fullRuns(list));
     setShown(Math.max(FIRST_SHOWN, roundUp(Math.max(n, ...list) + 1)));
@@ -307,10 +301,6 @@ export function useVolumePicker(
     change([v], !yours);
     anchor.current = v;
   };
-  const shelves = Array.from(
-    { length: Math.ceil(spines.length / MORE) },
-    (_, i) => i,
-  );
   // ones like 10.5, which have no spine of their own
   const offShelf = owned.filter(
     (v) => !Number.isInteger(v) || v > spines.length,
@@ -372,21 +362,18 @@ export function useVolumePicker(
           if (e.target === e.currentTarget) stopPainting();
         }}
       >
-        {shelves.map((shelf) => {
-          const run = folds.find(([first]) => first === shelf);
-          if (run) {
-            const [first, last] = run;
-            const from = first * MORE + 1;
-            const to = (last + 1) * MORE;
+        {pickerRows(spines.length, folds, boxSets, shut).map((row) => {
+          if (row.kind === "fold") {
+            const { run, from, to } = row;
             return (
               <button
-                key={`box-${first}`}
+                key={`box-${from}`}
                 type="button"
                 className={styles.box}
                 data-box-from={from}
                 data-box-to={to}
                 aria-label={`Vols. ${from} to ${to}, all yours. Open to change`}
-                onClick={() => setFolds((all) => all.filter((r) => r !== run))}
+                onClick={() => setFolds((all) => openFold(all, run))}
               >
                 <span className={styles.boxSet}>
                   <span className={styles.boxTitle}>
@@ -397,17 +384,37 @@ export function useVolumePicker(
               </button>
             );
           }
-          // inside a box set: drawn by its first shelf
-          if (folds.some(([first, last]) => shelf > first && shelf <= last))
-            return null;
+          if (row.kind === "box") {
+            const range = rangesText(row.box.volumes);
+            return (
+              <button
+                key={`set-${row.from}`}
+                type="button"
+                className={styles.box}
+                data-box-from={row.from}
+                data-box-to={row.to}
+                aria-label={`Box set, vols. ${range}, all yours. Open to change`}
+                onClick={() => setOpened((all) => [...all, boxKey(row.box)])}
+              >
+                <span className={`${styles.boxSet} ${styles.boxSetIsBox}`}>
+                  <span className={styles.boxTitle}>Box set {range}</span>
+                  <span className={styles.boxNote}>all yours · open</span>
+                </span>
+              </button>
+            );
+          }
           return spines
-            .slice(shelf * MORE, (shelf + 1) * MORE)
+            .slice(row.from - 1, row.to)
             .map((v) => (
               <Spine
                 key={v}
                 volume={v}
                 yours={owned.includes(v)}
                 onKeyboard={keyToggle}
+                boxed={boxSets.some(
+                  (box) =>
+                    opened.includes(boxKey(box)) && box.volumes.includes(v),
+                )}
               />
             ));
         })}
@@ -438,6 +445,8 @@ export function useVolumePicker(
               onClick={() => {
                 setOwned([]);
                 setFolds([]);
+                // box sets too: Clear is the one way to take a shut one off
+                setOpened(boxSets.map(boxKey));
                 setUpToText(null);
                 typingFrom.current = null;
                 setShown(FIRST_SHOWN);
@@ -565,6 +574,7 @@ export function useVolumePicker(
     const list = ownedOf(to);
     setOwned(list);
     setFolds(fullRuns(list));
+    setOpened([]);
     setUpToText(null);
     typingFrom.current = null;
     anchor.current = null;

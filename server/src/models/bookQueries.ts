@@ -6,6 +6,7 @@ import { prisma } from "../config/prisma.js";
 import { ownedVolumes } from "../util/shelf/ownedList.js";
 import { ownedSet, type OwnedEditionBook } from "../collector/shelfMath.js";
 import { editionOfBook } from "../util/shelf/editionStamp.js";
+import { dropEmptyBoxSets } from "./mangaQueries.js";
 
 export type BookInput = {
   isbn13?: string | null;
@@ -16,13 +17,24 @@ export type BookInput = {
   // what they paid, and the day they bought it ("2026-01-05")
   paidCents?: number | null;
   boughtOn?: string | Date | null;
-  // lent out to someone (lentOn is set to the day it's saved)
+  // lent out to someone, since the day it's saved, or the day given (a
+  // box set recorded again by an Undo keeps its own)
   lentTo?: string | null;
+  lentOn?: string | Date | null;
+  // when it was first recorded: given only by an Undo recording a box set
+  // again, which the server had let go (mangaQueries.ts dropEmptyBoxSets).
+  // null: it was recorded before the day was kept, and stays without one
+  createdAt?: string | Date | null;
 };
 
-// lent to someone: since today; back (empty): neither
-const lending = (lentTo: string | null | undefined) =>
-  lentTo ? { lentTo, lentOn: new Date() } : { lentTo: null, lentOn: null };
+// lent to someone: since the day given, or today; back (empty): neither
+const lending = (
+  lentTo: string | null | undefined,
+  lentOn?: string | Date | null,
+) =>
+  lentTo
+    ? { lentTo, lentOn: lentOn ? new Date(lentOn) : new Date() }
+    : { lentTo: null, lentOn: null };
 
 // a day as the database keeps it
 const dayOf = (day: string | Date | null | undefined) =>
@@ -115,8 +127,14 @@ const sameBook = (a: BookInput, b: BookInput) =>
       !(a.isbn13 && b.isbn13);
 
 // new books on a series; one already there (its ISBN, or the same edition and
-// volumes) isn't added twice, and takes an ISBN it lacked
-export async function addBooks(mangaId: number, books: BookInput[]) {
+// volumes) isn't added twice, and takes an ISBN it lacked. An import's books
+// keep no day they were recorded: a library brought over wasn't bought then
+// (a box set would join this year's heavyweights, history/yearCollector.ts)
+export async function addBooks(
+  mangaId: number,
+  books: BookInput[],
+  { imported = false } = {},
+) {
   const have = await prisma.ownedBook.findMany({ where: { mangaId } });
   // each copy sent is matched to one copy already there, used up once
   // matched: two of Naruto vol. 1 in a file, one on the shelf, adds the
@@ -158,7 +176,14 @@ export async function addBooks(mangaId: number, books: BookInput[]) {
       data: fresh.map((b) => ({
         ...b,
         boughtOn: dayOf(b.boughtOn),
-        ...(b.lentTo ? lending(b.lentTo) : {}),
+        ...(b.lentTo ? lending(b.lentTo, b.lentOn) : { lentOn: null }),
+        // (an import's book keeps no day: see above. One recorded again
+        // keeps its own, none included; one not saying is recorded now)
+        createdAt: imported
+          ? null
+          : b.createdAt === undefined
+            ? undefined
+            : dayOf(b.createdAt),
         mangaId,
       })),
     });
@@ -166,7 +191,8 @@ export async function addBooks(mangaId: number, books: BookInput[]) {
 }
 
 // a book given away or sold: it goes, and so do its volumes unless another
-// book of theirs holds them too. One transaction
+// book of theirs holds them too (and any box set left with none of its
+// volumes). One transaction
 export const removeBook = (mangaId: number, bookId: number) =>
   prisma.$transaction(async (tx) => {
     const manga = await tx.manga.findUnique({
@@ -183,7 +209,7 @@ export const removeBook = (mangaId: number, bookId: number) =>
     );
     const gone = new Set(book.volumes.filter((v) => !kept.has(v)));
     await tx.ownedBook.delete({ where: { id: bookId } });
-    return tx.manga.update({
+    const now = await tx.manga.update({
       where: { id: mangaId },
       data: ownedVolumes(
         null,
@@ -191,6 +217,9 @@ export const removeBook = (mangaId: number, bookId: number) =>
       ),
       select: { volumesOwned: true, ownedList: true },
     });
+    // a box set with none of its volumes left is let go, as a tick does
+    await dropEmptyBoxSets(tx, mangaId);
+    return now;
   });
 
 // what they paid for a book, and when: either alone, null to clear

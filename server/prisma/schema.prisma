@@ -227,6 +227,10 @@ model OwnedBook {
   // lent out: who has it, and since when
   lentTo    String?   @map("lent_to") @db.VarChar(40)
   lentOn    DateTime? @map("lent_on") @db.Date
+  // when it was recorded, so a box set joins the year it was added (history/
+  // yearCollector.ts). Null for a book recorded before this was kept, and
+  // for one brought in by an import (it wasn't bought then)
+  createdAt DateTime? @default(now()) @map("created_at") @db.Timestamptz(6)
 
   @@index([mangaId])
   @@map("owned_books")

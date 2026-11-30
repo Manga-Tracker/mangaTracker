@@ -23,11 +23,15 @@ export default function Spine({
   yours,
   onKeyboard,
   book,
+  boxed = false,
 }: {
   volume: number;
   yours: boolean;
   onKeyboard: (volume: number, yours: boolean) => void;
   book?: Book;
+  // a volume of a box set they've opened: in the accent, so the box's
+  // volumes stand apart from the singles around them
+  boxed?: boolean;
 }) {
   if (book) {
     const part = !yours && book.share > 0;
@@ -69,7 +73,9 @@ export default function Spine({
         if (e.detail === 0) onKeyboard(volume, yours);
       }}
     >
-      <span className={yours ? styles.spineUp : styles.spineDown}>
+      <span
+        className={`${yours ? styles.spineUp : styles.spineDown} ${boxed ? (yours ? styles.boxedUp : styles.boxedDown) : ""}`}
+      >
         <span className={volume >= 100 ? styles.numberSmall : styles.number}>
           {volume}
         </span>

@@ -21,7 +21,7 @@ import StatusField, {
 } from "../../components/statusField/StatusField";
 import { useBuyOptions } from "../Details/useBuyOptions";
 import { useEditions } from "../Details/useEditions";
-import { slotsOf } from "../../lib/editionShelf";
+import { slotsOf, theirBoxSets } from "../../lib/editionShelf";
 import { todayOf } from "../../lib/editionNews";
 import { ownedOf } from "../../lib/ownedVolumes";
 import { priceName } from "../../lib/prices";
@@ -98,6 +98,8 @@ function EditSeries() {
           ),
         }
       : null,
+    // their box sets, each shut in a box until opened
+    mangaData ? theirBoxSets(editions.keptWhole, ownedOf(mangaData)) : [],
   );
   const { reset: resetVolumes } = volumes;
   // once the manga's here, the picker starts from what it has

@@ -308,7 +308,11 @@ export function titleOf(
   const joined = c.joinedSeries.map((j) => j.name);
   const theirs = (read.length ? read : joined).slice(0, 3);
   const say = (series: string[]) => namesOf(series.slice(0, 3));
-  const editionBooks = c.editions.reduce((n, e) => n + e.books, 0);
+  // the big books that earn an edition hunter's title: a box set is single
+  // volumes in a box, so it never makes them a Deluxe or Omnibus hunter
+  // (it's still drawn among the heavyweights)
+  const bigBooks = c.editions.filter((e) => !e.box);
+  const editionBooks = bigBooks.reduce((n, e) => n + e.books, 0);
   const joinedVolumes = c.joinedSeries.reduce((n, j) => n + j.volumes, 0);
   const novelVolumes = c.joinedSeries
     .filter((j) => novels.has(j.name))
@@ -331,7 +335,7 @@ export function titleOf(
     // collector's editions (Deluxe, Definitive...) at least half of them: a
     // deluxe hunter; mostly VIZBIGs, 3-in-1s and omnibuses: an omnibus one
     const isDeluxe = (e: (typeof c.editions)[number]) => tierOf(e.label) === 0;
-    const deluxeBooks = c.editions
+    const deluxeBooks = bigBooks
       .filter(isDeluxe)
       .reduce((n, e) => n + e.books, 0);
     const deluxe = deluxeBooks * 2 >= editionBooks;
@@ -339,8 +343,8 @@ export function titleOf(
     // covers: a VIZBIG's for the omnibus hunter, never the Definitive the
     // same series also came in
     const stacks = [
-      ...c.editions.filter((e) => isDeluxe(e) === deluxe),
-      ...c.editions.filter((e) => isDeluxe(e) !== deluxe),
+      ...bigBooks.filter((e) => isDeluxe(e) === deluxe),
+      ...bigBooks.filter((e) => isDeluxe(e) !== deluxe),
     ];
     const series = [...new Set(stacks.map((e) => e.series))];
     const art = series.slice(0, 3).map((name) => {
@@ -357,7 +361,7 @@ export function titleOf(
         ),
         art,
       };
-    const inside = c.editions.reduce((n, e) => n + e.inside, 0);
+    const inside = bigBooks.reduce((n, e) => n + e.inside, 0);
     const each = Math.round(inside / editionBooks);
     return {
       ...titled(

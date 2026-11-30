@@ -75,9 +75,15 @@ export async function recordTickedBooks(
   });
   const sameEdition = (book: (typeof recorded)[number]) =>
     plain(editionOfBook(book)?.label) === plain(line.label);
+  // A box set of theirs holding the book's volumes: those came back with
+  // the box (a tap on its empty box, an Undo), not as the edition's book
+  const inABox = new Set(
+    recorded.filter((b) => b.edition === "boxset").flatMap((b) => b.volumes),
+  );
   const fresh = [];
   const gone: number[] = [];
   for (const book of completed) {
+    if (book.volumes.every((v) => inABox.has(v))) continue;
     const held = recorded.filter(
       (b) => b.volumes.join() === book.volumes.join(),
     );

@@ -83,6 +83,8 @@ export type YearCollector = {
     lastVolume: number | null;
     inside: number;
     isbn13: string | null;
+    // box sets, drawn as boxes (missing from a server before them)
+    box?: boolean;
     image?: string | null;
     // every book's own cover, in order (the stack behind the front book)
     covers?: (string | null)[];
@@ -278,7 +280,27 @@ export function stackInside(e: YearCollector["editions"][number]) {
       : e.lastVolume !== e.firstVolume
         ? `vols. ${e.firstVolume}–${e.lastVolume}`
         : `vol. ${e.firstVolume}`;
+  // a box set is a box, not a book
+  if (e.box)
+    return `${range} in ${e.books === 1 ? "one box" : `${e.books} boxes`}`;
   return `${range} in ${e.books === 1 ? "one book" : `${e.books} books`}`;
+}
+
+// The heavyweights card's count: its big books, and its box sets said as
+// box sets ("10 big books and 1 box set, 71 volumes inside"); one rule for
+// the web's card and the app's
+export function heavyweightsCount(editions: YearCollector["editions"]) {
+  const books = editions.filter((e) => !e.box).reduce((n, e) => n + e.books, 0);
+  const boxes = editions.filter((e) => e.box).reduce((n, e) => n + e.books, 0);
+  const inside = editions.reduce((n, e) => n + e.inside, 0);
+  const bookWord = books === 1 ? "big book" : "big books";
+  const boxWord = boxes === 1 ? "box set" : "box sets";
+  const what = !boxes
+    ? bookWord
+    : !books
+      ? boxWord
+      : `${bookWord} and ${boxes} ${boxWord}`;
+  return { value: books || boxes, what, inside };
 }
 
 // What Kenji says on a card, by how big the number is

@@ -8,7 +8,7 @@ import { owns, withVolume } from "./ownedVolumes";
 import { takeBack, takeBackSeries, type Shelf } from "./scanUndo";
 import { findOnShelf, setVolumesOwned, type Owned } from "./shelf";
 import type { Manga, ScannedBook } from "./types";
-import { newBook } from "./books";
+import { EDITION_WORDS, newBook } from "./books";
 import { getBooks, removeBook, saveBooks } from "./booksApi";
 
 // name: the series as their shelf names it ("One Piece", where the catalog
@@ -48,9 +48,17 @@ const shelf: Shelf = {
 };
 
 // the scanned book itself, kept with its ISBN and edition (lib/books.ts). An
-// undo needs no word here: a book whose volumes are no longer owned is dropped
+// undo needs no word here: a book whose volumes are no longer owned is dropped.
+// A set's edition comes as "Box set" (server scanService.ts), the same word
 const recordBook = (id: number, book: ScannedBook) =>
-  saveBooks(id, [newBook(book.title, book.volumes, book.isbn13)]);
+  saveBooks(id, [
+    newBook(
+      book.title,
+      book.volumes,
+      book.isbn13,
+      book.edition === EDITION_WORDS.boxset,
+    ),
+  ]);
 
 // this volume, marked theirs on a series already on the shelf
 async function markOn(

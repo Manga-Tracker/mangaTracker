@@ -14,6 +14,8 @@
 //             one they recorded, where this edition has no book: their
 //             VIZBIG 7 on a shelf seen as Definitive, whose six books end
 //             at vol. 18
+//   a box set one they own: its volumes in one box, whichever edition
+//             the shelf is seen as
 // Slots are counted from 1, like volumes, so the shelf component draws them
 // the same way. Pure, so the server's Jest can test it.
 import type { EditionBook, EditionLine } from "./editions";
@@ -32,7 +34,9 @@ export type Slot = {
 export type OtherEditionBook = {
   label: string;
   number: number | null;
-  kind: "omnibus" | "deluxe";
+  // a box set is single volumes in a box: drawn as a box, never counted as
+  // an edition's book (hasBigBooks, editions.ts mostlyInEditionBooks)
+  kind: "omnibus" | "deluxe" | "boxset";
 };
 
 // a book they recorded: what's read off it to name and place it
@@ -58,6 +62,11 @@ export const SINGLES_LINE: EditionLine = {
   label: "Single volumes",
   books: [],
 };
+// a book of theirs on the shelf: every volume of it owned, or unticked since
+// the page opened
+const isTheirs = (book: Recorded, owned: Set<number>) =>
+  book.kept || book.volumes.every((v) => owned.has(v));
+
 // whether they have a big book recorded (one holding two volumes or more):
 // owned, or unticked since the page opened
 export const hasBigBooks = (recorded: Recorded[], owned: number[]) => {
@@ -66,9 +75,30 @@ export const hasBigBooks = (recorded: Recorded[], owned: number[]) => {
     (book) =>
       (book.edition === "omnibus" || book.edition === "deluxe") &&
       book.volumes.length > 1 &&
-      (book.kept || book.volumes.every((v) => have.has(v))),
+      isTheirs(book, have),
   );
 };
+
+// whether a box set of theirs holds two volumes or more
+const isTheirBoxSet = (book: Recorded, owned: Set<number>) =>
+  book.edition === "boxset" && book.volumes.length > 1 && isTheirs(book, owned);
+
+// their box sets, every volume of each owned: the edit page's picker shuts
+// each in a box until it's opened (lib/pickerShelves.ts)
+export const theirBoxSets = <T extends Recorded>(
+  recorded: T[],
+  owned: number[],
+) => {
+  const have = new Set(owned);
+  return recorded.filter((book) => isTheirBoxSet(book, have));
+};
+
+// whether the shelf seen as single volumes has books of theirs standing as
+// themselves (SINGLES_LINE): a big book, or a box set. A box set is only
+// drawn: it doesn't make them a collector of an edition
+export const hasBooksOfTheirOwn = (recorded: Recorded[], owned: number[]) =>
+  hasBigBooks(recorded, owned) ||
+  recorded.some((book) => isTheirBoxSet(book, new Set(owned)));
 
 // a series' shelf seen as one edition: what the details page passes around
 export type EditionShelf = { line: EditionLine; slots: Slot[] };
@@ -128,10 +158,11 @@ const sorted = (volumes: Iterable<number>) =>
 // VIZBIG with Definitive 1 to 4 theirs: those four stand for vols. 1-12).
 // One they don't own stands only where the edition seen has no book (their
 // unticked VIZBIG 7 on a Definitive shelf is Definitive 7, a book to get).
-// All its volumes are out (up to `total`). A single volume or a box set
-// isn't one (a box set is single volumes in a box), nor is a book of the
-// edition seen (it's that edition's own), nor one that shares a volume with
-// another of theirs
+// All its volumes are out (up to `total`). A box set they own stands as one
+// box wherever it is; one they don't own doesn't stand at all (its volumes
+// are singles, or the edition's books). A single volume isn't one, nor is a
+// book of the edition seen (it's that edition's own), nor one that shares a
+// volume with another of theirs
 function otherEditionBooks(
   recorded: Recorded[],
   line: EditionLine,
@@ -151,11 +182,16 @@ function otherEditionBooks(
     (a, b) => Math.min(...a.volumes) - Math.min(...b.volumes),
   );
   for (const book of byFirstVolume) {
-    if (book.edition !== "omnibus" && book.edition !== "deluxe") continue;
+    const kind = isTheirBoxSet(book, owned)
+      ? "boxset"
+      : book.edition === "omnibus" || book.edition === "deluxe"
+        ? book.edition
+        : null;
+    if (!kind) continue;
     if (book.volumes.length < 2) continue;
     if (ofTheLine(book)) continue;
     if (book.volumes.some((v) => v > total || taken.has(v))) continue;
-    const theirs = book.kept || book.volumes.every((v) => owned.has(v));
+    const theirs = isTheirs(book, owned);
     // one not theirs only fills where the edition seen has no book; seen
     // as single volumes, it doesn't stand at all (those are singles)
     if (
@@ -167,9 +203,9 @@ function otherEditionBooks(
     found.push({
       volumes: sorted(book.volumes),
       otherEdition: {
-        label: book.label ?? EDITION_WORDS[book.edition],
+        label: book.label ?? EDITION_WORDS[kind],
         number: book.number ?? null,
-        kind: book.edition,
+        kind,
       },
     });
   }
@@ -317,9 +353,36 @@ export const insideOf = (slot: Slot) =>
 // a single volume, drawn thin: not the edition's book, nor another's
 export const isSingleSlot = (slot: Slot) => !slot.book && !slot.otherEdition;
 
-// what a spine says: the book's own number, or the volume's
+// a box set of theirs, drawn as a box
+export const isBoxSlot = (slot: Slot) => slot.otherEdition?.kind === "boxset";
+
+// The box sets a change let go (some volume owned before, none after), as
+// they were recorded: the server lets those go (server mangaQueries.ts
+// dropEmptyBoxSets), so an Undo records them again. One with a volume
+// already unticked (hidden) counts too: its last volumes taken off lets it
+// go just the same. `recorded`: their books as they were before the change,
+// hidden box sets included (useEditions withHiddenBoxes)
+export function boxSetsTakenOff<T extends Recorded>(
+  recorded: T[],
+  before: number[],
+  after: number[],
+): T[] {
+  const had = new Set(before);
+  const has = new Set(after);
+  return recorded.filter(
+    (book) =>
+      book.edition === "boxset" &&
+      book.volumes.some((v) => had.has(v)) &&
+      !book.volumes.some((v) => has.has(v)),
+  );
+}
+
+// what a spine says: the book's own number, or the volume's. A box set
+// says what it holds, first to last ("28–48")
 export function spineOf(slot: Slot) {
   if (slot.book) return String(slot.book.number);
+  if (isBoxSlot(slot))
+    return `${slot.volumes[0]}–${slot.volumes[slot.volumes.length - 1]}`;
   if (slot.otherEdition?.number != null)
     return String(slot.otherEdition.number);
   return String(slot.volumes[0]);
@@ -395,10 +458,10 @@ export function ownedCaption(slots: Slot[], owned: number[]) {
 // A book's spine on the shelf: the edition it really is when they've
 // recorded it ("Definitive", though the shelf is being looked at as VIZBIG),
 // or else the edition picked. A single volume is "Singles". Its kind says
-// how thick the spine is drawn: a deluxe book the thickest, an omnibus a
-// little less, a single volume thin.
+// how thick the spine is drawn: a box set the widest, a deluxe book less,
+// an omnibus a little less again, a single volume thin.
 // One rule, so the shelf and "Your books" can't call a book two things
-export type RunKind = "single" | "omnibus" | "deluxe";
+export type RunKind = "single" | "omnibus" | "deluxe" | "boxset";
 export const runOf = (
   slot: Slot,
   line: EditionLine,

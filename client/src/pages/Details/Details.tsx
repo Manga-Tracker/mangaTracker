@@ -14,7 +14,7 @@ import type { ShelfVolume } from "../../lib/reviews";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { NavLink, useNavigate, useParams, useSearchParams } from "react-router";
 import { apiFetch } from "../../lib/api";
-import { getBooks, ownEditionBook } from "../../lib/booksApi";
+import { getRecordedBooks, ownEditionBook } from "../../lib/booksApi";
 import {
   KEPT_NOTE,
   saveOrKeep,
@@ -27,7 +27,11 @@ import {
   type EditionBook,
   type EditionLine,
 } from "../../lib/editions";
-import { hasBigBooks, SINGLES_LINE, slotsOf } from "../../lib/editionShelf";
+import {
+  hasBooksOfTheirOwn,
+  SINGLES_LINE,
+  slotsOf,
+} from "../../lib/editionShelf";
 import { todayOf } from "../../lib/editionNews";
 import { SortMenu } from "../Home/ShelfBar";
 import {
@@ -105,6 +109,9 @@ function SeriesDetails() {
   const [releaseStatus, setReleaseStatus] = useState<ReleaseStatus | null>(
     null,
   );
+  // the series whose release check has answered (or failed): the shelf
+  // stops waiting for the number of volumes out once it has
+  const [releasesFor, setReleasesFor] = useState<string | null>(null);
   // the series' name once it's in: the tab's title, and the app's top bar
   usePrivatePage(mangaData?.name ?? "Manga details");
 
@@ -273,7 +280,10 @@ function SeriesDetails() {
         setReleaseData(found.releaseData);
         setReleaseStatus(found.releaseStatus);
       })
-      .catch(() => {});
+      .catch(() => {})
+      .then(() => {
+        if (!controller.signal.aborted) setReleasesFor(id ?? null);
+      });
     return () => controller.abort();
   }, [id, chapterSaves, checksOn, loadedId]);
 
@@ -288,8 +298,12 @@ function SeriesDetails() {
       const latest = current.ok
         ? ((await current.json()) as { manga?: Manga }).manga
         : null;
-      // and its books, which go with it
-      const books = await getBooks(Number(id)).catch(() => []);
+      // and its books, which go with it: the ones showing and the ones
+      // they've unticked a volume of (a box set with one out), so the undo
+      // puts every one of them back
+      const books = await getRecordedBooks(Number(id))
+        .then((got) => [...got.books, ...got.unticked])
+        .catch(() => []);
       const res = await apiFetch(`/api/manga/${id}`, { method: "DELETE" });
       if (!res.ok) throw new Error(`Failed deleting manga`);
       useShelf.getState().remove(Number(id));
@@ -537,11 +551,12 @@ function SeriesDetails() {
           ),
         }
       : null;
-  // The spines, as single volumes, by someone with big books recorded: their
-  // books still stand as themselves (their Definitive 1 isn't vols. 1 to 3)
+  // The spines, as single volumes, by someone with big books or a box set
+  // recorded: their books still stand as themselves (their Definitive 1
+  // isn't vols. 1 to 3, their box set is one box)
   const spinesShelf =
     editionShelf ??
-    (shelfTotal.isKnown && hasBigBooks(editions.keptWhole, owned)
+    (shelfTotal.isKnown && hasBooksOfTheirOwn(editions.keptWhole, owned)
       ? {
           line: SINGLES_LINE,
           slots: slotsOf(
@@ -664,6 +679,17 @@ function SeriesDetails() {
                 place={shelfPlace}
                 edition={spinesShelf}
                 ordered={ordered}
+                books={editions.withHiddenBoxes}
+                // (one with a box set or big books of theirs also waits to
+                // know how many volumes are out, which it's drawn against,
+                // while Buy next and the release check are still asking:
+                // once they've answered, it's drawn, known or not)
+                waiting={
+                  !editions.loaded ||
+                  (!shelfTotal.isKnown &&
+                    hasBooksOfTheirOwn(editions.keptWhole, owned) &&
+                    (buyOptions.loading || (checksOn && releasesFor !== id)))
+                }
               />
             )}
           </div>

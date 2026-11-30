@@ -6,13 +6,16 @@
 // page in the stamp inks, so its lettering is always the stamp ink.
 import {
   useEffect,
+  useId,
   useLayoutEffect,
   useRef,
   useState,
   type ReactNode,
 } from "react";
 import SeriesPicture from "../../components/cover/SeriesPicture";
+import { coverChoices } from "../../lib/coverSizes";
 import { shortEditionName } from "../../lib/editionShort";
+import { coverSrc } from "../../lib/prices";
 import {
   ChevronLeftIcon,
   ChevronRightIcon,
@@ -527,8 +530,12 @@ function ShowcasePage({
   );
 }
 
+// three or more side by side: as wide as the screen leaves for each, so
+// all of them fit on a phone too
+const TINY = "clamp(2.75rem, 13vw, 4.5rem)";
+
 // one edition's books: the front book, the rest fanned behind it, its spine
-// and its stamp
+// and its stamp. A box set is drawn as a box (BoxSet)
 function BookStack({
   stack,
   shown,
@@ -541,12 +548,12 @@ function BookStack({
   small: boolean;
   tiny: boolean;
 }) {
+  if (stack.box)
+    return <BoxSet stack={stack} shown={shown} small={small} tiny={tiny} />;
   // thicker for more volumes in each book
-  const thick = (0.6 + (stack.inside / stack.books) * 0.25) * (small ? 0.7 : 1);
+  const side = 0.6 + (stack.inside / stack.books) * 0.25;
+  const thick = side * (small ? 0.7 : 1);
   const behind = Math.min(stack.books, 4) - 1;
-  // three or more side by side: as wide as the screen leaves for each, so
-  // all of them fit on a phone too
-  const TINY = "clamp(2.75rem, 13vw, 4.5rem)";
   const cover = tiny
     ? { width: TINY }
     : small
@@ -594,12 +601,211 @@ function BookStack({
         />
         <span className={shown ? "year-shine" : "hidden"} aria-hidden />
       </span>
-      <span className={styles.showcaseStamp}>
-        <Stamp tilt={8} big={!small}>
-          {/* said short beside two others, so the stamps never run together */}
-          {`${tiny ? shortEditionName(stack.label) : stack.label}${stack.books > 1 ? ` ×${stack.books}` : ""}`}
-        </Stamp>
+      <StackStamp stack={stack} small={small} tiny={tiny} />
+    </span>
+  );
+}
+
+// a stack's stamp: its edition, and how many when there's more than one
+function StackStamp({
+  stack,
+  small,
+  tiny,
+}: {
+  stack: YearCollector["editions"][number];
+  small: boolean;
+  tiny: boolean;
+}) {
+  return (
+    <span className={styles.showcaseStamp}>
+      <Stamp tilt={8} big={!small}>
+        {/* said short beside two others, so the stamps never run together */}
+        {`${tiny ? shortEditionName(stack.label) : stack.label}${stack.books > 1 ? ` ×${stack.books}` : ""}`}
+      </Stamp>
+    </span>
+  );
+}
+
+// A box set's drawing, in its own units: the front (the series' cover) 100
+// wide and 150 tall, and the box's depth, 24, running up and back to the
+// left, so its side and its top show. The app's box is drawn to the same
+// numbers (MangaTrackerNative components/year/YearParts.tsx)
+const BOX = { front: 100, tall: 150, deep: 24 } as const;
+const BOX_WIDE = BOX.front + BOX.deep;
+const BOX_HIGH = BOX.tall + BOX.deep;
+
+// "1–23", or "6 VOLS." for a box whose volumes aren't known
+const boxRange = (stack: YearCollector["editions"][number]) =>
+  stack.firstVolume === null
+    ? `${stack.inside} vols.`
+    : stack.lastVolume !== stack.firstVolume
+      ? `${stack.firstVolume}–${stack.lastVolume}`
+      : `${stack.firstVolume}`;
+
+// A box set, drawn as a box. Its own photo when it has one (a box set's
+// cover is a picture of the box), framed on white; when it has none, or it
+// won't load, a box drawn in print: the series' flat cover its front, a
+// clean paper top, a toned side lettered with the series and its volumes
+function BoxSet({
+  stack,
+  shown,
+  small,
+  tiny,
+}: {
+  stack: YearCollector["editions"][number];
+  shown: boolean;
+  small: boolean;
+  tiny: boolean;
+}) {
+  const photo = stack.covers?.[0] ?? null;
+  // the photo that wouldn't load, so the drawn box shows in its place
+  const [failed, setFailed] = useState<string | null>(null);
+  // the side's screentone, one of its own on the page (a plain id: a
+  // url(#...) can't hold useId's colons)
+  const tone = `tone${useId().replace(/[^\w-]/g, "")}`;
+  const shine = (
+    <span className={shown ? "year-shine" : "hidden"} aria-hidden />
+  );
+  const stamp = <StackStamp stack={stack} small={small} tiny={tiny} />;
+  if (photo && failed !== photo) {
+    const choices = coverChoices(photo);
+    return (
+      <span className={styles.showcaseStack}>
+        <span
+          className={styles.boxPhoto}
+          // beside others, about as wide as a book and its spine, so a
+          // page of them still fits on a phone
+          style={{
+            width: tiny ? `calc(${TINY} * 1.25)` : small ? "7.5rem" : "13rem",
+          }}
+        >
+          <img
+            src={coverSrc(choices[choices.length - 1]?.url ?? photo)}
+            srcSet={choices
+              .map((c) => `${coverSrc(c.url)} ${c.width}w`)
+              .join(", ")}
+            sizes="208px"
+            alt=""
+            decoding="async"
+            className={styles.boxPhotoImage}
+            style={{
+              maxHeight: tiny
+                ? `calc(${TINY} * 1.3)`
+                : small
+                  ? "8rem"
+                  : "13rem",
+            }}
+            onError={() => setFailed(photo)}
+          />
+          {shine}
+        </span>
+        {stamp}
       </span>
+    );
+  }
+  // the front's width: a little narrower than a big book's, so the box,
+  // its top included, stands no taller than one
+  const front = tiny ? TINY : small ? "6rem" : "8.5rem";
+  const series = shortSeries(stack.series);
+  // the side's lettering: just the volumes when it's tiny
+  const lettering = tiny ? boxRange(stack) : `${series} · ${boxRange(stack)}`;
+  // as big as the side is deep, smaller for a long name, so it fits
+  const size = Math.min(13, (BOX.tall - 16) / (lettering.length * 0.5));
+  const percent = (n: number, of: number) => `${(n / of) * 100}%`;
+  const line = {
+    fill: "none",
+    stroke: "var(--stamp-ink)",
+    strokeWidth: 2,
+    strokeLinejoin: "round",
+    vectorEffect: "non-scaling-stroke",
+  } as const;
+  return (
+    <span className={styles.showcaseStack}>
+      <span
+        className={styles.box}
+        style={{
+          width: `calc(${front} * ${BOX_WIDE / BOX.front})`,
+          aspectRatio: `${BOX_WIDE} / ${BOX_HIGH}`,
+        }}
+      >
+        <span
+          className={styles.boxFront}
+          style={{
+            left: percent(BOX.deep, BOX_WIDE),
+            top: percent(BOX.deep, BOX_HIGH),
+            width: percent(BOX.front, BOX_WIDE),
+            height: percent(BOX.tall, BOX_HIGH),
+          }}
+        >
+          <SeriesPicture
+            name={stack.series}
+            url={stack.image ?? null}
+            sizes="160px"
+          />
+          {shine}
+        </span>
+        <svg
+          viewBox={`0 0 ${BOX_WIDE} ${BOX_HIGH}`}
+          className={styles.boxLines}
+          aria-hidden
+        >
+          <defs>
+            {/* the side's screentone: fine dots of the ink */}
+            <pattern
+              id={tone}
+              width="3.5"
+              height="3.5"
+              patternUnits="userSpaceOnUse"
+            >
+              <circle cx="1.75" cy="1.75" r="0.75" fill="var(--stamp-ink)" />
+            </pattern>
+          </defs>
+          {/* the top: clean paper, the lit face */}
+          <polygon
+            points={`0,0 ${BOX.front},0 ${BOX_WIDE},${BOX.deep} ${BOX.deep},${BOX.deep}`}
+            fill="#fbf8f0"
+          />
+          {/* the side: paper a shade darker, under a light tone */}
+          <polygon
+            points={`0,0 ${BOX.deep},${BOX.deep} ${BOX.deep},${BOX_HIGH} 0,${BOX.tall}`}
+            fill="#e6ddc7"
+          />
+          <polygon
+            points={`0,0 ${BOX.deep},${BOX.deep} ${BOX.deep},${BOX_HIGH} 0,${BOX.tall}`}
+            fill={`url(#${tone})`}
+            opacity={0.22}
+          />
+          {/* lettered up the side, leaning back with it */}
+          <text
+            transform={`matrix(0,-1,1,1,${BOX.deep / 2},${BOX.tall / 2 + BOX.deep / 2})`}
+            textAnchor="middle"
+            dominantBaseline="central"
+            fontSize={size}
+            fill="var(--stamp-ink)"
+            className="font-brand uppercase"
+            letterSpacing="0.04em"
+          >
+            {lettering}
+          </text>
+          {/* every edge inked: top, side, front */}
+          <polygon
+            points={`0,0 ${BOX.front},0 ${BOX_WIDE},${BOX.deep} ${BOX.deep},${BOX.deep}`}
+            {...line}
+          />
+          <polygon
+            points={`0,0 ${BOX.deep},${BOX.deep} ${BOX.deep},${BOX_HIGH} 0,${BOX.tall}`}
+            {...line}
+          />
+          <rect
+            x={BOX.deep}
+            y={BOX.deep}
+            width={BOX.front}
+            height={BOX.tall}
+            {...line}
+          />
+        </svg>
+      </span>
+      {stamp}
     </span>
   );
 }

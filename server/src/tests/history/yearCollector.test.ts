@@ -198,12 +198,75 @@ test("big books join with their volumes; one line's books stack", () => {
       lastVolume: 6,
       inside: 6,
       isbn13: "978000000001",
+      box: false,
       covers: [
         "/api/prices/cover/978000000001",
         "/api/prices/cover/978000000002",
       ],
     },
   ]);
+});
+
+test("a box set joins the year it was recorded, though its volumes were had", () => {
+  const set = (mangaId: number, addedAt: Date | null) => ({
+    mangaId,
+    series: `S${mangaId}`,
+    label: "Box set",
+    number: null,
+    volumes: [1, 2, 3, 4, 5, 6],
+    isbn13: null,
+    box: true,
+    addedAt,
+  });
+  // none of their volumes ticked this year
+  const stacks = editionsOf(
+    2026,
+    [
+      set(1, at("2026-05-01")),
+      // recorded in another year, or before the day was kept: not this year's
+      set(2, at("2025-05-01")),
+      set(3, null),
+    ],
+    [],
+  );
+  expect(stacks).toEqual([
+    {
+      series: "S1",
+      label: "Box set",
+      from: null,
+      to: null,
+      books: 1,
+      firstVolume: 1,
+      lastVolume: 6,
+      inside: 6,
+      isbn13: null,
+      box: true,
+      covers: [null],
+    },
+  ]);
+  // a big book's day recorded changes nothing: it joins with its volumes
+  const deluxe = { ...set(4, at("2026-05-01")), label: "Deluxe", box: false };
+  expect(editionsOf(2026, [deluxe], [])).toEqual([]);
+});
+
+test("a box set sends its own photo, shown as the box when it loads", () => {
+  const [stack] = editionsOf(
+    2026,
+    [
+      {
+        mangaId: 1,
+        series: "Demon Slayer",
+        label: "Box set",
+        number: null,
+        volumes: [1, 2, 3],
+        isbn13: "9781974725953",
+        box: true,
+        addedAt: at("2026-05-01"),
+      },
+    ],
+    [],
+  );
+  expect(stack?.covers).toEqual(["/api/prices/cover/9781974725953"]);
 });
 
 test("the collector's editions lead the display case, VIZBIG after", () => {

@@ -39,6 +39,15 @@ export const bookFields = (list: string, most: number) => [
     .trim()
     .isLength({ max: 200 }),
   ...purchaseFields(`${list}.*.`),
+  // a box set recorded again by an Undo: the day it was lent, and when it
+  // was first recorded, kept as they were. A null createdAt is kept too (one
+  // recorded before the day was): it's sent on, never read as "now"
+  body(`${list}.*.lentOn`).optional({ values: "null" }).isISO8601().toDate(),
+  body(`${list}.*.createdAt`)
+    .optional()
+    .if((value: unknown) => value !== null)
+    .isISO8601()
+    .toDate(),
   body(`${list}.*.volumes`).isArray({ min: 1, max: 200 }),
   body(`${list}.*.volumes.*`).isFloat({ min: 0, max: 999 }).toFloat(),
 ];

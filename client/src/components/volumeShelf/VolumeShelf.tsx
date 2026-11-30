@@ -24,6 +24,8 @@ import {
 import { tick as tickUnderThumb } from "../../lib/haptics";
 import { ChevronLeftIcon, ChevronRightIcon } from "../icons/Icons";
 import {
+  SHORT_GROW,
+  BOX_EXTRA,
   BOOK,
   pageScale,
   NUMBERED,
@@ -67,6 +69,8 @@ type Props = {
     // starts after books (or books after singles) there's a gap; within a
     // run there's none
     isSingle: (slot: number) => boolean;
+    // a box set of theirs: drawn as a box, its lid lined across the top
+    isBox?: (slot: number) => boolean;
     // the name over a run's first spine: the edition's ("Definitive"), or
     // "Singles". Said again over the first spine of a phone's page
     runName?: (slot: number) => string;
@@ -113,7 +117,8 @@ export default function VolumeShelf({
     return {
       "data-part": share > 0 || undefined,
       "data-ordered": (!theirs && onTheWay.has(v)) || undefined,
-      "data-apart": startsRun(v) || undefined,
+      "data-apart": standsApart(v) || undefined,
+      "data-box": slots?.isBox?.(v) || undefined,
       "data-run": run?.name || undefined,
       "data-run-short": run?.short || undefined,
       style: {
@@ -128,7 +133,14 @@ export default function VolumeShelf({
   // in: where it doesn't fit (one or two books, a Definitive beside a
   // VIZBIG), it's said short and centred over the run, so two never
   // overlap, as on the app's phone shelf (VolumeStrip.tsx)
-  const widthAt = (v: number) => (paged ? FULL : (widths[v - 1] ?? FULL));
+  // (a box set's extra width counted in: its name has that room too. A
+  // box set's name is read off the shelf at rest, so it doesn't change
+  // from "Box" to "Box set" as the books grow under the pointer)
+  const widthAt = (v: number) =>
+    paged
+      ? FULL + extraOf(v)
+      : ((slots?.isBox?.(v) ? atRestWidths[v - 1] : widths[v - 1]) ??
+        FULL + extraOf(v));
   const runNameAt = (v: number, firstShown: number) => {
     const name = slots?.runName?.(v);
     if (!name) return null;
@@ -210,17 +222,43 @@ export default function VolumeShelf({
       (slots.isSingle(v) !== slots.isSingle(v - 1) ||
         (slots.runName?.(v) ?? "") !== (slots.runName?.(v - 1) ?? "")),
     );
+  // a run set apart by a gap, except beside a box set: it stands flush
+  // against the books either side, the box itself sets it apart
+  const standsApart = (v: number) =>
+    startsRun(v) && !slots?.isBox?.(v) && !slots?.isBox?.(v - 1);
   let gaps = 0;
-  for (let v = 2; v <= total; v++) if (startsRun(v)) gaps++;
-  // the books share what's left once the gaps have their room
-  const room = Math.max(0, width - gaps * APART);
-  const widths = width ? bookWidths(total, room, aimed, FULL) : [];
+  for (let v = 2; v <= total; v++) if (standsApart(v)) gaps++;
+  // a box set stands wider than a book; a series that's one box and
+  // nothing else is the whole shelf (its room is ShelfBox's LONE_BOX)
+  const loneBox = total === 1 && Boolean(slots?.isBox?.(1));
+  const extraOf = (v: number) =>
+    !slots?.isBox?.(v)
+      ? 0
+      : loneBox
+        ? Math.max(BOX_EXTRA, width - FULL)
+        : BOX_EXTRA;
+  let extra = 0;
+  for (let v = 1; v <= total; v++) extra += extraOf(v);
+  // the books share what's left once the gaps and the boxes' extra width
+  // have their room
+  const room = Math.max(0, width - gaps * APART - extra);
+  // a book's full size here: a short shelf's grow to fill more of the room,
+  // up to SHORT_GROW past full; a long one's stay as they are
+  const full = width
+    ? Math.max(FULL, Math.min(FULL * SHORT_GROW, room / Math.max(1, total)))
+    : FULL;
+  const widths = width ? bookWidths(total, room, aimed, full) : [];
+  // each book's width at rest, a box set's extra width counted in
+  const atRestWidths = width
+    ? bookWidths(total, room, null, full).map((w, i) => w + extraOf(i + 1))
+    : [];
   // A shelf with room to spare sits in the middle, its books at full size,
   // the space shared either side. A finger's place is then read from where
   // the row starts, and aimed across the row, not the whole box
   const atRest = width
-    ? bookWidths(total, room, null, FULL).reduce((sum, w) => sum + w, 0) +
-      gaps * APART
+    ? bookWidths(total, room, null, full).reduce((sum, w) => sum + w, 0) +
+      gaps * APART +
+      extra
     : 0;
   const offset = width > atRest + 1 ? (width - atRest) / 2 : 0;
   const span = offset ? atRest : width;
@@ -235,7 +273,7 @@ export default function VolumeShelf({
     cancelAnimationFrame(frame.current);
     frame.current = requestAnimationFrame(() => {
       setLive(true);
-      setAimed(aimAt(x, total, span, FULL));
+      setAimed(aimAt(x, total, span, full));
     });
   };
   const rest = () => {
@@ -435,8 +473,12 @@ export default function VolumeShelf({
   };
 
   if (paged) {
-    // (a page may hold a gap: room for one)
-    const pageRoom = width - 2 * NAV * pageScale() - (gaps ? APART : 0);
+    // (a page may hold a gap and a box: room for one of each)
+    const pageRoom =
+      width -
+      2 * NAV * pageScale() -
+      (gaps ? APART : 0) -
+      (extra ? BOX_EXTRA : 0);
     const perPage = Math.max(5, Math.floor(pageRoom / FULL));
     const lastStart = Math.max(1, total - perPage + 1);
     // near the volume they're in, when it's marked; else near the one after
@@ -490,7 +532,10 @@ export default function VolumeShelf({
                 data-vol={v}
                 className="vshelf-book"
                 {...slotMarks(v, yours.has(v), page[0])}
-                style={{ width: FULL, ...slotMarks(v, yours.has(v)).style }}
+                style={{
+                  width: FULL + extraOf(v),
+                  ...slotMarks(v, yours.has(v)).style,
+                }}
                 aria-pressed={yours.has(v)}
                 aria-label={nameOf(v)}
                 title={slots ? nameOf(v) : undefined}
@@ -573,20 +618,31 @@ export default function VolumeShelf({
         <div className="vshelf-row" style={{ left: offset }}>
           {widths.map((w, i) => {
             const v = i + 1;
+            // a box set's extra width counted in: on a long shelf its own
+            // book's share is thin, but the box is wide enough to say
+            // what it holds ("28–48")
+            const drawn = w + extraOf(v);
             return (
               <span
                 key={v}
                 data-vol={v}
                 className="vshelf-book"
                 {...slotMarks(v, yours.has(v))}
-                style={{ width: w, ...slotMarks(v, yours.has(v)).style }}
+                style={{
+                  width: drawn,
+                  ...slotMarks(v, yours.has(v)).style,
+                }}
                 title={slots ? nameOf(v) : undefined}
                 data-own={yours.has(v) || undefined}
                 data-here={here === v || undefined}
                 data-size={
-                  w >= NUMBERED ? "wide" : w >= SPACED ? "mid" : undefined
+                  drawn >= NUMBERED
+                    ? "wide"
+                    : drawn >= SPACED
+                      ? "mid"
+                      : undefined
                 }
-                data-small={w < 18 || undefined}
+                data-small={drawn < 18 || undefined}
                 data-lit={lit === v || undefined}
                 data-pop={popped === v || undefined}
               >

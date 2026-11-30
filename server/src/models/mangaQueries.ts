@@ -1,6 +1,6 @@
 // The shelf: the manga each user tracks.
 import { prisma } from "../config/prisma.js";
-import type { Manga } from "../../generated/prisma/client.js";
+import type { Manga, Prisma } from "../../generated/prisma/client.js";
 import { ownedVolumes } from "../util/shelf/ownedList.js";
 import { ownedSet } from "../collector/shelfMath.js";
 
@@ -43,6 +43,33 @@ export const getShelf = (userId: number): Promise<Manga[]> =>
 // to the top of "Last updated". Left out of what the site does on its own (a
 // release check, a cover filled in) and of hiding a card on the New tab
 const changedNow = () => ({ updatedAt: new Date() });
+
+// A box set none of whose volumes they own any more was taken off whole:
+// it's let go for good. One they still own some of is kept (hidden from
+// every list, bookQueries.ts isShown), so ticking those back brings the box
+// back. Omnibus and deluxe books are always kept. Run by every save that
+// can take volumes off (setVolumesOwned, updateManga, bookQueries.ts
+// removeBook), in the same transaction
+export async function dropEmptyBoxSets(tx: Prisma.TransactionClient, id: number) {
+  const manga = await tx.manga.findUnique({
+    where: { id },
+    select: {
+      volumesOwned: true,
+      ownedList: true,
+      books: {
+        where: { edition: "boxset" },
+        select: { id: true, volumes: true },
+      },
+    },
+  });
+  if (!manga) return;
+  const owned = ownedSet(manga);
+  const gone = manga.books
+    .filter((box) => !box.volumes.some((v) => owned.has(v)))
+    .map((box) => box.id);
+  if (gone.length)
+    await tx.ownedBook.deleteMany({ where: { id: { in: gone } } });
+}
 
 export const getManga = (id: number): Promise<Manga | null> =>
   prisma.manga.findUnique({ where: { id } });
@@ -140,14 +167,17 @@ export const addManyManga = (
 // an edit leaves the bookmark and genre alone when the form sends none
 export async function updateManga(id: number, input: MangaInput) {
   const { bookmark, genre, ...rest } = input;
-  await prisma.manga.update({
-    where: { id },
-    data: {
-      ...rest,
-      ...(bookmark ? { bookmark } : {}),
-      ...(genre ? { genre } : {}),
-      ...changedNow(),
-    },
+  await prisma.$transaction(async (tx) => {
+    await tx.manga.update({
+      where: { id },
+      data: {
+        ...rest,
+        ...(bookmark ? { bookmark } : {}),
+        ...(genre ? { genre } : {}),
+        ...changedNow(),
+      },
+    });
+    await dropEmptyBoxSets(tx, id);
   });
 }
 
@@ -299,10 +329,14 @@ export const setVolumesOwned = (
   id: number,
   owned: { volumesOwned: number | null; ownedList: number[] },
 ) =>
-  prisma.manga.update({
-    where: { id },
-    data: { ...owned, ...changedNow() },
-    select: { volumesOwned: true, ownedList: true },
+  prisma.$transaction(async (tx) => {
+    const now = await tx.manga.update({
+      where: { id },
+      data: { ...owned, ...changedNow() },
+      select: { volumesOwned: true, ownedList: true },
+    });
+    await dropEmptyBoxSets(tx, id);
+    return now;
   });
 
 // the volumes ordered and on their way (the database drops any owned)

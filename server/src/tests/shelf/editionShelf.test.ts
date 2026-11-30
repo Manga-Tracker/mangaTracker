@@ -1,6 +1,14 @@
 // A series' shelf seen through an edition (client/src/lib/editionShelf.ts):
 // Vagabond's 37 volumes as 12 VIZBIG books and one volume left over.
 import {
+  recordedAgain,
+  type OwnedBook,
+} from "../../../../client/src/lib/books.js";
+import {
+  boxSetsTakenOff,
+  hasBigBooks,
+  hasBooksOfTheirOwn,
+  isBoxSlot,
   isSingleSlot,
   ownedCaption,
   ownsEveryBook,
@@ -20,7 +28,10 @@ import {
   volumeReadAfter,
   volumesAfterPaint,
 } from "../../../../client/src/lib/editionShelf.js";
-import type { EditionLine } from "../../../../client/src/lib/editions.js";
+import {
+  mostlyInEditionBooks,
+  type EditionLine,
+} from "../../../../client/src/lib/editions.js";
 
 const three = (book: number) => [book * 3 - 2, book * 3 - 1, book * 3];
 const lineOf = (books: number, label = "VIZBIG"): EditionLine => ({
@@ -264,7 +275,7 @@ describe("their own books where the edition has none", () => {
     expect(ownedCaption(shelf, upTo(37))).toBe("All 10 yours, and vols. 31–37");
   });
 
-  test("a single volume, a box set, or a book past what's out isn't one", () => {
+  test("a single volume, a box set they don't own, or a book past what's out isn't one", () => {
     const others = [
       { label: null, edition: "single", number: 19, volumes: [19] },
       { label: "Box set", edition: "boxset", number: 1, volumes: [19, 20, 21] },
@@ -273,6 +284,119 @@ describe("their own books where the edition has none", () => {
     const plain = slotsOf(definitive, 37, undefined, others);
     expect(plain).toHaveLength(6 + 19);
     expect(plain.slice(6).every(isSingleSlot)).toBe(true);
+  });
+});
+
+// A box set is single volumes in a box: one of theirs stands on the shelf as
+// one box holding them, as a big book of theirs does, but never makes them a
+// collector of an edition
+describe("a box set of theirs stands as one box", () => {
+  const box = {
+    label: "Box set",
+    edition: "boxset" as const,
+    number: null,
+    volumes: Array.from({ length: 21 }, (_, i) => 28 + i),
+  };
+  const owned = upTo(48);
+  const shelf = slotsOf(SINGLES_LINE, 48, undefined, [box], owned);
+
+  test("seen as single volumes: 27 singles, then the box", () => {
+    expect(shelf).toHaveLength(28);
+    expect(shelf.slice(0, 27).every(isSingleSlot)).toBe(true);
+    const set = shelf[27]!;
+    expect(set.volumes).toEqual(box.volumes);
+    expect(isBoxSlot(set)).toBe(true);
+    expect(isSingleSlot(set)).toBe(false);
+    expect(runOf(set, SINGLES_LINE)).toEqual({
+      label: "Box set",
+      kind: "boxset",
+    });
+    expect(slotName(SINGLES_LINE, set, owned)).toBe("Box set, vols. 28–48");
+    // its spine says what it holds, first to last
+    expect(spineOf(set)).toBe("28–48");
+    expect(isBoxSlot(shelf[0]!)).toBe(false);
+  });
+
+  test("a tap takes the whole set off: singles, and its Undo brings the box back", () => {
+    const without = toggleSlot(shelf[27]!, owned);
+    expect(without).toEqual(upTo(27));
+    // off whole, the server lets it go (mangaQueries.ts dropEmptyBoxSets):
+    // never kept as an empty box, its volumes are singles
+    const after = slotsOf(SINGLES_LINE, 48, undefined, [], without);
+    expect(after).toHaveLength(48);
+    expect(after.some(isBoxSlot)).toBe(false);
+    // the Undo knows which box went, as it was recorded
+    const recorded: OwnedBook[] = [
+      {
+        ...box,
+        id: 7,
+        isbn13: "9781421580425",
+        title: "Naruto Box Set 2",
+        paidCents: 9999,
+      },
+    ];
+    const back = boxSetsTakenOff(recorded, owned, without);
+    expect(back.map(recordedAgain)).toEqual([
+      expect.objectContaining({
+        edition: "boxset",
+        isbn13: "9781421580425",
+        volumes: box.volumes,
+        paidCents: 9999,
+      }),
+    ]);
+    // recorded again and its volumes ticked: the box, as before
+    const undone = slotsOf(SINGLES_LINE, 48, undefined, back, owned);
+    expect(undone).toHaveLength(28);
+    expect(isBoxSlot(undone[27]!)).toBe(true);
+    expect(spineOf(undone[27]!)).toBe("28–48");
+  });
+
+  test("only a box set left with none of its volumes goes back with an Undo", () => {
+    const part = owned.filter((v) => v !== 30);
+    expect(boxSetsTakenOff([box], owned, part)).toEqual([]);
+    expect(boxSetsTakenOff([box], upTo(27), owned)).toEqual([]);
+  });
+
+  test("a hidden box set (30 unticked) taken the rest of the way off goes back too", () => {
+    // the server lets it go once none of its volumes is owned, as it does
+    // one taken off whole (mangaQueries.ts dropEmptyBoxSets)
+    const part = owned.filter((v) => v !== 30);
+    expect(boxSetsTakenOff([box], part, upTo(27))).toEqual([box]);
+  });
+
+  test("a box set's Undo keeps the day it was recorded, none included", () => {
+    const old: OwnedBook = {
+      ...box,
+      id: 9,
+      isbn13: null,
+      title: null,
+      createdAt: null,
+    };
+    expect(recordedAgain(old).createdAt).toBeNull();
+    const dated: OwnedBook = { ...old, createdAt: "2025-03-01T10:00:00.000Z" };
+    expect(recordedAgain(dated).createdAt).toBe("2025-03-01T10:00:00.000Z");
+  });
+
+  test("seen as an edition, it stands where that edition's books would", () => {
+    const seen = slotsOf(lineOf(16), 48, undefined, [box], owned);
+    // VIZBIG 1 to 9 for vols. 1-27, then the box for 28-48
+    expect(seen).toHaveLength(10);
+    expect(seen.slice(0, 9).every((slot) => slot.book)).toBe(true);
+    expect(isBoxSlot(seen[9]!)).toBe(true);
+  });
+
+  test("one they don't own isn't drawn: its volumes are singles", () => {
+    const some = upTo(30);
+    const plain = slotsOf(SINGLES_LINE, 48, undefined, [box], some);
+    expect(plain).toHaveLength(48);
+    expect(plain.every(isSingleSlot)).toBe(true);
+  });
+
+  test("it's drawn, but never counts as an edition's book", () => {
+    expect(hasBigBooks([box], owned)).toBe(false);
+    expect(hasBooksOfTheirOwn([box], owned)).toBe(true);
+    expect(hasBooksOfTheirOwn([box], upTo(30))).toBe(false);
+    expect(mostlyInEditionBooks([box], owned)).toBe(false);
   });
 });
 

@@ -7,6 +7,16 @@
 
 // a book at full size, as on the add form's picker
 export const BOOK = 22;
+// a box set stands this much wider than a book, so its run name ("Box
+// set") has room over it and its range ("28–48") on its spine, even with
+// the shelf at rest and every book drawn thin
+export const BOX_EXTRA = 40;
+// a short shelf's books grow this much past full size to fill more of the
+// room (a long one's are squeezed below it anyway, so never grow)
+export const SHORT_GROW = 1.5;
+// a series that's one box set and nothing else: the box drawn this wide,
+// the whole of its shelf
+export const LONE_BOX = 140;
 
 // how much bigger than 16px the page's text is: 1 on phones and laptops,
 // 1.125 or 1.25 on tablets (index.css), where the books grow with it

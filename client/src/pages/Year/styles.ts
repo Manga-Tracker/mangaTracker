@@ -73,6 +73,16 @@ export const yearStyles = {
     "block h-[14.25rem] rounded-l-[3px] border-[2px] border-[var(--stamp-ink)] bg-[var(--stamp-ink)]",
   showcaseFront:
     "relative block aspect-[2/3] w-[9.5rem] overflow-hidden border-[2px] border-[var(--stamp-ink)] shadow-[4px_4px_0_var(--stamp-ink)] [&_img]:size-full [&_img]:object-cover",
+  // a box set drawn as a box: the front cover, its inked top and side (an
+  // SVG over it), the whole box casting the card's hard shadow
+  box: "relative block [filter:drop-shadow(4px_4px_0_var(--stamp-ink))]",
+  boxFront:
+    "absolute block overflow-hidden bg-[#fbf8f0] [&_img]:size-full [&_img]:object-cover",
+  boxLines: "pointer-events-none absolute inset-0 size-full overflow-visible",
+  // a box set's own photo (a picture of the box on white), framed as a print
+  boxPhoto:
+    "relative block overflow-hidden border-[2px] border-[var(--stamp-ink)] bg-white p-1.5 shadow-[4px_4px_0_var(--stamp-ink)]",
+  boxPhotoImage: "mx-auto block h-auto w-full object-contain",
   showcaseStamp: "absolute -top-3 -right-4",
   ledge: "block h-2.5 w-[min(100%,22rem)] rounded-[2px] bg-[var(--stamp-ink)]",
   showcaseCaption:

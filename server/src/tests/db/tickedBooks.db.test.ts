@@ -207,3 +207,46 @@ test("a book they unticked a volume of is sent apart, not with their books", asy
   await own([1, 2, 3, 4, 5, 6]);
   expect(await unticked()).toEqual([]);
 });
+
+test("a box set's volumes ticked back are the box's, not the edition's books", async () => {
+  const { manga, own, books } = await collecting("definitive");
+  await own([1, 2, 3, 4, 5, 6]);
+  expect(await books()).toEqual(["Definitive 1: 1,2,3", "Definitive 2: 4,5,6"]);
+  // a box set holding vols. 7-9 (scanned, so recorded as theirs)
+  await prisma.ownedBook.create({
+    data: {
+      mangaId: manga.id,
+      edition: "boxset",
+      title: `${NAME} Box Set`,
+      volumes: [7, 8, 9],
+    },
+  });
+  // its volumes ticked as the box's, one unticked and ticked back: no
+  // Definitive 3 appears
+  await own([1, 2, 3, 4, 5, 6, 7, 8, 9]);
+  await own([1, 2, 3, 4, 5, 6, 7, 8]);
+  await own([1, 2, 3, 4, 5, 6, 7, 8, 9]);
+  expect(await books()).toEqual([
+    "Definitive 1: 1,2,3",
+    "Definitive 2: 4,5,6",
+    "Box set null: 7,8,9",
+  ]);
+  // taken off whole, it's let go; its Undo records it first, then ticks
+  // its volumes: the box again, still no Definitive 3
+  await own([1, 2, 3, 4, 5, 6]);
+  expect(await books()).toEqual(["Definitive 1: 1,2,3", "Definitive 2: 4,5,6"]);
+  await prisma.ownedBook.create({
+    data: {
+      mangaId: manga.id,
+      edition: "boxset",
+      title: `${NAME} Box Set`,
+      volumes: [7, 8, 9],
+    },
+  });
+  await own([1, 2, 3, 4, 5, 6, 7, 8, 9]);
+  expect(await books()).toEqual([
+    "Definitive 1: 1,2,3",
+    "Definitive 2: 4,5,6",
+    "Box set null: 7,8,9",
+  ]);
+});

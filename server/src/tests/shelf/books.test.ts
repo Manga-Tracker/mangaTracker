@@ -5,6 +5,7 @@ import {
   booksFromCell,
   booksToCell,
   newBook,
+  boxSetsBack,
 } from "../../../../client/src/lib/books.js";
 
 test("a book's edition comes from its title and what it holds", () => {
@@ -26,6 +27,15 @@ test("a book's edition comes from its title and what it holds", () => {
     newBook("Bleach (3-in-1 Edition), Vol. 21", [61, 62, 63]).edition,
   ).toBe("omnibus");
   expect(newBook("Naruto Box Set 1", [1, 2, 3]).edition).toBe("boxset");
+  // a set named only by its run ("Naruto #28-48"): the scan says it's a set
+  // (server isSetOfBooks), and it's kept as one, not as an omnibus
+  const run = Array.from({ length: 21 }, (_, i) => 28 + i);
+  expect(newBook("Naruto #28-48", run).edition).toBe("omnibus");
+  expect(newBook("Naruto #28-48", run, null, true)).toMatchObject({
+    edition: "boxset",
+    number: null,
+    volumes: run,
+  });
   // not an ISBN-13: left out, never saved wrong
   expect(newBook("One Piece, Vol. 1", [1], "0123456789").isbn13).toBeNull();
 });
@@ -124,4 +134,36 @@ test("isbn13Ok checks the last digit", async () => {
   expect(isbn13Ok("9781974725763")).toBe(false);
   expect(isbn13Ok("hello")).toBe(false);
   expect(isbn13Ok(null)).toBe(false);
+});
+
+describe("a box set's Undo (boxSetsBack)", () => {
+  const box = newBook("Naruto Box Set 2", [28, 29, 30], null, true);
+  const steps: string[] = [];
+  const ways = (recorded: boolean, keptOffline: boolean) => ({
+    settled: async () => void steps.push("settled"),
+    record: async () => {
+      steps.push("record");
+      if (!recorded) throw new Error("Couldn't save the book");
+    },
+    keptOffline: async () => keptOffline,
+  });
+  beforeEach(() => (steps.length = 0));
+
+  test("nothing to record: the volumes go back at once", async () => {
+    expect(await boxSetsBack([], ways(false, false))).toBe(true);
+    expect(steps).toEqual([]);
+  });
+
+  test("recorded once the save taking it off is done", async () => {
+    expect(await boxSetsBack([box], ways(true, false))).toBe(true);
+    expect(steps).toEqual(["settled", "record"]);
+  });
+
+  test("not recorded, the server let it go: its volumes stay off", async () => {
+    expect(await boxSetsBack([box], ways(false, false))).toBe(false);
+  });
+
+  test("not recorded, but the change never left the device: put back", async () => {
+    expect(await boxSetsBack([box], ways(false, true))).toBe(true);
+  });
 });

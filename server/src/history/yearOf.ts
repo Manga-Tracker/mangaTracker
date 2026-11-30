@@ -35,12 +35,18 @@ export const yearAsked = (asked: unknown) => {
 // a book's own cover by its ISBN: our cover route (prices covers.ts)
 const isbnCover = (isbn13: string) => `/api/prices/cover/${isbn13}`;
 
-// a big book's label: "Deluxe", "VIZBIG" (from its title), or its kind
+// a big book's label: "Deluxe", "VIZBIG" (from its title), or its kind. A
+// box set is a box set, whatever edition its title also names ("Deluxe ...
+// Box Set")
 const LABEL: Record<string, string> = {
   omnibus: "Omnibus",
   deluxe: "Deluxe",
   boxset: "Box set",
 };
+const labelOf = (b: { edition: string; title: string | null }) =>
+  b.edition === "boxset"
+    ? LABEL.boxset!
+    : (editionNameOf(b.title ?? "")?.label ?? LABEL[b.edition] ?? "Edition");
 
 // For their shared year (/u/:code/year): what the page may show of it
 export type SharedAs = { reading: boolean };
@@ -134,6 +140,7 @@ export async function yearOf(
         number: true,
         title: true,
         volumes: true,
+        createdAt: true,
       },
     }),
   ]);
@@ -165,7 +172,10 @@ export async function yearOf(
   for (const b of bigBooks)
     booksOf.set(b.mangaId, [...(booksOf.get(b.mangaId) ?? []), b]);
   const editionCover = (m: (typeof shelf)[number]) => {
-    const books = (booksOf.get(m.id) ?? []).filter((b) => b.isbn13);
+    // (not a box set's: its cover is a photo of the box, not a cover)
+    const books = (booksOf.get(m.id) ?? []).filter(
+      (b) => b.isbn13 && b.edition !== "boxset",
+    );
     if (!books.length) return null;
     const inside = books.reduce((n, b) => n + b.volumes.length, 0);
     if (!m.edition && inside * 2 < ownedSet(m).size) return null;
@@ -198,8 +208,7 @@ export async function yearOf(
     for (const v of b.volumes)
       bookByVolume.set(`${b.mangaId}:${v}`, {
         key: `${b.mangaId}:${b.number ?? b.isbn13 ?? b.volumes.join(",")}`,
-        label:
-          editionNameOf(b.title ?? "")?.label ?? LABEL[b.edition] ?? "Edition",
+        label: labelOf(b),
         number: b.number,
         isbn13: b.isbn13,
       });
@@ -248,19 +257,25 @@ export async function yearOf(
       bigBooks.map((b) => ({
         mangaId: b.mangaId,
         series: nameOf.get(b.mangaId) ?? "",
-        label:
-          editionNameOf(b.title ?? "")?.label ?? LABEL[b.edition] ?? "Edition",
+        label: labelOf(b),
         number: b.number,
         volumes: b.volumes,
         isbn13: b.isbn13,
+        box: b.edition === "boxset",
+        addedAt: b.createdAt,
       })),
       since.filter((e) => e.kind === "owned" && e.amount > 0),
     ).map((e) => ({
       ...e,
       // the book's own cover (Vagabond Definitive, not the series'), by its
       // ISBN through our cover route, which finds one when the catalog
-      // saved none
-      image: e.isbn13 ? isbnCover(e.isbn13) : (imageOf.get(e.series) ?? null),
+      // saved none. A box set's own picture is a photo of the box (its
+      // covers); this is the series' flat cover, for the box drawn when
+      // that photo won't load
+      image:
+        e.isbn13 && !e.box
+          ? isbnCover(e.isbn13)
+          : (imageOf.get(e.series) ?? null),
     })),
     fullSets: fullSetsOf(
       shelf.flatMap((m) => {

@@ -16,7 +16,11 @@ import { ownedCount, ownedOf, rangesText } from "../../lib/ownedVolumes";
 import { priceName, wholeMoney } from "../../lib/prices";
 import type { Manga } from "../../lib/types";
 import { totalText, type FinishRow } from "../../lib/collector";
-import { slotsOf } from "../../lib/editionShelf";
+import {
+  hasBooksOfTheirOwn,
+  SINGLES_LINE,
+  slotsOf,
+} from "../../lib/editionShelf";
 import { todayOf } from "../../lib/editionNews";
 import { useTrackBy } from "../../lib/prefs";
 import { tracksOf } from "../../lib/reading";
@@ -351,12 +355,18 @@ function SeriesShelf({
   });
   const furthest = Math.floor(Math.max(0, ...owned));
   const shelfTotal = shelfSize(furthest, latest, buyOptions);
+  // the edition they collect, or, seen as single volumes by someone with a
+  // box set or big books recorded, those books standing as themselves, as
+  // the series page draws them (Details spinesShelf)
+  const line =
+    editions.line ??
+    (hasBooksOfTheirOwn(editions.keptWhole, owned) ? SINGLES_LINE : null);
   const edition =
-    editions.line && shelfTotal.isKnown
+    line && shelfTotal.isKnown
       ? {
-          line: editions.line,
+          line,
           slots: slotsOf(
-            editions.line,
+            line,
             shelfTotal.size,
             todayOf(),
             editions.keptWhole,
@@ -404,6 +414,8 @@ function SeriesShelf({
           edition={edition}
           heading={false}
           opensAt={opensAt}
+          books={editions.withHiddenBoxes}
+          waiting={!editions.loaded}
         />
       </div>
       {failed && (

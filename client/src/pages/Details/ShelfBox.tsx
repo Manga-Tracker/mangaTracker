@@ -10,7 +10,12 @@ import Toast from "../../components/toast/Toast";
 import { toastAction } from "../../components/toast/toastStyles";
 import { shortEditionName } from "../../lib/editionShort";
 import VolumeShelf from "../../components/volumeShelf/VolumeShelf";
+import { recordedAgain, type NewBook, type OwnedBook } from "../../lib/books";
+import { recordBoxSetsAgain } from "../../lib/booksApi";
+import { orOffline } from "../../lib/offline";
 import {
+  boxSetsTakenOff,
+  isBoxSlot,
   isSingleSlot,
   placeInSlots,
   shareOwned,
@@ -27,7 +32,13 @@ import {
 } from "../../lib/editionShelf";
 import { rangesText } from "../../lib/ownedVolumes";
 import { readLocal, writeLocal } from "../../lib/prefs";
-import { BOOK, pageScale } from "../../lib/volumeShelf";
+import {
+  BOOK,
+  BOX_EXTRA,
+  LONE_BOX,
+  pageScale,
+  SHORT_GROW,
+} from "../../lib/volumeShelf";
 import { detailsStyles as styles } from "./styles";
 import type { useOwnedVolumes } from "./useOwnedVolumes";
 
@@ -78,6 +89,13 @@ type Props = {
   // a phone's page of books opens near this volume (the Volumes tab: their
   // first gap, or where its bar was tapped)
   opensAt?: number | null;
+  // their recorded books, hidden box sets too (useEditions
+  // withHiddenBoxes): a box set tapped off is recorded again by its Undo
+  books?: OwnedBook[];
+  // their recorded books aren't known yet (useEditions loaded): the shelf
+  // keeps its room but isn't drawn, so it doesn't jump from single volumes
+  // to their box set or big books a moment after the page opens
+  waiting?: boolean;
 };
 
 export default function ShelfBox({
@@ -92,6 +110,8 @@ export default function ShelfBox({
   ordered = [],
   heading = true,
   opensAt = null,
+  books: recorded = [],
+  waiting = false,
 }: Props) {
   // the part-owned book they tapped: asked about before it's completed
   // (with the edition it's a book of: the question goes if they switch)
@@ -111,13 +131,25 @@ export default function ShelfBox({
     writeLocal(SHELF_HINT_KEY, "done");
     setKnowsTheShelf(true);
   };
-  // what they owned before the slide going on now
+  // what they owned before the slide going on now, and their books then (a
+  // box set the slide takes off whole is gone from them once it's saved)
   const slideStart = useRef<number[] | null>(null);
+  const slideBooks = useRef<OwnedBook[]>([]);
   const slideEndTimer = useRef(0);
   // what Undo would put back; null when there's nothing to undo. Offered in
-  // the app's own note at the foot of the screen (Toast), which goes by itself
-  const [undoTo, setUndoTo] = useState<number[] | null>(null);
-  const dropUndo = useCallback(() => setUndoTo(null), []);
+  // the app's own note at the foot of the screen (Toast), which goes by itself.
+  // A box set tapped off is let go by the server: `books` records it again
+  const [undo, setUndo] = useState<{ to: number[]; books: NewBook[] } | null>(
+    null,
+  );
+  const dropUndo = useCallback(() => setUndo(null), []);
+  // an Undo on its way: a second press (a double tap) does nothing, so a
+  // box set is never recorded twice
+  const undoing = useRef(false);
+  // an Undo whose box set couldn't be recorded again: said, and its
+  // volumes left off rather than put back without their box
+  const [boxNotBack, setBoxNotBack] = useState(false);
+  const dropBoxNotBack = useCallback(() => setBoxNotBack(false), []);
 
   // one slide is many paints close together: what they owned before the
   // first is what Undo gives back
@@ -128,7 +160,10 @@ export default function ShelfBox({
     wasSlide?: boolean,
   ) => {
     usedTheShelf();
-    slideStart.current ??= owned;
+    if (slideStart.current == null) {
+      slideStart.current = owned;
+      slideBooks.current = recorded;
+    }
     const before = slideStart.current;
     // the slide lasts until the paints stop coming for a moment
     clearTimeout(slideEndTimer.current);
@@ -139,7 +174,11 @@ export default function ShelfBox({
     ownedVolumes.paint(next);
     const added = next.filter((v) => !before.includes(v)).length;
     const removed = before.filter((v) => !next.includes(v)).length;
-    setUndoTo((wasSlide ?? added + removed > 1) ? before : null);
+    setUndo(
+      (wasSlide ?? added + removed > 1)
+        ? { to: before, books: boxesBack(slideBooks.current, before, next) }
+        : null,
+    );
   };
 
   // halves and specials (10.5, vol. 0) aren't books on the shelf: said instead
@@ -148,15 +187,23 @@ export default function ShelfBox({
 
   // ---------- seen through an edition ----------
   const slots = edition?.slots ?? [];
+  // the box sets a change took off whole, for its Undo to record again
+  const boxesBack = (books: OwnedBook[], before: number[], next: number[]) =>
+    boxSetsTakenOff(books, before, next).map(recordedAgain);
   const tapSlot = (number: number) => {
     const slot = slots[number - 1];
     if (!slot) return;
     usedTheShelf();
-    setUndoTo(null);
+    setUndo(null);
     // one volume of a book they tapped: completing it is asked, not assumed
     if (stateOf(slot, owned) === "part") return setAsking(number);
     setAsking(null);
-    ownedVolumes.paint(toggleSlot(slot, owned));
+    const next = toggleSlot(slot, owned);
+    ownedVolumes.paint(next);
+    // a box set is many volumes at one tap: offered back, as a slide is,
+    // the box itself with them
+    if (isBoxSlot(slot))
+      setUndo({ to: owned, books: boxesBack(recorded, owned, next) });
   };
   // A slide (and a mouse's click, which the shelf treats as a short slide)
   // left exactly these slots standing. One that only stood up a book they
@@ -171,8 +218,11 @@ export default function ShelfBox({
       return setAsking(only);
     }
     setAsking(null);
-    // one book stood up or laid down is a tap, not a slide to undo
-    const wasSlide = stoodUp.length + laidDown.length > 1;
+    // one book stood up or laid down is a tap, not a slide to undo; a box
+    // set is many volumes at once, offered back as a slide is
+    const wasSlide =
+      stoodUp.length + laidDown.length > 1 ||
+      [...stoodUp, ...laidDown].some((n) => isBoxSlot(slots[n - 1]!));
     paint(
       volumesAfterPaint(slots, owned, standing),
       wasSlide || slideStart.current != null,
@@ -196,16 +246,26 @@ export default function ShelfBox({
   // a tablet's page is drawn bigger (index.css): its books and room too
   const scale = pageScale();
   const bookWidth = (edition ? EDITION_BOOK : BOOK) * scale;
+  // the books' own room, a box set's extra width counted in (a series
+  // that's one box set is one box, not one book's width)
+  const boxes = edition ? slots.filter(isBoxSlot).length : 0;
+  // (a series that's one box set and nothing else: the box is drawn wide)
+  const loneBox = edition && slots.length === 1 && boxes === 1;
+  const booksRoom = loneBox
+    ? LONE_BOX * scale
+    : // (room for a short shelf's books to grow: VolumeShelf SHORT_GROW)
+      books * bookWidth * SHORT_GROW + boxes * BOX_EXTRA;
   // the room a short series' books need, but never so little that the
   // caption under them breaks a word to a line
   const width = Math.min(
     SHELF_MAX * scale,
-    Math.max(books * bookWidth, SHELF_MIN * scale),
+    Math.max(booksRoom, SHELF_MIN * scale),
   );
 
   return (
     <div
-      className={styles.shelf}
+      // (eased in once their books are known, at once with less motion)
+      className={`${styles.shelf} transition-opacity duration-150 ease-ink motion-reduce:transition-none ${waiting ? "pointer-events-none opacity-0" : "opacity-100"}`}
       style={{ "--shelf-w": `${width}px` } as CSSProperties}
     >
       {/* the app's section heading (index.css .app-section-title) */}
@@ -219,7 +279,7 @@ export default function ShelfBox({
           which gets the room: the same space either side */}
       <div
         className="mx-auto"
-        style={{ maxWidth: books * bookWidth }}
+        style={{ maxWidth: booksRoom }}
         data-tour="spines"
       >
         {edition ? (
@@ -255,6 +315,7 @@ export default function ShelfBox({
               name: (n) => slotName(edition.line, slots[n - 1]!, owned),
               share: (n) => shareOwned(slots, owned, n),
               isSingle: (n) => isSingleSlot(slots[n - 1]!),
+              isBox: (n) => isBoxSlot(slots[n - 1]!),
             }}
           />
         ) : (
@@ -264,7 +325,7 @@ export default function ShelfBox({
             owned={owned}
             onToggle={(volume) => {
               usedTheShelf();
-              setUndoTo(null);
+              setUndo(null);
               ownedVolumes.toggle(volume);
             }}
             onPaint={paint}
@@ -350,24 +411,47 @@ export default function ShelfBox({
             </button>
           </span>
         )}
-        {!knowsTheShelf && (
+        {/* (not once every volume is theirs: nothing left to mark) */}
+        {!knowsTheShelf && !(totalKnown && onShelf >= total) && (
           <span className={styles.shelfHint}>Tap a book to mark it yours.</span>
         )}
       </p>
-      {undoTo && (
+      {undo && (
         // one note a slide: a new slide starts it again
-        <Toast key={undoTo.join()} onGone={dropUndo}>
-          <span className="min-w-0">{slideText(undoTo, owned)}</span>
+        <Toast key={undo.to.join()} onGone={dropUndo}>
+          <span className="min-w-0">{slideText(undo.to, owned)}</span>
           <button
             type="button"
             className={toastAction}
-            onClick={() => {
-              ownedVolumes.paint(undoTo);
-              setUndoTo(null);
+            onClick={async () => {
+              if (undoing.current) return;
+              undoing.current = true;
+              setUndo(null);
+              try {
+                // a box set first, once the save that took it off is done,
+                // so its volumes come back as the box's (lib/books.ts
+                // boxSetsBack)
+                const back = await recordBoxSetsAgain(
+                  mangaId,
+                  undo.books,
+                  ownedVolumes.settled,
+                );
+                if (back) ownedVolumes.paint(undo.to);
+                else setBoxNotBack(true);
+              } finally {
+                undoing.current = false;
+              }
             }}
           >
             Undo
           </button>
+        </Toast>
+      )}
+      {boxNotBack && (
+        <Toast key="box-not-back" onGone={dropBoxNotBack}>
+          <span className="min-w-0">
+            {orOffline("Couldn't put the box set back.")}
+          </span>
         </Toast>
       )}
     </div>

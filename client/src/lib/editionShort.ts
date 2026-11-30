@@ -23,6 +23,7 @@ const SHORT: Record<string, string> = {
   "Ultimate Edition": "Ult.",
   "Colossal Edition": "Colos.",
   "Legendary Edition": "Legd.",
+  "Box set": "Box",
 };
 
 // a label the table doesn't know yet: "Edition" off, and a long word cut

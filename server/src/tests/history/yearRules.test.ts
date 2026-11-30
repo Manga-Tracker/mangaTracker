@@ -201,6 +201,7 @@ test("the title: the first that fits, naming their own series", () => {
     lastVolume: books * 3,
     inside: books * 3,
     isbn13: null,
+    box: false,
     covers: [],
   });
   expect(
@@ -248,6 +249,20 @@ test("the title: the first that fits, naming their own series", () => {
       }),
     ).name,
   ).toBe("The Deluxe Hunter");
+  // box sets are single volumes in a box: three of them earn no edition
+  // hunter's title (they're still drawn among the heavyweights)
+  const box = (series: string) => ({
+    ...deluxe(series, 1),
+    label: "Box set",
+    box: true,
+  });
+  expect(
+    titleOf(
+      withCollector({
+        editions: [box("Naruto"), box("Demon Slayer"), box("Bleach")],
+      }),
+    ).name,
+  ).not.toMatch(/Hunter/);
   const set = (series: string) => ({
     series,
     image: null,

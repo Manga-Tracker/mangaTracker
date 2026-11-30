@@ -1,6 +1,8 @@
 // /api/history/year, with a real database: only the reader's own shelf
 import request from "supertest";
 import { app } from "../../app.js";
+import { prisma } from "../../config/prisma.js";
+import bookQueries from "../../models/bookQueries.js";
 import mangaQueries from "../../models/mangaQueries.js";
 import userQueries from "../../models/userQueries.js";
 import { closeDb, emptyDb } from "./testDb.js";
@@ -48,4 +50,43 @@ test("a reader's year comes from their own shelf only", async () => {
 
 test("signed out: refused", async () => {
   expect((await request(app).get("/api/history/year")).status).toBe(401);
+});
+
+// A box set bought to hold volumes they had already: none is ticked that
+// year, and it still joins the year's heavyweights, the year it's recorded
+test("a box set joins the year it's recorded; an imported one doesn't", async () => {
+  const me = await reader("reader");
+  const id = await mangaQueries.addManga(me.id, {
+    name: "Demon Slayer: Kimetsu no Yaiba",
+    status: false,
+    volumesOwned: 23,
+  });
+  const volumes = Array.from({ length: 23 }, (_, i) => i + 1);
+  const set = {
+    isbn13: "9781974725953",
+    edition: "boxset",
+    number: null,
+    title: "Demon Slayer Complete Box Set",
+    volumes,
+  };
+  await bookQueries.addBooks(id, [set], { imported: true });
+  const imported = await me.agent.get("/api/history/year");
+  expect(imported.body.collector.editions).toEqual([]);
+
+  await prisma.ownedBook.deleteMany({ where: { mangaId: id } });
+  const saved = await me.agent.post(`/api/manga/${id}/books`).send({
+    books: [set],
+  });
+  expect(saved.status).toBe(200);
+  const res = await me.agent.get("/api/history/year");
+  expect(res.body.collector.editions).toMatchObject([
+    {
+      series: "Demon Slayer: Kimetsu no Yaiba",
+      label: "Box set",
+      box: true,
+      books: 1,
+      firstVolume: 1,
+      lastVolume: 23,
+    },
+  ]);
 });

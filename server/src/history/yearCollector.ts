@@ -268,15 +268,20 @@ export function milestoneOf(
   return found;
 }
 
-// an omnibus, deluxe or other big book on the shelf
+// an omnibus, deluxe or other big book on the shelf, or a box set
 export type EditionBook = {
   mangaId: number;
   series: string;
-  // "Deluxe", "VIZBIG", "3-in-1" (util/shelf/editionNames.ts)
+  // "Deluxe", "VIZBIG", "3-in-1" (util/shelf/editionNames.ts), "Box set"
   label: string;
   number: number | null;
   volumes: number[];
   isbn13: string | null;
+  // a box set: single volumes in a box, drawn as a box
+  box?: boolean;
+  // the day it was recorded; null for one recorded before that was kept
+  // (owned_books.created_at)
+  addedAt?: Date | null;
 };
 
 export type EditionStack = {
@@ -292,14 +297,18 @@ export type EditionStack = {
   inside: number;
   // the front book's cover, by its ISBN
   isbn13: string | null;
+  // box sets: drawn as boxes, not books
+  box: boolean;
   // every book's own cover, in order (the stack's books behind the front);
   // null for one with no ISBN, so each stays in its own place
   covers: (string | null)[];
 };
 
 // The big books that joined the shelf that year: a book joins when its
-// volumes are ticked (the shelf ticks them as it's recorded). Books from
-// one line come together as a stack; the biggest stacks first
+// volumes are ticked (the shelf ticks them as it's recorded). A box set
+// also joins the year it was recorded, though its volumes were had before
+// (a set bought to hold singles they already own). Books from one line come
+// together as a stack; the biggest stacks first
 export function editionsOf(
   year: number,
   books: EditionBook[],
@@ -312,10 +321,13 @@ export function editionsOf(
   );
   // a volume of it ticked that year: the book joined then (as the haul
   // counts it, joinedOf), even if one of its volumes was had before
+  const addedThatYear = (b: EditionBook) =>
+    Boolean(b.box && b.addedAt && b.addedAt.getUTCFullYear() === year);
   const joined = books.filter(
     (b) =>
       b.volumes.length > 0 &&
-      b.volumes.some((v) => tickedIn.has(`${b.mangaId}:${v}`)),
+      (b.volumes.some((v) => tickedIn.has(`${b.mangaId}:${v}`)) ||
+        addedThatYear(b)),
   );
   const stacks = new Map<string, EditionBook[]>();
   for (const b of joined) {
@@ -341,6 +353,9 @@ export function editionsOf(
         lastVolume: volumes.length ? Math.max(...volumes) : null,
         inside: volumes.length,
         isbn13: inOrder[0]!.isbn13,
+        box: Boolean(inOrder[0]!.box),
+        // each book's own cover; a box set's is a photo of the box, shown
+        // as the box when it loads (the page draws one when it won't)
         covers: inOrder.map((b) =>
           b.isbn13 ? `/api/prices/cover/${b.isbn13}` : null,
         ),

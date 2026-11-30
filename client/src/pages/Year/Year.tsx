@@ -29,6 +29,7 @@ import {
   counted,
   dayText,
   emptyYear,
+  heavyweightsCount,
   monthName,
   paceText,
   readPace,
@@ -152,6 +153,7 @@ export function YearCards({
     ? year.title.art
     : year.topSeries.map((t) => ({ name: t.name, image: t.image }));
   const editionBooks = c?.editions.reduce((n, e) => n + e.books, 0) ?? 0;
+  const heavy = c ? heavyweightsCount(c.editions) : null;
   const first = c?.firstVolume;
 
   return (
@@ -275,8 +277,8 @@ export function YearCards({
               </Narration>
               <Showcase stacks={c.editions} />
               <Stat
-                value={counted(editionBooks)}
-                label={`big ${editionBooks === 1 ? "book" : "books"}, ${counted(c.editions.reduce((n, e) => n + e.inside, 0))} volumes inside`}
+                value={counted(heavy!.value)}
+                label={`${heavy!.what}, ${counted(heavy!.inside)} volumes inside`}
               />
             </Card>
           )}

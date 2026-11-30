@@ -1302,6 +1302,23 @@ body {
 .vshelf-book[data-apart] {
   margin-left: 7px;
 }
+/* a box set of theirs (lib/editionShelf.ts isBoxSlot): one box holding its
+   volumes, its lid a line across the top. Unticked since the page opened,
+   it's an empty box, the lid lined as its dashed edge is */
+.vshelf-box .vshelf-book[data-box] i {
+  --lid: var(--muted);
+  background-image: linear-gradient(
+    to bottom,
+    transparent 5px,
+    var(--lid) 5px 6.5px,
+    transparent 6.5px
+  );
+}
+.vshelf-box .vshelf-book[data-box][data-own] i {
+  --lid: var(--paper);
+  /* in the softer ink every box set wears (the edit page's box too) */
+  background-color: var(--ink-soft);
+}
 /* an edition's shelf: each run's name over its first spine ("Definitive",
    "Singles"), in room kept above the books for it */
 .vshelf[data-runs]:not(.vshelf-paged) {
@@ -1342,6 +1359,11 @@ body {
   right: auto;
   width: var(--run-room);
   text-align: center;
+}
+/* a box set's name sits centred over the box */
+.vshelf-book[data-box][data-run]::before {
+  left: 50%;
+  transform: translateX(-50%);
 }
 /* a paged shelf (touch, long series): full-size books between ‹ › */
 .vshelf-paged {

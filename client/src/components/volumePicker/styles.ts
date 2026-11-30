@@ -16,6 +16,13 @@ export const volumePickerStyles = {
   slot: "tap group flex h-[80px] w-7 upto-760:h-[64px] upto-760:w-[26px] shrink-0 cursor-pointer items-end justify-center border-b-[3px] border-double border-line pb-0.5 focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-accent focus-visible:outline-dashed",
   spineUp:
     "flex h-[74px] w-[22px] flex-col items-center justify-end border-[1.5px] border-line bg-ink upto-760:h-[58px] upto-760:w-[20px] pb-1 text-paper transition-[height] duration-150 ease-ink motion-reduce:transition-none",
+  // a volume of an opened box set (over spineUp/spineDown): a softer ink,
+  // and the box's lid lined across its top, as the series strip draws the
+  // box (not the accent: that's an ordered volume's)
+  boxedUp:
+    "border-ink-soft! bg-ink-soft! bg-[linear-gradient(to_bottom,transparent_5px,var(--paper)_5px_6.5px,transparent_6.5px)]!",
+  boxedDown:
+    "border-ink-soft! bg-[linear-gradient(to_bottom,transparent_5px,var(--ink-soft)_5px_6.5px,transparent_6.5px)]!",
   spineDown:
     "flex h-[58px] w-[22px] upto-760:h-[44px] upto-760:w-[20px] origin-bottom-left rotate-[4deg] flex-col items-center justify-end border-[1.5px] border-dashed border-ink-soft/45 bg-paper pb-1 text-muted transition-[rotate,height] duration-150 ease-ink group-hover:rotate-0 group-hover:text-ink motion-reduce:transition-none",
   // An edition's books (VIZBIG, Deluxe): thicker than a volume. Theirs stand
@@ -42,6 +49,10 @@ export const volumePickerStyles = {
   box: "tap group flex h-[80px] basis-full items-end upto-760:h-[64px] border-b-[3px] border-double border-line px-0.5 pb-0.5 focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-accent focus-visible:outline-dashed",
   boxSet:
     "flex h-[74px] w-full upto-760:h-[58px] items-center justify-between gap-3 border-[1.5px] border-line bg-ink px-4 text-paper shadow-ink transition-transform duration-150 ease-ink group-hover:-translate-y-0.5 motion-reduce:transition-none",
+  // a box set of theirs (over boxSet): the softer ink and lid every box
+  // set wears (an opened one's volumes, the series strip's box)
+  boxSetIsBox:
+    "border-ink-soft bg-ink-soft bg-[linear-gradient(to_bottom,transparent_5px,var(--paper)_5px_6.5px,transparent_6.5px)]",
   boxTitle:
     "font-brand text-[1.35rem] leading-none tracking-[0.03em] uppercase",
   boxNote: "text-[0.8rem] text-paper/75",

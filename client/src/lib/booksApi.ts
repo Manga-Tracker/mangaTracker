@@ -1,10 +1,11 @@
 // Reading and saving a series' books (lib/books.ts says what one is).
 import { apiFetch, getJson } from "./api";
-import type { NewBook, OwnedBook } from "./books";
+import { boxSetsBack, type NewBook, type OwnedBook } from "./books";
 import { asOwnedBook, type EditionBook, type EditionLine } from "./editions";
 import { ownedVolumes } from "./ownedVolumes";
 import { setVolumesOwned } from "./shelf";
 import { orOffline } from "./offline";
+import { waitingChanges } from "./offlineChanges";
 
 export const getBooks = async (mangaId: number, signal?: AbortSignal) =>
   (await getJson<{ books: OwnedBook[] }>(`/api/manga/${mangaId}/books`, signal))
@@ -60,6 +61,24 @@ export const addBooks = async (mangaId: number, books: NewBook[]) => {
   if (!res.ok) throw new Error(orOffline("Couldn't save the book"));
   return ((await res.json()) as { books?: OwnedBook[] }).books ?? [];
 };
+
+// box sets a change took off whole, recorded again by its Undo once that
+// change is saved (books.ts boxSetsBack): true when the volumes can be put
+// back. `settled`: the shelf's saves done (useOwnedVolumes)
+export const recordBoxSetsAgain = (
+  mangaId: number,
+  books: NewBook[],
+  settled: () => Promise<void>,
+) =>
+  boxSetsBack(books, {
+    settled,
+    record: (again) => addBooks(mangaId, again),
+    // the change taking them off still waits on this device: never sent
+    keptOffline: async () =>
+      (await waitingChanges()).some(
+        (change) => change.kind === "owned" && change.mangaId === mangaId,
+      ),
+  });
 
 // the book goes, with the volumes only it held; what's owned now comes back
 export const removeBook = async (mangaId: number, bookId: number) => {

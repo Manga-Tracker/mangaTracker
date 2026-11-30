@@ -201,7 +201,8 @@ export const importList = [
       for (const [id, fill] of fills)
         await mangaQueries.fillFromBackup(id, fill);
       // after the volumes: a book shows only where its volumes are owned
-      for (const [id, list] of books) await bookQueries.addBooks(id, list);
+      for (const [id, list] of books)
+        await bookQueries.addBooks(id, list, { imported: true });
       // what their books' ISBNs say, toward readers agreeing on them
       // (prices/readerBooks.ts); after the answer, never holding it up
       void noteImportedBooks(userId, books);

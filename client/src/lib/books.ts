@@ -21,6 +21,9 @@ export type OwnedBook = {
   // end from the server)
   lentTo?: string | null;
   lentOn?: string | null;
+  // when it was recorded ("2026-11-30T…"); null for one recorded before
+  // that was kept
+  createdAt?: string | null;
   // its edition as the app says it ("Definitive", "VIZBIG"), read from its
   // title by the server; missing for a single volume and on a new book
   label?: string | null;
@@ -60,6 +63,54 @@ const editionOf = (title: string, volumes: number[]): EditionKind =>
         ? "omnibus"
         : "single";
 
+// A book they had, to record again as it was: a box set taken off whole
+// is let go by the server (mangaQueries.ts dropEmptyBoxSets), so its Undo
+// sends it back, with what was paid and when it was first recorded
+export const recordedAgain = (book: OwnedBook): NewBook => ({
+  isbn13: book.isbn13,
+  edition: book.edition,
+  number: book.number,
+  title: book.title,
+  volumes: book.volumes,
+  paidCents: book.paidCents ?? null,
+  boughtOn: dayOf(book.boughtOn),
+  lentTo: book.lentTo ?? null,
+  lentOn: dayOf(book.lentOn),
+  createdAt: book.createdAt ?? null,
+});
+
+// An Undo putting back box sets a change took off whole (editionShelf.ts
+// boxSetsTakenOff): once the save that took them off is done (`settled`),
+// they're recorded again first, so their volumes come back as the box's.
+// True when the volumes can be put back: the boxes are recorded, or the
+// change never reached the server (`keptOffline`: kept on this device, so
+// the server never let the boxes go, and putting the volumes back cancels
+// it). False when the boxes are gone and couldn't be recorded: the volumes
+// stay off, rather than coming back as singles without their box and what
+// was paid for it
+export async function boxSetsBack(
+  books: NewBook[],
+  {
+    settled,
+    record,
+    keptOffline,
+  }: {
+    settled: () => Promise<void>;
+    // throws when the books weren't saved
+    record: (books: NewBook[]) => Promise<unknown>;
+    keptOffline: () => Promise<boolean>;
+  },
+): Promise<boolean> {
+  if (!books.length) return true;
+  await settled();
+  try {
+    await record(books);
+    return true;
+  } catch {
+    return keptOffline().catch(() => false);
+  }
+}
+
 // a book's number in its edition, when its title says: "…Deluxe Volume 2"
 export const bookNumberOf = (title: string): number | null => {
   const found = /(?:vol(?:ume)?\.?|book|#|omnibus)\s*(\d{1,3})\b/i.exec(title);
@@ -70,13 +121,22 @@ export const newBook = (
   title: string,
   volumes: number[],
   isbn13?: string | null,
+  // the scan said it's a set of books (server prices/stores/match.ts
+  // isSetOfBooks): a title like "Naruto #28-48" names no box, but is one
+  boxSet = false,
 ): NewBook => {
-  const edition = editionOf(title, volumes);
+  const edition = boxSet ? "boxset" : editionOf(title, volumes);
   return {
     isbn13: isbn13 && /^97[89]\d{10}$/.test(isbn13) ? isbn13 : null,
     edition,
-    // a single's number is its volume
-    number: edition === "single" ? (volumes[0] ?? null) : bookNumberOf(title),
+    // a single's number is its volume. A set's title numbers its volumes,
+    // not the set ("Naruto #28-48")
+    number:
+      edition === "single"
+        ? (volumes[0] ?? null)
+        : edition === "boxset"
+          ? null
+          : bookNumberOf(title),
     title: title.slice(0, 200) || null,
     volumes: [...new Set(volumes)].sort((a, b) => a - b),
   };
