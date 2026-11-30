@@ -141,17 +141,6 @@ export const detailsStyles = {
   // "● Lent to Sam · since Nov 3", under the name; a tap offers it back
   lentChip:
     "tap mt-1.5 inline-flex items-center gap-1.5 rounded-full border-[1.5px] border-[color-mix(in_srgb,var(--accent)_45%,transparent)] px-2.5 py-0.5 text-[0.78rem] font-semibold text-accent-ink hover:border-accent",
-  // the row's ⋮, and the menu it opens (a bottom sheet in the app)
-  bookMore:
-    "tap -mt-1.5 -mr-2 grid size-11 shrink-0 place-items-center rounded-full text-ink-soft hover:bg-accent-wash hover:text-ink",
-  bookMenu:
-    "absolute top-full right-0 z-30 mt-1 w-64 rounded-ink border-[2.5px] border-line bg-card p-1.5 shadow-[0_14px_30px_-14px_rgba(20,14,8,0.45)] animate-drop motion-reduce:animate-none",
-  bookMenuHead: "px-2.5 pt-1 pb-1.5 text-[0.82rem] font-semibold text-ink-soft",
-  bookMenuItem:
-    "tap flex min-h-11 w-full items-center gap-3 rounded-[2px] px-2.5 text-left font-medium text-ink hover:bg-accent-wash",
-  bookMenuDanger:
-    "tap flex min-h-11 w-full items-center gap-3 rounded-[2px] px-2.5 text-left font-medium text-accent-ink hover:bg-accent-wash",
-  bookMenuIcon: "grid size-5 shrink-0 place-items-center [&_svg]:size-5",
   // while selecting: the row's tick box, where its ⋮ was
   bookCheck: "mt-0.5 size-5 shrink-0 cursor-pointer accent-(--accent)",
   // under the row: what's typed in "paid" isn't an amount

@@ -48,11 +48,11 @@ export default function FollowBar({ code, name, following }: Props) {
       <p>
         {on ? (
           <>
-            <b>{name}</b> is in your Friends.
+            You follow <b>{name}</b>.
           </>
         ) : (
           <>
-            Follow <b>{name}</b> to keep this shelf in Friends.
+            Follow <b>{name}</b> to see their shelf in Following.
           </>
         )}
       </p>
@@ -67,14 +67,18 @@ export default function FollowBar({ code, name, following }: Props) {
         >
           {on ? "Following" : "Follow"}
         </button>
-        <button
-          type="button"
-          className="btn btn-ghost btn-sm"
-          onClick={block}
-          {...offlineLink(offline)}
-        >
-          Block
-        </button>
+        {/* followed, Block is in their row's ⋮ on Friends; here only for
+            a shelf they don't follow */}
+        {!on && (
+          <button
+            type="button"
+            className="btn btn-ghost btn-sm"
+            onClick={block}
+            {...offlineLink(offline)}
+          >
+            Block
+          </button>
+        )}
         {failed && (
           <span className="text-accent" role="alert">
             {failed}

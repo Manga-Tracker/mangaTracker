@@ -4,20 +4,14 @@
 // app the menu is a bottom sheet (index.css .app-sheet) and the dialogs are
 // Android's (.app-dialog); on the website, a small menu and the shelf's own
 // dialog look (pages/Home/DeleteManyModal.tsx)
-import { useEffect, useRef, useState, type ReactNode } from "react";
-import {
-  HandIcon,
-  MoreIcon,
-  ReturnIcon,
-  TrashIcon,
-} from "../../components/icons/Icons";
-import { useCloseOnBack } from "../../lib/closeOnBack";
-import { swallowClosingTap } from "../../lib/inApp";
+import { useEffect, useRef, useState } from "react";
+import { HandIcon, ReturnIcon, TrashIcon } from "../../components/icons/Icons";
+import { RowMenu } from "../../components/rowMenu/RowMenu";
 import { orOffline } from "../../lib/offline";
 import { homeStyles as dialog } from "../Home/styles";
 import { detailsStyles as styles } from "./styles";
 
-// ---------- the ⋮ menu ----------
+// ---------- the ⋮ menu (components/rowMenu/RowMenu.tsx) ----------
 
 export function BookMenu({
   name,
@@ -33,81 +27,32 @@ export function BookMenu({
   onBack: () => void;
   onRemove: () => void;
 }) {
-  const [open, setOpen] = useState(false);
-  const wrap = useRef<HTMLDivElement>(null);
-  useEffect(() => {
-    if (!open) return;
-    const away = (e: PointerEvent) => {
-      if (wrap.current?.contains(e.target as Node)) return;
-      swallowClosingTap(e.target);
-      setOpen(false);
-    };
-    document.addEventListener("pointerdown", away);
-    return () => document.removeEventListener("pointerdown", away);
-  }, [open]);
-  useCloseOnBack(open, () => setOpen(false));
-  const choose = (act: () => void) => () => {
-    setOpen(false);
-    act();
-  };
   return (
-    <div ref={wrap} className="relative">
-      <button
-        type="button"
-        className={styles.bookMore}
-        aria-label={`More for ${name}`}
-        aria-haspopup="true"
-        aria-expanded={open}
-        onClick={() => setOpen(!open)}
-      >
-        <MoreIcon className="size-5" />
-      </button>
-      {open && (
-        <ul className={`${styles.bookMenu} app-sheet`} aria-label={name}>
-          <li className={styles.bookMenuHead} aria-hidden>
-            {name}
-          </li>
-          {lentTo && (
-            <MenuItem icon={<ReturnIcon />} onClick={choose(onBack)}>
-              Got it back from {lentTo}
-            </MenuItem>
-          )}
-          <MenuItem icon={<HandIcon />} onClick={choose(onLend)}>
-            {lentTo ? "Lend to someone else…" : "Lend…"}
-          </MenuItem>
-          <MenuItem icon={<TrashIcon />} danger onClick={choose(onRemove)}>
-            Remove book
-          </MenuItem>
-        </ul>
-      )}
-    </div>
-  );
-}
-
-function MenuItem({
-  icon,
-  danger = false,
-  onClick,
-  children,
-}: {
-  icon: ReactNode;
-  danger?: boolean;
-  onClick: () => void;
-  children: ReactNode;
-}) {
-  return (
-    <li>
-      <button
-        type="button"
-        className={danger ? styles.bookMenuDanger : styles.bookMenuItem}
-        onClick={onClick}
-      >
-        <span className={styles.bookMenuIcon} aria-hidden>
-          {icon}
-        </span>
-        {children}
-      </button>
-    </li>
+    <RowMenu
+      name={name}
+      items={[
+        ...(lentTo
+          ? [
+              {
+                icon: <ReturnIcon />,
+                label: `Got it back from ${lentTo}`,
+                onClick: onBack,
+              },
+            ]
+          : []),
+        {
+          icon: <HandIcon />,
+          label: lentTo ? "Lend to someone else…" : "Lend…",
+          onClick: onLend,
+        },
+        {
+          icon: <TrashIcon />,
+          label: "Remove book",
+          danger: true,
+          onClick: onRemove,
+        },
+      ]}
+    />
   );
 }
 
