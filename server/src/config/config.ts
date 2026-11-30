@@ -118,6 +118,19 @@ const schema = z.object({
   // as its JSON text (Railway), or the path to its file (a local run)
   PLAY_INTEGRITY_KEY: optional,
   PLAY_INTEGRITY_KEY_FILE: optional,
+  // Google Play subscriptions (src/plan/googlePurchases.ts): the service
+  // account that may read our app's purchases (Play Console, Users and
+  // permissions), as its JSON text or the path to its file. Without
+  // either, the Play Integrity account above is used
+  GOOGLE_PLAY_KEY: optional,
+  GOOGLE_PLAY_KEY_FILE: optional,
+  // Google Play's notifications (Real-time developer notifications, pushed
+  // by Cloud Pub/Sub to /api/google/notifications?token=...): the secret in
+  // that push address, any long random string. Without it the address is
+  // off. GOOGLE_RTDN_SUBSCRIPTION, when set, is the one Pub/Sub
+  // subscription a push may come from (projects/<id>/subscriptions/<name>)
+  GOOGLE_RTDN_TOKEN: optional,
+  GOOGLE_RTDN_SUBSCRIPTION: optional,
 
   // Open Library allows 3 requests a second instead of 1 with a contact email
   EMAIL_FOR_OPEN_LIB: optional,

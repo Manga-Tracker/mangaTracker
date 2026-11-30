@@ -12,6 +12,8 @@ accountRouter.get("/", account.get);
 accountRouter.get("/plan", account.plan);
 // Collector bought or restored in the iPhone app: Apple's signed transaction
 accountRouter.post("/plan/apple", account.applePurchase);
+// the same in the Android app: Google Play's purchase token
+accountRouter.post("/plan/google", account.googlePurchase);
 // changing a set recovery email checks the password (accountController
 // update): those tries are as few as deleting's. Other saves (a name, the
 // sharing switches) aren't counted

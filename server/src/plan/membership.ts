@@ -9,7 +9,7 @@ export type Membership = {
   since: string;
   sinceKind: "collector" | "account";
   period: "year" | "month" | null;
-  // paid until (a Collector's), and whether Apple renews it then
+  // paid until (a Collector's), and whether the store renews it then
   until: string | null;
   renews: boolean | null;
   // books they were alerted about on a price drop, each counted once
@@ -35,6 +35,8 @@ export async function membershipFor(
       createdAt: true,
       collectorSince: true,
       appleProduct: true,
+      googleProduct: true,
+      googlePurchaseToken: true,
       planUntil: true,
       planRenews: true,
     },
@@ -52,6 +54,11 @@ export async function membershipFor(
     select: { item: true },
   });
   const books = new Set(sent.map((s) => dropIsbn(s.item)).filter(Boolean));
+  // the product paid for: Google Play's while they have a Play
+  // subscription, the App Store's otherwise
+  const product = user.googlePurchaseToken
+    ? user.googleProduct
+    : user.appleProduct;
   const paid = user.plan === "collector";
   const since =
     paid && user.collectorSince ? user.collectorSince : user.createdAt;
@@ -59,9 +66,9 @@ export async function membershipFor(
     since: since.toISOString(),
     sinceKind: paid && user.collectorSince ? "collector" : "account",
     period:
-      user.appleProduct === "collector.yearly"
+      product === "collector.yearly"
         ? "year"
-        : user.appleProduct === "collector.monthly"
+        : product === "collector.monthly"
           ? "month"
           : null,
     until: paid && user.planUntil ? user.planUntil.toISOString() : null,

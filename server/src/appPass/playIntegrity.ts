@@ -9,7 +9,7 @@ import config, { isProd } from "../config/config.js";
 // the app on Play (a release build's package, app.config.js); a local run
 // also takes a development build's own (".rn")
 export const PACKAGE = "xyz.mangatracker.app";
-const PACKAGES = isProd ? [PACKAGE] : [PACKAGE, `${PACKAGE}.rn`];
+export const PACKAGES = isProd ? [PACKAGE] : [PACKAGE, `${PACKAGE}.rn`];
 
 // what Google's decode answers, the parts we read
 export type IntegrityPayload = {

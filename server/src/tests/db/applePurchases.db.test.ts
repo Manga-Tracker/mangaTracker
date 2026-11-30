@@ -140,6 +140,25 @@ test("restored on another account, the subscription moves with the Apple ID", as
   });
 });
 
+test("an early member whose subscription moves to another account stays early", async () => {
+  const first = await reader("first");
+  await prisma.user.update({
+    where: { id: first.userId },
+    data: { plan: "early" },
+  });
+  await first.agent
+    .post("/api/account/plan/apple")
+    .send({ signedTransaction: signed(yearly()) })
+    .expect(200);
+  const second = await reader("second");
+  await second.agent
+    .post("/api/account/plan/apple")
+    .send({ signedTransaction: signed(yearly()) })
+    .expect(200);
+  const early = await prisma.user.findUnique({ where: { id: first.userId } });
+  expect(early).toMatchObject({ plan: "early", appleSubscription: null });
+});
+
 test("an early member who subscribes stays an early member", async () => {
   const { userId, agent } = await reader("early", "early");
   await agent

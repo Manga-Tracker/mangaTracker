@@ -103,9 +103,19 @@ async function setPlan(userId: number, plan: Paid, renews?: boolean) {
   const kept = known?.id === userId ? known.planUntil : null;
   const until = !plan.refunded && kept && kept > plan.until ? kept : plan.until;
   await prisma.$transaction([
+    // the account it moved from goes back to free, unless it's an early
+    // member: they keep that whatever happens to a subscription
+    prisma.user.updateMany({
+      where: {
+        appleSubscription: plan.subscription,
+        id: { not: userId },
+        plan: { not: "early" },
+      },
+      data: { plan: "free", planUntil: null },
+    }),
     prisma.user.updateMany({
       where: { appleSubscription: plan.subscription, id: { not: userId } },
-      data: { appleSubscription: null, plan: "free", planUntil: null },
+      data: { appleSubscription: null },
     }),
     prisma.user.update({
       where: { id: userId },

@@ -1,6 +1,7 @@
 // The account's own details: profile, optional recovery email, list sharing and
 // deleting it all. Plus the public view of a shared list.
 import { applePurchases } from "../plan/applePurchases.js";
+import { googlePurchases } from "../plan/googlePurchases.js";
 import { planFor, platformOf } from "../plan/plan.js";
 import { membershipFor } from "../plan/membership.js";
 import type { Request, Response } from "express";
@@ -101,8 +102,11 @@ const get = async (req: Request, res: Response) => {
   res.json(withNames(req.session.userId!, account));
 };
 
-// GET /plan  what their plan allows on the device asking (src/plan/)
+// GET /plan  what their plan allows on the device asking (src/plan/). A
+// Google Play plan about to end is checked with Google first, so a renewal
+// shows even when Google's notification hasn't come
 const plan = async (req: Request, res: Response) => {
+  await googlePurchases.refreshGoogle(req.session.userId!);
   const found = await planFor(req.session.userId!, platformOf(req));
   if (!found) return sendError(res, 404, "No account found.");
   res.json({ ...found, member: await membershipFor(req.session.userId!) });
@@ -122,6 +126,35 @@ const applePurchase = async (req: Request, res: Response) => {
     return sendError(res, 400, "That purchase couldn't be read.");
   const until = await applePurchases.applyPurchase(req.session.userId!, signed);
   if (!until) return sendError(res, 400, "Apple didn't confirm that purchase.");
+  res.json({
+    ...(await planFor(req.session.userId!, platformOf(req))),
+    member: await membershipFor(req.session.userId!),
+  });
+};
+
+// POST /plan/google {purchaseToken}  Collector bought or restored in the
+// Android app. Google is asked what the token is before the plan changes
+// (src/plan/googlePurchases.ts); then the plan as it is now
+const googlePurchase = async (req: Request, res: Response) => {
+  const token = (req.body as { purchaseToken?: unknown })?.purchaseToken;
+  if (typeof token !== "string" || token.length < 10 || token.length > 512)
+    return sendError(res, 400, "That purchase couldn't be read.");
+  let until: Date | null;
+  try {
+    until = await googlePurchases.applyGooglePurchase(
+      req.session.userId!,
+      token,
+    );
+  } catch (e) {
+    console.error("Google Play purchase", e);
+    return sendError(
+      res,
+      503,
+      "Google Play couldn't be reached. Try again in a minute.",
+    );
+  }
+  if (!until)
+    return sendError(res, 400, "Google didn't confirm that purchase.");
   res.json({
     ...(await planFor(req.session.userId!, platformOf(req))),
     member: await membershipFor(req.session.userId!),
@@ -403,6 +436,7 @@ const sharedYear = [
 
 export default {
   applePurchase,
+  googlePurchase,
   plan,
   get,
   update,

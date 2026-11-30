@@ -14,93 +14,102 @@ datasource db {
 // ---------- the shelf ----------
 
 model User {
-  id                 Int                @id @default(autoincrement())
-  username           String             @unique @db.VarChar(40)
+  id                  Int                @id @default(autoincrement())
+  username            String             @unique @db.VarChar(40)
   // when the account was made: a reader's reports of missing edition books
   // count only once it's a week old (util/shelf/editionReports.ts). Accounts
   // made before this was kept carry the day it was added
-  createdAt          DateTime           @default(now()) @map("created_at") @db.Timestamptz(6)
+  createdAt           DateTime           @default(now()) @map("created_at") @db.Timestamptz(6)
   // missing for an account made with Google, until they set one in Settings
-  password           String?
+  password            String?
   // the Google account they sign in with (Google's "sub"): never its email
   // or name, which aren't kept
-  googleId           String?            @unique @map("google_id") @db.VarChar(64)
+  googleId            String?            @unique @map("google_id") @db.VarChar(64)
   // the Apple account they sign in with (Apple's "sub" for this app)
-  appleId            String?            @unique @map("apple_id") @db.VarChar(64)
+  appleId             String?            @unique @map("apple_id") @db.VarChar(64)
   // display preferences: { background, theme }
-  prefs              Json               @default("{}")
+  prefs               Json               @default("{}")
   // what others see if they share their list; the username stays private.
   // One account each, in any mix of capitals: a unique index on
   // lower(display_name), made in raw SQL (migration
   // 20261230000000_confirmed_emails_unique_names), as Prisma can't say it
-  displayName        String?            @map("display_name") @db.VarChar(40)
-  avatar             String?            @db.VarChar(20)
+  displayName         String?            @map("display_name") @db.VarChar(40)
+  avatar              String?            @db.VarChar(20)
   // optional, given on signing up or in settings. The account's one email: a
   // password reset link is sent to it. Saved in lowercase, one account each
-  recoveryEmail      String?            @unique @map("recovery_email") @db.VarChar(254)
+  recoveryEmail       String?            @unique @map("recovery_email") @db.VarChar(254)
   // the link is a random code, and stays the same if sharing is switched off and on
-  shareEnabled       Boolean            @default(false) @map("share_enabled")
-  shareNotes         Boolean            @default(false) @map("share_notes")
+  shareEnabled        Boolean            @default(false) @map("share_enabled")
+  shareNotes          Boolean            @default(false) @map("share_notes")
   // on a shared shelf: their star ratings, and how far they've read. Shown
   // unless they switch them off
-  shareRatings       Boolean            @default(true) @map("share_ratings")
-  shareProgress      Boolean            @default(true) @map("share_progress")
-  shareCode          String?            @unique @map("share_code") @db.VarChar(16)
+  shareRatings        Boolean            @default(true) @map("share_ratings")
+  shareProgress       Boolean            @default(true) @map("share_progress")
+  shareCode           String?            @unique @map("share_code") @db.VarChar(16)
   // series on their shelf, kept right by a database trigger on manga
   // (migration 20261113000000_search_tracking); never written from code
-  mangaCount         Int                @default(0) @map("manga_count")
+  mangaCount          Int                @default(0) @map("manga_count")
   // The Collector tier (src/plan/planRules.ts). "free"; "collector", paid
   // for until planUntil; or "early", an account made before the tier
   // existed, which is never limited. scansUsed: barcodes they've scanned
-  plan               String             @default("free") @db.VarChar(12)
-  planUntil          DateTime?          @map("plan_until") @db.Timestamptz(6)
-  scansUsed          Int                @default(0) @map("scans_used")
+  plan                String             @default("free") @db.VarChar(12)
+  planUntil           DateTime?          @map("plan_until") @db.Timestamptz(6)
+  scansUsed           Int                @default(0) @map("scans_used")
   // the App Store subscription behind a Collector plan (its original
   // transaction ID): renewals and refunds Apple sends find the account by it
-  appleSubscription  String?            @unique @map("apple_subscription") @db.VarChar(64)
+  appleSubscription   String?            @unique @map("apple_subscription") @db.VarChar(64)
   // for the member card: when they first became a Collector, the product
-  // they pay for (collector.yearly or collector.monthly), and whether Apple
-  // will renew it (false once they cancel; the plan still runs to planUntil)
-  collectorSince     DateTime?          @map("collector_since") @db.Timestamptz(6)
-  appleProduct       String?            @map("apple_product") @db.VarChar(64)
-  planRenews         Boolean?           @map("plan_renews")
+  // they pay for (collector.yearly or collector.monthly), and whether the
+  // store will renew it (false once they cancel; the plan still runs to
+  // planUntil)
+  collectorSince      DateTime?          @map("collector_since") @db.Timestamptz(6)
+  appleProduct        String?            @map("apple_product") @db.VarChar(64)
+  planRenews          Boolean?           @map("plan_renews")
+  // the Google Play subscription behind a Collector plan
+  // (src/plan/googlePurchases.ts): its purchase token, which Google's
+  // notifications carry; the product it is (collector.yearly or
+  // collector.monthly, from its base plan); and when Google was last asked
+  // about it, so a plan near its end is checked at most once an hour
+  googlePurchaseToken String?            @unique @map("google_purchase_token") @db.VarChar(512)
+  googleProduct       String?            @map("google_product") @db.VarChar(64)
+  googleCheckedAt     DateTime?          @map("google_checked_at") @db.Timestamptz(6)
   // SerpApi searches their visits have spent (prices/spender.ts)
-  serpapiSearches    Int                @default(0) @map("serpapi_searches")
+  serpapiSearches     Int                @default(0) @map("serpapi_searches")
   // when they were last asked out loud about a volume they'd just finished
   // (reviews/reviews.ts askAboutFinishedVolume); it's asked rarely
-  rateAskedAt        DateTime?          @map("rate_asked_at") @db.Timestamptz(6)
-  manga              Manga[]
-  editionReports     EditionReport[]
-  reviews            VolumeReview[]
-  reviewFlags        ReviewFlag[]
-  importPicks        ImportPick[]
-  toBuy              ToBuy[]
-  bookVolumes        BookVolumeAnswer[]
-  isbnSightings      IsbnSighting[]
+  rateAskedAt         DateTime?          @map("rate_asked_at") @db.Timestamptz(6)
+  manga               Manga[]
+  editionReports      EditionReport[]
+  reviews             VolumeReview[]
+  reviewFlags         ReviewFlag[]
+  importPicks         ImportPick[]
+  toBuy               ToBuy[]
+  bookVolumes         BookVolumeAnswer[]
+  isbnSightings       IsbnSighting[]
   // a password reset link's token, as its hash (util/resetToken.ts)
-  reset_token        String?            @unique
-  reset_token_expiry BigInt? // in milliseconds
+  reset_token         String?            @unique
+  reset_token_expiry  BigInt? // in milliseconds
   // The weekly email (src/digest/). Asked for in settings, and only sent
   // once the address has been confirmed from a link mailed to it. emailCode
   // is the random code in that link and in every unsubscribe link; a new
   // address gets a new one. digestSentAt: when their last one went out
-  weeklyEmail        Boolean            @default(false) @map("weekly_email")
-  emailConfirmed     Boolean            @default(false) @map("email_confirmed")
-  emailCode          String?            @unique @map("email_code") @db.VarChar(40)
+  weeklyEmail         Boolean            @default(false) @map("weekly_email")
+  emailConfirmed      Boolean            @default(false) @map("email_confirmed")
+  emailCode           String?            @unique @map("email_code") @db.VarChar(40)
   // when the address was saved, or its confirm link last mailed: one left
   // unconfirmed for 48 hours can be taken by another account
   // (userQueries freeEmailFor)
-  emailAddedAt       DateTime?          @map("email_added_at") @db.Timestamptz(6)
-  digestSentAt       DateTime?          @map("digest_sent_at") @db.Timestamptz(6)
-  digestItems        DigestItem[]
-  pushSubscriptions  PushSubscription[]
-  shelfEvents        ShelfEvent[]
+  emailAddedAt        DateTime?          @map("email_added_at") @db.Timestamptz(6)
+  digestSentAt        DateTime?          @map("digest_sent_at") @db.Timestamptz(6)
+  digestItems         DigestItem[]
+  pushSubscriptions   PushSubscription[]
+  shelfEvents         ShelfEvent[]
   // shared shelves they follow, and who follows theirs (ShelfFollow)
-  following          ShelfFollow[]      @relation("follower")
-  followers          ShelfFollow[]      @relation("followed")
+  following           ShelfFollow[]      @relation("follower")
+  followers           ShelfFollow[]      @relation("followed")
   // readers they've blocked, and who has blocked them (UserBlock)
-  blocking           UserBlock[]        @relation("blocker")
-  blockedBy          UserBlock[]        @relation("blocked")
+  blocking            UserBlock[]        @relation("blocker")
+  blockedBy           UserBlock[]        @relation("blocked")
 
   @@map("users")
 }
