@@ -151,6 +151,8 @@ export default function VolumeCard({
 }) {
   const fromShelf = useFromShelf();
   const shown = novelParts(title);
+  // no store has it new, but a used copy is priced
+  const showsUsed = priceCents == null && hardToFindNew && usedCents != null;
   const inner = (
     <>
       <span className={holds ? styles.stack : "contents"}>
@@ -236,12 +238,17 @@ export default function VolumeCard({
         {shown.title}
       </span>
       {/* (a novel says so on its cover's band, not in words) */}
-      {subtitle && (
-        <span className={styles.cardMeta}>{novelParts(subtitle).title}</span>
-      )}
-      {priceCents == null && hardToFindNew && usedCents != null && (
+      {/* its note and its used price share one line: "See price · Used
+          from $3.40" */}
+      {(subtitle || showsUsed) && (
         <span className={styles.cardMeta}>
-          Used from <strong>{formatCents(usedCents)}</strong>
+          {subtitle && novelParts(subtitle).title}
+          {subtitle && showsUsed && " · "}
+          {showsUsed && (
+            <>
+              Used from <strong>{formatCents(usedCents!)}</strong>
+            </>
+          )}
         </span>
       )}
       {priceCents != null && (
