@@ -53,6 +53,10 @@ type ShelfState = {
     number: number | null,
     hiddenVolumes?: number[],
   ) => Promise<boolean>;
+  // what a series' page saved of what they own: the shelf shows it. Here
+  // it's asked for again, since what a series owns decides its release
+  // answer (fetchShelf works out which go stale); the app patches it in
+  saved: (id: number, owned: Pick<Manga, "volumesOwned" | "ownedList">) => void;
   // it's been deleted (or they have): gone at once, not after the next refresh
   remove: (ids: number | number[]) => void;
   // several deleted at once with the shelf's Select, all or none. Says
@@ -538,6 +542,8 @@ export const useShelf = create<ShelfState>()((set, get) => ({
       return false;
     }
   },
+
+  saved: () => void get().load(),
 
   // in one update however many: a Select can take a whole shelf
   remove: (ids) => {

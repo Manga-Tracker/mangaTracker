@@ -109,8 +109,12 @@ export async function keepOwnedChange(
   started: number[],
   ended: number[],
 ) {
-  const had = await changeOf(`${mangaId}:owned`).catch(() => undefined);
-  await keep(combinedOwned(had, mangaId, started, ended, Date.now()));
+  const key = `${mangaId}:owned`;
+  const had = await changeOf(key).catch(() => undefined);
+  const change = combinedOwned(had, mangaId, started, ended, Date.now());
+  // ticked back to where it started (an Undo): nothing's left to send
+  if (changesNothing(change)) await drop(key).catch(() => undefined);
+  else await keep(change);
   await recount();
   sendWhenBack();
 }

@@ -36,6 +36,8 @@ export function useOwnedVolumes({
   onSaved?: () => void;
 }) {
   const queues = useRef(new Map<number, Queue>());
+  // waiting for a manga's saves to be done (settled)
+  const waiting = useRef(new Map<number, (() => void)[]>());
 
   const save = async (mangaId: number) => {
     const queue = queues.current.get(mangaId);
@@ -64,12 +66,14 @@ export function useOwnedVolumes({
       }
     }
     queue.saving = false;
+    for (const done of waiting.current.get(mangaId) ?? []) done();
+    waiting.current.delete(mangaId);
     if (failed) {
       setManga((m) => (m?.id === mangaId ? { ...m, ...queue.saved } : m));
       onFailed();
     } else {
       // the shelf's cards say what they own too
-      void useShelf.getState().load();
+      useShelf.getState().saved(mangaId, queue.saved);
       onSaved?.();
     }
   };
@@ -97,5 +101,17 @@ export function useOwnedVolumes({
     toggle: (volume: number) => manga && change(toggleVolume(manga, volume)),
     // a slide across the shelf: everything they own now
     paint: (owned: number[]) => change(ownedVolumes(null, owned)),
+    // once every save waiting is done: an Undo that records a book again
+    // waits for the save that took it off
+    settled: () =>
+      new Promise<void>((resolve) => {
+        const queue = manga && queues.current.get(manga.id);
+        if (!manga || !queue || (!queue.saving && !queue.next))
+          return resolve();
+        waiting.current.set(manga.id, [
+          ...(waiting.current.get(manga.id) ?? []),
+          resolve,
+        ]);
+      }),
   };
 }

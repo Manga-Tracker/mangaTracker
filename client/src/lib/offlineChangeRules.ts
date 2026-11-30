@@ -66,9 +66,17 @@ const sameValue = (a: ChangeValue, b: ChangeValue) =>
     ? a.status === b.status && a.planned === b.planned
     : a === b;
 
-// a change with nothing in it: back where it started
+const sameVolumes = (a: number[], b: number[]) =>
+  a.length === b.length && a.every((v) => b.includes(v));
+
+// a change with nothing in it: back where it started. A shelf ticked back
+// to where it was (a box set tapped off, then its Undo) is dropped whole, so
+// nothing of it reaches the server: sent, the server would save the shelf
+// again over whatever happened to the box meanwhile
 export const changesNothing = (change: OfflineChange) =>
-  change.kind !== "owned" && sameValue(change.from, change.to);
+  change.kind === "owned"
+    ? sameVolumes(change.started, change.ended)
+    : sameValue(change.from, change.to);
 
 // in the order they were made, which is how the server applies them
 // (finishing a series takes it off To read, so the order matters)

@@ -4,6 +4,7 @@ import { getSeries } from "../../lib/prices";
 import type { Series, SeriesVolume } from "../../lib/types";
 import { buyNextOf, nextToGet, owns } from "../../lib/ownedVolumes";
 import { useNextFor } from "../../lib/prefs";
+import { keepWhenAnswered, recalled } from "../../lib/seriesMemory";
 
 // a volume we know the number of
 type NumberedVolume = SeriesVolume & { volume: number };
@@ -27,8 +28,9 @@ export function useBuyOptions(
   useEffect(() => {
     if (!name) return;
     const controller = new AbortController();
+    const keep = keepWhenAnswered("buy", name);
     getSeries(name, controller.signal)
-      .then((data) => setState({ name, data }))
+      .then((data) => setState({ name, data: keep(data) }))
       .catch((e) => {
         if ((e as Error).name !== "AbortError") setState({ name, data: null });
       });
@@ -38,12 +40,14 @@ export function useBuyOptions(
   // "Next for you": the volume after their furthest, or their first gap
   // when they've chosen that (Settings, Your shelf)
   const nextFor = useNextFor();
-  const loading = state.name !== name;
+  // asked for already this visit: what it said then, until it answers again
+  const remembered = name ? recalled<Series>("buy", name) : undefined;
+  const data = state.name === name ? state.data : (remembered ?? null);
+  const loading = state.name !== name && remembered === undefined;
   const volumes = loading
     ? []
-    : (state.data?.volumes.filter(
-        (v): v is NumberedVolume => v.volume != null,
-      ) ?? []);
+    : (data?.volumes.filter((v): v is NumberedVolume => v.volume != null) ??
+      []);
   // what's on sale now: a preorder isn't the newest out or next to buy
   const out = onSale(volumes);
   const latest = out.length
@@ -112,7 +116,7 @@ export function useBuyOptions(
     unlisted,
     // nothing on sale after the furthest they own (gaps or not)
     caughtUp: Boolean(latest && highest > 0 && !newerOut && unlisted == null),
-    seriesName: state.data?.info?.name ?? state.data?.name ?? name ?? "",
+    seriesName: data?.info?.name ?? data?.name ?? name ?? "",
   };
 }
 

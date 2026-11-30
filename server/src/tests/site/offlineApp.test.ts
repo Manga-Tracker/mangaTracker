@@ -175,3 +175,19 @@ test("a change taken back is nothing to send", () => {
   expect(changesNothing(rated)).toBe(false);
   expect(toSend(rated)).toEqual({ kind: "rating", mangaId: 7, from: 3, to: 5 });
 });
+
+test("a box set tapped off offline, then its Undo: nothing left to send", () => {
+  const all = Array.from({ length: 48 }, (_, i) => i + 1);
+  const firstBooks = all.slice(0, 27);
+  // vols. 28-48 off in one tap, then Undo puts them back
+  const tapped = combinedOwned(undefined, 7, all, firstBooks, 1);
+  expect(changesNothing(tapped)).toBe(false);
+  const undone = combinedOwned(tapped, 7, firstBooks, all, 2);
+  expect(changesNothing(undone)).toBe(true);
+  // the same volumes in another order are still where it started
+  const reordered = combinedOwned(undefined, 7, [1, 2, 3], [3, 1, 2], 1);
+  expect(changesNothing(reordered)).toBe(true);
+  // back to most of it, but not all: still a change
+  const notAll = combinedOwned(tapped, 7, firstBooks, all.slice(0, 47), 3);
+  expect(changesNothing(notAll)).toBe(false);
+});

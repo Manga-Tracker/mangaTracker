@@ -4,6 +4,11 @@ import request from "supertest";
 import { app } from "../../app.js";
 import userQueries from "../../models/userQueries.js";
 import { closeDb, emptyDb, prisma } from "./testDb.js";
+import {
+  changesNothing,
+  combinedOwned,
+  toSend,
+} from "../../../../client/src/lib/offlineChangeRules.js";
 
 beforeEach(emptyDb);
 afterAll(closeDb);
@@ -170,4 +175,32 @@ test("started reading offline: off To read and at chapter 1, never back", async 
   ]);
   now = await prisma.manga.findUniqueOrThrow({ where: { id: ahead.id } });
   expect(now.bookmark).toBe(40);
+});
+
+test("a box set tapped off offline and its Undo: the box is still theirs", async () => {
+  const { agent, id } = await reader("reader");
+  const all = Array.from({ length: 48 }, (_, i) => i + 1);
+  const manga = await series(id, { volumesOwned: 48, ownedList: [] });
+  const box = () =>
+    prisma.ownedBook.findMany({
+      where: { mangaId: manga.id, edition: "boxset" },
+    });
+  await prisma.ownedBook.create({
+    data: {
+      mangaId: manga.id,
+      edition: "boxset",
+      title: "Blue Box Box Set",
+      volumes: all.slice(27),
+    },
+  });
+  // on the phone, with no connection: the box tapped off (vols. 28-48),
+  // then its Undo. One change, back where it started: dropped, so the
+  // connection back sends nothing of it
+  const tapped = combinedOwned(undefined, manga.id, all, all.slice(0, 27), 1);
+  const undone = combinedOwned(tapped, manga.id, all.slice(0, 27), all, 2);
+  expect(changesNothing(undone)).toBe(true);
+  expect(await box()).toHaveLength(1);
+  // what was at stake: the tap sent on its own lets the box go for good
+  await send(agent, [toSend(tapped)]);
+  expect(await box()).toHaveLength(0);
 });

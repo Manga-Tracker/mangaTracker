@@ -5,6 +5,7 @@
 import { withCountry } from "./country";
 import { demoResponse, isDemo } from "./demo";
 import { isOffline, noteAnswer, offlineAnswer, orOffline } from "./offline";
+import { forgetSavedTo } from "./seriesMemory";
 import type { ApiError } from "./types";
 
 export const API_URL: string = import.meta.env.VITE_API_URL ?? "";
@@ -17,6 +18,11 @@ export function apiFetch(
   path: string,
   { body, headers, ...options }: FetchOptions = {},
 ) {
+  // a save: what series pages kept in memory of it is out of date, as it's
+  // sent and again once it's done (lib/seriesMemory.ts)
+  const method = (options.method ?? "GET").toUpperCase();
+  forgetSavedTo(path, method);
+  const done = () => forgetSavedTo(path, method);
   // the tour's practice account never touches the real server
   if (isDemo()) {
     return demoResponse(
@@ -27,7 +33,6 @@ export function apiFetch(
   }
   // No connection: a change can't go, and is told so at once. The few that
   // wait to be sent are kept before they get here (lib/offlineChanges.ts)
-  const method = (options.method ?? "GET").toUpperCase();
   if (method !== "GET" && isOffline()) return Promise.resolve(offlineAnswer());
   return fetch(`${API_URL}${path}`, {
     credentials: "include",
@@ -39,11 +44,13 @@ export function apiFetch(
     body: body !== undefined ? JSON.stringify(body) : undefined,
   }).then(
     (res) => {
+      done();
       // the copy the service worker kept, or a fresh answer (lib/offline.ts)
       noteAnswer(res);
       return res;
     },
     (e: unknown) => {
+      done();
       // never reached the server: said in words a reader can act on, still a
       // TypeError so the changes that wait (isNetworkError) know it
       if (e instanceof TypeError)
