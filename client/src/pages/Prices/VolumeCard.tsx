@@ -95,6 +95,7 @@ export default function VolumeCard({
   rating,
   hardToFindNew = false,
   usedCents = null,
+  labelled = false,
   offPercent,
   plainStandIn = false,
   titleOnCover = false,
@@ -129,6 +130,9 @@ export default function VolumeCard({
   // one
   hardToFindNew?: boolean;
   usedCents?: number | null;
+  // its price said as new or used ("$8.99 new", "$3.40 used"), the used
+  // one shown when no new price is known: a series page's cards
+  labelled?: boolean;
   // a deal: how much under its usual price, as a sticker on the cover
   offPercent?: number;
   // a book holding several volumes (Vinland Saga, Book 5 is vols 9 and 10):
@@ -151,8 +155,10 @@ export default function VolumeCard({
 }) {
   const fromShelf = useFromShelf();
   const shown = novelParts(title);
-  // no store has it new, but a used copy is priced
-  const showsUsed = priceCents == null && hardToFindNew && usedCents != null;
+  // no new price, but a used copy is priced: said in its place (a series
+  // page's cards, `labelled`, or a volume hard to find new)
+  const showsUsed =
+    priceCents == null && usedCents != null && (labelled || hardToFindNew);
   const inner = (
     <>
       <span className={holds ? styles.stack : "contents"}>
@@ -238,22 +244,26 @@ export default function VolumeCard({
         {shown.title}
       </span>
       {/* (a novel says so on its cover's band, not in words) */}
-      {/* its note and its used price share one line: "See price · Used
-          from $3.40" */}
-      {(subtitle || showsUsed) && (
-        <span className={styles.cardMeta}>
-          {subtitle && novelParts(subtitle).title}
-          {subtitle && showsUsed && " · "}
-          {showsUsed && (
-            <>
-              Used from <strong>{formatCents(usedCents!)}</strong>
-            </>
-          )}
+      {subtitle && (
+        <span className={styles.cardMeta}>{novelParts(subtitle).title}</span>
+      )}
+      {/* one price, said as what it is where the card is labelled: "$8.99
+          new", or "$3.40 used" when no new price is known */}
+      {showsUsed && (
+        <span className={styles.cardPrice}>
+          {formatCents(usedCents!)}{" "}
+          <span className={styles.cardPriceKind}>used</span>
         </span>
       )}
       {priceCents != null && (
         <span className={styles.cardPrice}>
           {formatCents(priceCents)}
+          {labelled && (
+            <>
+              {" "}
+              <span className={styles.cardPriceKind}>new</span>
+            </>
+          )}
           {wasCents != null && (
             // relative: the hidden word stays inside the sideways-scrolling row,
             // or it stretches the whole page on phones

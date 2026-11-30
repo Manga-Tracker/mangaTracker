@@ -41,11 +41,11 @@ export function cardsOf(volumes: SeriesVolume[]) {
 }
 
 // the last words under a card: its preorder date, or "See price" when we
-// have no price for it yet (opening it looks its prices up)
+// have no price for it yet, new or used (opening it looks its prices up)
 function priceNote(volume: SeriesVolume) {
   return (
     preorderText(volume.published) ??
-    (volume.knownPriceCents == null && "See price")
+    (volume.knownPriceCents == null && volume.usedCents == null && "See price")
   );
 }
 

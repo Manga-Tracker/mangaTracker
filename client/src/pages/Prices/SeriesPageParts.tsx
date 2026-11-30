@@ -38,6 +38,7 @@ export function SeriesVolumeCard({
           titleOnCover
           fullTitle={first.title}
           priceCents={first.knownPriceCents}
+          labelled
           subtitle={oneVolumeSubtitle(first)}
           mark={mark}
           markAs={markAs}
@@ -64,6 +65,7 @@ export function SeriesVolumeCard({
         volume={null}
         holds={{ from: first.volume, to: last.volume }}
         priceCents={first.knownPriceCents}
+        labelled
         subtitle={bookSubtitle(card)}
         mark={mark}
         lightNovel={lightNovel}

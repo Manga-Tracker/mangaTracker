@@ -282,6 +282,8 @@ export const pricesStyles = {
     "absolute -right-1.5 bottom-2 z-2 flex items-center gap-[0.2rem] border-[1.5px] border-line bg-card px-[0.35rem] pt-[0.2rem] pb-[0.14rem] font-mono text-[0.76rem] leading-none font-medium text-ink shadow-[2px_2px_0_var(--hard-shadow)] tabular-nums [&_svg]:size-3 [&_svg]:stroke-line [&_svg]:text-star",
   cardTitle: "line-clamp-2 text-[0.92rem] leading-[1.3] font-semibold",
   cardMeta: "text-[0.8rem] text-muted",
+  // "new" or "used" after a card's price, quieter than the price
+  cardPriceKind: "font-body text-[0.78rem] font-normal text-muted",
   cardPrice:
     "flex items-baseline gap-[0.4rem] font-mono text-[0.9rem] font-medium",
   cardWas: "text-[0.75rem] font-normal text-muted",
