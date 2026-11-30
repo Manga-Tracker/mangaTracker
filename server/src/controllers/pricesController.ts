@@ -708,7 +708,42 @@ const seriesSummary = [
   },
 ];
 
+// GET /known?isbns=a,b,c  each volume's known price: the cheapest new print
+// price from its latest check, the very one a series page's Buy next shows
+// (getKnownPrices). Saved prices only, never a lookup. For the app's
+// "Cheapest now for your shelf", so it and Buy next say the same price
+const known = [
+  query("isbns")
+    .customSanitizer((typed: unknown) =>
+      String(typed ?? "")
+        .split(",")
+        .map((isbn) => isbn.trim()),
+    )
+    .custom(
+      (isbns: string[]) =>
+        isbns.length >= 1 &&
+        // a whole shelf's next volumes in one ask (the app's KNOWN_AT_ONCE)
+        isbns.length <= 200 &&
+        isbns.every((isbn) => /^97[89]\d{10}$/.test(isbn)),
+    )
+    .withMessage("Which volumes?"),
+  rejectInvalid,
+  async (req: Request, res: Response) => {
+    const { isbns } = matchedData(req) as { isbns: string[] };
+    const prices = await priceQueries.getKnownPrices(
+      isbns,
+      countryOf(req.query.country),
+    );
+    res.json(
+      Object.fromEntries(
+        [...prices].map(([isbn, price]) => [isbn, price.priceCents]),
+      ),
+    );
+  },
+];
+
 export default {
+  known,
   seriesNear,
   stats,
   scan,

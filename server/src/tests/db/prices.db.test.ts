@@ -6,6 +6,8 @@ import priceQueries from "../../models/priceQueries.js";
 import { fetchProviders, freshForMs, groupOf } from "../../prices/service.js";
 import type { Offer, Provider } from "../../prices/types.js";
 import { closeDb, prisma } from "./testDb.js";
+import request from "supertest";
+import { app } from "../../app.js";
 
 // a test book of its own, removed before and after (its prices go with it)
 const ISBN = "9781999999993";
@@ -152,6 +154,36 @@ test("shelf and series prices read the prices now, across groups", async () => {
   );
   const known = (await priceQueries.getKnownPrices([ISBN])).get(ISBN);
   expect(known?.priceCents).toBe(1250);
+});
+
+test("the known-price route gives Buy next's price, by ISBN", async () => {
+  await priceQueries.saveCheck(
+    ISBN,
+    ["ebay"],
+    new Map([["ebay", [offer({ store: "eBay", priceCents: 1250 })]]]),
+  );
+  const res = await request(app).get(`/api/prices/known?isbns=${ISBN}`);
+  expect(res.status).toBe(200);
+  expect(res.body).toEqual({
+    [ISBN]: (await priceQueries.getKnownPrices([ISBN])).get(ISBN)!.priceCents,
+  });
+  // a volume with no saved price is left out; a bad list is turned away
+  const none = await request(app).get("/api/prices/known?isbns=9780000000002");
+  expect(none.body).toEqual({});
+  const bad = await request(app).get("/api/prices/known?isbns=123");
+  expect(bad.status).toBe(400);
+  // a big shelf's next volumes in one ask; past 200 is turned away
+  const many = (n: number) =>
+    Array.from(
+      { length: n },
+      (_, i) => `978000000${String(i).padStart(4, "0")}`,
+    ).join(",");
+  expect(
+    (await request(app).get(`/api/prices/known?isbns=${many(150)}`)).status,
+  ).toBe(200);
+  expect(
+    (await request(app).get(`/api/prices/known?isbns=${many(201)}`)).status,
+  ).toBe(400);
 });
 
 test("eBay's free API looks again after 3 days, every paid search after 20", () => {

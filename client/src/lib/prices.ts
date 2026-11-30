@@ -71,6 +71,15 @@ export const getSeries = (name: string, signal?: AbortSignal, strict = false) =>
     signal,
   );
 
+// each volume's known price in cents, by ISBN: the cheapest new print price
+// from its latest check, the very price a series page's Buy next shows.
+// Saved prices only; a volume with none is left out
+export const getKnownPrices = (isbns: string[], signal?: AbortSignal) =>
+  getJson<Record<string, number>>(
+    `/api/prices/known?${new URLSearchParams({ isbns: isbns.join(",") })}`,
+    signal,
+  );
+
 // every series we know, for the /series page. The last answer is kept ten
 // minutes (as long as the server keeps its own), so going Back to the list
 // draws it at once, at its full height: the browser puts the scroll back

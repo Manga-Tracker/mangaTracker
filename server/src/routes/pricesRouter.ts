@@ -20,6 +20,8 @@ pricesRouter.get("/highlights", perMinute(60), prices.highlights);
 // the About page's "volumes priced" count, worked out hourly
 pricesRouter.get("/stats", perMinute(60), prices.stats);
 pricesRouter.get("/deals", perMinute(60), prices.deals);
+// each volume's known price, as Buy next shows it (the app's shelf strip)
+pricesRouter.get("/known", perMinute(60), prices.known);
 pricesRouter.get(
   "/deals/shelf",
   requireSignIn,
