@@ -42,12 +42,19 @@ export default function ContactSection() {
         )}
       </div>
       <p className={styles.contactAddress}>{CONTACT_EMAIL}</p>
-      <NavLink to="/acknowledgements" className={styles.credits} viewTransition>
-        Acknowledgements
-      </NavLink>
-      <NavLink to="/privacy" className={styles.credits} viewTransition>
-        Privacy policy
-      </NavLink>
+      {/* the credits and the policy, side by side on one line */}
+      <div className="flex flex-row flex-wrap items-center justify-center gap-x-5 gap-y-1">
+        <NavLink
+          to="/acknowledgements"
+          className={styles.credits}
+          viewTransition
+        >
+          Acknowledgements
+        </NavLink>
+        <NavLink to="/privacy" className={styles.credits} viewTransition>
+          Privacy policy
+        </NavLink>
+      </div>
     </section>
   );
 }
