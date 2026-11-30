@@ -8,7 +8,7 @@
 // and every series search (Prices, the import's match box, a scan's edit).
 
 // said over guesses, wherever a search shows them
-export const DID_YOU_MEAN = "Nothing by that name. Did you mean one of these?";
+export const DID_YOU_MEAN = "Did you mean one of these?";
 
 const wordsOf = (text: string) =>
   text
