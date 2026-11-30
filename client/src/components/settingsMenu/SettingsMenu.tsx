@@ -15,6 +15,7 @@ import {
   SettingsIcon,
   ShareIcon,
   SignOutIcon,
+  BookStackIcon,
   StarIcon,
   LinkIcon,
   SunIcon,
@@ -264,7 +265,7 @@ export default function SettingsMenu({ isSignedIn, onLogOut }: Props) {
               {hasYear && (
                 <li>
                   <NavLink to="/year" className={item} viewTransition>
-                    <StarIcon />
+                    <BookStackIcon />
                     Your year in manga
                   </NavLink>
                 </li>
@@ -272,7 +273,7 @@ export default function SettingsMenu({ isSignedIn, onLogOut }: Props) {
               <li>
                 <NavLink to="/friends" className={item} viewTransition>
                   <LinkIcon />
-                  Friends
+                  Following
                 </NavLink>
               </li>
               {/* laptops have this one on the shelf */}

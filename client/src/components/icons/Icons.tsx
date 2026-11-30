@@ -44,6 +44,25 @@ export const SettingsIcon = (props: IconProps) => (
   </svg>
 );
 
+// a gear: settings, where sliders (SettingsIcon) would read as a filter
+export const GearIcon = (props: IconProps) => (
+  <svg {...base} {...props}>
+    <circle cx="12" cy="12" r="3" />
+    <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06A1.65 1.65 0 0 0 4.68 15a1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06A1.65 1.65 0 0 0 9 4.68a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06A1.65 1.65 0 0 0 19.4 9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z" />
+  </svg>
+);
+
+// your year in manga: a stack of three books, a bookmark standing out of
+// the top one
+export const BookStackIcon = (props: IconProps) => (
+  <svg {...base} {...props}>
+    <rect x="2.5" y="17" width="19" height="4" rx="1" />
+    <rect x="4.5" y="13" width="15" height="4" rx="1" />
+    <rect x="3.5" y="9" width="13" height="4" rx="1" />
+    <path d="M11 9V3l1.75 1.5L14.5 3v6" />
+  </svg>
+);
+
 export const CheckIcon = (props: IconProps) => (
   <svg {...base} {...props}>
     <path d="m5 12.5 4.5 4.5L19 7.5" />
