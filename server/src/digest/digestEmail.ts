@@ -261,11 +261,31 @@ function unsubscribeHeaders(code: string): Record<string, string> | undefined {
   };
 }
 
-// "Start your weekly email": sent when an address is added (the weekly
-// email is on from then), when it's switched on, and again when the address
-// changes. Nothing weekly goes out until its button is pressed: that press
-// is their yes
-export function confirmMail(reader: { username: string; code: string }): Mail {
+// a confirm email's link written out (for a button that won't press), and a
+// quiet note under a dashed line
+const linkAndNote = (url: string, note: string) =>
+  `              <p style="margin:18px 0 6px 0; ${FONT} font-size:13px; line-height:1.5; color:${FAINT};">Button not working? Copy this into your browser:</p>
+              <p style="margin:0 0 20px 0; font-family:'Courier New', Courier, monospace; font-size:13px; line-height:1.5; word-break:break-all;"><a href="${url}" target="_blank" style="color:${RED}; text-decoration:underline;">${url}</a></p>
+              <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0">
+                <tr>
+                  <td style="border-top:1px dashed #d6ccb7; padding-top:16px; ${FONT} font-size:14px; line-height:1.55; color:${SOFT};">
+                    ${note}
+                  </td>
+                </tr>
+              </table>`;
+
+// The confirm link of an address. With the weekly email on: "Start your
+// weekly email", sent when an address is added (the weekly email is on from
+// then), when it's switched on, and again when the address changes. Nothing
+// weekly goes out until its button is pressed: that press is their yes.
+// With it off: "Confirm your email", for an address changed or sent again,
+// as an address only counts (signing in with it, reset links) once confirmed
+export function confirmMail(reader: {
+  username: string;
+  code: string;
+  weekly?: boolean;
+}): Mail {
+  if (reader.weekly === false) return addressMail(reader);
   const url = `${site()}/email/confirm/${reader.code}`;
   const subject = "Start your weekly email from Manga Tracker";
   const card = [
@@ -274,15 +294,10 @@ export function confirmMail(reader: { username: string; code: string }): Mail {
       `Hi ${esc(reader.username)}, once a week we can email you what's new for your shelf: volumes out, release days coming up, and price drops on your To buy list. Press the button to start it.`,
     ),
     button("Start my weekly email", url),
-    `              <p style="margin:18px 0 6px 0; ${FONT} font-size:13px; line-height:1.5; color:${FAINT};">Button not working? Copy this into your browser:</p>
-              <p style="margin:0 0 20px 0; font-family:'Courier New', Courier, monospace; font-size:13px; line-height:1.5; word-break:break-all;"><a href="${url}" target="_blank" style="color:${RED}; text-decoration:underline;">${url}</a></p>
-              <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0">
-                <tr>
-                  <td style="border-top:1px dashed #d6ccb7; padding-top:16px; ${FONT} font-size:14px; line-height:1.55; color:${SOFT};">
-                    Not interested? Ignore this email and nothing more will come. You can switch it off any time in Settings.
-                  </td>
-                </tr>
-              </table>`,
+    linkAndNote(
+      url,
+      "Not interested? Ignore this email and nothing more will come. You can switch it off any time in Settings.",
+    ),
   ].join("\n");
   const footer = `              Sent by Manga Tracker, mangatracker.xyz.`;
   return {
@@ -299,6 +314,34 @@ export function confirmMail(reader: { username: string; code: string }): Mail {
       url,
       "",
       "Not interested? Ignore this email and nothing more will come. You can switch it off any time in Settings.",
+    ].join("\n"),
+  };
+}
+
+// "Confirm your email": the confirm link of an address with the weekly email
+// off. Pressed, they can sign in with it and get reset links at it
+function addressMail(reader: { username: string; code: string }): Mail {
+  const url = `${site()}/email/confirm/${reader.code}`;
+  const subject = "Confirm your email for Manga Tracker";
+  const note = "Didn't add this email? Ignore this and nothing more will come.";
+  const card = [
+    heading("Is this your email?"),
+    paragraph(
+      `Hi ${esc(reader.username)}, press the button to confirm this email is yours. Then you can sign in with it, and get a link here if you forget your password.`,
+    ),
+    button("Confirm my email", url),
+    linkAndNote(url, note),
+  ].join("\n");
+  const footer = `              Sent by Manga Tracker, mangatracker.xyz.`;
+  return {
+    subject,
+    html: page(subject, "One press confirms it.", card, footer),
+    text: [
+      `Hi ${reader.username}, confirm this email is yours. Then you can sign in with it, and get a link here if you forget your password.`,
+      "Open this link to confirm it:",
+      url,
+      "",
+      note,
     ].join("\n"),
   };
 }

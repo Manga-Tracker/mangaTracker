@@ -16,28 +16,48 @@ import { validShareTop } from "../util/shelf/shareTop.js";
 import { newResetToken } from "../util/resetToken.js";
 import { EMAIL_TAKEN, emailField } from "../util/email/emailField.js";
 import sendResetPasswordEmail from "../util/email/sendResetPasswordEmail.js";
-import { mailConfirmLink } from "../digest/digestSender.js";
+import { mailAddressConfirm } from "../digest/digestSender.js";
 import { googleSignIn } from "../auth/googleSignIn.js";
 import bcrypt from "bcryptjs";
 
-const credentials = [
-  body("username")
-    .exists({ values: "falsy" })
-    .withMessage("I need your name to let you in, come on you know that!")
-    .bail()
-    // one name, as text: not a list or an object
-    .isString()
-    .withMessage("Usernames are letters and numbers only.")
-    .bail()
-    .trim()
-    .notEmpty()
-    .withMessage("I need your name to let you in, come on you know that!")
+// a name typed in: there, and one piece of text (not a list or an object)
+const nameGiven = body("username")
+  .exists({ values: "falsy" })
+  .withMessage("I need your name to let you in, come on you know that!")
+  .bail()
+  .isString()
+  .withMessage("Usernames are letters and numbers only.")
+  .bail()
+  .trim()
+  .notEmpty()
+  .withMessage("I need your name to let you in, come on you know that!");
+
+// what a username may be (anything with an @ is an email, never a username)
+const usernameRule = (chain: ReturnType<typeof body>) =>
+  chain
     .isAlphanumeric()
     .withMessage("Usernames are letters and numbers only.")
     // one message a box: "a!" is only told about the letters
     .bail()
     .isLength({ min: 4, max: 40 })
-    .withMessage("Usernames need 4 to 40 letters or numbers."),
+    .withMessage("Usernames need 4 to 40 letters or numbers.");
+
+const hasAt = (name: unknown) => typeof name === "string" && name.includes("@");
+
+// signing up: a username
+const newUsername = [nameGiven, usernameRule(body("username"))];
+
+// signing in: a username, or the account's confirmed email instead
+const usernameOrEmail = [
+  nameGiven,
+  usernameRule(body("username").if((name: unknown) => !hasAt(name))),
+  body("username")
+    .if(hasAt)
+    .isLength({ max: 254 })
+    .withMessage("That email is too long."),
+];
+
+const password = [
   body("password")
     .exists({ values: "falsy" })
     .withMessage("Alright, don't forget your secret code. Spill the beans now!")
@@ -71,7 +91,8 @@ const startSession = (req: Request, userId: number) =>
   );
 
 const login = [
-  ...credentials,
+  ...usernameOrEmail,
+  ...password,
   oldPassword,
   rejectInvalid,
   async (req: Request, res: Response) => {
@@ -111,14 +132,23 @@ const notReserved = body("username")
 const optionalEmail = emailField("email").optional({ values: "falsy" });
 
 const signup = [
-  ...credentials,
+  ...newUsername,
+  ...password,
   notReserved,
   newPassword,
   optionalEmail,
   rejectInvalid,
   async (req: Request, res: Response) => {
     const { username, password, email } = matchedData(req);
-    if (email && (await userQueries.getUserByEmail(email))) {
+    // the username first: a sign-up refused for it never takes an email
+    // from anyone (freeEmailFor lets go of one left unconfirmed)
+    if (await userQueries.usernameTaken(username)) {
+      res
+        .status(409)
+        .json({ error: [{ msg: "That username is taken, try another <3" }] });
+      return;
+    }
+    if (email && !(await userQueries.freeEmailFor(email, null))) {
       res.status(409).json({ error: [{ msg: EMAIL_TAKEN }] });
       return;
     }
@@ -130,9 +160,9 @@ const signup = [
       return;
     }
     await startSession(req, userId);
-    // with an address, its confirm link for the weekly email: not waited
-    // for, so a slow mail never holds up the new account
-    if (email) void mailConfirmLink(userId);
+    // with an address, its confirm link: not waited for, so a slow mail
+    // never holds up the new account
+    if (email) void mailAddressConfirm(userId);
     res.sendStatus(201);
   },
 ];
@@ -293,7 +323,9 @@ const initiateResetPassword = [
   rejectInvalid,
   async (req: Request, res: Response, next: NextFunction) => {
     const { email } = matchedData(req);
-    const user = await userQueries.getUserByEmail(email);
+    // only an address confirmed as theirs: an unconfirmed one may be a typo
+    // of someone else's
+    const user = await userQueries.getConfirmedUserByEmail(email);
     if (user) {
       const token = newResetToken();
       await userQueries.fillToken(token, user.id);

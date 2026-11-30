@@ -1,4 +1,4 @@
-import type { RequestHandler } from "express";
+import type { Request, RequestHandler } from "express";
 import { clientIp } from "../util/clientIp.js";
 
 // tiny per-visitor limiter so one client can't burn through the free API
@@ -8,21 +8,25 @@ import { clientIp } from "../util/clientIp.js";
 // so typos don't lock anyone out). Without it every request counts.
 // `refuse`: how to say no; a JSON 429 unless given (a page the browser was
 // sent to, such as Apple's return, says it with a redirect)
+// `keyOf`: whose count a request is; the visitor's address unless given (a
+// signed-in route can count by account instead)
 export function rateLimit({
   max,
   windowMs,
   counts,
   refuse,
+  keyOf = clientIp,
 }: {
   max: number;
   windowMs: number;
   counts?: (status: number, locals: Record<string, unknown>) => boolean;
   refuse?: RequestHandler;
+  keyOf?: (req: Request) => string;
 }): RequestHandler {
   const hits = new Map<string, number[]>();
   return (req, res, next) => {
     const now = Date.now();
-    const key = clientIp(req);
+    const key = keyOf(req);
     const recent = (hits.get(key) ?? []).filter((t) => now - t < windowMs);
     if (recent.length >= max) {
       res.set("Retry-After", String(Math.ceil(windowMs / 1000)));

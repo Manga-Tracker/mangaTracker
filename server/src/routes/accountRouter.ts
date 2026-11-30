@@ -49,6 +49,14 @@ accountRouter.post(
   account.weeklyEmail,
 );
 
+// the confirm link of their address, mailed again: counted as the weekly
+// email's switch is, enough for a slow inbox, not for filling one
+accountRouter.post(
+  "/email/resend",
+  rateLimit({ max: isProd ? 6 : 200, windowMs: 60 * 60_000 }),
+  account.resendConfirm,
+);
+
 // The links in our emails: no sign-in, the code in the link says whose.
 // The codes are 24 random bytes, so the limits are only against hammering,
 // never guessing. Unsubscribing's is loose: Gmail's and Yahoo's one-click

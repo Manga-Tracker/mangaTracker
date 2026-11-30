@@ -30,7 +30,7 @@ export default function SignInPage() {
     const password = passRef.current?.value ?? "";
 
     if (!username || !password) {
-      setError("Username and password are required.");
+      setError("Enter your username or email, and your password.");
       return;
     }
 
@@ -111,7 +111,7 @@ export default function SignInPage() {
             noValidate
           >
             <div className={styles.field}>
-              <label htmlFor="username">Username</label>
+              <label htmlFor="username">Username or email</label>
               <input
                 className={styles.input}
                 id="username"

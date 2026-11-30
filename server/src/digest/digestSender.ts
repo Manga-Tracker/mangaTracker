@@ -23,30 +23,45 @@ const FIRST_HOUR_UTC = 14;
 
 const send = (to: string, mail: Mail) => sendEmail({ from: FROM, to, ...mail });
 
-const sendConfirmMail = (reader: {
-  to: string;
+type ConfirmReader = {
   username: string;
-  code: string;
-}) => send(reader.to, confirmMail(reader));
+  recoveryEmail: string | null;
+  emailCode: string | null;
+  emailConfirmed: boolean;
+  weeklyEmail: boolean;
+};
 
-// Switches the weekly email on for an account and mails its confirm link,
-// if its address still needs one (sign-up with an address, and Settings).
-// False when the mail didn't go: the setting is saved either way, and the
-// page can say the link wasn't sent, so nobody waits for it
-export async function mailConfirmLink(userId: number) {
-  const user = await userQueries.setWeeklyEmail(userId, true);
+// Mails the account's confirm link, if its address still needs one. False
+// when the mail didn't go, so the page can say the link wasn't sent and
+// nobody waits for it
+function sendConfirmLink(user: ConfirmReader | null) {
   if (!user?.recoveryEmail || !user.emailCode || user.emailConfirmed)
-    return true;
-  return sendConfirmMail({
-    to: user.recoveryEmail,
+    return Promise.resolve(true);
+  const mail = confirmMail({
     username: user.username,
     code: user.emailCode,
-  })
+    weekly: user.weeklyEmail,
+  });
+  return send(user.recoveryEmail, mail)
     .then(() => true)
     .catch((e: Error) => {
       console.error("confirm email failed:", e.message);
       return false;
     });
+}
+
+// Switches the weekly email on for an account and mails its confirm link,
+// if its address still needs one (the weekly email's switch in Settings).
+// The setting is saved even when the mail fails
+export async function mailConfirmLink(userId: number) {
+  return sendConfirmLink(await userQueries.setWeeklyEmail(userId, true));
+}
+
+// Mails the confirm link of a new address, leaving the weekly email as it
+// is: sign-up, an address saved in Settings, and "send it again". An
+// address only counts (signing in with it, reset links) once confirmed
+export async function mailAddressConfirm(userId: number) {
+  return sendConfirmLink(await userQueries.confirmLinkFor(userId));
 }
 
 export const digestSwitchOn = () =>

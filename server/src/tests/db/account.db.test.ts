@@ -5,6 +5,10 @@ import request from "supertest";
 import { app } from "../../app.js";
 import userQueries from "../../models/userQueries.js";
 import { closeDb, emptyDb, prisma } from "./testDb.js";
+import transporter from "../../config/smtp.js";
+
+// a new address is mailed its confirm link: kept here, never really sent
+(transporter as { sendMail: unknown }).sendMail = async () => {};
 
 beforeEach(emptyDb);
 afterAll(closeDb);

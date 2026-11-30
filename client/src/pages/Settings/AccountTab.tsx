@@ -5,7 +5,12 @@
 import type { OwnedBook } from "../../lib/books";
 import { useState, type FormEvent } from "react";
 import { useNavigate } from "react-router";
-import { deleteAccount, shelfToCsv, type Account } from "../../lib/account";
+import {
+  deleteAccount,
+  resendConfirmLink,
+  shelfToCsv,
+  type Account,
+} from "../../lib/account";
 import { apiFetch, getJson } from "../../lib/api";
 import type { Manga } from "../../lib/types";
 import { useAccount } from "../../store/account";
@@ -49,7 +54,14 @@ export function AccountTab({ account }: { account: Account }) {
         ...(needsPassword ? { currentPassword: emailPassword } : {}),
       });
       setEmailPassword("");
-      setEmailNote({ text: email.trim() ? "Saved." : "Removed." });
+      const saved = useAccount.getState().account;
+      setEmailNote({
+        text: !email.trim()
+          ? "Removed."
+          : saved?.emailConfirmed
+            ? "Saved."
+            : "Saved. Check your inbox to confirm it.",
+      });
       // a new address with the weekly email on: its confirm link didn't go
       if (useAccount.getState().account?.confirmNotSent)
         setEmailNote({ text: LINK_NOT_SENT, failed: true });
@@ -57,6 +69,20 @@ export function AccountTab({ account }: { account: Account }) {
       setEmailNote({ text: (error as Error).message, failed: true });
     }
   };
+
+  // its confirm link, again
+  const [resent, setResent] = useState(false);
+  const resend = async () => {
+    setEmailNote(null);
+    try {
+      await resendConfirmLink();
+      setResent(true);
+    } catch (error) {
+      setEmailNote({ text: (error as Error).message, failed: true });
+    }
+  };
+  const waitingToConfirm =
+    Boolean(account.recoveryEmail) && !account.emailConfirmed;
 
   const exportList = async () => {
     setExportFailed(false);
@@ -132,8 +158,27 @@ export function AccountTab({ account }: { account: Account }) {
             onChange={(e) => setEmail(e.target.value)}
           />
           <p className={styles.body}>
-            For password resets and the weekly email (Settings, New releases).
+            For signing in, password resets and the weekly email. It counts once
+            you confirm it from the link we email you.
           </p>
+          {waitingToConfirm && (
+            <div className={styles.actions}>
+              <span className={styles.failed}>
+                {resent
+                  ? "Sent. Check your inbox."
+                  : "Waiting for you to confirm it."}
+              </span>
+              {!resent && (
+                <button
+                  type="button"
+                  className="btn btn-ghost btn-sm"
+                  onClick={resend}
+                >
+                  Send again
+                </button>
+              )}
+            </div>
+          )}
           {needsPassword && (
             <>
               <label htmlFor="email-password">

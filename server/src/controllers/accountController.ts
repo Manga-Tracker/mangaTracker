@@ -14,7 +14,8 @@ import priceQueries, {
   type Country,
 } from "../models/priceQueries.js";
 import userQueries, { type AccountPatch } from "../models/userQueries.js";
-import { mailConfirmLink } from "../digest/digestSender.js";
+import { mailAddressConfirm, mailConfirmLink } from "../digest/digestSender.js";
+import { Prisma } from "../../generated/prisma/client.js";
 import { googleSignIn } from "../auth/googleSignIn.js";
 import { newPassword } from "./authController.js";
 import { AVATARS } from "../util/shelf/avatars.js";
@@ -38,6 +39,23 @@ const withNames = <T>(userId: number, account: T) => ({
   defaultName: defaultReaderName(userId),
   nameIdeas: READER_NAMES,
 });
+
+// a chosen name another reader shows as already (userQueries nameTaken)
+export const NAME_TAKEN = "That name is taken. Try another.";
+
+// a save another account beat to the same name or address a moment ago:
+// the database's one-each rule (P2002) turned it away
+// which one another account took in the moment before this save: its name
+// or its email, from the index the clash was on. Null for anything else
+const takenJustNow = (e: unknown): "name" | "email" | null => {
+  if (!(e instanceof Prisma.PrismaClientKnownRequestError)) return null;
+  if (e.code !== "P2002") return null;
+  const on = JSON.stringify(e.meta ?? {});
+  if (on.includes("display_name")) return "name";
+  if (on.includes("recovery_email") || on.includes("recoveryEmail"))
+    return "email";
+  return null;
+};
 
 // What the catalog adds about each shared series' volumes, in the shelf's
 // order. A series they're collecting in another edition (deluxe, 3-in-1) is
@@ -147,12 +165,12 @@ const update = [
     }
     // a blank name is no name
     if (data.displayName === "") data.displayName = null;
-    // an email belongs to one account
-    if (data.recoveryEmail) {
-      const owner = await userQueries.getUserByEmail(data.recoveryEmail);
-      if (owner && owner.id !== req.session.userId)
-        return sendError(res, 409, EMAIL_TAKEN);
-    }
+    // a name shows as one reader only
+    if (
+      data.displayName &&
+      (await userQueries.nameTaken(data.displayName, req.session.userId!))
+    )
+      return sendError(res, 409, NAME_TAKEN);
     // the address before, so saving the same one again mails nothing
     const before =
       data.recoveryEmail !== undefined
@@ -175,14 +193,30 @@ const update = [
       );
       if (!right) return sendError(res, 403, "That password isn't right.");
     }
-    const saved = await userQueries.updateAccount(req.session.userId!, data);
-    // a new address with the weekly email on: it's asked to confirm again
+    // an email belongs to one account (one left unconfirmed too long is
+    // let go: userQueries freeEmailFor). Asked last, once every other check
+    // has passed, so a save that's refused never takes it from anyone
+    if (
+      data.recoveryEmail &&
+      !(await userQueries.freeEmailFor(data.recoveryEmail, req.session.userId!))
+    )
+      return sendError(res, 409, EMAIL_TAKEN);
+    let saved;
+    try {
+      saved = await userQueries.updateAccount(req.session.userId!, data);
+    } catch (e) {
+      const taken = takenJustNow(e);
+      if (!taken) throw e;
+      return sendError(res, 409, taken === "name" ? NAME_TAKEN : EMAIL_TAKEN);
+    }
+    // a new address is asked to confirm, whether or not the weekly email
+    // is on: it only counts once confirmed
     const newAddress =
       Boolean(data.recoveryEmail) &&
       data.recoveryEmail !== before?.recoveryEmail;
     const mailed =
-      newAddress && saved.weeklyEmail && !saved.emailConfirmed
-        ? await mailConfirmLink(req.session.userId!)
+      newAddress && !saved.emailConfirmed
+        ? await mailAddressConfirm(req.session.userId!)
         : true;
     res.json({
       ...withNames(req.session.userId!, saved),
@@ -211,6 +245,24 @@ const weeklyEmail = [
     });
   },
 ];
+
+// POST /email/resend  their address's confirm link, mailed again. The 48
+// hours it's kept for them while unconfirmed start over (userQueries
+// freeEmailFor)
+const resendConfirm = async (req: Request, res: Response) => {
+  const userId = req.session.userId!;
+  const account = await userQueries.getAccount(userId);
+  if (!account) return sendError(res, 404, "No account found.");
+  if (!account.recoveryEmail)
+    return sendError(res, 400, "Save an email first.");
+  if (account.emailConfirmed)
+    return sendError(res, 400, "Your email is confirmed already.");
+  // (the 48 hours an unconfirmed address is held run from when it was
+  // saved, not from this: sending again never holds it longer)
+  if (!(await mailAddressConfirm(userId)))
+    return sendError(res, 502, "The email didn't send. Try again in a bit.");
+  res.sendStatus(204);
+};
 
 // The links in our emails, pressed by someone who may not be signed in: the
 // code in the link is all that says whose it is. 404 for a code nobody has
@@ -360,6 +412,7 @@ export default {
   shared,
   sharedYear,
   weeklyEmail,
+  resendConfirm,
   confirmEmail,
   unsubscribe,
 };

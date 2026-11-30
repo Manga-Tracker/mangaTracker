@@ -6,6 +6,11 @@ import { Prisma } from "../../generated/prisma/client.js";
 import type { ReleaseSettings } from "../util/releases/releaseStatus.js";
 import { hashOfResetToken, RESET_LINK_MINUTES } from "../util/resetToken.js";
 import { isReservedName } from "../util/reservedNames.js";
+import {
+  defaultReaderName,
+  idsWithDefaultName,
+  looksLikeStandIn,
+} from "../util/shelf/readerNames.js";
 
 // the values each display preference may take; anything else is ignored when
 // saving (authController's updatePrefs). The Prefs type is made from it
@@ -51,7 +56,6 @@ export type Prefs = {
   shareTop?: string[];
 };
 
-// the account's id when the username and password match, otherwise why not
 // The account a sign-in names: exactly that username, or else the one
 // account whose username differs only in capitals ("ZzEdge" for "zzedge").
 // Two such accounts from before sign-ups were checked that way: neither is
@@ -70,6 +74,19 @@ async function accountNamed(username: string) {
   return alike.length === 1 ? alike[0]! : null;
 }
 
+// The account a sign-in by email names: the one whose address it is, once
+// that address is confirmed. An unconfirmed one may not be theirs at all
+const accountWithEmail = (email: string) =>
+  prisma.user.findFirst({
+    where: { recoveryEmail: email.toLowerCase(), emailConfirmed: true },
+    select: { id: true, password: true },
+  });
+
+// what they typed to sign in: an email (it has an @, which no username
+// can), or else a username
+const accountSigningIn = (name: string) =>
+  name.includes("@") ? accountWithEmail(name) : accountNamed(name);
+
 // compared against when no account has the name, so a wrong name takes as
 // long to answer as a wrong password (the time can't tell them apart either)
 // (made the first time it's needed, at the same cost as a real one)
@@ -78,12 +95,13 @@ const noSuchAccountHash = () =>
   (noSuchAccount ??= bcrypt.hash(randomBytes(16).toString("hex"), 12));
 
 // the account's id, or null for a wrong name or password: the two answer the
-// same, so signing in can't be used to find out which usernames exist
+// same, so signing in can't be used to find out which usernames (or emails)
+// exist. `username` may be their confirmed email instead
 export async function checkCredentials(
   username: string,
   password: string,
 ): Promise<{ userId: number } | null> {
-  const user = await accountNamed(username);
+  const user = await accountSigningIn(username);
   const matches = await bcrypt.compare(
     password,
     user?.password ?? (await noSuchAccountHash()),
@@ -159,7 +177,11 @@ export async function addGoogleUser(google: {
 }): Promise<number> {
   const { googleId, name } = google;
   let email =
-    google.email && !(await getUserByEmail(google.email)) ? google.email : null;
+    // (one left unconfirmed too long by another account is let go, as on
+    // any sign-up: freeEmailFor)
+    google.email && (await freeEmailFor(google.email, null))
+      ? google.email
+      : null;
   for (let tries = 0; tries < 5; tries++) {
     try {
       const user = await prisma.user.create({
@@ -169,6 +191,7 @@ export async function addGoogleUser(google: {
           googleId,
           recoveryEmail: email,
           emailConfirmed: Boolean(email),
+          emailAddedAt: email ? new Date() : null,
           // for the unsubscribe links in the weekly email
           emailCode: email ? newEmailCode() : null,
           weeklyEmail: Boolean(email),
@@ -204,7 +227,9 @@ export async function addAppleUser(apple: {
 }): Promise<number> {
   const { appleId, name } = apple;
   let email =
-    apple.email && !(await getUserByEmail(apple.email)) ? apple.email : null;
+    // (one left unconfirmed too long by another account is let go, as on
+    // any sign-up: freeEmailFor)
+    apple.email && (await freeEmailFor(apple.email, null)) ? apple.email : null;
   for (let tries = 0; tries < 5; tries++) {
     try {
       const user = await prisma.user.create({
@@ -214,6 +239,7 @@ export async function addAppleUser(apple: {
           appleId,
           recoveryEmail: email,
           emailConfirmed: Boolean(email),
+          emailAddedAt: email ? new Date() : null,
           emailCode: email ? newEmailCode() : null,
           weeklyEmail: Boolean(email),
         },
@@ -253,6 +279,16 @@ export async function setFirstPassword(id: number, password: string) {
   return count > 0;
 }
 
+// whether a username is taken: by one the same, or the same but for
+// capitals (signing in with either finds one account)
+export const usernameTaken = async (username: string) =>
+  Boolean(
+    await prisma.user.findFirst({
+      where: { username: { equals: username, mode: "insensitive" } },
+      select: { id: true },
+    }),
+  );
+
 // the new account's id, or null when the username is already taken
 export async function addUser(
   username: string,
@@ -262,11 +298,7 @@ export async function addUser(
 ): Promise<number | null> {
   // a name that differs only in capitals from one taken is taken too, so
   // signing in with either case finds one account
-  const alike = await prisma.user.findFirst({
-    where: { username: { equals: username, mode: "insensitive" } },
-    select: { id: true },
-  });
-  if (alike) return null;
+  if (await usernameTaken(username)) return null;
   const hashed = await bcrypt.hash(password, 12);
   try {
     const user = await prisma.user.create({
@@ -274,8 +306,11 @@ export async function addUser(
         username,
         password: hashed,
         recoveryEmail: recoveryEmail ?? null,
+        emailAddedAt: recoveryEmail ? new Date() : null,
+        // the code in its confirm link (authController signup mails it)
+        emailCode: recoveryEmail ? newEmailCode() : null,
         // signing up with an address: the weekly email is on, waiting for
-        // the press on its confirm link (authController signup mails it)
+        // the press on its confirm link
         weeklyEmail: Boolean(recoveryEmail),
       },
       select: { id: true },
@@ -370,6 +405,7 @@ export async function updateAccount(id: number, patch: AccountPatch) {
     shareCode?: string;
     emailConfirmed?: boolean;
     emailCode?: string | null;
+    emailAddedAt?: Date | null;
     weeklyEmail?: boolean;
   } = { ...patch };
   const current = await prisma.user.findUnique({
@@ -386,6 +422,7 @@ export async function updateAccount(id: number, patch: AccountPatch) {
   if (emailChanged) {
     data.emailConfirmed = false;
     data.emailCode = patch.recoveryEmail ? newEmailCode() : null;
+    data.emailAddedAt = patch.recoveryEmail ? new Date() : null;
     if (!patch.recoveryEmail) data.weeklyEmail = false;
     // their first address: the weekly email is on, waiting for the press on
     // its confirm link (nothing weekly goes out before). A changed address
@@ -426,6 +463,19 @@ export async function setWeeklyEmail(id: number, on: boolean) {
     },
   });
 }
+
+// What mailing a confirm link needs; null for no such account
+export const confirmLinkFor = (id: number) =>
+  prisma.user.findUnique({
+    where: { id },
+    select: {
+      username: true,
+      recoveryEmail: true,
+      emailCode: true,
+      emailConfirmed: true,
+      weeklyEmail: true,
+    },
+  });
 
 // the link in a confirm email was pressed. False for a code nobody has (an
 // old link, after the address changed)
@@ -485,6 +535,83 @@ export const getUserByEmail = (email: string) =>
     where: { recoveryEmail: email.toLowerCase() },
     select: { id: true, username: true },
   });
+
+// the same, only when that address is confirmed: a password reset link
+// goes only to an address shown to be theirs
+export const getConfirmedUserByEmail = (email: string) =>
+  prisma.user.findFirst({
+    where: { recoveryEmail: email.toLowerCase(), emailConfirmed: true },
+    select: { id: true, username: true },
+  });
+
+// how long an unconfirmed address is kept for its account: after that,
+// another account may take it
+export const UNCONFIRMED_EMAIL_HOURS = 48;
+
+// Whether this account (null: one being signed up) may save the address.
+// One another account holds stays theirs while it's confirmed, or added in
+// the last 48 hours. Left unconfirmed longer, it's likely a typo or someone
+// else's address: it's taken off that account, so it never blocks the real
+// owner for good
+export async function freeEmailFor(email: string, userId: number | null) {
+  const address = email.toLowerCase();
+  const holder = await prisma.user.findUnique({
+    where: { recoveryEmail: address },
+    select: { id: true, emailConfirmed: true, emailAddedAt: true },
+  });
+  if (!holder || holder.id === userId) return true;
+  if (holder.emailConfirmed) return false;
+  const waitEnds =
+    (holder.emailAddedAt?.getTime() ?? 0) +
+    UNCONFIRMED_EMAIL_HOURS * 60 * 60_000;
+  if (Date.now() < waitEnds) return false;
+  // still unconfirmed as it's taken off, in case the link was pressed just now
+  const { count } = await prisma.user.updateMany({
+    where: { id: holder.id, recoveryEmail: address, emailConfirmed: false },
+    data: {
+      recoveryEmail: null,
+      emailCode: null,
+      emailConfirmed: false,
+      weeklyEmail: false,
+      emailAddedAt: null,
+    },
+  });
+  return count > 0;
+}
+
+// The accounts going by this stand-in name ("Spoiler Dodger #4821", in any
+// capitals): no name of their own, and it's the one readerNames.ts gives
+// them. Oldest first; none when it isn't a stand-in name
+export async function goingByDefaultName(text: string) {
+  const highest = await prisma.user.aggregate({ _max: { id: true } });
+  const ids = idsWithDefaultName(text, highest._max.id ?? 0);
+  if (ids.length === 0) return [];
+  const found = await prisma.user.findMany({
+    where: { id: { in: ids }, displayName: null },
+    orderBy: { id: "asc" },
+    select: { id: true },
+  });
+  return found.map((user) => user.id);
+}
+
+// Whether a name isn't theirs to choose: another account's chosen one, in
+// any mix of capitals, or any name in the stand-in form but their own
+// (readerNames.ts looksLikeStandIn: each is some account's, now or later)
+export async function nameTaken(name: string, userId: number) {
+  const chosen = await prisma.user.findFirst({
+    where: {
+      displayName: { equals: name, mode: "insensitive" },
+      id: { not: userId },
+    },
+    select: { id: true },
+  });
+  if (chosen) return true;
+  // a stand-in name is only ever its own account's, now or later
+  return (
+    looksLikeStandIn(name) &&
+    name.trim().toLowerCase() !== defaultReaderName(userId).toLowerCase()
+  );
+}
 
 // saves a reset link's token on the account, as its hash (util/resetToken.ts)
 export async function fillToken(token: string, userId: number) {
@@ -584,6 +711,12 @@ export default {
   setFirstPassword,
   getSharedShelf,
   getUserByEmail,
+  getConfirmedUserByEmail,
+  freeEmailFor,
+  usernameTaken,
+  nameTaken,
+  goingByDefaultName,
+  confirmLinkFor,
   fillToken,
   updatePassword,
 };

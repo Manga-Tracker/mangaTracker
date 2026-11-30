@@ -62,3 +62,42 @@ export function defaultReaderName(userId: number) {
 export const readerName = (user: { id: number; displayName: string | null }) =>
   withoutDirectionMarks(user.displayName ?? "").trim() ||
   defaultReaderName(user.id);
+
+// the number that undoes NUMBER_STEP: (n * NUMBER_STEP * UNDO_STEP) leaves
+// n, counting in ten thousands. Found once by trying each (7919 shares no
+// factor with 10,000, so one always works)
+const UNDO_STEP = (() => {
+  for (let k = 1; k < NUMBERS; k++)
+    if ((NUMBER_STEP * k) % NUMBERS === 1) return k;
+  throw new Error("NUMBER_STEP has no inverse");
+})();
+
+// The accounts, up to the highest id, whose stand-in name is this one
+// ("spoiler dodger #4821" in any capitals), worked back from its number:
+// every id whose number is 4821 is one id plus ten thousands, and of those
+// only the ones with the name too. Empty when it isn't a stand-in name
+export function idsWithDefaultName(text: string, maxId: number) {
+  const wanted = text.trim().toLowerCase();
+  const digits = /#(\d{4})$/.exec(wanted)?.[1];
+  if (!digits) return [];
+  const number = Number(digits);
+  const first =
+    ((((number - NUMBER_START) * UNDO_STEP) % NUMBERS) + NUMBERS) % NUMBERS;
+  const ids: number[] = [];
+  for (let id = first || NUMBERS; id <= maxId; id += NUMBERS) {
+    if (defaultReaderName(id).toLowerCase() === wanted) ids.push(id);
+  }
+  return ids;
+}
+
+// whether a name is in the stand-in form: one of READER_NAMES, then " #" and
+// four digits ("Spoiler Dodger #4821", in any capitals). Each such name is,
+// or one day will be, some account's own stand-in, so only that account may
+// choose it ("Surprise me" uses five digits, a form stand-ins never take)
+export function looksLikeStandIn(text: string) {
+  const match = /^(.*) #\d{4}$/.exec(text.trim().toLowerCase());
+  if (!match) return false;
+  return READER_NAMES.some(
+    (name) => name.replace(/\s*#\d+$/, "").toLowerCase() === match[1],
+  );
+}

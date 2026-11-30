@@ -20,10 +20,15 @@ beforeEach(async () => {
 afterAll(closeDb);
 
 const EMAIL = "reader@example.com";
-// an account with a recovery email saved, as Settings saves it
+// an account with a recovery email saved, as Settings saves it, and
+// confirmed from its link (reset links go only to a confirmed address)
 const addReader = async (username = "reader", email = EMAIL) => {
   const id = await userQueries.addUser(username, "the old password");
   await userQueries.updateAccount(id!, { recoveryEmail: email });
+  await prisma.user.update({
+    where: { id: id! },
+    data: { emailConfirmed: true },
+  });
   return id!;
 };
 const ask = (email: unknown) =>
@@ -55,6 +60,18 @@ test("an email with an account and one without get the same answer", async () =>
   expect(unknown.body).toEqual(known.body);
   // but only the real account is written to
   expect(sent.map((mail) => mail.to)).toEqual([EMAIL]);
+});
+
+test("an address not confirmed yet gets no reset link, and the same answer", async () => {
+  const id = await addReader();
+  await prisma.user.update({ where: { id }, data: { emailConfirmed: false } });
+
+  const res = await ask(EMAIL);
+  const unknown = await ask("nobody@example.com");
+
+  expect(res.status).toBe(200);
+  expect(res.body).toEqual(unknown.body);
+  expect(sent).toEqual([]);
 });
 
 test("the email is found however its capitals were typed", async () => {
@@ -176,11 +193,19 @@ test("a token that was never sent, or has run out, is refused", async () => {
   await choose(tokenSent(), "a new password", "a new password").expect(410);
 });
 
-test("an email given on signing up is where the reset link goes", async () => {
+test("an email given on signing up is where the reset link goes, once confirmed", async () => {
   await request(app)
     .post("/api/auth/signup")
     .send({ username: "reader", password: "the old password", email: EMAIL })
     .expect(201);
+  // its confirm link is mailed without holding up the sign-up
+  await new Promise((resolve) => setTimeout(resolve, 300));
+  const code = firstMail().html.match(/\/email\/confirm\/([\w-]+)"/)?.[1];
+  sent.length = 0;
+  await ask(EMAIL).expect(200);
+  expect(sent).toEqual([]);
+
+  await request(app).post(`/api/email/confirm/${code}`).expect(204);
   await ask(EMAIL).expect(200);
   expect(sent.map((mail) => mail.to)).toEqual([EMAIL]);
 });

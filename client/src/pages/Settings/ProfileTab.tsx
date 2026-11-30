@@ -68,9 +68,16 @@ export default function ProfileTab({ account }: { account: Account }) {
   };
 
   // fills the box so they can still change it; a different one each time
+  // a name idea with a number of its own ("Chapter Goblin #48213"): names
+  // are one each, so a bare idea would soon be taken
   const surpriseMe = () => {
-    const others = account.nameIdeas.filter((idea) => idea !== name);
-    setName(others[Math.floor(Math.random() * others.length)] ?? name);
+    const others = account.nameIdeas.filter((idea) => !name.startsWith(idea));
+    const idea = others[Math.floor(Math.random() * others.length)];
+    if (!idea) return;
+    // five digits: a stand-in name has four, and those are each some
+    // account's own (the server refuses them)
+    const number = String(Math.floor(Math.random() * 100_000)).padStart(5, "0");
+    setName(`${idea.replace(/\s*#\d+$/, "")} #${number}`);
     setNote(null);
   };
 
@@ -121,10 +128,12 @@ export default function ProfileTab({ account }: { account: Account }) {
 
       <section className={styles.section} aria-labelledby="profile-name">
         <h3 id="profile-name" className={styles.heading}>
-          Your name
+          Display name
         </h3>
         <form className={styles.field} onSubmit={saveName}>
-          <label htmlFor="display-name">Display name</label>
+          <label htmlFor="display-name" className="sr-only">
+            Display name
+          </label>
           <input
             id="display-name"
             className={styles.input}
@@ -137,10 +146,11 @@ export default function ProfileTab({ account }: { account: Account }) {
               setNote(null);
             }}
           />
-          <p className={styles.body}>
-            People with your link see this name.
-            {!account.displayName &&
-              ` Leave it empty to stay ${account.defaultName}.`}{" "}
+          <p className="text-[0.85rem] leading-[1.4] text-muted">
+            {account.displayName
+              ? "Friends can add you by this name."
+              : "Pick one so friends can add you."}
+            <br />
             Your username stays private.
           </p>
           <div className={styles.actions}>

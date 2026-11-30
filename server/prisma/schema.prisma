@@ -29,7 +29,10 @@ model User {
   appleId            String?            @unique @map("apple_id") @db.VarChar(64)
   // display preferences: { background, theme }
   prefs              Json               @default("{}")
-  // what others see if they share their list; the username stays private
+  // what others see if they share their list; the username stays private.
+  // One account each, in any mix of capitals: a unique index on
+  // lower(display_name), made in raw SQL (migration
+  // 20261230000000_confirmed_emails_unique_names), as Prisma can't say it
   displayName        String?            @map("display_name") @db.VarChar(40)
   avatar             String?            @db.VarChar(20)
   // optional, given on signing up or in settings. The account's one email: a
@@ -84,6 +87,10 @@ model User {
   weeklyEmail        Boolean            @default(false) @map("weekly_email")
   emailConfirmed     Boolean            @default(false) @map("email_confirmed")
   emailCode          String?            @unique @map("email_code") @db.VarChar(40)
+  // when the address was saved, or its confirm link last mailed: one left
+  // unconfirmed for 48 hours can be taken by another account
+  // (userQueries freeEmailFor)
+  emailAddedAt       DateTime?          @map("email_added_at") @db.Timestamptz(6)
   digestSentAt       DateTime?          @map("digest_sent_at") @db.Timestamptz(6)
   digestItems        DigestItem[]
   pushSubscriptions  PushSubscription[]

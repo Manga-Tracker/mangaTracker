@@ -116,6 +116,18 @@ export async function setWeeklyEmail(on: boolean) {
   return (await res.json()) as Account;
 }
 
+// mails the confirm link for their email again (an address only counts,
+// for signing in and password resets, once it's confirmed). Throws with
+// what was wrong, in words for the page
+export async function resendConfirmLink() {
+  const res = await apiFetch("/api/account/email/resend", { method: "POST" });
+  if (!res.ok)
+    throw new Error(
+      (await errorMessages(res))[0] ??
+        orOffline("We couldn't send the link. Try again in a minute."),
+    );
+}
+
 // signs in with Google too: the token from Google's button
 export async function linkGoogle(credential: string) {
   const res = await apiFetch("/api/account/google", {

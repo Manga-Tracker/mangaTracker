@@ -314,7 +314,7 @@ test("a first address added in Settings turns it on and mails the link", async (
   ]);
 });
 
-test("switched off, a changed address keeps it off and mails nothing", async () => {
+test("switched off, a changed address keeps it off, and is only asked to confirm the address", async () => {
   const { agent } = await signedIn();
   await switchOn(agent, false);
   sent.length = 0;
@@ -322,6 +322,17 @@ test("switched off, a changed address keeps it off and mails nothing", async () 
     recoveryEmail: "moved@example.com",
     currentPassword: "a long password",
   });
-  expect(changed.body).toMatchObject({ weeklyEmail: false });
-  expect(sent).toEqual([]);
+  expect(changed.body).toMatchObject({
+    weeklyEmail: false,
+    emailConfirmed: false,
+  });
+  expect(sent.map((m) => [m.to, m.subject])).toEqual([
+    ["moved@example.com", "Confirm your email for Manga Tracker"],
+  ]);
+  // pressed: the address counts, and the weekly email stays off
+  await request(app).post(`/api/email/confirm/${codeIn("confirm")}`);
+  expect((await agent.get("/api/account")).body).toMatchObject({
+    weeklyEmail: false,
+    emailConfirmed: true,
+  });
 });
