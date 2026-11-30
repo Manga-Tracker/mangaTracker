@@ -50,7 +50,10 @@ const changedNow = () => ({ updatedAt: new Date() });
 // back. Omnibus and deluxe books are always kept. Run by every save that
 // can take volumes off (setVolumesOwned, updateManga, bookQueries.ts
 // removeBook), in the same transaction
-export async function dropEmptyBoxSets(tx: Prisma.TransactionClient, id: number) {
+export async function dropEmptyBoxSets(
+  tx: Prisma.TransactionClient,
+  id: number,
+) {
   const manga = await tx.manga.findUnique({
     where: { id },
     select: {

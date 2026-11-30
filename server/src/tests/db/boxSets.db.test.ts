@@ -199,8 +199,6 @@ test("a book removed that leaves a box set with none of its volumes lets it go",
     .expect(200);
   expect(await boxes()).toHaveLength(2);
   const single = (await boxes()).find((b) => b.edition === "single")!;
-  await agent
-    .delete(`/api/manga/${manga.id}/books/${single.id}`)
-    .expect(200);
+  await agent.delete(`/api/manga/${manga.id}/books/${single.id}`).expect(200);
   expect(await boxes()).toEqual([]);
 });
