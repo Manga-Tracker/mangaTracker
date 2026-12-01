@@ -163,6 +163,9 @@ export default function AfterAnimeShow() {
   );
   const series = !show || earlyFits || early.loading ? early : late;
   const volumes = show && !series.loading ? (series.data?.volumes ?? []) : null;
+  // none of it in English print yet: no page of volumes and prices to send
+  // anyone to, so the ways there are left out and the answer says so
+  const noEnglish = volumes !== null && volumes.length === 0;
   // until then, a season's box is drawn from the answer's own books, when
   // they have its volume: one that isn't there may not be out in English,
   // which only the series' list can say
@@ -253,14 +256,31 @@ export default function AfterAnimeShow() {
             first screen either way */}
         {show && latest && (
           <div className={styles.ticket} id={seasonAnchor(latest)}>
-            <SeasonBuy
-              stop={latest}
-              seriesName={show.name}
-              volumes={volumesFor(latest)}
-              offers={offers}
-              seriesCoverUrl={show.coverUrl}
-              lead
-            />
+            {noEnglish ? (
+              // Kenji beside the words, as the series page has him
+              <div className="flex items-center gap-4">
+                <span className="printed w-[68px] shrink-0" aria-hidden>
+                  <Mascot mood="curious" />
+                </span>
+                <div className="min-w-0">
+                  <p className="font-display text-[1.2rem] leading-tight text-ink">
+                    No English print volumes yet.
+                  </p>
+                  <p className="mt-1 text-[0.92rem] text-ink-soft">
+                    When one comes out, its price shows here.
+                  </p>
+                </div>
+              </div>
+            ) : (
+              <SeasonBuy
+                stop={latest}
+                seriesName={show.name}
+                volumes={volumesFor(latest)}
+                offers={offers}
+                seriesCoverUrl={show.coverUrl}
+                lead
+              />
+            )}
           </div>
         )}
         {show && latest && answer && (
@@ -323,13 +343,15 @@ export default function AfterAnimeShow() {
         <section className={styles.season}>
           <div className={styles.seasonWords}>
             <p className={styles.end}>{noAnswerLine(show.name, show.anime)}</p>
-            <NavLink
-              to={seriesCanonicalPath(show.name)}
-              className={styles.link}
-              viewTransition
-            >
-              {ALL_VOLUMES}
-            </NavLink>
+            {noEnglish ? null : (
+              <NavLink
+                to={seriesCanonicalPath(show.name)}
+                className={styles.link}
+                viewTransition
+              >
+                {ALL_VOLUMES}
+              </NavLink>
+            )}
           </div>
           {/* opened ready to fill in, unless the anime hasn't ended: then
               there's nothing to tell us yet, and it stays a closed link */}
@@ -351,13 +373,15 @@ export default function AfterAnimeShow() {
                 </h2>
                 <p className={styles.leftText}>{left}</p>
               </div>
-              <NavLink
-                to={seriesCanonicalPath(show.name)}
-                className="btn shrink-0"
-                viewTransition
-              >
-                {ALL_VOLUMES}
-              </NavLink>
+              {noEnglish ? null : (
+                <NavLink
+                  to={seriesCanonicalPath(show.name)}
+                  className="btn shrink-0"
+                  viewTransition
+                >
+                  {ALL_VOLUMES}
+                </NavLink>
+              )}
             </section>
           )}
           {boxSet?.url && (
@@ -396,7 +420,7 @@ export default function AfterAnimeShow() {
           )}
           <div className={styles.more}>
             {/* said once: the strip above has it when there's a strip */}
-            {!left && (
+            {!left && !noEnglish && (
               <NavLink
                 to={seriesCanonicalPath(show.name)}
                 className="btn"

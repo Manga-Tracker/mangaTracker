@@ -93,12 +93,16 @@ export default function SeasonBuy({
           </NavLink>
         </p>
       )}
+      {/* not out in English: the volume, or (none in English print at all)
+          the whole series, with no way on to a page of no volumes */}
       {notListed && (
         <>
           <p className={styles.volumesNote}>
-            Volume {toBuy} isn't out in English yet.
+            {volumes!.length
+              ? `Volume ${toBuy} isn't out in English yet.`
+              : "No English print volumes yet."}
           </p>
-          {allVolumes}
+          {volumes!.length > 0 && allVolumes}
         </>
       )}
       {volumeUnknown && (
