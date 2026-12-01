@@ -128,3 +128,12 @@ export function editionNews(m: Pick<Manga, "editionPlace">) {
     count: behind,
   };
 }
+
+// The cover to show on New for a series collected as an edition: its next
+// book's own (VIZBIG 5's, not a single volume's), from the cover route;
+// null for single volumes, or when no book is named. The series' cover
+// stands in while it loads, or when it won't
+export function editionCoverOf(found: ReleaseStatus | null | undefined) {
+  const isbn = found?.editionBooks?.isbn13?.trim();
+  return isbn ? `/api/prices/cover/${isbn}` : null;
+}

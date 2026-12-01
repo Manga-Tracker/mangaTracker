@@ -34,7 +34,7 @@ import {
 } from "../../lib/prefs";
 import { SORT_OPTIONS, type ShelfSort } from "../../lib/shelf";
 import { shownNewCount, withGapFirst } from "../../lib/releaseMath";
-import { editionReleases } from "../../lib/editionNews";
+import { editionCoverOf, editionReleases } from "../../lib/editionNews";
 import { ownsAny } from "../../lib/ownedVolumes";
 import { isDemo } from "../../lib/demo";
 import { fillCovers } from "../../lib/coverFill";
@@ -522,6 +522,8 @@ function Library() {
       onOpen: opensList ? () => setOpenList(m.id) : undefined,
       stamp: stampFor(found, releaseKind),
       behind: behind > 0 ? behind : undefined,
+      // collected as an edition: its next book's own cover
+      cover: inBooks ? editionCoverOf(found) : null,
       // "Book 7" on the stamp, volumes in the count: said so
       ...(releaseKind === "volumes" && found?.nextVolumeInBook && !inBooks
         ? { countWord: "vols" }
