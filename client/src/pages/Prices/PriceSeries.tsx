@@ -656,9 +656,11 @@ export default function PriceSeries() {
             </button>
           </div>
         ) : (
+          // none in English print yet (out digitally, or in Japan only):
+          // said plainly, with what happens when one comes out
           <p className={styles.note}>
-            This manga has no English physical volumes released yet. If one is
-            out, try searching it by name or ISBN.
+            <strong>No English print volumes yet.</strong> When one comes out,
+            it shows here with its prices.
           </p>
         )}
         {incomplete && volumes.length > 0 && hasHole && (
