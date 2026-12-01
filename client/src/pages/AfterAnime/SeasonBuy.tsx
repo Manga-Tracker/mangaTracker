@@ -28,6 +28,7 @@ export default function SeasonBuy({
   seriesCoverUrl,
   // the page's ticket, for the latest season: its price is said larger
   lead = false,
+  noEnglish = false,
 }: {
   stop: AnimeStop;
   seriesName: string;
@@ -35,6 +36,10 @@ export default function SeasonBuy({
   offers: Record<string, VolumeOffers>;
   seriesCoverUrl: string | null;
   lead?: boolean;
+  // the series loaded, whole, and none of it is in English print: said so,
+  // with no link to a page of no volumes. Told by the page, never guessed
+  // from an empty list (a list that failed or came back short is empty too)
+  noEnglish?: boolean;
 }) {
   const toBuy = buyVolume(stop);
   const book = toBuy !== null && volumes ? bookFor(volumes, toBuy) : null;
@@ -98,11 +103,11 @@ export default function SeasonBuy({
       {notListed && (
         <>
           <p className={styles.volumesNote}>
-            {volumes!.length
-              ? `Volume ${toBuy} isn't out in English yet.`
-              : "No English print volumes yet."}
+            {noEnglish
+              ? "No English print volumes yet."
+              : `Volume ${toBuy} isn't out in English yet.`}
           </p>
-          {volumes!.length > 0 && allVolumes}
+          {!noEnglish && allVolumes}
         </>
       )}
       {volumeUnknown && (

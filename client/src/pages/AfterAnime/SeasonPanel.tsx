@@ -26,12 +26,15 @@ export default function SeasonPanel({
   // each volume's saved buy link, by ISBN
   offers,
   seriesCoverUrl,
+  noEnglish = false,
 }: {
   stop: AnimeStop;
   seriesName: string;
   volumes: SeriesVolume[] | null;
   offers: Record<string, VolumeOffers>;
   seriesCoverUrl: string | null;
+  // none of the series in English print, as its page knows (SeasonBuy)
+  noEnglish?: boolean;
 }) {
   // "" for a season that only names the volume to start from
   const where = endText(stop);
@@ -59,6 +62,7 @@ export default function SeasonPanel({
           volumes={volumes}
           offers={offers}
           seriesCoverUrl={seriesCoverUrl}
+          noEnglish={noEnglish}
         />
       </div>
 

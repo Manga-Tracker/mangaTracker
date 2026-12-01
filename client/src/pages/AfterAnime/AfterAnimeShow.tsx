@@ -164,8 +164,14 @@ export default function AfterAnimeShow() {
   const series = !show || earlyFits || early.loading ? early : late;
   const volumes = show && !series.loading ? (series.data?.volumes ?? []) : null;
   // none of it in English print yet: no page of volumes and prices to send
-  // anyone to, so the ways there are left out and the answer says so
-  const noEnglish = volumes !== null && volumes.length === 0;
+  // anyone to, so the ways there are left out and the answer says so. Only
+  // when the series truly answered, whole: a load that failed, or a catalog
+  // too slow to list every book, leaves the list empty too, and says nothing
+  const noEnglish =
+    volumes !== null &&
+    volumes.length === 0 &&
+    series.data != null &&
+    !series.data.incomplete;
   // until then, a season's box is drawn from the answer's own books, when
   // they have its volume: one that isn't there may not be out in English,
   // which only the series' list can say
@@ -413,6 +419,7 @@ export default function AfterAnimeShow() {
                     volumes={volumesFor(stop)}
                     offers={offers}
                     seriesCoverUrl={show.coverUrl}
+                    noEnglish={noEnglish}
                   />
                 ))}
               </div>
