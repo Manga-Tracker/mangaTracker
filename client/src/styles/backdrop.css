@@ -1,8 +1,11 @@
 /* ---------- background candidates, switched by <html data-bg> ---------- */
 :root {
+  /* the Panels background's hatching: half the soft line's strength, so it
+     reads as texture behind the words, not lines through them */
+  --panel-tone: color-mix(in srgb, var(--line-soft) 50%, transparent);
   --sfx-ink: #e0d7c3;
   --brush-opacity: 0.11;
-  --panel-rule: rgba(29, 26, 22, 0.32);
+  --panel-rule: rgba(29, 26, 22, 0.22);
   --grain-opacity: 0.7;
 }
 
@@ -45,17 +48,19 @@ html .backdrop {
   display: none;
 }
 
-/* 1. one giant sound effect, outlined and hatched like printed SFX,
-   horizontal left-to-right, near the right side of the screen */
+/* 1. one giant sound effect, outlined and hatched like printed SFX, in the
+   screen's bottom right corner and running off its edge, as one runs off a
+   manga page. It shows on every page, so it keeps to the margin and the
+   page's foot: never across the middle, where the words people read are */
 [data-bg="sfx"] .backdrop-sfx {
   display: block;
   position: absolute;
-  top: 50%;
-  right: 2vw;
+  bottom: 2vh;
+  right: -6vw;
   left: auto;
   writing-mode: horizontal-tb;
   font-family: "Dela Gothic One", "Hiragino Sans", sans-serif;
-  font-size: min(45vh, 28vw);
+  font-size: min(34vh, 24vw);
   line-height: 1.2; /* room for ascent/descent */
   padding: 0.1em 0.14em 0.1em 0.1em; /* background must cover any glyph overhang */
   white-space: nowrap;
@@ -69,12 +74,7 @@ html .backdrop {
   );
   -webkit-background-clip: text;
   background-clip: text;
-  transform: translateY(-50%) rotate(-7deg);
-}
-
-/* the lettering is the price pages' alone (App.tsx sets data-prices there) */
-[data-bg="sfx"]:not([data-prices]) .backdrop-sfx {
-  display: none;
+  transform: rotate(-7deg);
 }
 
 /* 2. a single dry-brush ensō, half off the left edge of the screen */
@@ -179,7 +179,7 @@ html[data-bg="pages"] {
   background-color: var(--card);
   background-image: repeating-conic-gradient(
     from 0deg at 100% 0%,
-    var(--line-soft) 0deg 0.5deg,
+    var(--panel-tone) 0deg 0.5deg,
     transparent 0.5deg 4deg
   );
   clip-path: polygon(
@@ -194,7 +194,7 @@ html[data-bg="pages"] {
   background-color: var(--paper);
   background-image: repeating-linear-gradient(
     -45deg,
-    var(--line-soft) 0 1px,
+    var(--panel-tone) 0 1px,
     transparent 1px 7px
   );
   clip-path: polygon(
