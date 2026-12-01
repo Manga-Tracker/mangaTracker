@@ -34,7 +34,7 @@ import {
 } from "../../lib/prefs";
 import { SORT_OPTIONS, type ShelfSort } from "../../lib/shelf";
 import { shownNewCount, withGapFirst } from "../../lib/releaseMath";
-import { editionCoverOf, editionReleases } from "../../lib/editionNews";
+import { editionReleases, nextCoverOf } from "../../lib/editionNews";
 import { ownsAny } from "../../lib/ownedVolumes";
 import { isDemo } from "../../lib/demo";
 import { fillCovers } from "../../lib/coverFill";
@@ -145,8 +145,8 @@ function Library() {
   // an edition is read in that edition's books (lib/editionNews.ts)
   const answers = useShelf((s) => s.releases);
   const releases = useMemo(
-    () => editionReleases(mangaData ?? [], answers),
-    [mangaData, answers],
+    () => editionReleases(mangaData ?? [], answers, nextFor),
+    [mangaData, answers, nextFor],
   );
   const outcomes = useShelf((s) => s.outcomes);
   const loadShelf = useShelf((s) => s.load);
@@ -522,8 +522,8 @@ function Library() {
       onOpen: opensList ? () => setOpenList(m.id) : undefined,
       stamp: stampFor(found, releaseKind),
       behind: behind > 0 ? behind : undefined,
-      // collected as an edition: its next book's own cover
-      cover: inBooks ? editionCoverOf(found) : null,
+      // the next book's own cover: the edition's, or the single volume's
+      cover: releaseKind === "volumes" ? nextCoverOf(found) : null,
       // "Book 7" on the stamp, volumes in the count: said so
       ...(releaseKind === "volumes" && found?.nextVolumeInBook && !inBooks
         ? { countWord: "vols" }

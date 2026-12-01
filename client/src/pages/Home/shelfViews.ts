@@ -358,8 +358,8 @@ export function newsFor(
     };
   }
   // collected as an edition: what's next is one of its books, "VIZBIG 5
-  // next" (lib/editionNews.ts)
-  const inBooks = editionNews(m);
+  // next", or past its end what comes after (lib/editionNews.ts)
+  const inBooks = editionNews(m, found);
   if (inBooks)
     return {
       text: inBooks.text,

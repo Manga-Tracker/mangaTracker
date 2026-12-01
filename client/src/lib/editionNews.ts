@@ -10,8 +10,11 @@
 // full: a year alone isn't news.
 import { fullDayOf, realBooksOf } from "./editionShelf";
 import { rangesText } from "./ownedVolumes";
+import { bookName } from "./bookName";
+import { knowsNextVolume } from "./releaseMath";
+import { pastTheEdition, type ToBuy } from "./pastTheEdition";
 import type { EditionBook, EditionLine } from "./editions";
-import type { Manga, ReleaseStatus } from "./types";
+import type { EditionBookToGet, Manga, ReleaseStatus } from "./types";
 
 // today as the reader's own calendar has it, "2026-11-19"
 export function todayOf(now = new Date()) {
@@ -61,32 +64,86 @@ type Place = NonNullable<Manga["editionPlace"]>;
 const inBooks = (m: Pick<Manga, "editionPlace">): Place | null =>
   m.editionPlace && m.editionPlace.behind != null ? m.editionPlace : null;
 
-// A series' release answer as its reader should hear it. Someone who has
-// every book of their edition has no volume news: a single volume coming
-// out isn't a book of theirs. Someone with books still to get has them
-// counted and named as books. (Chapters and Japan are left as they are)
+// What's past the end of their edition that they don't have, in what they'd
+// buy it as: another edition's books and single volumes (lib/
+// pastTheEdition.ts), from the single volumes out past it. Nothing from a
+// server too old to say where the edition ends
+function pastTheirEdition(place: Place, found: ReleaseStatus): ToBuy[] {
+  const endsAt = place.endsAt;
+  if (endsAt == null) return [];
+  const byVolume = new Map(
+    [...(found.gapVolumes ?? []), ...(found.outVolumes ?? [])]
+      .filter((v) => v.volume > endsAt)
+      .map((v) => [v.volume, v] as const),
+  );
+  return pastTheEdition([...byVolume.values()], place.others ?? []);
+}
+
+// one of those as a row of the New tab's list
+const asToGet = (b: ToBuy): EditionBookToGet => ({
+  number: b.book?.number ?? b.volumes[0]!,
+  isbn13: b.isbn13,
+  title: b.title,
+  name: b.name,
+});
+
+// A series' release answer as its reader should hear it. Someone with books
+// of their edition still to get has them counted and named as books, and
+// whatever comes after the edition's end counted with them. Someone with
+// every book of it has what comes after as their news: the edition can run
+// out before the series does (Definitive ends at book 4, VIZBIG goes on to
+// book 12, vol. 37 is only sold on its own), and without this the series
+// went quiet. Their own edition's next book still to come keeps it quiet:
+// they wait for theirs. (Chapters and Japan are left as they are)
 export function forEdition(
   m: Pick<Manga, "editionPlace">,
   found: ReleaseStatus | null,
+  // a reader who fills their gaps first (Settings): their first gap past
+  // the edition is next, not the first volume past their furthest
+  nextFor: "after" | "gap" = "after",
 ): ReleaseStatus | null {
   const place = inBooks(m);
   if (!found || !place) return found;
-  // nothing next for them, or their next book isn't out yet: no news
+  const noNews = { ...found, hasNewVolume: false, volumeListed: false };
+  const past = pastTheirEdition(place, found);
+  // their next book isn't out yet: they wait for it
   const nextDay = fullDayOf(place.nextPublished);
-  const notOutYet = nextDay != null && nextDay > todayOf();
-  if (place.next == null || notOutYet)
-    return { ...found, hasNewVolume: false, volumeListed: false };
-  // a book still to get: the tab counts and names in books (releaseMath.ts
-  // behindOf and nextVolumeName read this)
+  if (nextDay != null && nextDay > todayOf()) return noNews;
+  // a book of theirs still to get: the tab counts and names in books
+  // (releaseMath.ts behindOf and nextVolumeName read this), what's past the
+  // edition after them
+  if (place.next != null)
+    return {
+      ...found,
+      editionBooks: {
+        label: place.label,
+        next: place.next,
+        nextName: bookName(place.label, place.next),
+        stamp: `Book ${place.next}`,
+        behind: (place.behind ?? 1) + past.length,
+        isbn13: place.nextIsbn13 ?? null,
+        title: place.nextTitle ?? null,
+        toGet: [...(place.toGet ?? []), ...past.map(asToGet)],
+      },
+    };
+  // every book of theirs: what comes after, or no news
+  if (!past.length) return noNews;
+  const furthest = found.currentVolume ?? 0;
+  const next =
+    nextFor === "gap"
+      ? past[0]!
+      : (past.find((b) => b.volumes[0]! > furthest) ?? past[0]!);
   return {
     ...found,
     editionBooks: {
-      label: place.label,
-      next: place.next,
-      behind: place.behind ?? 1,
-      isbn13: place.nextIsbn13 ?? null,
-      title: place.nextTitle ?? null,
-      toGet: place.toGet ?? [],
+      label: next.book?.label ?? place.label,
+      next: next.book?.number ?? next.volumes[0]!,
+      nextName: next.name,
+      stamp: next.book ? `Book ${next.book.number}` : next.name,
+      behind: past.length,
+      isbn13: next.isbn13,
+      title: next.title,
+      toGet: past.map(asToGet),
     },
   };
 }
@@ -95,45 +152,57 @@ export function forEdition(
 export function editionReleases(
   manga: Manga[],
   releases: Record<number, ReleaseStatus | null>,
+  nextFor: "after" | "gap" = "after",
 ) {
   const collected = manga.filter((m) => inBooks(m) && m.id in releases);
   if (!collected.length) return releases;
   const read = { ...releases };
-  for (const m of collected) read[m.id] = forEdition(m, releases[m.id]!);
+  for (const m of collected)
+    read[m.id] = forEdition(m, releases[m.id]!, nextFor);
   return read;
 }
 
 // Where they are, in the edition's books. The books they own when they're
 // all whole books ("You have Definitive 3–4": never "up to 4" when 1 and 2
-// aren't theirs); else as far as they've got
-function yoursIn(place: NonNullable<Manga["editionPlace"]>) {
+// aren't theirs); else as far as they've got. Past the edition's end they
+// own more than its books, so the card says it in volumes (undefined)
+function yoursIn(place: Place, past: boolean) {
+  if (past) return undefined;
   if (place.owned?.length)
     return `You have ${place.label} ${rangesText(place.owned)}`;
   return place.upTo ? `You have up to ${place.label} ${place.upTo}` : undefined;
 }
 
-// What a New card says for a series collected as an edition, in its books;
-// null for single volumes, and when no book is next
-export function editionNews(m: Pick<Manga, "editionPlace">) {
+// What a New card says for a series collected as an edition, from its
+// answer read that way (forEdition): "Definitive 3 next", "VIZBIG 5 next",
+// "Vol. 37 next". Null for single volumes, and when nothing is next
+export function editionNews(
+  m: Pick<Manga, "editionPlace">,
+  found: ReleaseStatus | null | undefined,
+) {
   const place = inBooks(m);
-  if (!place || place.next == null) return null;
-  const behind = place.behind ?? 0;
-  const text = `${place.label} ${place.next} next`;
+  const books = found?.editionBooks;
+  if (!place || !books) return null;
   return {
-    text,
+    text: `${books.nextName} next`,
     // one is just the next one: that's news, not a count
-    behind: behind > 1 ? `${behind} books to get` : undefined,
-    yours: yoursIn(place),
+    behind: books.behind > 1 ? `${books.behind} books to get` : undefined,
+    yours: yoursIn(place, place.next == null),
     // how many books behind, for the pile it's put in
-    count: behind,
+    count: books.behind,
   };
 }
 
-// The cover to show on New for a series collected as an edition: its next
-// book's own (VIZBIG 5's, not a single volume's), from the cover route;
-// null for single volumes, or when no book is named. The series' cover
-// stands in while it loads, or when it won't
-export function editionCoverOf(found: ReleaseStatus | null | undefined) {
-  const isbn = found?.editionBooks?.isbn13?.trim();
+// The cover to show on New for what's next: the book itself, from the cover
+// route. An edition's next book (VIZBIG 5's, not a single volume's), or the
+// next single volume's (vol. 37's, not the series' first). Null when no book
+// is known for it (the catalog has a hole there): the series' cover then,
+// which also stands in while it loads, or when it won't
+export function nextCoverOf(found: ReleaseStatus | null | undefined) {
+  const isbn = found?.editionBooks
+    ? found.editionBooks.isbn13?.trim()
+    : knowsNextVolume(found)
+      ? found?.nextVolumeBook?.isbn13?.trim()
+      : null;
   return isbn ? `/api/prices/cover/${isbn}` : null;
 }

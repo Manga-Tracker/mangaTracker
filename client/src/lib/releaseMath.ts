@@ -147,9 +147,9 @@ export function nextVolumeNumber(found: ReleaseStatus | null | undefined) {
 // what to call their next volume: "Vol. 15", or the book it's sold in,
 // "Book 8", when it isn't sold on its own
 export function nextVolumeName(found: ReleaseStatus | null | undefined) {
-  // collected as an edition: its next book, "VIZBIG 5"
-  if (found?.editionBooks)
-    return `${found.editionBooks.label} ${found.editionBooks.next}`;
+  // collected as an edition: its next book, "VIZBIG 5", or past its end a
+  // single volume, "Vol. 37"
+  if (found?.editionBooks) return found.editionBooks.nextName;
   const inBook = knowsNextVolume(found) ? found?.nextVolumeInBook : null;
   if (inBook) return `Book ${inBook.book}`;
   return `Vol. ${nextVolumeNumber(found) ?? found?.latestVolume ?? ""}`;

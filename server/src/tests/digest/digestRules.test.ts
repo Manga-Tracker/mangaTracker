@@ -142,6 +142,49 @@ test("an edition collector hears about books, not volumes", () => {
   expect(isEmpty({ ...behind, drops: [] })).toBe(true);
 });
 
+test("an edition that has run out: what comes after is still told", () => {
+  // Definitive's two books hold vols. 1-6; VIZBIG goes on to vol. 12, its
+  // fourth book just out; vol. 13 only on its own
+  const definitive = {
+    key: "definitive",
+    kind: "deluxe",
+    label: "Definitive",
+    books: [1, 2].map((n) => ({
+      number: n,
+      volumes: three(n),
+      isbn13: `978222222222${n}`,
+      title: null,
+      listed: true,
+      published: day(-900),
+    })),
+  } as EditionLine;
+  const vizbig = lineOf([day(-900), day(-900), day(-600), day(-4)]);
+  // vol. 13 out three days ago, or still a month off
+  const collector = (owned: number[], vol13 = day(-3)) =>
+    series([...upTo(12).map(() => day(-700)), vol13], {
+      owned,
+      line: definitive,
+      others: [vizbig],
+      name: "Vagabond",
+    });
+  // Definitive and VIZBIG 3 theirs, vol. 13 still to come: VIZBIG 4 is
+  // the one thing to get
+  const book = news(collector(upTo(9), day(30)));
+  // keyed as the edition's own news is, so it's never mailed twice
+  expect(book.out.map((i) => [i.book, i.day, i.isbn13, i.key])).toEqual([
+    ["VIZBIG 4", day(-4), "9781111111113", "out:7:vizbig4"],
+  ]);
+  // with vol. 13 out as well, two to get: a backlog
+  expect(isEmpty({ ...news(collector(upTo(9))), drops: [] })).toBe(true);
+  // VIZBIG 4 theirs too: vol. 13 on its own, just out, or coming
+  expect(news(collector(upTo(12))).out.map((i) => i.book)).toEqual(["Vol. 13"]);
+  expect(news(collector(upTo(12), day(30))).soon.map((i) => i.book)).toEqual([
+    "Vol. 13",
+  ]);
+  // only Definitive: VIZBIG 3, 4 and vol. 13 to get, a backlog
+  expect(isEmpty({ ...news(collector(upTo(6))), drops: [] })).toBe(true);
+});
+
 // ---------- price drops ----------
 const priced = (over: Partial<PricedVolume> = {}): PricedVolume => ({
   isbn13: "9781421520544",

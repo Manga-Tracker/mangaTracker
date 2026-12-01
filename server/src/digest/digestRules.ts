@@ -14,6 +14,7 @@
 // hidden there, is never mailed: an email can't know less than the page.
 import { bookName, type EditionLine } from "../prices/editionLines.js";
 import { editionPlaceOf } from "../util/shelf/editionPlace.js";
+import { pastTheEdition } from "../util/shelf/pastTheEdition.js";
 import type { ListedVolume } from "../collector/shelfMath.js";
 
 const DAY_MS = 24 * 60 * 60 * 1000;
@@ -39,8 +40,11 @@ export type DigestSeries = {
   owned: number[];
   // the series' single volumes, as its saved list has them
   volumes: ListedVolume[];
-  // the edition they collect it in, when they do
+  // the edition they collect it in, when they do; the series' other
+  // editions, and the books they've recorded (which of those they've bought)
   line: EditionLine | null;
+  others?: EditionLine[];
+  recorded?: { edition: string; volumes: number[] }[];
   // the newest release they've said "Seen it" to on the site, and the
   // volumes they've hidden there one at a time
   seenVolume: number | null;
@@ -141,7 +145,13 @@ function editionNews(
   today: string,
   soonWithin: number,
 ): ReleaseItem | null {
-  const place = editionPlaceOf(line, series.readVolume, series.owned, today);
+  const place = editionPlaceOf(line, series.readVolume, series.owned, today, {
+    others: series.others,
+    recorded: series.recorded,
+  });
+  // every book of it theirs: what comes after (pastEditionNews)
+  if (place.next == null && place.upTo != null)
+    return pastEditionNews(series, place, today, soonWithin);
   const day = fullDay(place.nextPublished);
   if (place.upTo == null || place.next == null || !day) return null;
   const kind = whenOf(day, today, soonWithin);
@@ -160,6 +170,54 @@ function editionNews(
     book: bookName(line.label, place.next),
     day,
     isbn13: book?.isbn13?.trim() || null,
+  };
+}
+
+// Their edition has run out (Definitive ends at book 4): what comes after
+// is bought in other editions' books or single volumes (util/shelf/
+// pastTheEdition.ts). Another edition's book is news when it's the only
+// thing past their edition they don't have, and came out lately ("VIZBIG 12
+// is out"). Only single volumes past it: the single volume news, which
+// knows days still to come too ("Vol. 37 comes out Mar 4"). Anything more
+// to get is a backlog, not news
+function pastEditionNews(
+  series: DigestSeries,
+  place: ReturnType<typeof editionPlaceOf>,
+  today: string,
+  soonWithin: number,
+): ReleaseItem | null {
+  const mine = new Set(series.owned);
+  // the single volumes past their edition that they don't have and that
+  // are out (one with no day counts as out, as an edition's book does)
+  const comesLater = (published?: string | null) =>
+    fullDay(published) != null && published! > today;
+  const wanted = series.volumes.flatMap((v) =>
+    v.volume != null &&
+    v.volume > (place.endsAt ?? 0) &&
+    !mine.has(v.volume) &&
+    !comesLater(v.published)
+      ? [{ volume: v.volume, isbn13: v.isbn13, title: v.title }]
+      : [],
+  );
+  const toBuy = pastTheEdition(wanted, place.others);
+  if (!toBuy.some((b) => b.book))
+    return singleVolumeNews(series, today, soonWithin);
+  const only = toBuy.length === 1 ? toBuy[0]! : null;
+  if (!only?.book) return null;
+  // its own day, in full: none, and nothing is claimed
+  const day = fullDay(only.published);
+  if (!day || whenOf(day, today, soonWithin) !== "out") return null;
+  if (dismissed(series, Math.max(...only.volumes))) return null;
+  // keyed as the edition's own news is ("out:7:vizbig12"), so the same book
+  // isn't mailed twice if they later collect that edition
+  return {
+    key: `out:${series.mangaId}:${only.book.key}${only.book.number}`,
+    kind: "out",
+    mangaId: series.mangaId,
+    series: series.name,
+    book: only.name,
+    day,
+    isbn13: only.isbn13?.trim() || null,
   };
 }
 

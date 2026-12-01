@@ -122,3 +122,40 @@ test("whether a volume is theirs: the server's owns as the page's", async () => 
     for (const volume of [0, 1, 2, 4, 10.5, 14, 15])
       expect(serverOwns(m, volume)).toBe(pageOwns(m, volume));
 });
+
+test("what's past an edition's end: the server's walk as the page's", async () => {
+  const { pastTheEdition: serverWalk } =
+    await import("../../util/shelf/pastTheEdition.js");
+  const { pastTheEdition: pageWalk } =
+    await import("../../../../client/src/lib/pastTheEdition.js");
+  const book = (number: number, volumes: number[]) => ({
+    number,
+    volumes,
+    isbn13: `isbn-${number}`,
+    title: null,
+    published: "2020-01-01",
+  });
+  const vizbig = {
+    key: "vizbig",
+    label: "VIZBIG",
+    books: [book(5, [13, 14, 15]), book(6, [16, 17, 18])],
+  };
+  const threeInOne = {
+    key: "3in1",
+    label: "3-in-1",
+    books: [book(5, [13, 14, 15]), book(7, [19, 20, 21])],
+  };
+  const singles = (vols: number[]) =>
+    vols.map((volume) => ({ volume, isbn13: `vol-${volume}` }));
+  const cases = [
+    {
+      wanted: singles([13, 14, 15, 16, 17, 18, 19, 20, 21, 22]),
+      others: [vizbig, threeInOne],
+    },
+    { wanted: singles([14, 15, 16, 17, 18, 37]), others: [vizbig] },
+    { wanted: singles([37]), others: [] },
+    { wanted: [], others: [threeInOne, vizbig] },
+  ];
+  for (const { wanted, others } of cases)
+    expect(pageWalk(wanted, others)).toEqual(serverWalk(wanted, others));
+});

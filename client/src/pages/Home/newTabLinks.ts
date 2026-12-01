@@ -29,7 +29,7 @@ export function buyLinkFor(found: Found, kind: ReleaseKind) {
   const edition = found?.editionBooks;
   if (kind === "volumes" && edition) {
     if (!edition.isbn13) return undefined;
-    const name = edition.title ?? `${edition.label} ${edition.next}`;
+    const name = edition.title ?? edition.nextName;
     return volumePath(edition.isbn13, name);
   }
   // only when the catalog's next book is theirs: with a hole there, the
@@ -46,8 +46,9 @@ export function stampFor(found: Found, kind: ReleaseKind) {
   if (kind === "japan")
     return `Vol. ${found?.outJapanVolumes[0] ?? found?.latestJapaneseVolume ?? ""}`;
   // an edition's book: "Book 3", never a cut name like "Def. 3" (the card's
-  // words say which edition, in full)
-  if (found?.editionBooks) return `Book ${found.editionBooks.next}`;
+  // words say which edition, in full); past its end, maybe a single
+  // volume: "Vol. 37"
+  if (found?.editionBooks) return found.editionBooks.stamp;
   // no stamp when we can't say which volume is next
   if (found && nextVolumeNumber(found) == null) return "";
   return nextVolumeName(found);

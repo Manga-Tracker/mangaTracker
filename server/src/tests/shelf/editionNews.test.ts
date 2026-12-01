@@ -22,24 +22,24 @@ const found = {
   hasNewChapter: true,
 } as ReleaseStatus;
 
+// what a card says, from the answer read in their edition's books
+const cardFor = (editionPlace: ReturnType<typeof place> | null) =>
+  editionNews({ editionPlace }, forEdition({ editionPlace }, found));
+
 test("a card says the next book, and how many books to get", () => {
-  expect(editionNews({ editionPlace: place(5, 8, 4) })).toEqual({
+  expect(cardFor(place(5, 8, 4))).toEqual({
     text: "VIZBIG 5 next",
     behind: "8 books to get",
     yours: "You have up to VIZBIG 4",
     count: 8,
   });
   // one behind is the next one: news, never "behind"
-  expect(
-    editionNews({ editionPlace: place(12, 1, 11) })?.behind,
-  ).toBeUndefined();
+  expect(cardFor(place(12, 1, 11))?.behind).toBeUndefined();
   // none yet
-  expect(
-    editionNews({ editionPlace: place(1, 12, null) })?.yours,
-  ).toBeUndefined();
+  expect(cardFor(place(1, 12, null))?.yours).toBeUndefined();
   // single volumes, and an edition with nothing next: nothing to say in books
-  expect(editionNews({ editionPlace: null })).toBeNull();
-  expect(editionNews({ editionPlace: place(null, 0, 12) })).toBeNull();
+  expect(cardFor(null)).toBeNull();
+  expect(cardFor(place(null, 0, 12))).toBeNull();
 });
 
 test("someone with every book of their edition has no volume news", () => {
@@ -54,6 +54,8 @@ test("someone with every book of their edition has no volume news", () => {
   expect(some?.editionBooks).toEqual({
     label: "VIZBIG",
     next: 5,
+    nextName: "VIZBIG 5",
+    stamp: "Book 5",
     behind: 8,
     isbn13: null,
     title: null,
@@ -209,7 +211,7 @@ test("a New card for an edition opens its next book's price page", async () => {
   // the stamp on its cover: the book, never a cut name ("Def. 3")
   expect(stampFor(read, "volumes")).toBe("Book 3");
   // and its card's words, the edition named in full (never "Def.")
-  const news = editionNews({ editionPlace: definitive });
+  const news = editionNews({ editionPlace: definitive }, read);
   expect(news).toMatchObject({ text: "Definitive 3 next" });
   expect(news).not.toHaveProperty("short");
   // four books behind: the card opens their list, not a page
@@ -233,16 +235,15 @@ test("a New card for an edition opens its next book's price page", async () => {
 
 test("the card says the books they own, never up to one with gaps before it", () => {
   const base = { label: "Definitive", read: null, next: 5, behind: 4, upTo: 4 };
+  const yours = (owned: number[] | null) => {
+    const editionPlace = { ...base, owned };
+    return editionNews({ editionPlace }, forEdition({ editionPlace }, found))
+      ?.yours;
+  };
   // books 3 and 4 only
-  expect(editionNews({ editionPlace: { ...base, owned: [3, 4] } })?.yours).toBe(
-    "You have Definitive 3–4",
-  );
+  expect(yours([3, 4])).toBe("You have Definitive 3–4");
   // 1 to 4: a run, said as one
-  expect(
-    editionNews({ editionPlace: { ...base, owned: [1, 2, 3, 4] } })?.yours,
-  ).toBe("You have Definitive 1–4");
+  expect(yours([1, 2, 3, 4])).toBe("You have Definitive 1–4");
   // some volumes outside the books: as far as they've got
-  expect(editionNews({ editionPlace: { ...base, owned: null } })?.yours).toBe(
-    "You have up to Definitive 4",
-  );
+  expect(yours(null)).toBe("You have up to Definitive 4");
 });

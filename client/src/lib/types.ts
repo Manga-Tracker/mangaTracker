@@ -2,6 +2,7 @@
 // prices/service.ts); update both sides together.
 // server/src/tests/contract/apiTypes.ts fails the typecheck when one it lists
 // differs; a new shape the server sends should get a line there too.
+import type { OtherLine } from "./pastTheEdition";
 import type { ShelfSort } from "./shelf";
 
 // ---------- the shelf ----------
@@ -53,6 +54,10 @@ export type Manga = {
     books?: number[][];
     // each of those books' number, in the same order (lib/chapterShelf.ts)
     bookNumbers?: number[];
+    // the last volume the edition has a book for, and the other editions'
+    // books past it (lib/pastTheEdition.ts); missing from an older server
+    endsAt?: number | null;
+    others?: OtherLine[];
   } | null;
   // the series it's an entry of, edition or not: two entries with the same
   // key are one series ("Vagabond" and "Vagabond VIZBIG Edition"), and the
@@ -118,6 +123,11 @@ export type ReleaseStatus = {
   editionBooks?: {
     label: string;
     next: number;
+    // what's next, in full: "Definitive 3", or past their edition another
+    // edition's book or a single volume ("VIZBIG 5", "Vol. 37"); and its
+    // stamp on a cover ("Book 3", "Vol. 37")
+    nextName: string;
+    stamp: string;
     behind: number;
     // the next book's ISBN and title: its price page is where the card goes
     isbn13?: string | null;
@@ -540,4 +550,7 @@ export type EditionBookToGet = {
   number: number;
   isbn13: string | null;
   title: string | null;
+  // its name when it isn't a book of their edition: past its end, another
+  // edition's ("VIZBIG 5") or a single volume ("Vol. 37")
+  name?: string;
 };

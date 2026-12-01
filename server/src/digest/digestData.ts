@@ -4,7 +4,7 @@
 // never asks a store or a catalog, so building one costs nothing.
 import { prisma } from "../config/prisma.js";
 import { ownedSet } from "../collector/shelfMath.js";
-import { shelfEditionLines, shelfSeries } from "../collector/shelfSeries.js";
+import { shelfEditions, shelfSeries } from "../collector/shelfSeries.js";
 import { getCheapestCopies, newMedians } from "../models/priceHistory.js";
 import { getSavedVolume } from "../models/savedVolumes.js";
 import type { Prefs } from "../models/userQueries.js";
@@ -27,9 +27,9 @@ import {
 // their shelf, as the rules read it
 async function shelfOf(userId: number): Promise<DigestSeries[]> {
   const manga = await prisma.manga.findMany({ where: { userId } });
-  const [listed, lines] = await Promise.all([
+  const [listed, editions] = await Promise.all([
     shelfSeries(manga),
-    shelfEditionLines(manga),
+    shelfEditions(manga),
   ]);
   const volumesOf = new Map(listed.map((s) => [s.manga.id, s.volumes]));
   return manga.map((m) => ({
@@ -38,7 +38,9 @@ async function shelfOf(userId: number): Promise<DigestSeries[]> {
     readVolume: m.readVolume,
     owned: [...ownedSet(m)],
     volumes: volumesOf.get(m.id) ?? [],
-    line: lines.get(m.id) ?? null,
+    line: editions.get(m.id)?.line ?? null,
+    others: editions.get(m.id)?.others ?? [],
+    recorded: editions.get(m.id)?.recorded ?? [],
     seenVolume: m.seenVolume,
     hiddenVolumes: m.hiddenVolumes,
   }));

@@ -6,7 +6,7 @@ import {
 } from "../../lib/reading";
 import { useTrackBy } from "../../lib/prefs";
 import { NavLink } from "react-router";
-import SeriesPicture from "../cover/SeriesPicture";
+import NextBookCover from "../cover/NextBookCover";
 import KeepRanges from "../keepRanges/KeepRanges";
 import StarRating from "../starRating/StarRating";
 import type { Manga } from "../../lib/types";
@@ -40,6 +40,9 @@ type Props = {
   // New's In Japan side: the Japanese cover, since that edition is what
   // the card is about
   japanFirst?: boolean;
+  // New's Volumes side: the cover of the book that's next (VIZBIG 5's, vol.
+  // 37's), the series' own standing in for it (NextBookCover)
+  nextCover?: string | null;
   // somewhere else for the card to lead instead of its details page
   linkTo?: string;
   // opens something in place, rather than following the link
@@ -161,6 +164,7 @@ export default function MangaCard({
   currentManga,
   news,
   japanFirst,
+  nextCover,
   detailsSearch = "",
   linkTo,
   onOpen,
@@ -219,7 +223,8 @@ export default function MangaCard({
       <div className={COVER_CLASS[shape]}>
         {/* a row's thumbnail asks for a small picture, a card for a full
             one */}
-        <SeriesPicture
+        <NextBookCover
+          book={nextCover}
           name={currentManga.name}
           lightNovel={currentManga.lightNovel}
           url={currentManga.image}

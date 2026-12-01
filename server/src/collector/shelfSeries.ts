@@ -68,16 +68,32 @@ async function officialNames(names: string[]) {
 export async function shelfEditionLines(
   manga: Manga[],
 ): Promise<Map<number, EditionLine>> {
+  const editions = await shelfEditions(manga);
+  return new Map([...editions].map(([id, e]) => [id, e.line]));
+}
+
+// The same, with what's needed past that edition's end (util/shelf/
+// editionPlace.ts others): the series' other lines, and the books they've
+// recorded, which say which of those they've been buying
+export async function shelfEditions(manga: Manga[]): Promise<
+  Map<
+    number,
+    {
+      line: EditionLine;
+      others: EditionLine[];
+      recorded: { edition: string; volumes: number[] }[];
+    }
+  >
+> {
   const open = manga.filter((m) => !m.lightNovel && m.edition !== "singles");
   if (!open.length) return new Map();
-  // the books that could point to an edition: only for the undecided
-  const undecided = open.filter((m) => !m.edition).map((m) => m.id);
-  const recorded = undecided.length
-    ? await prisma.ownedBook.findMany({
-        where: { mangaId: { in: undecided }, edition: { not: "single" } },
-        select: { mangaId: true, edition: true, volumes: true },
-      })
-    : [];
+  const recorded = await prisma.ownedBook.findMany({
+    where: {
+      mangaId: { in: open.map((m) => m.id) },
+      edition: { not: "single" },
+    },
+    select: { mangaId: true, edition: true, volumes: true },
+  });
   // only the books they have: one hidden by an unticked volume
   // (bookQueries isShown) doesn't point to its edition any more
   const mangaById = new Map(open.map((m) => [m.id, m]));
@@ -114,14 +130,20 @@ export async function shelfEditionLines(
           .flatMap((k) => saved.get(k) ?? [])
           .filter((l) => Array.isArray(l.books)),
       );
+      const theirs = (booksOf.get(m.id) ?? []).map((b) => ({
+        edition: b.edition,
+        volumes: b.volumes,
+      }));
       const line = m.edition
         ? lines.find((l) => l.key === m.edition)
         : guessedLine(
             lines,
-            booksOf.get(m.id) ?? [],
+            theirs,
             m.ownedList.length || (m.volumesOwned ?? 0),
           );
-      return line ? [[m.id, line] as const] : [];
+      if (!line) return [];
+      const others = lines.filter((l) => l.key !== line.key);
+      return [[m.id, { line, others, recorded: theirs }] as const];
     }),
   );
 }

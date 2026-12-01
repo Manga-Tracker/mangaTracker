@@ -326,11 +326,85 @@ test("the shelf says where they are in the edition they collect", async () => {
       ]),
       // and each book's number, in the same order (the Chapters list)
       bookNumbers: Array.from({ length: 12 }, (_, i) => i + 1),
+      // the last volume VIZBIG has a book for, and no other edition saved
+      // to go on past it (tests/shelf/pastTheEdition.test.ts)
+      endsAt: 36,
+      others: [],
     });
     // single volumes: nothing to say
     expect(
       sent.find((m) => m.name === "Zzplace Plain Series")?.editionPlace,
     ).toBeNull();
+  } finally {
+    await prisma.seriesVolumes.deleteMany({ where: { key } });
+  }
+});
+
+// Their edition runs out before the series does: the shelf sends the other
+// editions' books past its end, for the New tab (client lib/editionNews.ts)
+test("the shelf sends what goes on past the edition they collect", async () => {
+  const { agent, userId } = await signedIn();
+  const NAME = "Zzpast Edition Series";
+  const key = `${volumesKey(NAME)}:editions`;
+  const three = (book: number) => [book * 3 - 2, book * 3 - 1, book * 3];
+  const lineOf = (
+    lineKey: string,
+    kind: string,
+    label: string,
+    count: number,
+  ) => ({
+    key: lineKey,
+    kind,
+    label,
+    books: Array.from({ length: count }, (_, i) => ({
+      number: i + 1,
+      volumes: three(i + 1),
+      isbn13: `9780${lineKey.length}${String(i + 1).padStart(8, "0")}`,
+      title: null,
+      listed: true,
+    })),
+  });
+  await prisma.seriesVolumes.deleteMany({ where: { key } });
+  await prisma.seriesVolumes.create({
+    data: {
+      key,
+      volumes: [
+        lineOf("definitive", "deluxe", "Definitive", 4),
+        lineOf("vizbig", "omnibus", "VIZBIG", 12),
+      ],
+    },
+  });
+  try {
+    // all of Definitive (vols. 1-12) and VIZBIG 5 (13-15)
+    await prisma.manga.create({
+      data: {
+        userId,
+        name: NAME,
+        edition: "definitive",
+        byVolume: true,
+        ownedList: Array.from({ length: 15 }, (_, i) => i + 1),
+        volumesOwned: 15,
+      },
+    });
+    const res = await agent.get("/api/manga").expect(200);
+    const place = (
+      res.body.manga as {
+        name: string;
+        editionPlace: {
+          next: number | null;
+          endsAt: number;
+          others: { label: string; books: { number: number }[] }[];
+        };
+      }[]
+    ).find((m) => m.name === NAME)!.editionPlace;
+    // every Definitive theirs, nothing of it next
+    expect(place.next).toBeNull();
+    expect(place.endsAt).toBe(12);
+    // VIZBIG goes on: its books past vol. 12 that hold nothing they own
+    expect(place.others.map((l) => l.label)).toEqual(["VIZBIG"]);
+    expect(place.others[0]!.books.map((b) => b.number)).toEqual([
+      6, 7, 8, 9, 10, 11, 12,
+    ]);
   } finally {
     await prisma.seriesVolumes.deleteMany({ where: { key } });
   }

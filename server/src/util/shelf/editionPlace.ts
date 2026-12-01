@@ -7,6 +7,15 @@
 // Only what's certain is said. A place or a shelf that doesn't fit the
 // edition's books (vol. 37, which VIZBIG has no book for; one volume of a
 // book bought on its own) is left null, and the card says it in volumes.
+//
+// Past the edition's last book the series can go on in other editions and
+// in single volumes: Vagabond's Definitive ends at book 4 (vol. 12), its
+// VIZBIG goes on to book 12 (vol. 36), and vol. 37 is only sold on its own.
+// `others` are those other editions' books past this one's end, in the
+// order a collector would take them (otherEditionsAfter), and the New tab
+// and the alerts walk them (pastTheEdition.ts) so the series doesn't go
+// quiet when their edition runs out.
+import type { OtherLine } from "./pastTheEdition.js";
 
 type Book = {
   number: number;
@@ -17,7 +26,16 @@ type Book = {
   sure?: boolean;
   published?: string | null;
 };
-type Line = { label: string; books: Book[] };
+type Line = {
+  // "vizbig", "definitive": the line's key, and the kind of book it is (a
+  // recorded book names its kind: util/shelf/ownedBooks.ts)
+  key?: string;
+  kind?: string;
+  label: string;
+  books: Book[];
+};
+// a book they've recorded on the series' page
+type Recorded = { edition: string; volumes: number[] };
 
 export type EditionPlace = {
   // "VIZBIG", "Deluxe"
@@ -53,7 +71,100 @@ export type EditionPlace = {
   // each of those books' number, in the same order ("VIZBIG 13"): the
   // Chapters list names a book by it (client lib/chapterShelf.ts)
   bookNumbers: number[];
+  // the last volume this edition has a book for, a book still to come
+  // included; null when it has none
+  endsAt: number | null;
+  // the other editions' books past that, out and none of them owned, the
+  // edition to take first first (otherEditionsAfter)
+  others: OtherLine[];
 };
+
+// the line's real books, in order: up to the last one the catalog lists or
+// that is vouched for (`sure`, the hand table). Past that they're only
+// worked out, and may never have been printed (the page's slotsOf has the
+// same rule: change both together). And a volume is in one book: a later
+// book sharing one is left off
+function realBooksOf(line: Line) {
+  const lastListed = line.books
+    .map((book) => Boolean(book.listed || book.sure))
+    .lastIndexOf(true);
+  const real =
+    lastListed < 0 ? line.books : line.books.slice(0, lastListed + 1);
+  const taken = new Set<number>();
+  return real.filter((book) => {
+    if (!book.volumes.length || book.volumes.some((v) => taken.has(v)))
+      return false;
+    for (const v of book.volumes) taken.add(v);
+    return true;
+  });
+}
+
+const isDay = (published?: string | null) =>
+  /^\d{4}-\d{2}-\d{2}$/.test(published ?? "");
+
+// how many of their recorded books are this line's own: same kind, same
+// volumes as one of its books (as collector/shelfMath.ts volumesInLine
+// counts them for guessing a series' edition)
+function boughtOf(line: Line, recorded: Recorded[]) {
+  const its = new Set(line.books.map((book) => book.volumes.join()));
+  return recorded
+    .filter((b) => b.edition === line.kind && its.has(b.volumes.join()))
+    .reduce((sum, b) => sum + b.volumes.length, 0);
+}
+
+// The other editions' books past `endsAt`, out and holding nothing they
+// own, as the walk past the edition takes them (pastTheEdition.ts), the
+// edition to take first first:
+//   1. one they've bought books of (the most of its volumes first)
+//   2. else the biggest books (the most volumes a book): someone who
+//      collects big books wants big books
+// A book of these is only ever taken when it starts at the volume they
+// need next (the walk's rule), so one that repeats a volume they own never
+// is
+export function otherEditionsAfter(
+  others: Line[],
+  endsAt: number,
+  owned: number[],
+  recorded: Recorded[],
+  today: string,
+): OtherLine[] {
+  const mine = new Set(owned);
+  const out = (book: Book) =>
+    !isDay(book.published) || book.published! <= today;
+  const lines = others.flatMap((line) => {
+    const books = realBooksOf(line).filter(
+      (book) =>
+        book.volumes[0]! > endsAt &&
+        out(book) &&
+        !book.volumes.some((v) => mine.has(v)),
+    );
+    if (!books.length) return [];
+    const all = realBooksOf(line);
+    const perBook =
+      all.reduce((sum, book) => sum + book.volumes.length, 0) / all.length;
+    return [
+      {
+        line,
+        bought: boughtOf(line, recorded),
+        perBook,
+        books: books.map((book) => ({
+          number: book.number,
+          volumes: book.volumes,
+          isbn13: book.isbn13 ?? null,
+          title: book.title ?? null,
+          published: book.published ?? null,
+        })),
+      },
+    ];
+  });
+  return lines
+    .sort((a, b) => b.bought - a.bought || b.perBook - a.perBook)
+    .map(({ line, books }) => ({
+      key: line.key ?? line.label,
+      label: line.label,
+      books,
+    }));
+}
 
 export function editionPlaceOf(
   line: Line,
@@ -61,26 +172,18 @@ export function editionPlaceOf(
   owned: number[],
   // the day, "2026-11-19"
   today = new Date().toISOString().slice(0, 10),
+  // the series' other editions, and the books they've recorded on its page
+  {
+    others = [],
+    recorded = [],
+  }: { others?: Line[]; recorded?: Recorded[] } = {},
 ): EditionPlace {
   const comesLater = (book: Book) =>
-    /^\d{4}-\d{2}-\d{2}$/.test(book.published ?? "") && book.published! > today;
-  // the line's real books: up to the last one the catalog lists. Past that
-  // they're only worked out, and may never have been printed (the page's
-  // slotsOf has the same rule: change both together)
-  // (or the hand table vouches for: `sure`)
-  const lastListed = line.books
-    .map((book) => Boolean(book.listed || book.sure))
-    .lastIndexOf(true);
-  const real =
-    lastListed < 0 ? line.books : line.books.slice(0, lastListed + 1);
-  // and a volume is in one book: a later book sharing one is left off
-  const taken = new Set<number>();
-  const books = real.filter((book) => {
-    if (!book.volumes.length || book.volumes.some((v) => taken.has(v)))
-      return false;
-    for (const v of book.volumes) taken.add(v);
-    return true;
-  });
+    isDay(book.published) && book.published! > today;
+  const books = realBooksOf(line);
+  const endsAt = books.length
+    ? Math.max(...books.flatMap((book) => book.volumes))
+    : null;
   const holding = (volume: number) =>
     books.find((book) => book.volumes.includes(volume)) ?? null;
   const read = readVolume ? (holding(readVolume)?.number ?? null) : null;
@@ -119,5 +222,18 @@ export function editionPlaceOf(
     upTo: furthest < 0 ? null : books[furthest]!.number,
     books: books.filter((book) => !comesLater(book)).map((b) => b.volumes),
     bookNumbers: books.filter((book) => !comesLater(book)).map((b) => b.number),
+    endsAt,
+    others:
+      endsAt == null
+        ? []
+        : otherEditionsAfter(
+            others.filter(
+              (other) => other !== line && other.label !== line.label,
+            ),
+            endsAt,
+            owned,
+            recorded,
+            today,
+          ),
   };
 }

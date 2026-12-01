@@ -2,8 +2,7 @@
 // out" shows its cards, Hide and all; the others a fan of covers and a count,
 // each opening its own page. And that page's head: which pile, the chips to
 // the others, and the way back
-import Cover from "../../components/cover/Cover";
-import SeriesPicture from "../../components/cover/SeriesPicture";
+import NextBookCover from "../../components/cover/NextBookCover";
 import CoverCaption from "../../components/coverCaption/CoverCaption";
 import { useEffect, useRef, useState } from "react";
 import { NavLink } from "react-router";
@@ -66,8 +65,8 @@ export type CoverLink = {
   // its own words for that count, when the pile's would mislead: a stamp
   // naming a book ("Book 7") counts volumes: "15 vols"
   countWord?: string;
-  // collected as an edition: its next book's cover (lib/editionNews
-  // editionCoverOf), the series' standing in for it
+  // the next book's own cover (lib/editionNews nextCoverOf): the edition's,
+  // or the single volume's; the series' standing in for it
   cover?: string | null;
 };
 
@@ -110,23 +109,14 @@ function Fan({
             }
           >
             <span className={styles.fanArt} aria-hidden>
-              {link.cover ? (
-                <Cover
-                  url={link.cover}
-                  fallbackUrl={m.image}
-                  series={m.name}
-                  sizes="56px"
-                  className="absolute inset-0 size-full object-cover"
-                />
-              ) : (
-                <SeriesPicture
-                  name={m.name}
-                  lightNovel={m.lightNovel}
-                  url={m.image}
-                  sizes="56px"
-                  japanFirst={japanFirst}
-                />
-              )}
+              <NextBookCover
+                book={link.cover}
+                name={m.name}
+                lightNovel={m.lightNovel}
+                url={m.image}
+                sizes="56px"
+                japanFirst={japanFirst}
+              />
             </span>
             {link.stamp && (
               <span className={styles.stamp} aria-hidden>

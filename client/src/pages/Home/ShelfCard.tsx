@@ -4,6 +4,7 @@ import MangaCard from "../../components/mangaCard/MangaCard";
 import type { Manga, ReleaseStatus } from "../../lib/types";
 import { useNextFor } from "../../lib/prefs";
 import { withGapFirst } from "../../lib/releaseMath";
+import { nextCoverOf } from "../../lib/editionNews";
 import { buyLinkFor, detailsSearchFor } from "./newTabLinks";
 import { newsFor, opensAList, type ReleaseKind } from "./shelfViews";
 import { homeStyles as styles } from "./styles";
@@ -63,6 +64,12 @@ export default function ShelfCard({
         linkTo={showingNew ? buyLinkFor(shown, releaseKind) : undefined}
         onOpen={opensList ? onOpenReleases : undefined}
         japanFirst={showingNew && releaseKind === "japan"}
+        // the book that's next, not the series' first
+        nextCover={
+          showingNew && releaseKind === "volumes"
+            ? nextCoverOf(shown)
+            : undefined
+        }
         detailsSearch={showingNew ? detailsSearchFor(releaseKind) : undefined}
         index={index}
         compact={rows}

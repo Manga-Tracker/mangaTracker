@@ -196,9 +196,11 @@ export default function ReleaseModal({
           );
         })}
         {editionBooks.map((b) => {
-          const name = bookName(edition!.label, b.number);
+          // past their edition: another edition's book or a single volume,
+          // named in full ("VIZBIG 5", "Vol. 37")
+          const name = b.name ?? bookName(edition!.label, b.number);
           return (
-            <li key={b.number} className={styles.modalRow}>
+            <li key={name} className={styles.modalRow}>
               {b.isbn13 ? (
                 <NavLink
                   to={volumePath(b.isbn13, b.title ?? name)}
