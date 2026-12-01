@@ -29,7 +29,7 @@ async function load(env: Record<string, string> = {}) {
   return import("../../prices/sources/openLibrary.js");
 }
 
-test("with an email: one at a time, under 3 a second, and it's sent", async () => {
+test("with an email: under 3 a second, and it's sent", async () => {
   const { openLibraryFetch } = await load({
     EMAIL_FOR_OPEN_LIB: "me@example.org",
   });
@@ -39,7 +39,6 @@ test("with an email: one at a time, under 3 a second, and it's sent", async () =
       openLibraryFetch(`https://x.test/${u}`, 1000),
     ),
   );
-  expect(seen.maxAtOnce).toBe(1);
   seen.starts.slice(1).forEach((start, i) => {
     expect(start - seen.starts[i]!).toBeGreaterThanOrEqual(340);
   });
@@ -96,4 +95,102 @@ test("the timeout starts at its turn, not while waiting in line", async () => {
     openLibraryFetch("https://x.test/b", 300),
   ]);
   expect(aborted).toBe(false);
+});
+
+// a fake Open Library that answers only when told to, for filling the line
+function heldOpenLibrary() {
+  const held: { url: string; reply: () => void }[] = [];
+  let atOnce = 0;
+  const seen = { maxAtOnce: 0, order: [] as string[] };
+  globalThis.fetch = ((url: string) => {
+    atOnce++;
+    seen.maxAtOnce = Math.max(seen.maxAtOnce, atOnce);
+    seen.order.push(url);
+    return new Promise<Response>((done) =>
+      held.push({
+        url,
+        reply: () => {
+          atOnce--;
+          done(new Response("{}"));
+        },
+      }),
+    );
+  }) as typeof fetch;
+  // answers the oldest request still out, and lets the line move
+  const replyOne = async () => {
+    held.shift()!.reply();
+    await new Promise((r) => setTimeout(r, 400));
+  };
+  return { seen, replyOne, held };
+}
+
+test("a slow answer doesn't hold up the line: 3 are out at once, never more", async () => {
+  const { openLibraryFetch } = await load({
+    EMAIL_FOR_OPEN_LIB: "me@example.org",
+  });
+  const { seen, replyOne } = heldOpenLibrary();
+  const asked = ["a", "b", "c", "d", "e"].map((u) =>
+    openLibraryFetch(`https://x.test/${u}`, 5000),
+  );
+  await new Promise((r) => setTimeout(r, 1000));
+  expect(seen.order).toHaveLength(3);
+  expect(seen.maxAtOnce).toBe(3);
+  for (let i = 0; i < 5; i++) await replyOne();
+  await Promise.all(asked);
+  expect(seen.maxAtOnce).toBe(3);
+});
+
+test("a person's request goes before a shelf's, and a shelf's before a job's", async () => {
+  const { openLibraryFetch, asShelfCheck } = await load({
+    EMAIL_FOR_OPEN_LIB: "me@example.org",
+  });
+  const { asBackground } = await import("../../prices/callLog.js");
+  const { seen, replyOne } = heldOpenLibrary();
+  // three out, so the rest wait in line
+  const first = ["1", "2", "3"].map((u) =>
+    openLibraryFetch(`https://x.test/${u}`, 5000),
+  );
+  await new Promise((r) => setTimeout(r, 900));
+  const job = asBackground(() => openLibraryFetch("https://x.test/job", 5000));
+  const shelf = asShelfCheck(() =>
+    openLibraryFetch("https://x.test/shelf", 5000),
+  );
+  const person = openLibraryFetch("https://x.test/person", 5000);
+  for (let i = 0; i < 6; i++) await replyOne();
+  await Promise.all([...first, job, shelf, person]);
+  expect(seen.order.slice(3)).toEqual([
+    "https://x.test/person",
+    "https://x.test/shelf",
+    "https://x.test/job",
+  ]);
+});
+
+test("after 30 seconds in line a person's request is turned away, a job's still goes", async () => {
+  const { openLibraryFetch } = await load({
+    EMAIL_FOR_OPEN_LIB: "me@example.org",
+  });
+  const { asBackground } = await import("../../prices/callLog.js");
+  const { seen, replyOne } = heldOpenLibrary();
+  const first = ["1", "2", "3"].map((u) =>
+    openLibraryFetch(`https://x.test/${u}`, 5000),
+  );
+  await new Promise((r) => setTimeout(r, 900));
+  const person = openLibraryFetch("https://x.test/person", 5000);
+  const job = asBackground(() => openLibraryFetch("https://x.test/job", 5000));
+  // half a minute goes by with all three still out
+  const realNow = Date.now;
+  Date.now = () => realNow() + 31_000;
+  try {
+    await replyOne();
+    await expect(person).rejects.toThrow("Open Library requests are backed up");
+    await replyOne();
+    await replyOne();
+    await replyOne();
+    await expect(job.then((r) => r.ok)).resolves.toBe(true);
+  } finally {
+    Date.now = realNow;
+  }
+  await Promise.all(first);
+  expect(seen.order).toContain("https://x.test/job");
+  expect(seen.order).not.toContain("https://x.test/person");
 });

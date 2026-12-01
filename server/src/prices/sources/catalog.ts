@@ -18,10 +18,15 @@ import { baseName, isNovelName, novelName } from "../lightNovel.js";
 import type { CatalogBook } from "../types.js";
 
 const SEARCH_URL = "https://openlibrary.org/search.json";
-// (editions: the one edition of the work the search matched, with its own
-// ISBNs and format, for telling the printed book from the eBook)
-const FIELDS =
-  "key,title,isbn,cover_i,author_name,publisher,first_publish_year,subject,number_of_pages_median,editions,editions.isbn,editions.format";
+const WORK_FIELDS =
+  "key,title,isbn,cover_i,author_name,publisher,first_publish_year,subject,number_of_pages_median";
+// the one edition of the work the search matched, with its own ISBNs and
+// format, for telling the printed book from the eBook. Slow to ask for: about
+// 40ms more a work, so 10 seconds for a search answering with 250 works
+// against half a second without (a series' search asks for it only where it
+// counts: withMatchedEditions)
+const EDITION_FIELDS = "editions,editions.isbn,editions.format";
+const FIELDS = `${WORK_FIELDS},${EDITION_FIELDS}`;
 const TIMEOUT_MS = 8000;
 
 // the author names in English letters: a Japanese work lists both
@@ -264,16 +269,21 @@ async function translateTitle(
   }
 }
 
+// a title without its format tags: "(manga)" dropped, and a novel's
+// "(light novel)" too (it's named as the novel's after: asNovelTitle)
+const untaggedTitle = (rawTitle: string, novel: boolean) =>
+  rawTitle
+    .replace(novel ? LIGHT_NOVEL_TAGS : FORMAT_TAG, " ")
+    .replace(FORMAT_TAG, " ")
+    .replace(/\s+/g, " ")
+    .trim();
+
 // Japanese stripped out, or translated when nothing English is left
 async function englishOnly(
   rawTitle: string,
   novel = LIGHT_NOVEL.test(rawTitle),
 ): Promise<TitleResult> {
-  const untagged = rawTitle
-    .replace(novel ? LIGHT_NOVEL_TAGS : FORMAT_TAG, " ")
-    .replace(FORMAT_TAG, " ")
-    .replace(/\s+/g, " ")
-    .trim();
+  const untagged = untaggedTitle(rawTitle, novel);
   const english = await englishPart(untagged, novel);
   if (!novel || !english.title) return english;
   return { ...english, title: asNovelTitle(english.title) };
@@ -367,11 +377,12 @@ async function search(
   q: string,
   limit: number,
   timeoutMs = TIMEOUT_MS,
+  fields = FIELDS,
   attempt = 1,
 ): Promise<Doc[]> {
   const params = new URLSearchParams({
     q,
-    fields: FIELDS,
+    fields,
     limit: String(limit),
   });
   try {
@@ -386,7 +397,7 @@ async function search(
     const clientError = /responded 4\d\d/.test(err.message);
     if (attempt >= 2 || clientError || timedOut) throw e;
     await new Promise((r) => setTimeout(r, 800));
-    return search(q, limit, timeoutMs, attempt + 1);
+    return search(q, limit, timeoutMs, fields, attempt + 1);
   }
 }
 
@@ -689,6 +700,89 @@ function addEditionBook(books: CatalogBook[], book: CatalogBook) {
   else if (books[same]!.volume === null) books[same] = book;
 }
 
+// ---------- a series' search, in two steps ----------
+// A series' search asks for hundreds of works, and when its name is a common
+// word ("Gyo", "Monster", "Berserk") most are other books. Asking for every
+// work's matched edition made such a search take 10 seconds, and enough of
+// them at once filled Open Library's line (openLibrary.ts). So it asks
+// without them first, then for the matched editions of the works that can
+// hold this series' books:
+//   - a work named in Japanese or Korean (translated, or read by its editions)
+//   - a work whose book would be named as this series' (seriesOf of its
+//     title is the series' own name, or the name without "Light Novel"):
+//     the rule seriesService.ts volumesOfSeries keeps a book by. "Monster
+//     Hunter, Vol. 3" has "Monster" in it but is never Monster's volume
+//   - any work sharing an English ISBN with those, so which work an ISBN is
+//     listed under is settled as it always was (isbnsToListUnder)
+// Any other work's book can't be the series' volume, so its matched edition
+// never counted. Asked with the works' keys added, the search answers with
+// the same matched editions as asking for them all at once (checked against
+// Open Library on 2026-12-01: the same volumes and ISBNs for Berserk, Gyo,
+// Blue Lock, One Piece, Kaiju No. 8, Overlord and its novel, ベルセルク)
+const TWO_STEPS_FROM = 100;
+// works' keys in one request for their matched editions
+const KEYS_A_REQUEST = 50;
+
+const englishIsbns = (doc: Doc) =>
+  (doc.isbn ?? []).filter((isbn) => ENGLISH_ISBN.test(isbn));
+
+// the works whose matched edition this series' search needs (above)
+export function worksToMatchEditionsOf(docs: Doc[], seriesName: string) {
+  const wanted = new Set([
+    seriesOf(seriesName),
+    seriesOf(baseName(seriesName)),
+  ]);
+  const mayHoldItsBook = (doc: Doc) => {
+    if (!doc.title) return false;
+    // as toBook names its book
+    const novel = isNovelEdition(doc.title, doc.subject, doc.publisher);
+    const untagged = untaggedTitle(doc.title, novel);
+    if (JAPANESE.test(untagged)) return true;
+    const title = novel ? asNovelTitle(untagged) : untagged;
+    return title !== null && wanted.has(seriesOf(title));
+  };
+  const named = docs.filter(
+    (doc) => doc.key && englishIsbns(doc).length && mayHoldItsBook(doc),
+  );
+  const theirIsbns = new Set(named.flatMap(englishIsbns));
+  return docs
+    .filter(
+      (doc) => doc.key && englishIsbns(doc).some((i) => theirIsbns.has(i)),
+    )
+    .map((doc) => doc.key!);
+}
+
+// the same search again for just these works, with their matched editions,
+// put back on the works found the first time
+async function withMatchedEditions(
+  query: string,
+  docs: Doc[],
+  keys: string[],
+  timeoutMs?: number,
+) {
+  const requests: string[][] = [];
+  for (let i = 0; i < keys.length; i += KEYS_A_REQUEST)
+    requests.push(keys.slice(i, i + KEYS_A_REQUEST));
+  const answers = await Promise.all(
+    requests.map((some) =>
+      search(
+        `(${query}) AND key:(${some.map((key) => `"${key}"`).join(" OR ")})`,
+        some.length,
+        timeoutMs,
+        `key,${EDITION_FIELDS}`,
+      ),
+    ),
+  );
+  const editionsOf = new Map(
+    answers.flat().map((doc) => [doc.key, doc.editions] as const),
+  );
+  return docs.map((doc) =>
+    doc.key && editionsOf.has(doc.key)
+      ? { ...doc, editions: editionsOf.get(doc.key) }
+      : doc,
+  );
+}
+
 // title / author / series search, or a pasted ISBN. Numbered volumes first,
 // in order, then box sets and one-offs. `degraded` says the answer may be
 // missing volumes because a title couldn't be translated right now
@@ -706,16 +800,36 @@ export async function searchVolumesDetailed(
   } = {},
 ): Promise<{ books: CatalogBook[]; degraded: boolean }> {
   const isbn = toIsbn13(query);
+  const limit = Math.max(40, max * 2);
+  // a series' long search, in two steps (above)
+  const twoSteps = !isbn && seriesName !== undefined && limit >= TWO_STEPS_FROM;
   // a series' volumes leave out what only self-publishers printed (and so
   // never read a notebook's editions). A book looked up by its own ISBN,
   // like a scanned indie one, is still found
-  const docs = (
+  const found = (
     await search(
       isbn ? `isbn:${isbn}` : query,
-      Math.max(40, max * 2),
+      limit,
       timeoutMs,
+      twoSteps ? WORK_FIELDS : FIELDS,
     )
   ).filter((doc) => isbn || !isSelfPublished(doc.publisher));
+  const docs = twoSteps
+    ? await withMatchedEditions(
+        query,
+        found,
+        worksToMatchEditionsOf(found, seriesName),
+        timeoutMs,
+      ).catch(async (e: Error) => {
+        // Open Library refused the second step's query (a name it can't
+        // combine with the works' keys): the one-step search, as it always
+        // was. Not when it's only busy: a heavier search wouldn't help then
+        if (!/responded 4\d\d/.test(e.message)) throw e;
+        return (await search(query, limit, timeoutMs, FIELDS)).filter(
+          (doc) => !isSelfPublished(doc.publisher),
+        );
+      })
+    : found;
 
   const listUnder = isbnsToListUnder(docs);
   const candidates = await Promise.all(

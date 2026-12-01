@@ -8,6 +8,7 @@ import type { Request, Response } from "express";
 import mangaQueries from "../../models/mangaQueries.js";
 import { getSeriesInfo } from "../../prices/sources/anilist.js";
 import { getSeries } from "../../prices/service.js";
+import { asShelfCheck } from "../../prices/sources/openLibrary.js";
 import { novelName } from "../../prices/lightNovel.js";
 import {
   getCachedReleaseDates,
@@ -33,6 +34,12 @@ const outNow = <V extends { published?: string }>(volumes: V[]) =>
   volumes.filter((v) => !notOutYet(v.published));
 
 const SERIES_TIMEOUT_MS = 25_000;
+
+// A shelf asks about every series on it at once, so in Open Library's line
+// its lookups go after the ones a person is waiting on (openLibrary.ts). The
+// details page's are a person's
+const seriesFor = (name: string, fromShelf: boolean) =>
+  fromShelf ? asShelfCheck(() => getSeries(name)) : getSeries(name);
 
 const INFO_TIMEOUT_MS = 10_000;
 
@@ -98,7 +105,7 @@ export const releases = async (req: Request, res: Response) => {
         : null,
       // not found is an answer; failing or being slow is worth asking again
       withTimeout(
-        getSeries(novelName(manga.name)).catch(() => undefined),
+        seriesFor(novelName(manga.name), fromShelf).catch(() => undefined),
         SERIES_TIMEOUT_MS,
         undefined,
       ),
@@ -123,7 +130,7 @@ export const releases = async (req: Request, res: Response) => {
   // null: the catalog doesn't have it; undefined: it failed or was slow
   const startSeries = () =>
     withTimeout(
-      getSeries(manga.name).catch(() => undefined),
+      seriesFor(manga.name, fromShelf).catch(() => undefined),
       SERIES_TIMEOUT_MS,
       undefined,
     );

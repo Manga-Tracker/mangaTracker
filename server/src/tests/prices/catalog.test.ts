@@ -6,7 +6,9 @@ import {
   isMergedWork,
   isSelfPublished,
   isUntranslatedWork,
+  searchVolumesDetailed,
   volumeRange,
+  worksToMatchEditionsOf,
   withBookDigits,
   toIsbn13,
 } from "../../prices/sources/catalog.js";
@@ -268,4 +270,135 @@ test("each author is named once, and Japanese names are left out", () => {
   ).toBe("Tatsuki Fujmoto, Judit Moreno");
   expect(englishAuthors(["藤本タツキ"])).toBeNull();
   expect(englishAuthors(undefined)).toBeNull();
+});
+
+// A series' search asks for the matched editions only of the works that can
+// hold its books: asking for every work's made a common name's search take
+// 10 seconds (Open Library, 2026-12-01)
+describe("which works a series' search reads the matched edition of", () => {
+  const work = (key: string, title: string, isbn: string[]) => ({
+    key: `/works/${key}`,
+    title,
+    isbn,
+  });
+  const keysOf = (docs: ReturnType<typeof work>[], name: string) =>
+    worksToMatchEditionsOf(docs, name).map((key) => key.replace("/works/", ""));
+
+  test("works whose book would be named as the series', not the other books", () => {
+    const docs = [
+      work("A", "Gyo, Vol. 1", ["9781591161400"]),
+      work("B", "Gyo (manga)", ["9781421531502"]),
+      work("C", "The Gyoza Cookbook", ["9780000000001"]),
+      work("D", "Gardening Basics", ["9780000000002"]),
+    ];
+    expect(keysOf(docs, "Gyo")).toEqual(["A", "B"]);
+  });
+
+  test("a common word in another series' name isn't enough", () => {
+    // 426 of the 500 works a search for "Monster" finds have it in their
+    // title (Open Library, 2026-12-01); none of these is Monster's volume
+    const docs = [
+      work("A", "Monster, Vol. 5", ["9781591166856"]),
+      work("B", "Monster Hunter Stories, Vol. 3", ["9781974700001"]),
+      work("C", "Monsters of the Deep", ["9780000000007"]),
+    ];
+    expect(keysOf(docs, "Monster")).toEqual(["A"]);
+  });
+
+  test("a work titled in Japanese or Korean is always read", () => {
+    const docs = [
+      work("A", "ベルセルク 41", ["9781506727875"]),
+      work("B", "나 혼자만 레벨업 1", ["9781975319434"]),
+      work("C", "Another Book", ["9780000000003"]),
+    ];
+    expect(keysOf(docs, "Berserk")).toEqual(["A", "B"]);
+  });
+
+  test("a work sharing an ISBN with one of them is read too", () => {
+    // Open Library misfiles an edition under another work now and then:
+    // which of the two the ISBN is listed under has to be settled as before
+    const docs = [
+      work("A", "Bleach, Vol. 9", ["9781421506111", "9781421506135"]),
+      work("B", "Misfiled Work", ["9781421506135"]),
+      work("C", "Unrelated", ["9780000000004"]),
+    ];
+    expect(keysOf(docs, "Bleach")).toEqual(["A", "B"]);
+  });
+
+  test("a novel's search finds the novel's works under the manga's name", () => {
+    const docs = [
+      work("A", "Overlord, Vol. 3 (light novel)", ["9780316363914"]),
+      work("B", "Overlord Gaming Guide", ["9780000000005"]),
+      work("C", "Other", ["9780000000006"]),
+    ];
+    expect(keysOf(docs, "Overlord Light Novel")).toEqual(["A"]);
+  });
+
+  test("a work with no English ISBN can't give a book, so it isn't read", () => {
+    const docs = [
+      work("A", "Berserk 1", ["9784592137012"]),
+      work("B", "Berserk, Vol. 1", ["9781593070205"]),
+    ];
+    expect(keysOf(docs, "Berserk")).toEqual(["B"]);
+  });
+});
+
+describe("a series' search in two steps, against a fake Open Library", () => {
+  const realFetch = globalThis.fetch;
+  afterEach(() => {
+    globalThis.fetch = realFetch;
+  });
+  // Gyo's vol. 1, its work listing the eBook's ISBN first; the edition the
+  // search matched is the eBook
+  const work = {
+    key: "/works/OL1W",
+    title: "Gyo, Vol. 1",
+    isbn: ["9781591161400", "9781591161417"],
+  };
+  const matched = {
+    numFound: 1,
+    docs: [{ format: ["eBook"], isbn: ["9781591161400"] }],
+  };
+  // answers each request by what it asks for, and notes what that was
+  const fakeOpenLibrary = (secondStep: "answers" | "refuses") => {
+    const asked: string[] = [];
+    globalThis.fetch = (async (url: string | URL) => {
+      const params = new URL(String(url)).searchParams;
+      const q = params.get("q")!;
+      const withEditions = params.get("fields")!.includes("editions");
+      asked.push(
+        q.includes("key:")
+          ? "editions of these works"
+          : withEditions
+            ? "one step"
+            : "works only",
+      );
+      if (q.includes("key:") && secondStep === "refuses")
+        return new Response("", { status: 400 });
+      const doc = withEditions ? { ...work, editions: matched } : work;
+      return new Response(JSON.stringify({ docs: [doc] }));
+    }) as typeof fetch;
+    return asked;
+  };
+  const search = () =>
+    searchVolumesDetailed("Gyo", { max: 250, seriesName: "Gyo" });
+
+  test("the works first, then the matched editions of the series' works", async () => {
+    const asked = fakeOpenLibrary("answers");
+    const { books } = await search();
+    expect(asked).toEqual(["works only", "editions of these works"]);
+    // the matched edition is the eBook, so the printed book's ISBN is kept
+    expect(books.map((b) => b.isbn13)).toEqual(["9781591161417"]);
+  });
+
+  test("a second step Open Library refuses falls back on the one-step search", async () => {
+    const asked = fakeOpenLibrary("refuses");
+    const { books } = await search();
+    expect(asked).toEqual([
+      "works only",
+      "editions of these works",
+      "one step",
+    ]);
+    expect(books.map((b) => b.isbn13)).toEqual(["9781591161417"]);
+  });
 });
