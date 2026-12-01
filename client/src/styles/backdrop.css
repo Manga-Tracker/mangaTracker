@@ -13,7 +13,7 @@
   :root:not([data-theme="light"]) {
     --sfx-ink: #2c2820;
     --brush-opacity: 0.08;
-    --panel-rule: rgba(238, 230, 212, 0.16);
+    --panel-rule: rgba(238, 230, 212, 0.1);
     --grain-opacity: 0.18;
   }
 }
@@ -21,7 +21,7 @@
 :root[data-theme="dark"] {
   --sfx-ink: #2c2820;
   --brush-opacity: 0.08;
-  --panel-rule: rgba(238, 230, 212, 0.16);
+  --panel-rule: rgba(238, 230, 212, 0.1);
   --grain-opacity: 0.18;
 }
 
@@ -157,6 +157,14 @@ html[data-bg="pages"] {
     drop-shadow(-1.5px 0 0 var(--panel-rule))
     drop-shadow(0 1.5px 0 var(--panel-rule))
     drop-shadow(0 -1.5px 0 var(--panel-rule));
+}
+
+/* the page's own column lies over the panels like a page over a manga
+   spread: a soft wash of paper, so the panels show whole in the margins and
+   only faintly behind the shelf's grid and the words. (Without it, gutters
+   and changes of tone ran through the covers) */
+[data-bg="panels"] main {
+  background: color-mix(in srgb, var(--paper) 86%, transparent);
 }
 
 [data-bg="panels"] .backdrop-panel {
