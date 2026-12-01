@@ -81,6 +81,7 @@ import {
 } from "./seriesPageRules";
 import { pricesStyles as styles } from "./styles";
 import { useBoxSetScan, useSeriesLoad, useShelfMatch } from "./useSeriesData";
+import Mascot from "../../components/mascot/Mascot";
 
 // to the top of the list, after its page changes
 const scrollToVolumes = () =>
@@ -657,11 +658,21 @@ export default function PriceSeries() {
           </div>
         ) : (
           // none in English print yet (out digitally, or in Japan only):
-          // said plainly, with what happens when one comes out
-          <p className={styles.note}>
-            <strong>No English print volumes yet.</strong> When one comes out,
-            it shows here with its prices.
-          </p>
+          // Kenji in his dashed box, as the app's empty states have him
+          // (small Kenji on the left, the words on the right), centred
+          <div className="mx-auto mt-2 flex max-w-[560px] items-center gap-4 rounded-[6px] border-[1.5px] border-dashed border-line bg-card/40 px-4 py-4">
+            <span className="printed w-[68px] shrink-0" aria-hidden>
+              <Mascot mood="curious" />
+            </span>
+            <div className="min-w-0">
+              <p className="font-display text-[1.2rem] leading-tight text-ink">
+                No English print volumes yet.
+              </p>
+              <p className="mt-1 text-[0.92rem] text-ink-soft">
+                When one comes out, it shows here with its prices.
+              </p>
+            </div>
+          </div>
         )}
         {incomplete && volumes.length > 0 && hasHole && (
           <p className={styles.checked} role="status">
@@ -686,8 +697,9 @@ export default function PriceSeries() {
           seriesCoverUrl={info?.coverUrl ?? null}
         />
       </div>
-      {/* no set priced: where to look for one */}
-      {!hasSets && !onEditions && (
+      {/* no set priced: where to look for one (not for a series with no
+          English print yet: there's no English box set to find) */}
+      {!hasSets && !onEditions && (volumes.length > 0 || incomplete) && (
         <BoxSetSearch links={data.boxSetLinks ?? []} />
       )}
     </div>
