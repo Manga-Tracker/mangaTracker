@@ -193,7 +193,12 @@ export default function ReadingPlace({
           <button
             type="button"
             className={styles.trackSwitch}
-            onClick={() => onChange({ byVolume: !manga.byVolume })}
+            onClick={() => {
+              // back to chapters with none saved yet: straight to the
+              // chapter counter, not the first question again
+              if (manga.byVolume) setChaptersShown(true);
+              onChange({ byVolume: !manga.byVolume });
+            }}
           >
             {manga.byVolume
               ? "Track chapters instead"
