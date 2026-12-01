@@ -38,6 +38,7 @@ import { type Offer, type Provider } from "./types.js";
 import { notOutYet } from "./preorder.js";
 import { publisherOf } from "./publishers.js";
 import { getSeriesWithVolumes } from "./seriesService.js";
+import { inBackground } from "./callLog.js";
 import { bookInLine, restOfLine, type BookInLine } from "./editionBooks.js";
 import {
   onlyBookOf,
@@ -338,7 +339,20 @@ const storedOrSaved = (isbn13: string) =>
       ),
   ]);
 
-export async function getOrCreateBook(isbn13: string) {
+// An ISBN no catalog has a book for, as a background job found: the jobs
+// don't look it up again for a day. Each of them tries a volume it couldn't
+// price again the next day anyway (fillShared.ts triedLately), but they
+// share these, so between them one was looked up in Open Library many
+// times a day. Only the jobs go by it: a person opening the page still has
+// it looked up, so a book catalogued since shows at once. A lookup that
+// failed (the catalog unreachable) isn't kept: that says nothing about the
+// book
+const UNKNOWN_FOR_MS = 24 * 60 * 60 * 1000;
+const unknownToJobs = new Map<string, number>();
+export const forgetUnknownBooks = () => unknownToJobs.clear();
+
+export async function getOrCreateBook(isbn13: string, now = Date.now()) {
+  const background = inBackground();
   const [stored, saved] = await storedOrSaved(isbn13);
   if (
     stored &&
@@ -353,14 +367,29 @@ export async function getOrCreateBook(isbn13: string) {
     return priceQueries.getBook(isbn13);
   }
   if (stored) return stored;
+  if (!saved && background) {
+    const at = unknownToJobs.get(isbn13);
+    if (at !== undefined && now - at < UNKNOWN_FOR_MS) return null;
+  }
   // the catalog being down shouldn't break a page the series list can name
+  let lookupFailed = false;
   const found =
     saved ??
     (await lookupIsbn(isbn13).catch((e: Error) => {
       console.error("ISBN lookup failed:", e.message);
+      lookupFailed = true;
       return null;
     }));
-  if (!found) return null;
+  if (!found) {
+    if (background && !lookupFailed) {
+      unknownToJobs.delete(isbn13);
+      unknownToJobs.set(isbn13, now);
+      if (unknownToJobs.size > 20_000)
+        unknownToJobs.delete(unknownToJobs.keys().next().value!);
+    }
+    return null;
+  }
+  unknownToJobs.delete(isbn13);
   await priceQueries.upsertBook(found);
   return priceQueries.getBook(isbn13);
 }

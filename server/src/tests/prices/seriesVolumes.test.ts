@@ -1,8 +1,12 @@
 import {
+  backgroundRetryMs,
+  failedLately,
+  forgetFailedLookups,
   isSequelName,
   joinedNamesOf,
   novelNamesFromComic,
   publisherCheck,
+  remember,
   volumesOfSeries,
 } from "../../prices/seriesService.js";
 import { pool } from "../../config/prisma.js";
@@ -334,4 +338,58 @@ test("an ISBN two works both claim is trusted for neither", () => {
   // with no other edition to its name, a work keeps the shared one
   const onlyThat = { isbn: ["9781591169246"], editions: { docs: [shared] } };
   expect(isbnsToListUnder([onlyThat, eleven])[0]).toBe("9781591169246");
+});
+
+// A background job's failed lookup was kept nowhere, so every volume a job
+// priced asked about its series again (1,400 turned away in a day)
+describe("a failed lookup, kept so it isn't asked again at once", () => {
+  const HOUR = 60 * 60 * 1000;
+  const short = { volumes: [], incomplete: true };
+  const now = Date.now();
+  afterEach(() => forgetFailedLookups());
+
+  test("a job's failure: an hour, then twice as long each time, up to 12 hours", () => {
+    expect([1, 2, 3, 4, 5, 6].map(backgroundRetryMs)).toEqual(
+      [1, 2, 4, 8, 12, 12].map((h) => h * HOUR),
+    );
+  });
+
+  test("a job waits out its failure; a visitor isn't held up by it", () => {
+    remember("k", short, now, true);
+    expect(failedLately("k", now + HOUR - 1, true)).toBe(short);
+    expect(failedLately("k", now + HOUR + 1, true)).toBeNull();
+    // Google's background share running out mustn't stop a person's lookup
+    expect(failedLately("k", now, false)).toBeNull();
+  });
+
+  test("failing again waits longer", () => {
+    remember("k", short, now, true);
+    remember("k", short, now, true);
+    expect(failedLately("k", now + 2 * HOUR - 1, true)).toBe(short);
+    expect(failedLately("k", now + 2 * HOUR + 1, true)).toBeNull();
+  });
+
+  test("a failure a saved list stood in for still counts for a job", () => {
+    const stoodIn = { volumes: [], incomplete: false, retryLater: true };
+    remember("k", stoodIn, now, true);
+    expect(failedLately("k", now + 1, true)).toBe(stoodIn);
+    // a visitor got the saved list: nothing for them to wait out
+    remember("v", stoodIn, now, false);
+    expect(failedLately("v", now + 1, false)).toBeNull();
+  });
+
+  test("a visitor's failure holds everyone back half an hour", () => {
+    remember("k", short, now, false);
+    expect(failedLately("k", now + 29 * 60 * 1000, false)).toBe(short);
+    expect(failedLately("k", now + 29 * 60 * 1000, true)).toBe(short);
+    expect(failedLately("k", now + 31 * 60 * 1000, false)).toBeNull();
+  });
+
+  test("a lookup that works clears every failure", () => {
+    remember("k", short, now, true);
+    remember("k", short, now, false);
+    remember("k", { volumes: [], incomplete: false }, now, true);
+    expect(failedLately("k", now + 1, true)).toBeNull();
+    expect(failedLately("k", now + 1, false)).toBeNull();
+  });
 });

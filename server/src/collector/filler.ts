@@ -208,6 +208,13 @@ export async function fillOne(
   const isbn13 = queue.isbns.find((isbn) => tried.isDue(isbn, now));
   if (!isbn13) return "nothing";
   tried.mark(isbn13, now);
+  // a book no catalog knows can't be priced: no share spent on it (it waits
+  // a day like any volume tried). Made before the check's transaction, not
+  // in it: making it can mean waiting on Open Library, and the wait used up
+  // the transaction's minute ("A commit cannot be executed on an expired
+  // transaction")
+  const book = await getOrCreateBook(isbn13);
+  if (!book) return { isbn13 };
   // One check of a volume at a time: none while a page visit's is running in
   // this server, and none while another server is pricing it (a database
   // lock held for the check). Looked at since the queue was built: skipped
@@ -223,10 +230,6 @@ export async function fillOne(
           });
           // looked at since the queue was built (or lately enough): skipped
           if (looked && now - looked.checkedAt.getTime() < STALE_MS) return;
-          // a book no catalog knows can't be priced: no share spent on it
-          // (it waits a day like any volume tried)
-          const book = await getOrCreateBook(isbn13);
-          if (!book) return;
           // the free stores due for it, as a page visit asks them: Books-A-
           // Million and Better World Books aren't asked again when another
           // job priced it lately (newPriceFiller.ts, usedFiller.ts)

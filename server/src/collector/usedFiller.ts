@@ -28,6 +28,7 @@ import {
   shelfVolumes,
   startEvery,
   toBuyVolumes,
+  triedLately,
 } from "./fillShared.js";
 
 // Better World Books' group in price_source_checks
@@ -39,6 +40,14 @@ const A_RUN = 200;
 const REQUEST_TIMEOUT_MS = 30_000;
 
 export const usedFillerOn = () => fillSwitchOn() && betterWorldBooks.enabled();
+
+// A volume whose answer couldn't be saved: no catalog knows its book, so
+// there's no row to hang a price on. Nothing saved meant it was never
+// "looked at", and the same nine were asked about every five minutes, each
+// time looking their books up in Open Library again (307 runs in a day).
+// Such a volume waits a day, like the other jobs' (fillShared.ts)
+const unsaved = triedLately();
+export const resetUsedFiller = () => unsaved.clear();
 
 // the volumes Better World Books has never been asked about: To buy lists
 // first, then shelves, owned ones before the ones still to get, then the
@@ -58,13 +67,20 @@ export async function usedQueue(now = new Date()): Promise<string[]> {
 // too: that's what stops it being asked again. Saved directly, not through
 // fetchProviders: that asks one volume at a time, and this has the answers
 // for 200 already. A used copy needs none of its checks on new prices
-async function saveLook(isbn13: string, offers: Map<string, Offer>) {
+async function saveLook(
+  isbn13: string,
+  offers: Map<string, Offer>,
+  now: number,
+) {
   // a volume a page visit is pricing right now is left to that visit
   await checkAlone(isbn13, async () => {
     // prices hang off the book's own row; a shelf volume's is made from its
     // series' saved list
     const book = await getOrCreateBook(isbn13);
-    if (!book) return;
+    if (!book) {
+      unsaved.mark(isbn13, now);
+      return;
+    }
     const theirs = offers.get(isbn13);
     await priceQueries.saveCheck(
       isbn13,
@@ -81,9 +97,15 @@ async function saveLook(isbn13: string, offers: Map<string, Offer>) {
 // asks Better World Books about these volumes (50 to a request) and saves
 // each answer, "they don't have it" included. For the sweep, which asks
 // about volumes no shelf holds yet
-export async function askUsedAbout(isbns: string[], signal: AbortSignal) {
-  const offers = await bwbOffers(isbns, signal);
-  for (const isbn13 of isbns) await saveLook(isbn13, offers);
+export async function askUsedAbout(
+  isbns: string[],
+  signal: AbortSignal,
+  now = Date.now(),
+) {
+  const waiting = isbns.filter((isbn13) => unsaved.isDue(isbn13, now));
+  if (!waiting.length) return 0;
+  const offers = await bwbOffers(waiting, signal);
+  for (const isbn13 of waiting) await saveLook(isbn13, offers, now);
   return offers.size;
 }
 
@@ -91,13 +113,16 @@ export async function fillUsedOnce(
   now = new Date(),
 ): Promise<"off" | { asked: number; found: number }> {
   if (!usedFillerOn()) return "off";
-  const waiting = (await usedQueue(now)).slice(0, A_RUN);
+  const at = now.getTime();
+  const waiting = (await usedQueue(now))
+    .filter((isbn13) => unsaved.isDue(isbn13, at))
+    .slice(0, A_RUN);
   if (!waiting.length) return { asked: 0, found: 0 };
   const offers = await bwbOffers(
     waiting,
     AbortSignal.timeout(REQUEST_TIMEOUT_MS),
   );
-  for (const isbn13 of waiting) await saveLook(isbn13, offers);
+  for (const isbn13 of waiting) await saveLook(isbn13, offers, at);
   return { asked: waiting.length, found: offers.size };
 }
 

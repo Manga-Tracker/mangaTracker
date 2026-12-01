@@ -333,30 +333,84 @@ export async function seriesVolumes(
 // A lookup that came back incomplete (a catalog refused, or Google's day
 // ran out) isn't saved, so every visit used to look it up again: Blue
 // Period was asked 11 times in a row while Google was out. Its answer is
-// kept for half an hour instead, and no rebuild starts meanwhile. Only a
-// visitor's: a background job's can be short only because the background's
-// share of Google is used up, and visitors may still ask
+// kept for half an hour instead, and no rebuild starts meanwhile.
+//
+// A background job's failure is kept apart, and only the background goes by
+// it: it can fail just because the background's share of Google is used up,
+// and visitors may still ask. It used to be kept nowhere, so each volume a
+// job priced asked about its series again (1,400 lookups turned away in a
+// day, the same few series over and over). Now the job waits an hour, then
+// twice as long each time it fails again, up to 12 hours. Any lookup that
+// works clears it. A lookup that failed with a saved list to fall back on
+// counts too (retryLater): the list is shown as it was, but for a job it's
+// still a failure
 const RETRY_INCOMPLETE_MS = 30 * 60 * 1000;
-const incompleteLately = new Map<
-  string,
-  { at: number; result: { volumes: CatalogBook[]; incomplete: boolean } }
->();
-const failedLately = (key: string, now = Date.now()) => {
-  const kept = incompleteLately.get(key);
-  return kept && now - kept.at < RETRY_INCOMPLETE_MS ? kept.result : null;
+const BACKGROUND_RETRY_FIRST_MS = 60 * 60 * 1000;
+const BACKGROUND_RETRY_MOST_MS = 12 * 60 * 60 * 1000;
+export const backgroundRetryMs = (fails: number) =>
+  Math.min(
+    BACKGROUND_RETRY_FIRST_MS * 2 ** (fails - 1),
+    BACKGROUND_RETRY_MOST_MS,
+  );
+const KEEP_AT_MOST = 2000;
+
+type LookUp = {
+  volumes: CatalogBook[];
+  incomplete: boolean;
+  // the catalogs failed, and a saved list stood in (lookUpSeriesVolumes)
+  retryLater?: boolean;
 };
-function remember(
+const incompleteLately = new Map<string, { at: number; result: LookUp }>();
+const backgroundFailures = new Map<
+  string,
+  { fails: number; until: number; result: LookUp }
+>();
+
+// a map that keeps its newest entries: the oldest goes first
+function keep<T>(map: Map<string, T>, key: string, value: T) {
+  map.delete(key);
+  map.set(key, value);
+  if (map.size > KEEP_AT_MOST) map.delete(map.keys().next().value!);
+}
+
+export function failedLately(
   key: string,
-  result: { volumes: CatalogBook[]; incomplete: boolean },
+  now = Date.now(),
+  background = inBackground(),
 ) {
-  if (!result.incomplete) incompleteLately.delete(key);
-  else if (!inBackground()) {
-    incompleteLately.set(key, { at: Date.now(), result });
-    if (incompleteLately.size > 2000)
-      incompleteLately.delete(incompleteLately.keys().next().value!);
+  const kept = incompleteLately.get(key);
+  if (kept && now - kept.at < RETRY_INCOMPLETE_MS) return kept.result;
+  if (!background) return null;
+  const failing = backgroundFailures.get(key);
+  return failing && now < failing.until ? failing.result : null;
+}
+
+export function remember(
+  key: string,
+  result: LookUp,
+  now = Date.now(),
+  background = inBackground(),
+) {
+  const failed = result.incomplete || result.retryLater;
+  if (!failed) {
+    incompleteLately.delete(key);
+    backgroundFailures.delete(key);
+  } else if (background) {
+    const fails = (backgroundFailures.get(key)?.fails ?? 0) + 1;
+    keep(backgroundFailures, key, {
+      fails,
+      until: now + backgroundRetryMs(fails),
+      result,
+    });
+  } else if (result.incomplete) {
+    keep(incompleteLately, key, { at: now, result });
   }
   return result;
 }
+export const forgetFailedLookups = () => {
+  incompleteLately.clear();
+  backgroundFailures.clear();
+};
 
 // series lists being looked up again in the background, one at a time each
 const rebuilding = new Map<string, Promise<unknown>>();
@@ -399,23 +453,24 @@ async function askCatalog(name: string, queries: string[], google: boolean) {
   const results = await Promise.allSettled(searches);
 
   const books: CatalogBook[] = [];
-  let anyFailed = false;
+  const failures: string[] = [];
   // a title this lookup couldn't translate right now
   let untranslated = false;
   for (const result of results) {
     if (result.status === "rejected") {
-      anyFailed = true;
-      // which series, so a refusal (Open Library's 422) can be looked into
-      console.error(
-        `series volume lookup failed for ${name}:`,
-        (result.reason as Error)?.message,
-      );
+      failures.push((result.reason as Error)?.message ?? "unknown error");
       continue;
     }
     books.push(...result.value.books);
     if (result.value.degraded) untranslated = true;
   }
-  return { books, anyFailed, untranslated };
+  // one line a lookup, with which series, so a refusal (Open Library's 422)
+  // can be looked into: "(2 of 3 searches)"
+  if (failures.length)
+    console.error(
+      `series volume lookup failed for ${name}: ${[...new Set(failures)].join("; ")} (${failures.length} of ${results.length} searches)`,
+    );
+  return { books, anyFailed: failures.length > 0, untranslated };
 }
 
 // A publisher can put both of a series' names in a title at once: Seven
@@ -499,7 +554,7 @@ async function lookUpSeriesVolumes(
   key: string,
   saved: SavedList | null,
   freshFor: number,
-): Promise<{ volumes: CatalogBook[]; incomplete: boolean }> {
+): Promise<LookUp> {
   const isNovel = isNovelName(name);
   const [answer, hasNovel] = await Promise.all([
     askCatalog(name, catalogQueries(name, searchAs), google),
@@ -526,7 +581,7 @@ async function lookUpSeriesVolumes(
     // kept as it was, and timed to go stale again after the retry wait
     const at = Date.now() - freshFor + SERIES_VOLUMES_RETRY_MS;
     seriesVolumesCache.set(key, { at, volumes: saved.volumes });
-    return { volumes, incomplete: false };
+    return { volumes, incomplete: false, retryLater: true };
   }
 
   seriesVolumesCache.set(key, { at: Date.now(), volumes });

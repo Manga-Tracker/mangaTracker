@@ -652,9 +652,19 @@ export function startPageWarmer() {
     });
   };
   // the deals first (the home page's deals row is their top), then the
-  // home page's rows, even when the deals failed
+  // home page's rows, even when the deals failed. One warming at a time: one
+  // still going when the next is due (the catalogs slow) lets that one go
+  let warming = false;
   const run = () => {
-    rewarmDeals().catch(failed).then(warmHighlights).catch(failed);
+    if (warming) return;
+    warming = true;
+    rewarmDeals()
+      .catch(failed)
+      .then(warmHighlights)
+      .catch(failed)
+      .finally(() => {
+        warming = false;
+      });
   };
   setTimeout(run, 30_000).unref();
   setInterval(run, WARM_EVERY_MS).unref();

@@ -19,7 +19,7 @@
 // Runs where the price filler runs (collector/filler.ts: production, or
 // PRICE_FILL=on; PRICE_FILL=off stops both)
 import { prisma } from "../config/prisma.js";
-import { asBackground, googleBackgroundLeft } from "./callLog.js";
+import { googleBackgroundLeft } from "./callLog.js";
 import { priceName } from "./lightNovel.js";
 import {
   forgetKnownVolumes,
@@ -28,7 +28,7 @@ import {
   rebuildsDone,
 } from "./service.js";
 import { fillerOn } from "../collector/filler.js";
-import { knownSeries } from "../collector/fillShared.js";
+import { knownSeries, startEvery } from "../collector/fillShared.js";
 import { gbooksRoom } from "../collector/visitorPace.js";
 import { slugify } from "./stores/match.js";
 import { volumesKey } from "./volumesKey.js";
@@ -196,17 +196,17 @@ export async function seriesTurn(now = Date.now()) {
 
 let timer: ReturnType<typeof setInterval> | null = null;
 
-// started by server.ts, never by the tests
+// started by server.ts, never by the tests. Its calls count as the
+// background's, under "series lists" (callLog.ts). A turn still going when
+// the next is due: that one's skipped. A turn can outlast the six minutes
+// when Open Library is slow, and turns piling up on each other made it
+// slower still
 export function startSeriesFiller() {
   if (timer || !fillerOn()) return;
-  // its calls count as the background's (callLog.ts)
-  const run = () =>
-    asBackground(() => seriesTurn(), "series lists").catch((e: Error) =>
-      console.error("Background series lists failed:", e.message),
-    );
-  setTimeout(run, 90_000).unref();
-  timer = setInterval(run, EVERY_MS);
-  timer.unref();
+  timer = startEvery("Series lists", () => seriesTurn(), {
+    everyMs: EVERY_MS,
+    firstAfterMs: 90_000,
+  });
   console.log(
     "Background series lists on: one built or refreshed every 6 minutes",
   );

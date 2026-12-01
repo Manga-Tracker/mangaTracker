@@ -5,7 +5,9 @@
 // is replaced.
 import config from "../../config/config.js";
 import {
+  askUsedAbout,
   fillUsedOnce,
+  resetUsedFiller,
   usedFillerOn,
   usedQueue,
 } from "../../collector/usedFiller.js";
@@ -74,6 +76,7 @@ beforeEach(async () => {
   await emptyDb();
   await clean();
   forgetKnownVolumes();
+  resetUsedFiller();
   Object.assign(config, {
     PRICE_FILL: "on",
     COLLECTOR_TOOLS: "on",
@@ -169,6 +172,28 @@ test("a volume added to a shelf later gets its one look", async () => {
     });
     await prisma.book.deleteMany({ where: { isbn13: otherIsbn } });
   }
+});
+
+test("a volume no catalog knows waits a day instead of being asked every run", async () => {
+  // on no saved list, and the catalog can't be reached (the fake refuses
+  // anything but Impact): no book to hang its answer on, so nothing is saved
+  const unknown = "9781999993999";
+  const today = Date.now();
+  await askUsedAbout([unknown], AbortSignal.timeout(5000), today);
+  expect(requests).toEqual([[unknown]]);
+  expect(
+    (await priceQueries.getSourceChecks(unknown)).has("better-world-books"),
+  ).toBe(false);
+
+  // five minutes later it isn't asked again (it was, every run, for ever)
+  requests = [];
+  await askUsedAbout([unknown], AbortSignal.timeout(5000), today + 5 * 60_000);
+  expect(requests).toEqual([]);
+
+  // a day later it gets another go
+  const tomorrow = today + 24 * 60 * 60_000 + 1;
+  await askUsedAbout([unknown], AbortSignal.timeout(5000), tomorrow);
+  expect(requests).toEqual([[unknown]]);
 });
 
 test("off: by the switch, without Impact's keys, or outside production by default", async () => {
