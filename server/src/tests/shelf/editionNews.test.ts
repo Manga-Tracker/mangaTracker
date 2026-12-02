@@ -5,9 +5,11 @@ import {
   editionReleases,
   forEdition,
 } from "../../../../client/src/lib/editionNews.js";
+import { hideOf } from "../../../../client/src/pages/Home/shelfViews.js";
 import type { Manga, ReleaseStatus } from "../../../../client/src/lib/types.js";
 
 const place = (next: number | null, behind: number, upTo: number | null) => ({
+  key: "vizbig",
   label: "VIZBIG",
   read: null,
   owned: null,
@@ -64,6 +66,23 @@ test("a reader's within counts the books to get, never single volumes", () => {
   expect(read(1, undefined)?.hasNewVolume).toBe(false);
 });
 
+test("a shelf saved before books had keys: hidden up to the book's last volume", () => {
+  // kept on a phone from before the update, read offline: no key to hide
+  // the book by, so never a made-up one; Hide goes by its last volume
+  const saved = {
+    ...place(5, 1, 4),
+    key: undefined,
+    bookNumbers: [5],
+    books: [[13, 14, 15]],
+  } as never;
+  const read = forEdition({ editionPlace: saved }, found);
+  expect(read?.editionBooks).toMatchObject({ bookKey: null, lastVolume: 15 });
+  expect(hideOf({}, read, "volumes")).toEqual({ number: 15 });
+  // and hidden that way, it stays hidden
+  const after = forEdition({ editionPlace: saved, seenVolume: 15 }, found);
+  expect(after?.hasNewVolume).toBe(false);
+});
+
 test("someone with every book of their edition has no volume news", () => {
   const all = forEdition({ editionPlace: place(null, 0, 12) }, found);
   expect(all?.hasNewVolume).toBe(false);
@@ -81,8 +100,7 @@ test("someone with every book of their edition has no volume news", () => {
     single: null,
     // the shelf sent no book's volumes: not known
     lastVolume: null,
-    // (the place has no line key here: its label stands in)
-    bookKey: "VIZBIG:5",
+    bookKey: "vizbig:5",
     behind: 8,
     isbn13: null,
     title: null,

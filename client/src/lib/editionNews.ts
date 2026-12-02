@@ -158,8 +158,11 @@ export function forEdition(
     const volumes = volumesOf(number);
     return volumes?.length ? Math.max(...volumes) : null;
   };
-  // a book of their edition, as it's hidden: "definitive:3"
-  const keyOf = (number: number) => `${place.key ?? place.label}:${number}`;
+  // a book of their edition, as it's hidden: "definitive:3". None from a
+  // shelf saved before books had keys (kept on a phone, offline): Hide then
+  // hides up to its last volume, as before keys, never under a made-up key
+  const keyOf = (number: number) =>
+    place.key ? `${place.key}:${number}` : null;
   // their edition's next book past their furthest, as the shelf named it
   const theirNext: NextUp | null =
     place.next == null

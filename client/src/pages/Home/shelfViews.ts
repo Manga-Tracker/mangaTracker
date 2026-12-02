@@ -202,6 +202,8 @@ export const newestOf = (
 //     shows as usual
 //   - past an edition's end, a card naming a single volume hides that volume
 //     on its own (hiddenVolumes)
+//   - a book with no key (a shelf saved before books had them, read
+//     offline): seen up to its last volume, as books were hidden before keys
 //   - any other card: everything up to what it shows is seen
 export function hideOf(
   m: Pick<
@@ -230,6 +232,8 @@ export function hideOf(
       number: m.seenVolume ?? null,
       hiddenVolumes: [...new Set([...(m.hiddenVolumes ?? []), edition.single])],
     };
+  if (edition?.lastVolume != null)
+    return { number: Math.max(m.seenVolume ?? 0, edition.lastVolume) };
   const newest = newestOf(found, kind);
   return newest == null ? null : { number: newest };
 }
