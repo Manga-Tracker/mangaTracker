@@ -107,6 +107,8 @@ test("all of Definitive and VIZBIG 5–12 owned: vol. 37 is next", () => {
   expect(stampFor(answer, "volumes")).toBe("Vol. 37");
   // they own more than Definitive's books: said in volumes, not "up to 4"
   expect(card?.yours).toBeUndefined();
+  // a single volume, said so (Prices' Next for you offers only those)
+  expect(answer?.editionBooks?.single).toBe(37);
 });
 
 test("only Definitive owned: VIZBIG takes over, then vol. 37", () => {
@@ -118,6 +120,8 @@ test("only Definitive owned: VIZBIG takes over, then vol. 37", () => {
     `/api/prices/cover/${VIZBIG.books[4]!.isbn13}`,
   );
   expect(stampFor(answer, "volumes")).toBe("Book 5");
+  // a book, not a single volume
+  expect(answer?.editionBooks?.single).toBeNull();
 });
 
 test("Definitive books still to get come first, what's past them after", () => {

@@ -56,6 +56,7 @@ test("someone with every book of their edition has no volume news", () => {
     next: 5,
     nextName: "VIZBIG 5",
     stamp: "Book 5",
+    single: null,
     behind: 8,
     isbn13: null,
     title: null,

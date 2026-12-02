@@ -128,6 +128,9 @@ export type ReleaseStatus = {
     // stamp on a cover ("Book 3", "Vol. 37")
     nextName: string;
     stamp: string;
+    // past their edition, what's next can be a single volume: its number
+    // (Prices' Next for you offers single volumes only); null for a book
+    single: number | null;
     behind: number;
     // the next book's ISBN and title: its price page is where the card goes
     isbn13?: string | null;

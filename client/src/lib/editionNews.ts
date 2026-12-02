@@ -90,6 +90,8 @@ type NextUp = {
   isbn13: string | null;
   title: string | null;
   firstVolume: number | null;
+  // a single volume's number; null for a book
+  single: number | null;
 };
 const asNextUp =
   (label: string) =>
@@ -101,6 +103,7 @@ const asNextUp =
     isbn13: b.isbn13,
     title: b.title,
     firstVolume: b.volumes[0]!,
+    single: b.book ? null : b.volumes[0]!,
   });
 
 // one of those as a row of the New tab's list
@@ -144,6 +147,7 @@ export function forEdition(
         next: place.next,
         nextName: bookName(place.label, place.next),
         stamp: `Book ${place.next}`,
+        single: null,
         behind: (place.behind ?? 1) + past.length,
         isbn13: place.nextIsbn13 ?? null,
         title: place.nextTitle ?? null,
@@ -161,6 +165,7 @@ export function forEdition(
     isbn13: b.isbn13,
     title: b.title,
     firstVolume: null,
+    single: null,
   }));
   const after = past.map(asNextUp(place.label));
   const all = [...own, ...after];
@@ -177,6 +182,7 @@ export function forEdition(
       next: next.number,
       nextName: next.name,
       stamp: next.stamp,
+      single: next.single,
       behind: all.length,
       isbn13: next.isbn13,
       title: next.title,
