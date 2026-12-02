@@ -95,6 +95,8 @@ type NextUp = {
   lastVolume: number | null;
   // a single volume's number; null for a book
   single: number | null;
+  // a book's key, "vizbig:5": what Hide saves for it; null for a single
+  bookKey: string | null;
 };
 const asNextUp =
   (label: string) =>
@@ -108,6 +110,7 @@ const asNextUp =
     firstVolume: b.volumes[0]!,
     lastVolume: Math.max(...b.volumes),
     single: b.book ? null : b.volumes[0]!,
+    bookKey: b.book ? `${b.book.key}:${b.book.number}` : null,
   });
 
 // A series' release answer as its reader should hear it. Someone with books
@@ -119,7 +122,10 @@ const asNextUp =
 // went quiet. Their own edition's next book still to come keeps it quiet:
 // they wait for theirs. (Chapters and Japan are left as they are)
 export function forEdition(
-  m: Pick<Manga, "editionPlace" | "seenVolume" | "hiddenVolumes">,
+  m: Pick<
+    Manga,
+    "editionPlace" | "seenVolume" | "hiddenVolumes" | "hiddenBooks"
+  >,
   found: ReleaseStatus | null,
   // a reader who fills their gaps first (Settings): their first gap past
   // the edition is next, not the first volume past their furthest
@@ -142,6 +148,8 @@ export function forEdition(
     const volumes = volumesOf(number);
     return volumes?.length ? Math.max(...volumes) : null;
   };
+  // a book of their edition, as it's hidden: "definitive:3"
+  const keyOf = (number: number) => `${place.key ?? place.label}:${number}`;
   // their edition's next book past their furthest, as the shelf named it
   const theirNext: NextUp | null =
     place.next == null
@@ -156,6 +164,7 @@ export function forEdition(
           firstVolume: firstOf(place.next),
           lastVolume: lastOf(place.next),
           single: null,
+          bookKey: keyOf(place.next),
         };
   // their edition's books out that they don't have, gaps behind their
   // furthest too (owning Definitive 1 and 4, not 2 and 3), counted and named
@@ -173,6 +182,7 @@ export function forEdition(
           firstVolume: firstOf(b.number),
           lastVolume: lastOf(b.number),
           single: null,
+          bookKey: keyOf(b.number),
         },
   );
   const after = past.map(asNextUp(place.label));
@@ -190,20 +200,22 @@ export function forEdition(
     nextFor === "gap"
       ? (own[0] ?? theirNext ?? after[0]!)
       : (theirNext ?? pastTheirs ?? all[0]!);
-  // hidden or not, by the book's last volume, as Hide saves it and the
-  // email and the series page go by it. The release check judged the next
-  // single volume, which can come well before the book (a reader who has
-  // read past what they own), so New would hide a book the others announce
-  const hidden =
-    next.lastVolume != null &&
-    (next.lastVolume <= (m.seenVolume ?? 0) ||
-      (m.hiddenVolumes ?? []).includes(next.lastVolume));
+  // Hidden or not, by what it is, as Hide saves it and the email and the
+  // series page read it: a book by its key ("vizbig:5", Manga.hiddenBooks),
+  // a single volume by its number; either, seen up to its last volume. The
+  // release check judged the next single volume, which can come well before
+  // the book (a reader who has read past what they own)
+  const seenUpTo = (volume: number | null) =>
+    volume != null && volume <= (m.seenVolume ?? 0);
+  const hidden = next.bookKey
+    ? seenUpTo(next.lastVolume) || (m.hiddenBooks ?? []).includes(next.bookKey)
+    : seenUpTo(next.lastVolume) ||
+      (next.lastVolume != null &&
+        (m.hiddenVolumes ?? []).includes(next.lastVolume));
+  const judged = next.bookKey != null || next.lastVolume != null;
   return {
     ...found,
-    hasNewVolume:
-      next.lastVolume == null
-        ? found.hasNewVolume
-        : found.volumeListed && !hidden,
+    hasNewVolume: judged ? found.volumeListed && !hidden : found.hasNewVolume,
     editionBooks: {
       label: next.label,
       next: next.number,
@@ -211,6 +223,7 @@ export function forEdition(
       stamp: next.stamp,
       single: next.single,
       lastVolume: next.lastVolume,
+      bookKey: next.bookKey,
       behind: ownCount + after.length,
       isbn13: next.isbn13,
       title: next.title,

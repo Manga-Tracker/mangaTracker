@@ -189,27 +189,42 @@ export const newestOf = (
   return found?.latestJapaneseVolume;
 };
 
-// What "Hide" on a card saves: how far they've seen, and for volumes the
-// volumes hidden one at a time. Null: nothing to hide.
-//   - a card naming one of an edition's books hides that book, and only
-//     it: its last volume joins the ones hidden one at a time, which New,
-//     the email and the series page all go by. Once that book is theirs,
-//     the next one shows as usual (hiding "Definitive 2" with 3 and 4 also
-//     missing hid those too while Hide raised how far they'd seen)
+// What "Hide" on a card saves: how far they've seen, and the things hidden
+// one at a time. Null: nothing to hide.
+//   - a card naming one of an edition's books hides that book, and only it:
+//     its key ("vizbig:5") joins Manga.hiddenBooks, which New, the email and
+//     the series page all go by. A single volume with a number the book
+//     holds is never hidden by it, and once the book is theirs the next one
+//     shows as usual
+//   - past an edition's end, a card naming a single volume hides that volume
+//     on its own (hiddenVolumes)
 //   - any other card: everything up to what it shows is seen
 export function hideOf(
   m: Pick<
     Manga,
-    "seenVolume" | "seenChapter" | "seenJapanVolume" | "hiddenVolumes"
+    | "seenVolume"
+    | "seenChapter"
+    | "seenJapanVolume"
+    | "hiddenVolumes"
+    | "hiddenBooks"
   >,
   found: ReleaseStatus | null | undefined,
   kind: ReleaseKind,
-): { number: number | null; hiddenVolumes?: number[] } | null {
-  const book = kind === "volumes" ? found?.editionBooks?.lastVolume : null;
-  if (book != null)
+): {
+  number: number | null;
+  hiddenVolumes?: number[];
+  hiddenBooks?: string[];
+} | null {
+  const edition = kind === "volumes" ? found?.editionBooks : null;
+  if (edition?.bookKey)
     return {
       number: m.seenVolume ?? null,
-      hiddenVolumes: [...new Set([...(m.hiddenVolumes ?? []), book])],
+      hiddenBooks: [...new Set([...(m.hiddenBooks ?? []), edition.bookKey])],
+    };
+  if (edition?.single != null)
+    return {
+      number: m.seenVolume ?? null,
+      hiddenVolumes: [...new Set([...(m.hiddenVolumes ?? []), edition.single])],
     };
   const newest = newestOf(found, kind);
   return newest == null ? null : { number: newest };

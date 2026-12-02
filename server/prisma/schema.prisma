@@ -184,6 +184,9 @@ model Manga {
   seenJapanVolume Float?    @map("seen_japan_volume")
   // volumes hidden one at a time, on top of everything up to seenVolume
   hiddenVolumes   Float[]   @default([]) @map("hidden_volumes")
+  // an edition's books hidden on New one at a time, by line and number
+  // ("vizbig:5"): a book, never the single volumes it holds
+  hiddenBooks     String[]  @default([]) @map("hidden_books")
   // the latest chapter last found for this series; updated by each lookup
   latestChapter   Float?    @map("latest_chapter")
   // when the reader last changed it (their place, what they own, a rating,

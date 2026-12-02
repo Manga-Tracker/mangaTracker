@@ -41,6 +41,8 @@ type Recorded = { edition: string; volumes: number[] };
 export type EditionPlace = {
   // "VIZBIG", "Deluxe"
   label: string;
+  // the line's key ("vizbig"): a book of it is hidden as "vizbig:5"
+  key: string;
   // the book their read volume is in; null when it's in none, or none read
   read: number | null;
   // the books they own, when every volume they own is in a book they own
@@ -210,6 +212,7 @@ export function editionPlaceOf(
 
   return {
     label: line.label,
+    key: line.key ?? line.label,
     read,
     owned: allInBooks ? whole.map((book) => book.number) : null,
     next: next?.number ?? null,

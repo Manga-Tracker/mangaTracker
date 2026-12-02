@@ -17,7 +17,13 @@ import {
   type Releases,
 } from "./shelfViews";
 
-type Before = { id: number; previous: number | null; previousList: number[] };
+type Before = {
+  id: number;
+  previous: number | null;
+  previousList: number[];
+  // an edition's books hidden one at a time, as they were
+  previousBooks: string[];
+};
 // the last Hide or Unhide, for its undo
 export type Hidden = Before & {
   name: string;
@@ -32,6 +38,7 @@ const before = (m: Manga, kind: SeenKind): Before => ({
   id: m.id,
   previous: seenOf(m, kind),
   previousList: m.hiddenVolumes ?? [],
+  previousBooks: m.hiddenBooks ?? [],
 });
 
 export function useHideActions({
@@ -75,6 +82,7 @@ export function useHideActions({
       // (single volumes could be hidden from a list once: bringing a
       // series back clears those too)
       restored ? (kind === "volume" ? [] : undefined) : change.hiddenVolumes,
+      restored ? (kind === "volume" ? [] : undefined) : change.hiddenBooks,
     );
     if (saved) setHidden({ ...was, name: m.name, kind, restored });
     else setFailed(true);
@@ -82,19 +90,27 @@ export function useHideActions({
 
   // several at once, then one note for all of them
   const many = async (
-    series: { m: Manga; number: number | null; list?: number[] }[],
+    series: {
+      m: Manga;
+      number: number | null;
+      list?: number[];
+      books?: string[];
+    }[],
     summary: { name: string; restored?: boolean },
   ) => {
     const others = series.map(({ m }) => before(m, kind));
     setFailed(false);
     const saved = await Promise.all(
-      series.map(({ m, number, list }) => markSeen(m.id, kind, number, list)),
+      series.map(({ m, number, list, books }) =>
+        markSeen(m.id, kind, number, list, books),
+      ),
     );
     if (saved.every(Boolean))
       setHidden({
         id: 0,
         previous: null,
         previousList: [],
+        previousBooks: [],
         kind,
         others,
         ...summary,
@@ -111,6 +127,7 @@ export function useHideActions({
         m,
         number: null,
         list: kind === "volume" ? [] : undefined,
+        books: kind === "volume" ? [] : undefined,
       })),
       { name: `${series.length} series`, restored: true },
     );
@@ -122,7 +139,14 @@ export function useHideActions({
     const series = shown.flatMap((m) => {
       const change = hideOf(m, releases[m.id], releaseKind);
       return change
-        ? [{ m, number: change.number, list: change.hiddenVolumes }]
+        ? [
+            {
+              m,
+              number: change.number,
+              list: change.hiddenVolumes,
+              books: change.hiddenBooks,
+            },
+          ]
         : [];
     });
     if (!series.length) return;
@@ -133,7 +157,7 @@ export function useHideActions({
 
   const undo = async () => {
     if (!hidden) return;
-    const { id, kind, previous, previousList, others } = hidden;
+    const { id, kind, previous, previousList, previousBooks, others } = hidden;
     setHidden(null);
     if (others) {
       const saved = await Promise.all(
@@ -143,6 +167,7 @@ export function useHideActions({
             kind,
             o.previous,
             kind === "volume" ? o.previousList : undefined,
+            kind === "volume" ? o.previousBooks : undefined,
           ),
         ),
       );
@@ -150,7 +175,8 @@ export function useHideActions({
       return;
     }
     const list = kind === "volume" ? previousList : undefined;
-    if (!(await markSeen(id, kind, previous, list))) setFailed(true);
+    const books = kind === "volume" ? previousBooks : undefined;
+    if (!(await markSeen(id, kind, previous, list, books))) setFailed(true);
     // back on the card it came from
     requestAnimationFrame(() =>
       document

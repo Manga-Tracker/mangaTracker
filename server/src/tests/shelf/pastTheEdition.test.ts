@@ -250,19 +250,19 @@ test("Hide on an edition card hides the book it names, and only it", () => {
   const { answer, card } = newTab(three(1), { read: 6 });
   expect(card?.text).toBe("Definitive 3 next");
   expect(answer?.nextVolume).toBe(4);
-  // its last volume joins the ones hidden one at a time; how far they've
-  // seen stays as it was
+  // that book joins the ones hidden one at a time; how far they've seen
+  // stays as it was
   expect(hideOf({ seenVolume: null } as never, answer, "volumes")).toEqual({
     number: null,
-    hiddenVolumes: [9],
+    hiddenBooks: ["definitive:3"],
   });
-  // past the edition, a single volume: that volume
+  // past the edition, a single volume: that volume on its own
   expect(
     hideOf({ seenVolume: 20 } as never, newTab(upTo(36)).answer, "volumes"),
   ).toEqual({ number: 20, hiddenVolumes: [37] });
 });
 
-test("New hides an edition book by its last volume, as the email does", () => {
+test("New hides an edition book as that book, as the email does", () => {
   // Definitive 5 (vols. 13-15) just out; all four before it theirs
   const FIVE = line("definitive", "deluxe", "Definitive", 5);
   const editionPlace = editionPlaceOf(FIVE, null, upTo(12), TODAY, {
@@ -275,14 +275,14 @@ test("New hides an edition book by its last volume, as the email does", () => {
     hasNewVolume: false,
     volumeListed: true,
   } as ReleaseStatus;
-  const shown = (seenVolume: number) =>
-    forEdition({ editionPlace, seenVolume }, checked)?.hasNewVolume;
-  expect(shown(13)).toBe(true);
-  // the book itself hidden (New's Hide, the series page's x): not new
-  expect(shown(15)).toBe(false);
-  expect(
-    forEdition({ editionPlace, hiddenVolumes: [15] }, checked)?.hasNewVolume,
-  ).toBe(false);
+  const shown = (over: object) =>
+    forEdition({ editionPlace, ...over }, checked)?.hasNewVolume;
+  expect(shown({ seenVolume: 13 })).toBe(true);
+  // a single volume hidden with a number the book holds: still shown
+  expect(shown({ hiddenVolumes: [15] })).toBe(true);
+  // the book itself hidden, or everything up to its last volume seen: not
+  expect(shown({ hiddenBooks: ["definitive:5"] })).toBe(false);
+  expect(shown({ seenVolume: 15 })).toBe(false);
 });
 
 test("a half volume past the edition is never one of the things to get", () => {

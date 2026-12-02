@@ -168,6 +168,15 @@ export const toInput = (req: Request): MangaInput => {
 
 // ---------- handlers ----------
 
+// an edition's books hidden on New one at a time: a line's key and the
+// book's number ("vizbig:5", "3in1:12")
+export const hiddenBooksFields = [
+  body("hiddenBooks").optional().isArray({ max: 500 }),
+  body("hiddenBooks.*")
+    .isString()
+    .matches(/^[a-z0-9-]{1,30}:\d{1,4}$/),
+];
+
 // what an undo brings back, checked the same way for one series or many
 export const restoreFields = [
   ...mangaFields,
@@ -183,6 +192,7 @@ export const restoreFields = [
     .toFloat(),
   body("hiddenVolumes").optional().isArray({ max: 500 }),
   body("hiddenVolumes.*").isFloat({ min: 0, max: 100000 }).toFloat(),
+  ...hiddenBooksFields,
   body("latestChapter")
     .optional({ values: "null" })
     .isFloat({ min: 0 })
@@ -205,6 +215,7 @@ export const restoredInput = (req: Request): RestoredManga => {
     seenChapter: d.seenChapter ?? null,
     seenJapanVolume: d.seenJapanVolume ?? null,
     hiddenVolumes: d.hiddenVolumes ?? [],
+    hiddenBooks: d.hiddenBooks ?? [],
     latestChapter: d.latestChapter ?? null,
     ...(d.books?.length ? { books: d.books } : {}),
   };

@@ -82,7 +82,14 @@ export type Release = {
   // (as New's Hide does); one still coming (a preorder, an expected
   // chapter) is only silenced as a notice, so the day it's out the bar and
   // the New tab still say so
-  seen: { kind: "volume" | "chapter"; number: number; upcoming: boolean };
+  // (for an edition's book, `book` is its key, "vizbig:5": the x hides that
+  // book on its own, as New's Hide does, never the single volumes it holds)
+  seen: {
+    kind: "volume" | "chapter";
+    number: number;
+    upcoming: boolean;
+    book?: string;
+  };
   // the volume the button sells, so Buy next doesn't offer it twice
   sellsIsbn: string | null;
 };
@@ -140,17 +147,28 @@ const preorderLink = (v: Volume) => ({
 // volume hidden on its own, as the email reads it (server digest/
 // digestRules.ts dismissed) and New's Hide saves it (pages/Home/
 // shelfViews.ts hideOf)
-const dismissedBook = (
+const dismissedVolume = (
   manga: Pick<Manga, "seenVolume" | "hiddenVolumes">,
+  volume: number,
+) =>
+  volume <= (manga.seenVolume ?? 0) ||
+  (manga.hiddenVolumes ?? []).includes(volume);
+
+// an edition's book they've closed: hidden as that book ("vizbig:5"), or seen
+// up to its last volume. Never by a single volume hidden with a number it
+// holds (server digest/digestRules.ts bookDismissed, lib/editionNews.ts
+// forEdition)
+const dismissedBook = (
+  manga: Pick<Manga, "seenVolume" | "hiddenBooks">,
+  bookKey: string,
   lastVolume: number,
 ) =>
   lastVolume <= (manga.seenVolume ?? 0) ||
-  (manga.hiddenVolumes ?? []).includes(lastVolume);
+  (manga.hiddenBooks ?? []).includes(bookKey);
 
 // The bar for someone collecting an edition: its next book, just out or
 // with a day it comes out (lib/editionNews.ts editionRelease has the rule).
-// What its × silences is counted in volumes like any other: the last volume
-// the book holds
+// Its × hides that book on its own (seen.book), as New's Hide does
 function editionBookNews(asked: Asked): Release | null {
   if (!asked.edition) return null;
   const { line, owned } = asked.edition;
@@ -160,6 +178,7 @@ function editionBookNews(asked: Asked): Release | null {
   const { book } = news;
   const name = `${line.label} ${book.number}`;
   const lastVolume = Math.max(...book.volumes);
+  const bookKey = `${line.key}:${book.number}`;
   const to = book.isbn13 ? volumePath(book.isbn13, book.title ?? name) : null;
   if (!news.isOut) {
     if (asked.upcomingClosed("volume", lastVolume)) return null;
@@ -170,13 +189,18 @@ function editionBookNews(asked: Asked): Release | null {
       sellsIsbn: book.isbn13,
     };
   }
-  if (dismissedBook(manga, lastVolume)) return null;
+  if (dismissedBook(manga, bookKey, lastVolume)) return null;
   const price = book.knownPriceCents;
   const label = price != null ? `Buy for ${formatCents(price)}` : "See prices";
   return {
     headline: `${name} is out!`,
     link: to ? { to, label } : null,
-    seen: { kind: "volume", number: lastVolume, upcoming: false },
+    seen: {
+      kind: "volume",
+      number: lastVolume,
+      upcoming: false,
+      book: bookKey,
+    },
     sellsIsbn: book.isbn13,
   };
 }
@@ -208,7 +232,8 @@ function pastEditionNews(asked: Asked): Release | null {
   const day = fullDayOf(only.published);
   if (!day || day > todayOf() || outLongAgo(day)) return null;
   const lastVolume = Math.max(...only.volumes);
-  if (dismissedBook(asked.manga, lastVolume)) return null;
+  const bookKey = `${only.book.key}:${only.book.number}`;
+  if (dismissedBook(asked.manga, bookKey, lastVolume)) return null;
   return {
     headline: `${only.name} is out!`,
     link: only.isbn13
@@ -217,7 +242,12 @@ function pastEditionNews(asked: Asked): Release | null {
           label: "See prices",
         }
       : null,
-    seen: { kind: "volume", number: lastVolume, upcoming: false },
+    seen: {
+      kind: "volume",
+      number: lastVolume,
+      upcoming: false,
+      book: bookKey,
+    },
     sellsIsbn: only.isbn13,
   };
 }
@@ -242,7 +272,7 @@ function singleVolumeNews(asked: Asked): Release | null {
   // closed: up to it seen, or it hidden on its own (New's Hide on a card
   // past an edition's end hides one volume), as the release check and the
   // email read it
-  const closed = (volume: number) => dismissedBook(manga, volume);
+  const closed = (volume: number) => dismissedVolume(manga, volume);
 
   // the catalog's list can be short (still loading, or a search that came
   // back thin) while the server knows a newer volume is out: its news, from

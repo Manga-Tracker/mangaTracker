@@ -24,6 +24,7 @@ export const restorable = (m: Manga) => ({
   seenChapter: m.seenChapter,
   seenJapanVolume: m.seenJapanVolume,
   hiddenVolumes: m.hiddenVolumes,
+  hiddenBooks: m.hiddenBooks,
   latestChapter: m.latestChapter,
   // the books behind its volumes, without their old ids
   books: m.books?.map((b) => ({

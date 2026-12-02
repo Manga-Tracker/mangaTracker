@@ -52,6 +52,8 @@ type ShelfState = {
     kind: SeenKind,
     number: number | null,
     hiddenVolumes?: number[],
+    // an edition's books hidden one at a time ("vizbig:5")
+    hiddenBooks?: string[],
   ) => Promise<boolean>;
   // what a series' page saved of what they own: the shelf shows it. Here
   // it's asked for again, since what a series owns decides its release
@@ -500,9 +502,13 @@ export const useShelf = create<ShelfState>()((set, get) => ({
     set({ releases: {}, outcomes: {}, checkedAt: {} });
   },
 
-  markSeen: async (id, kind, number, hiddenVolumes) => {
+  markSeen: async (id, kind, number, hiddenVolumes, hiddenBooks) => {
     const { field, flag } = SEEN[kind];
-    const apply = (seen: number | null, hiddenList?: number[]) =>
+    const apply = (
+      seen: number | null,
+      hiddenList?: number[],
+      bookList?: string[],
+    ) =>
       set((state) => {
         const manga =
           state.manga?.map((m) =>
@@ -511,6 +517,7 @@ export const useShelf = create<ShelfState>()((set, get) => ({
                   ...m,
                   [field]: seen,
                   ...(hiddenList ? { hiddenVolumes: hiddenList } : {}),
+                  ...(bookList ? { hiddenBooks: bookList } : {}),
                 }
               : m,
           ) ?? null;
@@ -533,12 +540,17 @@ export const useShelf = create<ShelfState>()((set, get) => ({
     const before = get().manga?.find((m) => m.id === id);
     const previous = before?.[field] ?? null;
     const previousList = before?.hiddenVolumes ?? [];
-    apply(number, hiddenVolumes);
+    const previousBooks = before?.hiddenBooks ?? [];
+    apply(number, hiddenVolumes, hiddenBooks);
     try {
-      await saveSeen(id, kind, number, hiddenVolumes);
+      await saveSeen(id, kind, number, hiddenVolumes, hiddenBooks);
       return true;
     } catch {
-      apply(previous, hiddenVolumes ? previousList : undefined);
+      apply(
+        previous,
+        hiddenVolumes ? previousList : undefined,
+        hiddenBooks ? previousBooks : undefined,
+      );
       return false;
     }
   },

@@ -477,16 +477,29 @@ test("a reader far behind on Chapters is told where they are", async () => {
 
 // what Hide on a New card saves (pages/Home/shelfViews.ts hideOf)
 test("Hide on an edition's book hides that book alone; any other card, up to it", () => {
-  const seen = { seenVolume: 4, hiddenVolumes: [20] };
+  const seen = {
+    seenVolume: 4,
+    hiddenVolumes: [20],
+    hiddenBooks: ["vizbig:2"],
+  };
   const book = {
     nextVolume: 5,
-    editionBooks: { lastVolume: 9 },
+    editionBooks: { lastVolume: 9, bookKey: "vizbig:3", single: null },
   } as unknown as ReleaseStatus;
-  // the book's last volume joins the ones hidden one at a time; how far
-  // they've seen stays as it was
+  // the book joins the books hidden one at a time; how far they've seen
+  // stays as it was
   expect(hideOf(seen as never, book, "volumes")).toEqual({
     number: 4,
-    hiddenVolumes: [20, 9],
+    hiddenBooks: ["vizbig:2", "vizbig:3"],
+  });
+  // past an edition's end, a single volume: that volume on its own
+  const pastSingle = {
+    nextVolume: 37,
+    editionBooks: { lastVolume: 37, bookKey: null, single: 37 },
+  } as unknown as ReleaseStatus;
+  expect(hideOf(seen as never, pastSingle, "volumes")).toEqual({
+    number: 4,
+    hiddenVolumes: [20, 37],
   });
   // a single volume's card: seen up to it
   const single = { nextVolume: 5 } as unknown as ReleaseStatus;

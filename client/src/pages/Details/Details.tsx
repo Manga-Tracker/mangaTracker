@@ -384,6 +384,7 @@ function SeriesDetails() {
     kind: "volume" | "chapter";
     number: number;
     upcoming: boolean;
+    book?: string;
   }) => {
     if (!mangaData) return;
     // still coming: only its notice goes, in this browser. Marking it seen
@@ -391,6 +392,21 @@ function SeriesDetails() {
     if (seen.upcoming) {
       closeUpcoming(mangaData.id, seen.kind, seen.number);
       setUpcomingClosedAt((n) => n + 1);
+      return;
+    }
+    // an edition's book: hidden as that book, as New's Hide does, so a
+    // single volume with a number it holds is never hidden with it
+    if (seen.book) {
+      const was = mangaData.hiddenBooks ?? [];
+      const books = [...new Set([...was, seen.book])];
+      setMangaData((now) => now && { ...now, hiddenBooks: books });
+      saveSeen(
+        mangaData.id,
+        "volume",
+        mangaData.seenVolume ?? null,
+        undefined,
+        books,
+      ).catch(() => setMangaData((now) => now && { ...now, hiddenBooks: was }));
       return;
     }
     const field = seen.kind === "volume" ? "seenVolume" : "seenChapter";

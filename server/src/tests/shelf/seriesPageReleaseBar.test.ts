@@ -105,8 +105,13 @@ test("the one book past their edition they lack, just out: that book", () => {
   // VIZBIG 5-11 theirs, VIZBIG 12 out four days ago, vol. 37 still a month off
   const got = bar(upTo(33), { vizbig12: day(-4), vol37: day(30) });
   expect(got?.headline).toBe("VIZBIG 12 is out!");
-  // what its x silences: the book's last volume, as New's Hide
-  expect(got?.seen).toEqual({ kind: "volume", number: 36, upcoming: false });
+  // what its x silences: that book, as New's Hide
+  expect(got?.seen).toEqual({
+    kind: "volume",
+    number: 36,
+    upcoming: false,
+    book: "vizbig:12",
+  });
 });
 
 test("more than one thing to get, or their own edition unfinished: nothing", () => {

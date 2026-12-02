@@ -303,6 +303,8 @@ test("the shelf says where they are in the edition they collect", async () => {
     const sent = res.body.manga as WithPlace[];
     expect(sent.find((m) => m.name === NAME)?.editionPlace).toEqual({
       label: "VIZBIG",
+      // its books are hidden as "vizbig:5"
+      key: "vizbig",
       read: 4,
       owned: [1, 2, 3, 4],
       next: 5,
@@ -472,4 +474,33 @@ test("a chapter reader's old read up to volume doesn't place them in their editi
   } finally {
     await prisma.seriesVolumes.deleteMany({ where: { key } });
   }
+});
+
+// An edition's book hidden on New (or closed on the series page) is saved
+// as that book, apart from single volumes hidden one at a time
+test("a hidden edition book is saved as that book, and nothing else is taken", async () => {
+  const { agent, userId } = await signedIn();
+  const m = await prisma.manga.create({
+    data: { userId, name: "Zzhidden Books Series", volumesOwned: 3 },
+  });
+  await agent
+    .patch(`/api/manga/${m.id}/seen`)
+    .send({ kind: "volume", number: null, hiddenBooks: ["vizbig:5"] })
+    .expect(204);
+  const one = await agent.get(`/api/manga/${m.id}`).expect(200);
+  expect(one.body.manga.hiddenBooks).toEqual(["vizbig:5"]);
+  expect(one.body.manga.hiddenVolumes).toEqual([]);
+  // not a line's key and a number: refused
+  for (const bad of ["vizbig", "VIZBIG 5", "vizbig:five", "<b>:1"])
+    await agent
+      .patch(`/api/manga/${m.id}/seen`)
+      .send({ kind: "volume", number: null, hiddenBooks: [bad] })
+      .expect(400);
+  // Unhide clears them, as it clears the volumes
+  await agent
+    .patch(`/api/manga/${m.id}/seen`)
+    .send({ kind: "volume", number: null, hiddenVolumes: [], hiddenBooks: [] })
+    .expect(204);
+  const after = await agent.get(`/api/manga/${m.id}`).expect(200);
+  expect(after.body.manga.hiddenBooks).toEqual([]);
 });

@@ -66,10 +66,17 @@ export async function saveSeen(
   kind: SeenKind,
   number: number | null,
   hiddenVolumes?: number[],
+  // an edition's books hidden one at a time ("vizbig:5")
+  hiddenBooks?: string[],
 ) {
   const res = await apiFetch(`/api/manga/${id}/seen`, {
     method: "PATCH",
-    body: { kind, number, ...(hiddenVolumes ? { hiddenVolumes } : {}) },
+    body: {
+      kind,
+      number,
+      ...(hiddenVolumes ? { hiddenVolumes } : {}),
+      ...(hiddenBooks ? { hiddenBooks } : {}),
+    },
   });
   if (!res.ok) throw new Error(orOffline("Couldn't save that"));
 }

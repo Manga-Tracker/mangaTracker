@@ -35,6 +35,8 @@ export type Manga = {
   // (the server's util/shelf/editionPlace.ts). Null for single volumes
   editionPlace?: {
     label: string;
+    // the line's key ("vizbig"): its books are hidden as "vizbig:5"
+    key?: string;
     read: number | null;
     owned: number[] | null;
     // for the New tab, in the edition's books: the next one, how many they
@@ -86,6 +88,9 @@ export type Manga = {
   seenJapanVolume?: number | null;
   // volumes hidden one at a time, on top of everything up to seenVolume
   hiddenVolumes?: number[];
+  // an edition's books hidden on New one at a time ("vizbig:5"): a book,
+  // never the single volumes it holds
+  hiddenBooks?: string[];
   // the latest chapter last found for this series
   latestChapter?: number | null;
   // its books, on a series just deleted: the undo puts them back
@@ -131,6 +136,9 @@ export type ReleaseStatus = {
     // past their edition, what's next can be a single volume: its number
     // (Prices' Next for you offers single volumes only); null for a book
     single: number | null;
+    // the book's key ("vizbig:5") when what's next is an edition's book:
+    // it's hidden as that book (Manga.hiddenBooks); null for a single volume
+    bookKey?: string | null;
     // the last volume of what's next, when known: Hide on New hides up to
     // it (pages/Home/shelfViews.ts newestOf), as the series page closes a
     // book by its last volume, and the email and alerts go by it. The next

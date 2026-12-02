@@ -59,6 +59,8 @@ test("someone with every book of their edition has no volume news", () => {
     single: null,
     // the shelf sent no book's volumes: not known
     lastVolume: null,
+    // (the place has no line key here: its label stands in)
+    bookKey: "VIZBIG:5",
     behind: 8,
     isbn13: null,
     title: null,

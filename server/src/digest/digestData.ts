@@ -50,6 +50,7 @@ async function shelfOf(
     recorded: editions.get(m.id)?.recorded ?? [],
     seenVolume: m.seenVolume,
     hiddenVolumes: m.hiddenVolumes,
+    hiddenBooks: m.hiddenBooks,
   }));
 }
 

@@ -32,6 +32,7 @@ import { readersDay, recordTickedBooks } from "../../util/shelf/tickedBooks.js";
 import { keepSavedList, ownedVolumes } from "../../util/shelf/ownedList.js";
 import {
   chapterMessage,
+  hiddenBooksFields,
   ownedListFields,
   mangaFields,
   onShelfAlready,
@@ -388,14 +389,16 @@ export const setSeen = [
     .toFloat(),
   body("hiddenVolumes").optional().isArray({ max: 500 }),
   body("hiddenVolumes.*").isFloat({ min: 0, max: 100000 }).toFloat(),
+  ...hiddenBooksFields,
   rejectInvalid,
   async (req: Request, res: Response) => {
-    const { kind, number, hiddenVolumes } = matchedData(req);
+    const { kind, number, hiddenVolumes, hiddenBooks } = matchedData(req);
     await mangaQueries.setSeen(
       res.locals.manga.id,
       kind,
       number ?? null,
       kind === "volume" ? hiddenVolumes : undefined,
+      kind === "volume" ? hiddenBooks : undefined,
     );
     res.sendStatus(204);
   },

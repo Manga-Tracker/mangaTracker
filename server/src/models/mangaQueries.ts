@@ -104,6 +104,7 @@ export type RestoredManga = MangaInput & {
   seenChapter: number | null;
   seenJapanVolume: number | null;
   hiddenVolumes: number[];
+  hiddenBooks: string[];
   latestChapter: number | null;
   // the books behind its volumes, as they were (models/bookQueries.ts)
   books?: {
@@ -194,6 +195,7 @@ export const clearReleaseMarks = (id: number) =>
       seenChapter: null,
       seenJapanVolume: null,
       hiddenVolumes: [],
+      hiddenBooks: [],
     },
   });
 
@@ -317,12 +319,15 @@ export const setSeen = (
   kind: keyof typeof SEEN_FIELD,
   number: number | null,
   hiddenVolumes?: number[],
+  // an edition's books hidden one at a time ("vizbig:5")
+  hiddenBooks?: string[],
 ) =>
   prisma.manga.update({
     where: { id },
     data: {
       [SEEN_FIELD[kind]]: number,
       ...(hiddenVolumes ? { hiddenVolumes } : {}),
+      ...(hiddenBooks ? { hiddenBooks } : {}),
     },
   });
 
@@ -406,6 +411,7 @@ export async function mergeManga(keep: number, other: number) {
         seenChapter: most(a.seenChapter, b.seenChapter),
         seenJapanVolume: most(a.seenJapanVolume, b.seenJapanVolume),
         hiddenVolumes: [...new Set([...a.hiddenVolumes, ...b.hiddenVolumes])],
+        hiddenBooks: [...new Set([...a.hiddenBooks, ...b.hiddenBooks])],
         latestChapter: most(a.latestChapter, b.latestChapter),
         // the reader merged them: that's a change of theirs
         ...changedNow(),

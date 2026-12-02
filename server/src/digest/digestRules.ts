@@ -49,11 +49,25 @@ export type DigestSeries = {
   // volumes they've hidden there one at a time
   seenVolume: number | null;
   hiddenVolumes: number[];
+  // an edition's books hidden one at a time ("vizbig:5")
+  hiddenBooks?: string[];
 };
 
 // a volume they've dismissed on the site (releaseStatus.ts isHidden)
 const dismissed = (series: DigestSeries, volume: number) =>
   volume <= (series.seenVolume ?? 0) || series.hiddenVolumes.includes(volume);
+
+// an edition's book they've dismissed: hidden as that book ("vizbig:5", New's
+// Hide or the series page's x), or everything up to its last volume seen.
+// Never by a single volume hidden with its number: that's another thing
+// (client lib/editionNews.ts forEdition reads it the same way)
+const bookDismissed = (
+  series: DigestSeries,
+  bookKey: string,
+  lastVolume: number,
+) =>
+  lastVolume <= (series.seenVolume ?? 0) ||
+  (series.hiddenBooks ?? []).includes(bookKey);
 
 export type ReleaseItem = {
   key: string;
@@ -162,13 +176,20 @@ function editionNews(
   if (!kind) return null;
   // out and the only one they lack; or coming, with every book out theirs
   if (place.behind !== (kind === "out" ? 1 : 0)) return null;
-  // dismissed on the site: the series page's bar and New's Hide both close
-  // a book by its last volume (client pages/Details/releaseNews.ts
-  // editionBookNews, pages/Home/shelfViews.ts newestOf). By the last, so a
-  // single volume hidden long ago (vol. 13) never silences a book that holds
-  // volumes they never dismissed (vols. 13-15)
+  // dismissed on the site: hidden as this book by New's Hide or the series
+  // page's x (client pages/Home/shelfViews.ts hideOf, pages/Details/
+  // releaseNews.ts), or seen up to its last volume. A single volume hidden
+  // with a number it holds never silences the book
   const book = line.books.find((b) => b.number === place.next);
-  if (book && dismissed(series, Math.max(...book.volumes))) return null;
+  if (
+    book &&
+    bookDismissed(
+      series,
+      `${line.key}:${book.number}`,
+      Math.max(...book.volumes),
+    )
+  )
+    return null;
   return {
     key: `${kind}:${series.mangaId}:${line.key}${place.next}`,
     kind,
@@ -215,9 +236,15 @@ function pastEditionNews(
   // its own day, in full: none, and nothing is claimed
   const day = fullDay(only.published);
   if (!day || whenOf(day, today, soonWithin) !== "out") return null;
-  // dismissed on the site, by New's Hide or the series page: by its last
-  // volume, as editionNews
-  if (dismissed(series, Math.max(...only.volumes))) return null;
+  // dismissed on the site, as editionNews
+  if (
+    bookDismissed(
+      series,
+      `${only.book.key}:${only.book.number}`,
+      Math.max(...only.volumes),
+    )
+  )
+    return null;
   // keyed as the edition's own news is ("out:7:vizbig12"), so the same book
   // isn't mailed twice if they later collect that edition
   return {

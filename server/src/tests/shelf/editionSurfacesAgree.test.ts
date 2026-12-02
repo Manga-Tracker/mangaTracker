@@ -86,6 +86,8 @@ type State = {
   readVolume: number | null;
   seenVolume: number | null;
   hiddenVolumes?: number[];
+  // an edition's books hidden one at a time ("vizbig:5")
+  hiddenBooks?: string[];
   nextFor: "after" | "gap";
   // they track the series by chapter: a "read up to" volume saved from
   // before is kept, and never counts as where they are
@@ -126,6 +128,7 @@ function surfaces(s: State) {
     readVolume: s.readVolume,
     seenVolume: s.seenVolume,
     hiddenVolumes: s.hiddenVolumes ?? [],
+    hiddenBooks: s.hiddenBooks ?? [],
     volumesOwned: owned.length ? Math.max(...owned) : null,
     ownedList: runFromOne ? [] : owned,
     editionPlace: place,
@@ -158,6 +161,7 @@ function surfaces(s: State) {
         recorded: [],
         seenVolume: s.seenVolume,
         hiddenVolumes: s.hiddenVolumes ?? [],
+        hiddenBooks: s.hiddenBooks ?? [],
       },
     ],
     TODAY,
@@ -194,6 +198,8 @@ function surfaces(s: State) {
       bar?.headline.replace(/ is out!$/, "").replace(/ comes out .*$/, "") ??
       null,
     barSaves: bar?.seen.number ?? null,
+    // an edition's book: its x hides that book (seen.book)
+    barBook: bar?.seen.book ?? null,
     // a coming book's notice: its x only closes the notice
     barIsComing: bar?.seen.upcoming ?? false,
   };
@@ -253,12 +259,30 @@ for (const [mineLabel, mine] of [
 // the state after a Hide that saved this
 const hidden = (
   s: State,
-  change: { number: number | null; hiddenVolumes?: number[] },
+  change: {
+    number: number | null;
+    hiddenVolumes?: number[];
+    hiddenBooks?: string[];
+  },
 ): State => ({
   ...s,
   seenVolume: change.number,
   hiddenVolumes: change.hiddenVolumes ?? s.hiddenVolumes,
+  hiddenBooks: change.hiddenBooks ?? s.hiddenBooks,
 });
+
+// the state after the bar's x on a book that's out: that book hidden, or
+// for a single volume, seen up to it (Details.tsx hideRelease)
+const closedOnBar = (
+  s: State,
+  at: { barSaves: number | null; barBook: string | null },
+): State =>
+  at.barBook
+    ? {
+        ...s,
+        hiddenBooks: [...new Set([...(s.hiddenBooks ?? []), at.barBook])],
+      }
+    : { ...s, seenVolume: at.barSaves };
 
 // the volumes a card's name stands for: "Definitive 2", "VIZBIG 5" (three
 // each, on this shelf), "Vol. 37"
@@ -268,6 +292,22 @@ const volumesNamed = (name: string) => {
   const book = name.match(/ (\d+)$/);
   return book ? three(Number(book[1])) : [];
 };
+
+// things already hidden one at a time: a book, another edition's book, a
+// single volume whose number a book holds
+for (const s of [...states])
+  if (s.seenVolume == null && s.readVolume == null)
+    for (const [hiddenBooks, hiddenVolumes, what] of [
+      [["definitive:3"], [], "Def 3 hidden"],
+      [["vizbig:5"], [], "VIZBIG 5 hidden"],
+      [[], [15], "vol. 15 hidden"],
+    ] as const)
+      states.push({
+        ...s,
+        hiddenBooks: [...hiddenBooks],
+        hiddenVolumes: [...hiddenVolumes],
+        label: `${s.label}, ${what}`,
+      });
 
 // chapter readers with an old "read up to vol. 15" still saved
 for (const s of [...states])
@@ -310,7 +350,7 @@ test("after the bar's x on a book out: the bar, the email and New leave it out",
     const before = surfaces(s);
     if (!before.barNames || before.barSaves == null || before.barIsComing)
       continue;
-    const after = surfaces({ ...s, seenVolume: before.barSaves });
+    const after = surfaces(closedOnBar(s, before));
     const named = before.barNames;
     if (after.barNames === named)
       broken.push(`${s.label}: "${named}" still on the bar`);
@@ -346,8 +386,17 @@ test("a hide silences the same books everywhere: New, the email and the bar", ()
   // one New hides too, and a book New hides for it must be one they drop
   const broken: string[] = [];
   for (const s of states) {
-    if (s.seenVolume == null) continue;
-    const open = surfaces({ ...s, seenVolume: null });
+    const hides =
+      s.seenVolume != null ||
+      Boolean(s.hiddenVolumes?.length) ||
+      Boolean(s.hiddenBooks?.length);
+    if (!hides) continue;
+    const open = surfaces({
+      ...s,
+      seenVolume: null,
+      hiddenVolumes: [],
+      hiddenBooks: [],
+    });
     const now = surfaces(s);
     const dropped = [
       ...open.mailed.filter((name) => !now.mailed.includes(name)),
@@ -375,18 +424,31 @@ test("Hide on an edition's book hides that book, and only it", () => {
   let tried = 0;
   for (const s of states) {
     const before = surfaces(s);
-    if (!before.newShows || !before.hide?.hiddenVolumes || !before.newNames)
-      continue;
-    const bought = [...new Set([...s.owned, ...volumesNamed(before.newNames)])];
-    const withHide = surfaces({ ...hidden(s, before.hide), owned: bought });
-    const without = surfaces({ ...s, owned: bought });
-    tried++;
-    const said = (at: typeof withHide) =>
-      `${at.newShows ? at.newNames : "-"} | ${at.mailed.join()} | ${at.barNames ?? "-"}`;
-    if (said(withHide) !== said(without))
-      broken.push(
-        `${s.label}: hid "${before.newNames}", bought it: ${said(withHide)} instead of ${said(without)}`,
-      );
+    const onItsOwn = before.hide?.hiddenVolumes || before.hide?.hiddenBooks;
+    if (!before.newShows || !onItsOwn || !before.newNames) continue;
+    // then they buy all of it, or all but its last volume on its own (a
+    // single volume with a number the book holds is never hidden with it)
+    const named = volumesNamed(before.newNames);
+    const buys = [named, ...(named.length > 1 ? [named.slice(0, -1)] : [])];
+    for (const buy of buys) {
+      const bought = [...new Set([...s.owned, ...buy])];
+      const withHide = surfaces({ ...hidden(s, before.hide!), owned: bought });
+      const without = surfaces({ ...s, owned: bought });
+      // still the same book next (one of their own, part of it bought):
+      // it's what they hid, so hidden it rightly stays
+      if (without.newNames === before.newNames) {
+        if (withHide.newShows)
+          broken.push(`${s.label}: hid "${before.newNames}", still shown`);
+        continue;
+      }
+      tried++;
+      const said = (at: typeof withHide) =>
+        `${at.newShows ? at.newNames : "-"} | ${at.mailed.join()} | ${at.barNames ?? "-"}`;
+      if (said(withHide) !== said(without))
+        broken.push(
+          `${s.label}: hid "${before.newNames}", bought ${buy.join(",")}: ${said(withHide)} instead of ${said(without)}`,
+        );
+    }
   }
   expect(tried).toBeGreaterThan(50);
   expect(broken).toEqual([]);
