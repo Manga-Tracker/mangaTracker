@@ -1,8 +1,10 @@
 // Covers for series that came in without one (most often an import): the
 // shelf looks each up on AniList in the background, a few seconds apart so it
 // stays well inside AniList's pace, and keeps one only when AniList's title is
-// the same series' title. Anything it couldn't find is left alone for a week
-// before it's asked about again. Remembered in this browser.
+// the same series' title. Anything AniList answered for without a cover to
+// keep is left alone for a week before it's asked about again. Remembered in
+// this browser. A lookup that failed (offline, AniList busy) isn't an answer:
+// that visit's look-ups stop there, and the next visit asks again
 import { apiFetch } from "./api";
 import { searchCovers } from "./anilist";
 import { readLocal, writeLocal } from "./prefs";
@@ -20,6 +22,11 @@ const readTried = (): Record<string, number> => {
     return {};
   }
 };
+
+// a failure worth asking again about soon: no connection (no status), AniList
+// or the server busy (429) or down (5xx). Any other refusal is an answer
+const tryAgainLater = (status: number | undefined) =>
+  status === undefined || status === 429 || status >= 500;
 
 const wait = (ms: number, signal: AbortSignal) =>
   new Promise<void>((resolve) => {
@@ -54,12 +61,17 @@ export async function fillCovers(
           body: { image: hit.cover },
           signal,
         });
+        // not saved for now: asked about again next visit
+        if (!res.ok && tryAgainLater(res.status)) return;
         if (res.ok) onFound(m.id, hit.cover);
       }
-    } catch {
+    } catch (err) {
+      // offline or AniList busy: no answer, so nothing is marked; the rest
+      // wait for the next visit rather than failing one after another
       if (signal.aborted) return;
+      if (tryAgainLater((err as { status?: number }).status)) return;
     }
-    // asked about, found or not: not again for a while
+    // AniList answered, found or not: not asked again for a while
     writeLocal(
       TRIED_KEY,
       JSON.stringify({ ...readTried(), [m.id]: Date.now() }),

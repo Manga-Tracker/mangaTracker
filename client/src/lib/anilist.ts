@@ -56,7 +56,10 @@ export async function searchCovers(
     }),
     signal,
   });
-  if (!response.ok) throw new Error(`AniList responded ${response.status}`);
+  if (!response.ok)
+    throw Object.assign(new Error(`AniList responded ${response.status}`), {
+      status: response.status,
+    });
 
   type Media = {
     id: number;
