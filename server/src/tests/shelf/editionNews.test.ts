@@ -64,6 +64,17 @@ test("a reader's within counts the books to get, never single volumes", () => {
   expect(read(3, null)?.hasNewVolume).toBe(true);
   // a server too old to send it: its answer stands
   expect(read(1, undefined)?.hasNewVolume).toBe(false);
+
+  // VIZBIG 11 out with singles 34-40 out past it: they wait for those as
+  // VIZBIG, so within 2 they're one behind, as the email counts them; the
+  // card still names all eight
+  const singles = [34, 35, 36, 37, 38, 39, 40].map((volume) => ({ volume }));
+  const ahead = forEdition(
+    { editionPlace: { ...place(11, 1, 10), endsAt: 33 } },
+    { ...farInVolumes, volumesWithin: 2, outVolumes: singles } as never,
+  );
+  expect(ahead).toMatchObject({ volumeListed: true, hasNewVolume: true });
+  expect(ahead?.editionBooks?.behind).toBe(8);
 });
 
 test("a shelf saved before books had keys: hidden up to the book's last volume", () => {

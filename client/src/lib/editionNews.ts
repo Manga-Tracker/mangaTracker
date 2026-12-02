@@ -233,14 +233,17 @@ export function forEdition(
         (m.hiddenVolumes ?? []).includes(next.lastVolume));
   const judged = next.bookKey != null || next.lastVolume != null;
   // on the list, counted in what they'd buy: "within 2" is two books to get,
-  // as the card counts them, never the single volumes they hold (Definitive
-  // 5 is one book, not 24 volumes behind vol. 36). A server too old to send
-  // the setting keeps its answer in volumes
+  // never the single volumes they hold (Definitive 5 is one book, not 24
+  // volumes behind vol. 36). While their edition has a next book, only its
+  // books count, as the email counts them: singles out past its known end
+  // come later as its own books (VIZBIG 11 out, singles 34-40 too: one
+  // behind). A server too old to send the setting keeps its answer
   const toGetCount = ownCount + after.length;
+  const withinCount = theirNext ? ownCount : toGetCount;
   const listed =
     found.volumesWithin === undefined
       ? found.volumeListed
-      : found.volumesWithin == null || toGetCount <= found.volumesWithin;
+      : found.volumesWithin == null || withinCount <= found.volumesWithin;
   return {
     ...found,
     volumeListed: judged ? listed : found.volumeListed,
