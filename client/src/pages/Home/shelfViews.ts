@@ -184,11 +184,12 @@ export const newestOf = (
   found: ReleaseStatus | null | undefined,
   kind: ReleaseKind,
 ) => {
-  // an edition's card names a book: up to its first volume, which can be
-  // past the next single volume (read past what they own), so the email
-  // and phone alerts, which go by that book, don't send it either
+  // an edition's card names a book: up to its last volume, as the series
+  // page closes one, so the email and phone alerts, which go by that book,
+  // don't send it either. (Its last volume can be well past the next single
+  // volume: a reader who has read past what they own)
   if (kind === "volumes") {
-    const book = found?.editionBooks?.firstVolume;
+    const book = found?.editionBooks?.lastVolume;
     const next = found?.nextVolume;
     if (book == null) return next;
     return next == null ? book : Math.max(next, book);

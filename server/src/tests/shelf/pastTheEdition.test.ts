@@ -244,13 +244,14 @@ test("filling gaps first picks their own missing book, books left or not", () =>
   expect(newTab(done, { nextFor: "gap" }).card?.text).toBe("Definitive 2 next");
 });
 
-test("Hide on an edition card hides up to the book it names", () => {
+test("Hide on an edition card hides the whole book it names", () => {
   // Definitive 1 owned (vols. 1-3), read to vol. 6: the card names
   // Definitive 3 (vols. 7-9), while the next single volume is vol. 4
   const { answer, card } = newTab(three(1), { read: 6 });
   expect(card?.text).toBe("Definitive 3 next");
   expect(answer?.nextVolume).toBe(4);
-  expect(newestOf(answer, "volumes")).toBe(7);
+  // up to its last volume, as the series page closes a book
+  expect(newestOf(answer, "volumes")).toBe(9);
   // past the edition, a single volume: that volume
   expect(newestOf(newTab(upTo(36)).answer, "volumes")).toBe(37);
 });

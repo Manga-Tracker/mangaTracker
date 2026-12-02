@@ -131,10 +131,12 @@ export type ReleaseStatus = {
     // past their edition, what's next can be a single volume: its number
     // (Prices' Next for you offers single volumes only); null for a book
     single: number | null;
-    // the first volume of what's next, when known: Hide on New hides up to
-    // it (pages/Home/shelfViews.ts newestOf), since the next single volume
-    // can come before it (a reader who has read past what they own)
-    firstVolume?: number | null;
+    // the last volume of what's next, when known: Hide on New hides up to
+    // it (pages/Home/shelfViews.ts newestOf), as the series page closes a
+    // book by its last volume, and the email and alerts go by it. The next
+    // single volume can be far before it (a reader who has read past what
+    // they own)
+    lastVolume?: number | null;
     behind: number;
     // the next book's ISBN and title: its price page is where the card goes
     isbn13?: string | null;

@@ -80,8 +80,9 @@ function pastTheirEdition(place: Place, found: ReleaseStatus): ToBuy[] {
 }
 
 // one thing to get, as the card and its list name it: a book of their
-// edition, another edition's book, or a single volume. `firstVolume`: the
-// first volume it holds, when known (Hide on New hides up to it)
+// edition, another edition's book, or a single volume. `firstVolume` and
+// `lastVolume`: the first and last volumes it holds, when known (which
+// comes next is by its first; Hide on New hides up to its last)
 type NextUp = {
   label: string;
   number: number;
@@ -90,6 +91,7 @@ type NextUp = {
   isbn13: string | null;
   title: string | null;
   firstVolume: number | null;
+  lastVolume: number | null;
   // a single volume's number; null for a book
   single: number | null;
 };
@@ -103,6 +105,7 @@ const asNextUp =
     isbn13: b.isbn13,
     title: b.title,
     firstVolume: b.volumes[0]!,
+    lastVolume: Math.max(...b.volumes),
     single: b.book ? null : b.volumes[0]!,
   });
 
@@ -128,10 +131,15 @@ export function forEdition(
   // their next book isn't out yet: they wait for it
   const nextDay = fullDayOf(place.nextPublished);
   if (nextDay != null && nextDay > todayOf()) return noNews;
-  // the first volume of one of their edition's books out, by its number
-  const firstOf = (number: number) => {
+  // the volumes of one of their edition's books out, by its number
+  const volumesOf = (number: number) => {
     const at = place.bookNumbers?.indexOf(number) ?? -1;
-    return at < 0 ? null : (place.books?.[at]?.[0] ?? null);
+    return at < 0 ? null : (place.books?.[at] ?? null);
+  };
+  const firstOf = (number: number) => volumesOf(number)?.[0] ?? null;
+  const lastOf = (number: number) => {
+    const volumes = volumesOf(number);
+    return volumes?.length ? Math.max(...volumes) : null;
   };
   // their edition's next book past their furthest, as the shelf named it
   const theirNext: NextUp | null =
@@ -145,6 +153,7 @@ export function forEdition(
           isbn13: place.nextIsbn13 ?? null,
           title: place.nextTitle ?? null,
           firstVolume: firstOf(place.next),
+          lastVolume: lastOf(place.next),
           single: null,
         };
   // their edition's books out that they don't have, gaps behind their
@@ -161,6 +170,7 @@ export function forEdition(
           isbn13: b.isbn13,
           title: b.title,
           firstVolume: firstOf(b.number),
+          lastVolume: lastOf(b.number),
           single: null,
         },
   );
@@ -187,7 +197,7 @@ export function forEdition(
       nextName: next.name,
       stamp: next.stamp,
       single: next.single,
-      firstVolume: next.firstVolume,
+      lastVolume: next.lastVolume,
       behind: ownCount + after.length,
       isbn13: next.isbn13,
       title: next.title,

@@ -58,7 +58,7 @@ test("someone with every book of their edition has no volume news", () => {
     stamp: "Book 5",
     single: null,
     // the shelf sent no book's volumes: not known
-    firstVolume: null,
+    lastVolume: null,
     behind: 8,
     isbn13: null,
     title: null,
