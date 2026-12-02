@@ -1,7 +1,9 @@
-// "Suggest a fix" under a season: the last chapter it covers, the volume to
-// start from, and where they read it. Kept for review (server: fixStore.ts);
+// "Suggest a fix", once at the foot of a show's page: which season it's
+// about (picked when there are several), the last chapter it covers, the
+// volume to start from, and where they read it. Kept for review (server: fixStore.ts);
 // nothing on the page changes until it's accepted.
 import AppFold from "../../components/appFold/AppFold";
+import { SortMenu } from "../Home/ShelfBar";
 import { useId, useState, type FormEvent } from "react";
 import { sendFix } from "../../lib/afterAnime";
 import { afterAnimeStyles as styles } from "./styles";
@@ -12,16 +14,22 @@ const numberOrNull = (typed: string) =>
 
 export default function FixForm({
   seriesName,
-  // the season it's about; null when the page has no seasons, and they name it
-  season,
+  // the page's seasons, latest first: picked from when there are several.
+  // None when the page has no answer yet: they name the season themselves
+  seasons,
   open = false,
+  // its place: under a no-answer page's words (the default), or bare in
+  // the page's foot, which draws its own line (styles.footFix)
+  className = styles.fix,
 }: {
   seriesName: string;
-  season: string | null;
+  seasons: string[];
   open?: boolean;
+  className?: string;
 }) {
   const id = useId();
-  const [label, setLabel] = useState(season ?? "Season 1");
+  const [label, setLabel] = useState(seasons[0] ?? "Season 1");
+  const answered = seasons.length > 0;
   const [chapter, setChapter] = useState("");
   const [volume, setVolume] = useState("");
   const [source, setSource] = useState("");
@@ -48,16 +56,16 @@ export default function FixForm({
     setState(wrong ? "typing" : "sent");
   };
 
-  let sendLabel = season ? "Send the fix" : "Send it";
+  let sendLabel = answered ? "Send the fix" : "Send it";
   if (state === "sending") sendLabel = "Sending…";
 
   return (
     <AppFold
-      className={styles.fix}
+      className={className}
       summaryClass={styles.fixSummary}
       open={open}
       summary={
-        season
+        answered
           ? "Is this wrong? Suggest a fix"
           : "Know where it leaves off? Tell us"
       }
@@ -68,7 +76,22 @@ export default function FixForm({
         </p>
       ) : (
         <form className={styles.fixForm} onSubmit={submit} noValidate>
-          {!season && (
+          {seasons.length > 1 && (
+            <div className={`${styles.fixField} ${styles.fixWide}`}>
+              <label htmlFor={`${id}-season`} className={styles.fixLabel}>
+                Which season is wrong?
+              </label>
+              <SortMenu
+                box
+                id={`${id}-season`}
+                menuLabel="Which season is wrong?"
+                options={seasons.map((s) => ({ value: s, label: s }))}
+                sortBy={label}
+                onSort={setLabel}
+              />
+            </div>
+          )}
+          {!answered && (
             <label className={`${styles.fixField} ${styles.fixWide}`}>
               <span className={styles.fixLabel}>Which season or film?</span>
               <input

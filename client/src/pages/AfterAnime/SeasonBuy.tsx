@@ -13,9 +13,15 @@ import {
 } from "../../lib/afterAnimeText";
 import { seriesCanonicalPath, volumePath } from "../../lib/prices";
 import type { SeriesVolume } from "../../lib/types";
-import { bookAfter, bookFor, bookShort } from "./bookFor";
+import {
+  bookAfter,
+  bookFor,
+  bookShort,
+  noBook,
+  type ListState,
+} from "./bookFor";
 import BuyRow from "./BuyRow";
-import { ALL_VOLUMES } from "./words";
+import { ALL_VOLUMES, ALL_VOLUMES_SHORT } from "./words";
 import { afterAnimeStyles as styles } from "./styles";
 
 export default function SeasonBuy({
@@ -29,6 +35,7 @@ export default function SeasonBuy({
   // the page's ticket, for the latest season: its price is said larger
   lead = false,
   noEnglish = false,
+  list,
 }: {
   stop: AnimeStop;
   seriesName: string;
@@ -40,6 +47,8 @@ export default function SeasonBuy({
   // with no link to a page of no volumes. Told by the page, never guessed
   // from an empty list (a list that failed or came back short is empty too)
   noEnglish?: boolean;
+  // how far the series' list can be trusted (bookFor.ts ListState)
+  list: ListState;
 }) {
   const toBuy = buyVolume(stop);
   const book = toBuy !== null && volumes ? bookFor(volumes, toBuy) : null;
@@ -49,25 +58,23 @@ export default function SeasonBuy({
     after !== null && toBuy !== null && volumes
       ? bookAfter(volumes, toBuy)
       : null;
-  // the list is in and doesn't have it: not out in English yet
-  const notListed = toBuy !== null && volumes !== null && !book;
-  // a chapter to start at but no volume on record (a series first published
-  // by the chapter, like Solo Leveling)
-  const volumeUnknown =
-    toBuy === null && !stop.coversAll && stop.nextChapter !== null;
-  const allVolumes = (
-    <NavLink
-      to={seriesCanonicalPath(seriesName)}
-      className="btn btn-primary w-fit"
-      viewTransition
-    >
-      {ALL_VOLUMES}
-    </NavLink>
-  );
+  // no one book to point at: why, and the way to every volume
+  const why = noBook(stop, volumes, list);
+  const whyWords = {
+    unknown: "Volume not known yet",
+    notOut: noEnglish
+      ? "No English print volumes yet"
+      : `Volume ${toBuy} isn't out in English yet`,
+    unlisted: `Volume ${toBuy} isn't in our list yet`,
+    coversAll: "Want it on your shelf?",
+  };
+  // no way on to a page of no volumes
+  const linksOn = why !== null && !noEnglish;
 
   return (
     <>
-      {toBuy !== null && volumes === null && (
+      {/* waiting for the list; none when it couldn't be asked */}
+      {toBuy !== null && volumes === null && list === "loading" && (
         <div className={`skeleton ${styles.buySkeleton}`} aria-busy="true" />
       )}
       {book && (
@@ -98,33 +105,43 @@ export default function SeasonBuy({
           </NavLink>
         </p>
       )}
-      {/* not out in English: the volume, or (none in English print at all)
-          the whole series, with no way on to a page of no volumes */}
-      {notListed && (
+      {/* why there's no book: in the page's ticket, said large over the
+          button (the ticket's one job is the way on); in an earlier season,
+          one quiet line with the link at its end */}
+      {why && lead && (
         <>
-          <p className={styles.volumesNote}>
-            {noEnglish
-              ? "No English print volumes yet."
-              : `Volume ${toBuy} isn't out in English yet.`}
-          </p>
-          {!noEnglish && allVolumes}
+          <p className={styles.noBookLead}>{whyWords[why]}</p>
+          {linksOn && (
+            <NavLink
+              to={seriesCanonicalPath(seriesName)}
+              className="btn btn-primary w-fit"
+              viewTransition
+            >
+              {ALL_VOLUMES}
+            </NavLink>
+          )}
         </>
       )}
-      {volumeUnknown && (
-        <>
-          <p className={styles.volumesNote}>
-            We don't know yet which volume has chapter {stop.nextChapter}.
-          </p>
-          {allVolumes}
-        </>
-      )}
-      {/* the anime told all of it: nothing to carry on with, but the manga
-          is still there to own */}
-      {stop.coversAll && (
-        <>
-          <p className={styles.volumesNote}>Want it on your shelf?</p>
-          {allVolumes}
-        </>
+      {why && !lead && (
+        <p className={styles.noBook}>
+          <span>{whyWords[why]}</span>
+          {/* only for a volume not out yet: a volume unknown or missing
+              from our list wouldn't be found there either */}
+          {linksOn && why === "notOut" && (
+            <>
+              <span aria-hidden className={styles.noBookDot}>
+                ·
+              </span>
+              <NavLink
+                to={seriesCanonicalPath(seriesName)}
+                className={styles.link}
+                viewTransition
+              >
+                {ALL_VOLUMES_SHORT}
+              </NavLink>
+            </>
+          )}
+        </p>
       )}
     </>
   );

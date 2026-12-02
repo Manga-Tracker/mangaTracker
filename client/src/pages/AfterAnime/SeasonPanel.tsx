@@ -1,5 +1,6 @@
 // One earlier season of an "after the anime" page: what to start at, and
-// what to buy to carry on (SeasonBuy). The latest season isn't a panel: it's
+// what to buy to carry on (SeasonBuy). One "Suggest a fix" for every
+// season is at the foot of the page (FixForm). The latest season isn't a panel: it's
 // the page's own opening (AfterAnimeShow). The words are
 // lib/afterAnimeText.ts.
 import AnswerWords from "./AnswerWords";
@@ -13,7 +14,7 @@ import {
   type AnimeStop,
 } from "../../lib/afterAnimeText";
 import type { SeriesVolume } from "../../lib/types";
-import FixForm from "./FixForm";
+import { noBook, type ListState } from "./bookFor";
 import SeasonBuy from "./SeasonBuy";
 import SeasonNotes from "./SeasonNotes";
 import { afterAnimeStyles as styles } from "./styles";
@@ -27,6 +28,7 @@ export default function SeasonPanel({
   offers,
   seriesCoverUrl,
   noEnglish = false,
+  list,
 }: {
   stop: AnimeStop;
   seriesName: string;
@@ -35,9 +37,22 @@ export default function SeasonPanel({
   seriesCoverUrl: string | null;
   // none of the series in English print, as its page knows (SeasonBuy)
   noEnglish?: boolean;
+  list: ListState;
 }) {
   // "" for a season that only names the volume to start from
   const where = endText(stop);
+  const bookless = noBook(stop, volumes, list) !== null;
+  const buy = (
+    <SeasonBuy
+      stop={stop}
+      seriesName={seriesName}
+      volumes={volumes}
+      offers={offers}
+      seriesCoverUrl={seriesCoverUrl}
+      noEnglish={noEnglish}
+      list={list}
+    />
+  );
   return (
     <section className={styles.season} id={seasonAnchor(stop)}>
       <div className={styles.seasonWords}>
@@ -53,20 +68,12 @@ export default function SeasonPanel({
         </h2>
         {where && <p className={styles.end}>{keepNumbers(where)}</p>}
         <SeasonNotes stop={stop} />
+        {/* no book: its one line goes with the words, not alone on the
+            right */}
+        {bookless && buy}
       </div>
 
-      <div className={styles.volumes}>
-        <SeasonBuy
-          stop={stop}
-          seriesName={seriesName}
-          volumes={volumes}
-          offers={offers}
-          seriesCoverUrl={seriesCoverUrl}
-          noEnglish={noEnglish}
-        />
-      </div>
-
-      <FixForm seriesName={seriesName} season={stop.label} />
+      {!bookless && <div className={styles.volumes}>{buy}</div>}
     </section>
   );
 }

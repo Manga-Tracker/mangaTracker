@@ -9,15 +9,24 @@ export const afterAnimeStyles = {
   // the anime stops on the left; the ticket to buy on the right, beside all
   // three. On a phone they're one column in the order they're written: the
   // title, the answer, the ticket, then the rest
-  head: "grid grid-cols-[minmax(0,1fr)_minmax(0,25rem)] grid-rows-[auto_auto_1fr] items-start gap-x-[clamp(1.5rem,4vw,3rem)] gap-y-3 upto-860:grid-cols-[minmax(0,1fr)] upto-860:grid-rows-none",
+  head: "grid grid-cols-[minmax(0,1fr)_minmax(0,25rem)] grid-rows-[auto_auto_auto_1fr] items-start gap-x-[clamp(1.5rem,4vw,3rem)] gap-y-3 upto-860:grid-cols-[minmax(0,1fr)] upto-860:grid-rows-none",
+  // the anime's banner above the title, framed like the buy box. Its shape
+  // is the picture's own (AnimeBanner.tsx, bannerRatio), so little is
+  // cropped; its room is kept before it loads
+  banner:
+    "col-start-1 overflow-hidden border-3 border-line bg-card shadow-ink-lg",
+  // faded in once it has loaded, over the frame's own colour; a tall picture
+  // keeps its upper part
+  bannerImage:
+    "block size-full object-cover object-[center_30%] brightness-[0.82] saturate-[0.95] opacity-0 transition-opacity duration-300 ease-out data-[shown]:opacity-100 motion-reduce:transition-none",
   // the answer to buy, in its own inked box: the latest season's volume,
   // its price and the way to a store, in the first screen at every size
   ticket:
-    "col-start-2 row-span-3 row-start-1 flex flex-col gap-3 border-3 border-line bg-card p-[clamp(1rem,2.6vw,1.4rem)] shadow-ink-lg upto-860:col-start-1 upto-860:row-span-1 upto-860:row-start-auto upto-860:my-1",
+    "col-start-2 row-span-4 row-start-1 flex flex-col gap-3 border-3 border-line bg-card p-[clamp(1rem,2.6vw,1.4rem)] shadow-ink-lg upto-860:col-start-1 upto-860:row-span-1 upto-860:row-start-auto upto-860:my-1",
   // under the answer: where the anime stops, what's worth knowing, and the
   // way to keep their place
-  headRest: "flex min-w-0 flex-col items-start gap-2",
-  track: "text-[0.95rem] text-ink-soft",
+  headRest: "flex min-w-0 flex-col items-start gap-3",
+  track: "text-[0.95rem] text-ink-soft [&_a]:font-medium [&_a]:text-ink",
 
   // ---------- what's left after the anime ----------
   // a ruled strip under the opening: how much there is to catch up on and
@@ -26,15 +35,16 @@ export const afterAnimeStyles = {
   leftTitle:
     "font-brand text-[1.25rem] leading-tight font-normal tracking-[0.03em] uppercase",
   leftText: "mt-0.5 max-w-[62ch] text-[1rem] text-ink-soft",
-  // "Watched less? Earlier seasons"
-  earlier: "font-display text-[1.3rem] leading-tight font-semibold",
+  // "Earlier seasons": a section of its own, with room above it
+  earlier: "mt-4 -mb-2",
 
   // two lines: the series' name inked in, then what the page is for
   title:
     "flex max-w-[24ch] flex-col items-start gap-[0.14em] font-brand text-[clamp(2rem,5.4vw,3.4rem)] leading-[1.02] font-normal tracking-[0.02em] text-balance uppercase",
   // the name, on however many lines it takes
   named: "bg-ink box-decoration-clone px-[0.14em] text-paper",
-  sub: "max-w-[62ch] text-[1.05rem] text-ink-soft",
+  // where the anime stops: a fact, said plainly in full ink
+  sub: "max-w-[62ch] text-[1.05rem] font-medium text-ink",
 
   // the answer for the latest season, said before anything else: a
   // question, then what to do on its own line, big; where the anime stops is
@@ -67,13 +77,21 @@ export const afterAnimeStyles = {
   // (AnswerWords.tsx)
   startAnswer: "text-accent",
   end: "max-w-[52ch] text-[1.02rem] text-ink-soft",
-  note: "max-w-[52ch] text-[0.92rem] text-muted",
+  // what the source says is worth knowing: its label in bold
+  note: "max-w-[52ch] text-[0.95rem] text-ink-soft [&_b]:font-semibold [&_b]:text-ink",
   corrected:
     "rounded-[2px] border border-line-soft px-[0.45rem] py-[0.05rem] text-[0.78rem] text-ink-soft",
   // beside the words and the fix link on a laptop, between them on a phone
   volumes:
     "col-start-2 row-span-2 row-start-1 flex flex-col gap-3 upto-860:col-start-1 upto-860:row-span-1 upto-860:row-start-auto",
   volumesNote: "text-[0.85rem] text-muted",
+  // why a season has no book to point at: in the ticket, large over its
+  // button; in an earlier season, one line with the link at its end
+  noBookLead:
+    "font-display text-[1.3rem] leading-tight font-semibold text-balance text-ink",
+  noBook:
+    "flex flex-wrap items-baseline gap-x-2 gap-y-1 text-[0.95rem] text-ink-soft",
+  noBookDot: "text-muted",
 
   // ---------- a volume to buy ----------
   buyList: "flex flex-col gap-4",
@@ -157,5 +175,8 @@ export const afterAnimeStyles = {
     "max-w-[62ch] text-[1rem] text-ink-soft [&_a]:font-medium [&_a]:text-ink [&_a]:underline [&_a]:decoration-accent [&_a]:decoration-2 [&_a]:underline-offset-3 [&_strong]:font-mono [&_strong]:font-semibold [&_strong]:text-ink",
   credit:
     "flex max-w-[70ch] list-none flex-col gap-1 text-[0.85rem] text-muted [&_a]:underline [&_a]:underline-offset-3",
+  // the fix, then the ways on: one quiet line above, room around
+  foot: "mt-2 flex flex-col gap-5 border-t border-dashed border-line-soft pt-4",
+  footFix: "[&[open]>summary]:mb-3",
   more: "flex flex-wrap items-center gap-3",
 } as const;

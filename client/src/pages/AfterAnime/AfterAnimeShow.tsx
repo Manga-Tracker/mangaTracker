@@ -5,6 +5,7 @@
 // questions the page hasn't answered yet. The seasons come from
 // /api/after-anime; the volumes and prices from the same series list the
 // price page uses.
+import AnimeBanner from "./AnimeBanner";
 import AnswerWords from "./AnswerWords";
 import {
   buyVolume,
@@ -46,7 +47,7 @@ import { pricesStyles as priceStyles } from "../Prices/styles";
 import { useSeriesLoad } from "../Prices/useSeriesData";
 import FixForm from "./FixForm";
 import MoreShows from "./MoreShows";
-import { bookFor, bookWords } from "./bookFor";
+import { bookFor, bookWords, listStateOf, noBook } from "./bookFor";
 import SeasonBuy from "./SeasonBuy";
 import SeasonNotes from "./SeasonNotes";
 import SeasonPanel from "./SeasonPanel";
@@ -162,16 +163,16 @@ export default function AfterAnimeShow() {
     show && !early.loading && !earlyFits ? show.name : "",
   );
   const series = !show || earlyFits || early.loading ? early : late;
-  const volumes = show && !series.loading ? (series.data?.volumes ?? []) : null;
+  // how far its list can be trusted: a list that failed or came back short
+  // never says a volume isn't out in English (bookFor.ts)
+  const list = listStateOf(!show || series.loading, series.data);
+  const volumes =
+    list === "loading" || list === "failed" ? null : series.data!.volumes;
   // none of it in English print yet: no page of volumes and prices to send
   // anyone to, so the ways there are left out and the answer says so. Only
   // when the series truly answered, whole: a load that failed, or a catalog
   // too slow to list every book, leaves the list empty too, and says nothing
-  const noEnglish =
-    volumes !== null &&
-    volumes.length === 0 &&
-    series.data != null &&
-    !series.data.incomplete;
+  const noEnglish = list === "whole" && volumes!.length === 0;
   // until then, a season's box is drawn from the answer's own books, when
   // they have its volume: one that isn't there may not be out in English,
   // which only the series' list can say
@@ -225,6 +226,8 @@ export default function AfterAnimeShow() {
     ? showQuestions(show).filter((question) => question.shown)
     : [];
   const hasAnswer = !show || show.stops.length > 0;
+  // the ticket has no book and leads to every volume itself (SeasonBuy)
+  const ticketLinksAll = Boolean(latest && noBook(latest, volumes, list));
   const anAffiliateLink =
     Object.values(offers).some(
       (offer) => offer.new?.affiliate || offer.used?.affiliate,
@@ -240,6 +243,14 @@ export default function AfterAnimeShow() {
       </nav>
 
       <header className={styles.head}>
+        {/* keyed: a picture that failed on one show is tried on the next.
+            Its room is kept while the answer loads, so the title doesn't
+            move down when it arrives */}
+        <AnimeBanner
+          key={show?.anime?.banner ?? ""}
+          url={show?.anime?.banner}
+          waiting={loading}
+        />
         {/* the series inked in, then what the page is for; read out as
             one line (pageHeading) */}
         <h1 className={styles.title} aria-label={pageHeading(name, hasAnswer)}>
@@ -284,6 +295,7 @@ export default function AfterAnimeShow() {
                 volumes={volumesFor(latest)}
                 offers={offers}
                 seriesCoverUrl={show.coverUrl}
+                list={list}
                 lead
               />
             )}
@@ -307,10 +319,6 @@ export default function AfterAnimeShow() {
                 </NavLink>
               </p>
             )}
-            {/* the full width of the words, as in a season's panel */}
-            <div className="w-full">
-              <FixForm seriesName={show.name} season={latest.label} />
-            </div>
           </div>
         )}
       </header>
@@ -363,7 +371,7 @@ export default function AfterAnimeShow() {
               there's nothing to tell us yet, and it stays a closed link */}
           <FixForm
             seriesName={show.name}
-            season={null}
+            seasons={[]}
             open={!hasNoEndYet(show.anime)}
           />
         </section>
@@ -382,7 +390,7 @@ export default function AfterAnimeShow() {
               {noEnglish ? null : (
                 <NavLink
                   to={seriesCanonicalPath(show.name)}
-                  className="btn shrink-0"
+                  className="btn btn-primary shrink-0"
                   viewTransition
                 >
                   {ALL_VOLUMES}
@@ -409,7 +417,9 @@ export default function AfterAnimeShow() {
           )}
           {earlier.length > 0 && (
             <>
-              <h2 className={styles.earlier}>Watched less? Earlier seasons</h2>
+              <h2 className={`${priceStyles.sectionTitle} ${styles.earlier}`}>
+                Earlier seasons
+              </h2>
               <div className={styles.seasons}>
                 {earlier.map((stop) => (
                   <SeasonPanel
@@ -420,25 +430,36 @@ export default function AfterAnimeShow() {
                     offers={offers}
                     seriesCoverUrl={show.coverUrl}
                     noEnglish={noEnglish}
+                    list={list}
                   />
                 ))}
               </div>
             </>
           )}
-          <div className={styles.more}>
-            {/* said once: the strip above has it when there's a strip */}
-            {!left && !noEnglish && (
-              <NavLink
-                to={seriesCanonicalPath(show.name)}
-                className="btn"
-                viewTransition
-              >
-                {ALL_VOLUMES}
+          {/* one way to say an answer is wrong, for every season, then the
+              ways on */}
+          <div className={styles.foot}>
+            <FixForm
+              seriesName={show.name}
+              seasons={newestFirst.map((stop) => stop.label)}
+              className={styles.footFix}
+            />
+            <div className={styles.more}>
+              {/* said once: not when the strip above has it, or the ticket
+                already leads there (no book to point at) */}
+              {!left && !noEnglish && !ticketLinksAll && (
+                <NavLink
+                  to={seriesCanonicalPath(show.name)}
+                  className="btn"
+                  viewTransition
+                >
+                  {ALL_VOLUMES}
+                </NavLink>
+              )}
+              <NavLink to={AFTER_ANIME_PATH} className="btn" viewTransition>
+                Look up another show
               </NavLink>
-            )}
-            <NavLink to={AFTER_ANIME_PATH} className="btn" viewTransition>
-              Look up another show
-            </NavLink>
+            </div>
           </div>
           {/* only what the page hasn't said above; the rest of the questions
               are in its markup for search engines (showJsonLd) */}
