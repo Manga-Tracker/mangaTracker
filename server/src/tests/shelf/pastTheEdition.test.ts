@@ -17,6 +17,7 @@ import {
   buyLinkFor,
   stampFor,
 } from "../../../../client/src/pages/Home/newTabLinks.js";
+import { newestOf } from "../../../../client/src/pages/Home/shelfViews.js";
 import type { ReleaseStatus } from "../../../../client/src/lib/types.js";
 
 const TODAY = "2026-12-01";
@@ -79,9 +80,10 @@ function newTab(
     recorded = [] as { edition: string; volumes: number[] }[],
     mine = DEFINITIVE,
     nextFor = "after" as "after" | "gap",
+    read = null as number | null,
   } = {},
 ) {
-  const editionPlace = editionPlaceOf(mine, null, owned, TODAY, {
+  const editionPlace = editionPlaceOf(mine, read, owned, TODAY, {
     others: lines,
     recorded,
   });
@@ -225,4 +227,30 @@ test("the walk itself: a book only where it starts at the next volume", () => {
   expect(pastTheEdition([], others).map((b) => b.name)).toEqual(["VIZBIG 5"]);
   // nothing at all
   expect(pastTheEdition([], [])).toEqual([]);
+});
+
+// a longer Definitive, to have books left past a gap: six books, vols. 1-18
+const SIX = line("definitive", "deluxe", "Definitive", 6);
+
+test("filling gaps first picks their own missing book, books left or not", () => {
+  // books 1 and 3 of six: book 2 is the gap, book 4 the next past it
+  const owned = [...three(1), ...three(3)];
+  expect(newTab(owned, { mine: SIX }).card?.text).toBe("Definitive 4 next");
+  expect(newTab(owned, { mine: SIX, nextFor: "gap" }).card?.text).toBe(
+    "Definitive 2 next",
+  );
+  // and with nothing left of the edition, the same gap is next
+  const done = [...three(1), ...three(3), ...three(4)];
+  expect(newTab(done, { nextFor: "gap" }).card?.text).toBe("Definitive 2 next");
+});
+
+test("Hide on an edition card hides up to the book it names", () => {
+  // Definitive 1 owned (vols. 1-3), read to vol. 6: the card names
+  // Definitive 3 (vols. 7-9), while the next single volume is vol. 4
+  const { answer, card } = newTab(three(1), { read: 6 });
+  expect(card?.text).toBe("Definitive 3 next");
+  expect(answer?.nextVolume).toBe(4);
+  expect(newestOf(answer, "volumes")).toBe(7);
+  // past the edition, a single volume: that volume
+  expect(newestOf(newTab(upTo(36)).answer, "volumes")).toBe(37);
 });

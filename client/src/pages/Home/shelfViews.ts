@@ -184,7 +184,15 @@ export const newestOf = (
   found: ReleaseStatus | null | undefined,
   kind: ReleaseKind,
 ) => {
-  if (kind === "volumes") return found?.nextVolume;
+  // an edition's card names a book: up to its first volume, which can be
+  // past the next single volume (read past what they own), so the email
+  // and phone alerts, which go by that book, don't send it either
+  if (kind === "volumes") {
+    const book = found?.editionBooks?.firstVolume;
+    const next = found?.nextVolume;
+    if (book == null) return next;
+    return next == null ? book : Math.max(next, book);
+  }
   if (kind === "chapters") return found?.nextChapter;
   return found?.latestJapaneseVolume;
 };

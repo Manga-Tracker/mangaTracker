@@ -14,7 +14,7 @@ import { bookName } from "./bookName";
 import { knowsNextVolume } from "./releaseMath";
 import { pastTheEdition, type ToBuy } from "./pastTheEdition";
 import type { EditionBook, EditionLine } from "./editions";
-import type { EditionBookToGet, Manga, ReleaseStatus } from "./types";
+import type { Manga, ReleaseStatus } from "./types";
 
 // today as the reader's own calendar has it, "2026-11-19"
 export function todayOf(now = new Date()) {
@@ -80,8 +80,8 @@ function pastTheirEdition(place: Place, found: ReleaseStatus): ToBuy[] {
 }
 
 // one thing to get, as the card and its list name it: a book of their
-// edition, another edition's book, or a single volume. `firstVolume` is
-// known for what's past the edition (their own books are all before it)
+// edition, another edition's book, or a single volume. `firstVolume`: the
+// first volume it holds, when known (Hide on New hides up to it)
 type NextUp = {
   label: string;
   number: number;
@@ -106,14 +106,6 @@ const asNextUp =
     single: b.book ? null : b.volumes[0]!,
   });
 
-// one of those as a row of the New tab's list
-const asToGet = (b: ToBuy): EditionBookToGet => ({
-  number: b.book?.number ?? b.volumes[0]!,
-  isbn13: b.isbn13,
-  title: b.title,
-  name: b.name,
-});
-
 // A series' release answer as its reader should hear it. Someone with books
 // of their edition still to get has them counted and named as books, and
 // whatever comes after the edition's end counted with them. Someone with
@@ -136,45 +128,57 @@ export function forEdition(
   // their next book isn't out yet: they wait for it
   const nextDay = fullDayOf(place.nextPublished);
   if (nextDay != null && nextDay > todayOf()) return noNews;
-  // a book of theirs still to get: the tab counts and names in books
-  // (releaseMath.ts behindOf and nextVolumeName read this), what's past the
-  // edition after them
-  if (place.next != null)
-    return {
-      ...found,
-      editionBooks: {
-        label: place.label,
-        next: place.next,
-        nextName: bookName(place.label, place.next),
-        stamp: `Book ${place.next}`,
-        single: null,
-        behind: (place.behind ?? 1) + past.length,
-        isbn13: place.nextIsbn13 ?? null,
-        title: place.nextTitle ?? null,
-        toGet: [...(place.toGet ?? []), ...past.map(asToGet)],
-      },
-    };
-  // nothing of theirs past their furthest book. Books of it missing before
-  // that (owning Definitive 1 and 4, not 2 and 3) are still theirs to get,
-  // first in the list, with what comes after the edition after them
-  const own: NextUp[] = (place.toGet ?? []).map((b) => ({
-    label: place.label,
-    number: b.number,
-    name: bookName(place.label, b.number),
-    stamp: `Book ${b.number}`,
-    isbn13: b.isbn13,
-    title: b.title,
-    firstVolume: null,
-    single: null,
-  }));
+  // the first volume of one of their edition's books out, by its number
+  const firstOf = (number: number) => {
+    const at = place.bookNumbers?.indexOf(number) ?? -1;
+    return at < 0 ? null : (place.books?.[at]?.[0] ?? null);
+  };
+  // their edition's next book past their furthest, as the shelf named it
+  const theirNext: NextUp | null =
+    place.next == null
+      ? null
+      : {
+          label: place.label,
+          number: place.next,
+          name: bookName(place.label, place.next),
+          stamp: `Book ${place.next}`,
+          isbn13: place.nextIsbn13 ?? null,
+          title: place.nextTitle ?? null,
+          firstVolume: firstOf(place.next),
+          single: null,
+        };
+  // their edition's books out that they don't have, gaps behind their
+  // furthest too (owning Definitive 1 and 4, not 2 and 3), counted and named
+  // as books, and what comes after the edition after them
+  const own: NextUp[] = (place.toGet ?? []).map((b) =>
+    b.number === place.next && theirNext
+      ? theirNext
+      : {
+          label: place.label,
+          number: b.number,
+          name: bookName(place.label, b.number),
+          stamp: `Book ${b.number}`,
+          isbn13: b.isbn13,
+          title: b.title,
+          firstVolume: firstOf(b.number),
+          single: null,
+        },
+  );
   const after = past.map(asNextUp(place.label));
   const all = [...own, ...after];
-  if (!all.length) return noNews;
-  // a reader who fills gaps first: the first missing; else the first thing
-  // past the furthest they have
+  if (!theirNext && !all.length) return noNews;
+  // how many of their own: the shelf's count (a shelf sent before the list
+  // of them was has only the count)
+  const ownCount = Math.max(place.behind ?? (theirNext ? 1 : 0), own.length);
+  // which is next: a reader who fills gaps first, the first missing; else
+  // their edition's next book past their furthest, or past the edition the
+  // first thing past the furthest they have
   const furthest = found.currentVolume ?? 0;
   const pastTheirs = after.find((b) => b.firstVolume! > furthest);
-  const next = nextFor === "gap" ? all[0]! : (pastTheirs ?? all[0]!);
+  const next =
+    nextFor === "gap"
+      ? (own[0] ?? theirNext ?? after[0]!)
+      : (theirNext ?? pastTheirs ?? all[0]!);
   return {
     ...found,
     editionBooks: {
@@ -183,7 +187,8 @@ export function forEdition(
       nextName: next.name,
       stamp: next.stamp,
       single: next.single,
-      behind: all.length,
+      firstVolume: next.firstVolume,
+      behind: ownCount + after.length,
       isbn13: next.isbn13,
       title: next.title,
       toGet: all.map(({ number, isbn13, title, name }) => ({
@@ -195,6 +200,12 @@ export function forEdition(
     },
   };
 }
+
+// collected in an edition's books (the shelf sent its place): its volume
+// news is an edition's, and with none to give it has none, never a single
+// volume of its own books (Prices' Next for you reads this)
+export const collectsInBooks = (m: Pick<Manga, "editionPlace">) =>
+  inBooks(m) != null;
 
 // every series' answer, read that way: what the New tab and its count use
 export function editionReleases(
