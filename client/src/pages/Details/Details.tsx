@@ -526,7 +526,9 @@ function SeriesDetails() {
     releaseData,
     buyOptions,
     collectsEdition: Boolean(editions.line),
-    edition: editions.line ? { line: editions.line, owned } : null,
+    edition: editions.line
+      ? { line: editions.line, owned, place: mangaData.editionPlace }
+      : null,
     checksOn,
     planned,
     tracksChapters: tracksOf(mangaData, trackBy).chapters,

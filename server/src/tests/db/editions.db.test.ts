@@ -376,7 +376,7 @@ test("the shelf sends what goes on past the edition they collect", async () => {
   });
   try {
     // all of Definitive (vols. 1-12) and VIZBIG 5 (13-15)
-    await prisma.manga.create({
+    const created = await prisma.manga.create({
       data: {
         userId,
         name: NAME,
@@ -405,6 +405,9 @@ test("the shelf sends what goes on past the edition they collect", async () => {
     expect(place.others[0]!.books.map((b) => b.number)).toEqual([
       6, 7, 8, 9, 10, 11, 12,
     ]);
+    // the series page gets the same place, for its release bar
+    const one = await agent.get(`/api/manga/${created.id}`).expect(200);
+    expect(one.body.manga.editionPlace).toEqual(place);
   } finally {
     await prisma.seriesVolumes.deleteMany({ where: { key } });
   }

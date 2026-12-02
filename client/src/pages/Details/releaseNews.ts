@@ -16,6 +16,8 @@ import { onSale, outLongAgo } from "../../lib/releaseDate";
 import { formatReleaseDate } from "../../lib/releaseDates";
 import { formatCents, volumePath } from "../../lib/prices";
 import { editionRelease, todayOf } from "../../lib/editionNews";
+import { fullDayOf } from "../../lib/editionShelf";
+import { pastTheEdition } from "../../lib/pastTheEdition";
 import type { EditionLine } from "../../lib/editions";
 import type { Manga, ReleaseData, ReleaseStatus } from "../../lib/types";
 import type { BuyOptions } from "./useBuyOptions";
@@ -92,8 +94,14 @@ type Asked = {
   buyOptions: BuyOptions;
   // they collect an omnibus or deluxe line: a single volume isn't theirs
   collectsEdition: boolean;
-  // that line, and the volumes they own: its next book is their news
-  edition?: { line: EditionLine; owned: number[] } | null;
+  // that line, and the volumes they own: its next book is their news. And
+  // where they are in it as the server works it out (manga.editionPlace),
+  // with the other editions' books past its end
+  edition?: {
+    line: EditionLine;
+    owned: number[];
+    place?: Manga["editionPlace"];
+  } | null;
   // release checks are switched on in Settings
   checksOn: boolean;
   planned: boolean;
@@ -133,7 +141,7 @@ function editionBookNews(asked: Asked): Release | null {
     manga.byVolume ? (manga.readVolume ?? null) : null,
     todayOf(),
   );
-  if (!news) return null;
+  if (!news) return pastEditionNews(asked);
   const { book } = news;
   const name = `${line.label} ${book.number}`;
   const lastVolume = Math.max(...book.volumes);
@@ -158,9 +166,56 @@ function editionBookNews(asked: Asked): Release | null {
   };
 }
 
+// Their edition has run out (Definitive ends at book 4) and every book of it
+// is theirs: what comes after, as New and the email say it (lib/
+// pastTheEdition.ts, server digest/digestRules.ts pastEditionNews). Another
+// edition's book is news when it's the only thing past their edition they
+// don't have, and just out ("VIZBIG 12 is out!"). Only single volumes past
+// it: the single volume news ("Vol. 37 is out!", "comes out Mar 4").
+// Anything more to get is being behind, not news
+function pastEditionNews(asked: Asked): Release | null {
+  const place = asked.edition?.place;
+  const endsAt = place?.endsAt;
+  // the server's place for another edition than the page's (or none, from
+  // an older server): nothing past it to go by
+  if (!place || endsAt == null || place.label !== asked.edition?.line.label)
+    return null;
+  // books of their own edition still to get, or one still to come
+  if (place.next != null || (place.behind ?? 0) > 0) return null;
+  const owned = new Set(asked.edition!.owned);
+  const wanted = onSale(asked.buyOptions.volumes)
+    .filter((v) => v.volume > endsAt && !owned.has(v.volume))
+    .map((v) => ({ volume: v.volume, isbn13: v.isbn13, title: v.title }));
+  const toBuy = pastTheEdition(wanted, place.others ?? []);
+  if (!toBuy.some((b) => b.book)) return singleVolumeNews(asked);
+  const only = toBuy.length === 1 ? toBuy[0]! : null;
+  if (!only?.book) return null;
+  const day = fullDayOf(only.published);
+  if (!day || day > todayOf() || outLongAgo(day)) return null;
+  const lastVolume = Math.max(...only.volumes);
+  if ((asked.manga.seenVolume ?? 0) >= lastVolume) return null;
+  return {
+    headline: `${only.name} is out!`,
+    link: only.isbn13
+      ? {
+          to: volumePath(only.isbn13, only.title ?? only.name),
+          label: "See prices",
+        }
+      : null,
+    seen: { kind: "volume", number: lastVolume, upcoming: false },
+    sellsIsbn: only.isbn13,
+  };
+}
+
 function volumeNews(asked: Asked): Release | null {
-  const { manga, buyOptions, releaseStatus } = asked;
   if (asked.collectsEdition) return editionBookNews(asked);
+  return singleVolumeNews(asked);
+}
+
+// a series collected in single volumes: the newest just out, or the next
+// with a day, for someone caught up
+function singleVolumeNews(asked: Asked): Release | null {
+  const { manga, buyOptions, releaseStatus } = asked;
   const whole = buyOptions.volumes.filter((v) => Number.isInteger(v.volume));
   const out = onSale(whole).sort(byNumber);
   const coming = whole.filter((v) => !out.includes(v)).sort(byNumber);

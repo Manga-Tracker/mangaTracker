@@ -112,8 +112,29 @@ export const add = [
   },
 ];
 
-export const detail = (_req: Request, res: Response) => {
-  res.json({ manga: res.locals.manga });
+// one series, with where they are in the edition they collect, worked out
+// as the shelf's list does (list, above): the series page's release bar
+// reads it to go on past the edition's end, as New does. Never the reason
+// the page doesn't open: without it the bar keeps to the edition
+export const detail = async (_req: Request, res: Response) => {
+  const m = res.locals.manga as Manga;
+  const edition = await shelfEditions([m])
+    .then((editions) => editions.get(m.id))
+    .catch(() => undefined);
+  res.json({
+    manga: {
+      ...m,
+      editionPlace: edition
+        ? editionPlaceOf(
+            edition.line,
+            m.readVolume,
+            [...ownedSet(m)],
+            undefined,
+            { others: edition.others, recorded: edition.recorded },
+          )
+        : null,
+    },
+  });
 };
 
 // how far past the newest chapter we know a place can be: the list can lag a
