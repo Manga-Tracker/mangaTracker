@@ -127,6 +127,16 @@ const preorderLink = (v: Volume) => ({
   label: "Preorder",
 });
 
+// a book they've closed: up to its last volume seen, or that volume hidden
+// on its own, as the email reads it (server digest/digestRules.ts
+// dismissed) and New's Hide saves it
+const dismissedBook = (
+  manga: Pick<Manga, "seenVolume" | "hiddenVolumes">,
+  lastVolume: number,
+) =>
+  lastVolume <= (manga.seenVolume ?? 0) ||
+  (manga.hiddenVolumes ?? []).includes(lastVolume);
+
 // The bar for someone collecting an edition: its next book, just out or
 // with a day it comes out (lib/editionNews.ts editionRelease has the rule).
 // What its × silences is counted in volumes like any other: the last volume
@@ -155,7 +165,7 @@ function editionBookNews(asked: Asked): Release | null {
       sellsIsbn: book.isbn13,
     };
   }
-  if ((manga.seenVolume ?? 0) >= lastVolume) return null;
+  if (dismissedBook(manga, lastVolume)) return null;
   const price = book.knownPriceCents;
   const label = price != null ? `Buy for ${formatCents(price)}` : "See prices";
   return {
@@ -193,7 +203,7 @@ function pastEditionNews(asked: Asked): Release | null {
   const day = fullDayOf(only.published);
   if (!day || day > todayOf() || outLongAgo(day)) return null;
   const lastVolume = Math.max(...only.volumes);
-  if ((asked.manga.seenVolume ?? 0) >= lastVolume) return null;
+  if (dismissedBook(asked.manga, lastVolume)) return null;
   return {
     headline: `${only.name} is out!`,
     link: only.isbn13

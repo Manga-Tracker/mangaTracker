@@ -88,3 +88,38 @@ test("a book that isn't out yet isn't one they're behind on", () => {
     "2999-01-01",
   ]);
 });
+
+test("a release date given only as a month counts from its 1st", () => {
+  const today = "2026-12-01";
+  const lineOf = (published: string) => ({
+    label: "Definitive",
+    books: [1, 2].map((number) => ({
+      number,
+      volumes: [number * 3 - 2, number * 3 - 1, number * 3],
+      listed: true,
+      published: number === 2 ? published : "2020-01-01",
+    })),
+  });
+  // book 2 listed for March 2027: still to come, so not one they're behind
+  // on, as the release check reads a month (prices/preorder.ts notOutYet)
+  expect(editionPlaceOf(lineOf("2027-03"), null, upTo(3), today).behind).toBe(
+    0,
+  );
+  // a month already begun is out
+  expect(editionPlaceOf(lineOf("2026-12"), null, upTo(3), today).behind).toBe(
+    1,
+  );
+  // and another edition's book listed for a month to come isn't offered
+  const vizbig = {
+    key: "vizbig",
+    kind: "omnibus",
+    label: "VIZBIG",
+    books: [
+      { number: 3, volumes: [7, 8, 9], listed: true, published: "2027-03" },
+    ],
+  };
+  const done = editionPlaceOf(lineOf("2020-01"), null, upTo(6), today, {
+    others: [vizbig],
+  });
+  expect(done.others).toEqual([]);
+});

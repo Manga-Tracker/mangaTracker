@@ -16,6 +16,7 @@
 // and the alerts walk them (pastTheEdition.ts) so the series doesn't go
 // quiet when their edition runs out.
 import type { OtherLine } from "./pastTheEdition.js";
+import { notOutYet } from "../../prices/preorder.js";
 
 type Book = {
   number: number;
@@ -99,8 +100,13 @@ function realBooksOf(line: Line) {
   });
 }
 
-const isDay = (published?: string | null) =>
-  /^\d{4}-\d{2}-\d{2}$/.test(published ?? "");
+// still to come on `today` ("2026-11-19"): a day after it, or a month that
+// hasn't begun ("2027-03" is the 1st of it), as every release date is read
+// (prices/preorder.ts notOutYet: the release check, and the page's own)
+export const comesAfter = (
+  published: string | null | undefined,
+  today: string,
+) => notOutYet(published, new Date(`${today}T23:59:59.999Z`)) != null;
 
 // how many of their recorded books are this line's own: same kind, same
 // volumes as one of its books (as collector/shelfMath.ts volumesInLine
@@ -129,8 +135,7 @@ export function otherEditionsAfter(
   today: string,
 ): OtherLine[] {
   const mine = new Set(owned);
-  const out = (book: Book) =>
-    !isDay(book.published) || book.published! <= today;
+  const out = (book: Book) => !comesAfter(book.published, today);
   const lines = others.flatMap((line) => {
     const books = realBooksOf(line).filter(
       (book) =>
@@ -178,8 +183,7 @@ export function editionPlaceOf(
     recorded = [],
   }: { others?: Line[]; recorded?: Recorded[] } = {},
 ): EditionPlace {
-  const comesLater = (book: Book) =>
-    isDay(book.published) && book.published! > today;
+  const comesLater = (book: Book) => comesAfter(book.published, today);
   const books = realBooksOf(line);
   const endsAt = books.length
     ? Math.max(...books.flatMap((book) => book.volumes))

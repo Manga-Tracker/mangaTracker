@@ -13,7 +13,7 @@
 // a backlog, not news. And what they've said "Seen it" to on the site, or
 // hidden there, is never mailed: an email can't know less than the page.
 import { bookName, type EditionLine } from "../prices/editionLines.js";
-import { editionPlaceOf } from "../util/shelf/editionPlace.js";
+import { comesAfter, editionPlaceOf } from "../util/shelf/editionPlace.js";
 import { pastTheEdition } from "../util/shelf/pastTheEdition.js";
 import type { ListedVolume } from "../collector/shelfMath.js";
 
@@ -195,9 +195,10 @@ function pastEditionNews(
 ): ReleaseItem | null {
   const mine = new Set(series.owned);
   // the single volumes past their edition that they don't have and that
-  // are out (one with no day counts as out, as an edition's book does)
+  // are out (no date: out, as an edition's book; a month alone: from its
+  // 1st, as the release check reads it)
   const comesLater = (published?: string | null) =>
-    fullDay(published) != null && published! > today;
+    comesAfter(published, today);
   const wanted = series.volumes.flatMap((v) =>
     v.volume != null &&
     v.volume > (place.endsAt ?? 0) &&

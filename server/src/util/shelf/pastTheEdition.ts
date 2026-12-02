@@ -48,7 +48,11 @@ export type ToBuy = {
 };
 
 export function pastTheEdition(wanted: Wanted[], others: OtherLine[]): ToBuy[] {
-  const singles = new Map(wanted.map((w) => [w.volume, w]));
+  // whole volumes only: a half volume (20.5) is a special, never the next
+  // in the run, as the single volume news counts them
+  const singles = new Map(
+    wanted.filter((w) => Number.isInteger(w.volume)).map((w) => [w.volume, w]),
+  );
   const starts = others.flatMap((line) =>
     line.books.map((book) => book.volumes[0]!),
   );

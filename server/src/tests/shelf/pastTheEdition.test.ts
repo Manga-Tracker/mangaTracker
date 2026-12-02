@@ -255,3 +255,39 @@ test("Hide on an edition card hides the whole book it names", () => {
   // past the edition, a single volume: that volume
   expect(newestOf(newTab(upTo(36)).answer, "volumes")).toBe(37);
 });
+
+test("New hides an edition book by its last volume, as the email does", () => {
+  // Definitive 5 (vols. 13-15) just out; all four before it theirs
+  const FIVE = line("definitive", "deluxe", "Definitive", 5);
+  const editionPlace = editionPlaceOf(FIVE, null, upTo(12), TODAY, {
+    others: [],
+  });
+  // the release check judged vol. 13, hidden long ago on its own: it said
+  // "not new", while the book holds 14 and 15 they never dismissed
+  const checked = {
+    ...found(upTo(12), 15),
+    hasNewVolume: false,
+    volumeListed: true,
+  } as ReleaseStatus;
+  const shown = (seenVolume: number) =>
+    forEdition({ editionPlace, seenVolume }, checked)?.hasNewVolume;
+  expect(shown(13)).toBe(true);
+  // the book itself hidden (New's Hide, the series page's x): not new
+  expect(shown(15)).toBe(false);
+  expect(
+    forEdition({ editionPlace, hiddenVolumes: [15] }, checked)?.hasNewVolume,
+  ).toBe(false);
+});
+
+test("a half volume past the edition is never one of the things to get", () => {
+  const others = [
+    {
+      key: "vizbig",
+      label: "VIZBIG",
+      books: [{ number: 12, volumes: [34, 35, 36], isbn13: "b", title: null }],
+    },
+  ];
+  expect(
+    pastTheEdition(singles([20.5, 34, 35, 36]), others).map((b) => b.name),
+  ).toEqual(["VIZBIG 12"]);
+});

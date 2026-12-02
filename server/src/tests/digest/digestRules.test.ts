@@ -194,6 +194,23 @@ test("an edition that has run out: what comes after is still told", () => {
   expect(news({ ...collector(upTo(9), day(30)), seenVolume: 12 }).out).toEqual(
     [],
   );
+  // vol. 13 listed only for a month still to come: not out, so VIZBIG 4 is
+  // still the one thing to get
+  const monthOnly = new Date(now.getTime() + 60 * DAY)
+    .toISOString()
+    .slice(0, 7);
+  expect(news(collector(upTo(9), monthOnly)).out.map((i) => i.book)).toEqual([
+    "VIZBIG 4",
+  ]);
+  // a half volume listed long ago isn't a second thing to get either
+  const withHalf = collector(upTo(9), day(30));
+  withHalf.volumes.push({
+    volume: 7.5,
+    isbn13: "9780000007500",
+    title: "Vagabond, Vol. 7.5",
+    published: day(-700),
+  });
+  expect(news(withHalf).out.map((i) => i.book)).toEqual(["VIZBIG 4"]);
   // a single volume hidden long ago (vol. 10) doesn't silence the book that
   // holds vols. 11 and 12 too
   expect(

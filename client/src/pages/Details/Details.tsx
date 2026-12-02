@@ -65,6 +65,7 @@ import RatingField from "./RatingField";
 import ReadingPlace, { type ReadingChange } from "./ReadingPlace";
 import ReleaseBar from "./ReleaseBar";
 import { releaseNews, shelfSize } from "./releaseNews";
+import { useEditionPlace } from "./useEditionPlace";
 import SeriesActions from "./SeriesActions";
 import ShelfBox from "./ShelfBox";
 import { detailsStyles as styles } from "./styles";
@@ -165,6 +166,9 @@ function SeriesDetails() {
         },
     releaseStatus?.nextChapterVolume ?? null,
   );
+  // where they are in the edition they collect, as the server works it out,
+  // kept in step with what they tick here (useEditionPlace.ts)
+  const editionPlace = useEditionPlace(mangaData);
   // goes up when their recorded books may have changed (a book added, a
   // spine ticked): Your books and the shelf's names read them again
   const [booksChanged, setBooksChanged] = useState(0);
@@ -527,7 +531,7 @@ function SeriesDetails() {
     buyOptions,
     collectsEdition: Boolean(editions.line),
     edition: editions.line
-      ? { line: editions.line, owned, place: mangaData.editionPlace }
+      ? { line: editions.line, owned, place: editionPlace }
       : null,
     checksOn,
     planned,

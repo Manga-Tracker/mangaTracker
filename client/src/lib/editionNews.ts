@@ -10,6 +10,7 @@
 // full: a year alone isn't news.
 import { fullDayOf, realBooksOf } from "./editionShelf";
 import { rangesText } from "./ownedVolumes";
+import { notOutYet } from "./releaseDate";
 import { bookName } from "./bookName";
 import { knowsNextVolume } from "./releaseMath";
 import { pastTheEdition, type ToBuy } from "./pastTheEdition";
@@ -118,7 +119,7 @@ const asNextUp =
 // went quiet. Their own edition's next book still to come keeps it quiet:
 // they wait for theirs. (Chapters and Japan are left as they are)
 export function forEdition(
-  m: Pick<Manga, "editionPlace">,
+  m: Pick<Manga, "editionPlace" | "seenVolume" | "hiddenVolumes">,
   found: ReleaseStatus | null,
   // a reader who fills their gaps first (Settings): their first gap past
   // the edition is next, not the first volume past their furthest
@@ -128,9 +129,9 @@ export function forEdition(
   if (!found || !place) return found;
   const noNews = { ...found, hasNewVolume: false, volumeListed: false };
   const past = pastTheirEdition(place, found);
-  // their next book isn't out yet: they wait for it
-  const nextDay = fullDayOf(place.nextPublished);
-  if (nextDay != null && nextDay > todayOf()) return noNews;
+  // their next book isn't out yet: they wait for it. (A month alone, "2027-
+  // 03", is the 1st of it, as everywhere a release date is read)
+  if (notOutYet(place.nextPublished)) return noNews;
   // the volumes of one of their edition's books out, by its number
   const volumesOf = (number: number) => {
     const at = place.bookNumbers?.indexOf(number) ?? -1;
@@ -189,8 +190,20 @@ export function forEdition(
     nextFor === "gap"
       ? (own[0] ?? theirNext ?? after[0]!)
       : (theirNext ?? pastTheirs ?? all[0]!);
+  // hidden or not, by the book's last volume, as Hide saves it and the
+  // email and the series page go by it. The release check judged the next
+  // single volume, which can come well before the book (a reader who has
+  // read past what they own), so New would hide a book the others announce
+  const hidden =
+    next.lastVolume != null &&
+    (next.lastVolume <= (m.seenVolume ?? 0) ||
+      (m.hiddenVolumes ?? []).includes(next.lastVolume));
   return {
     ...found,
+    hasNewVolume:
+      next.lastVolume == null
+        ? found.hasNewVolume
+        : found.volumeListed && !hidden,
     editionBooks: {
       label: next.label,
       next: next.number,
