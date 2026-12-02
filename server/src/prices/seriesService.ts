@@ -1,6 +1,7 @@
 // A series' list of volumes: asked of the catalogs, merged into one list,
 // saved, and read back for the series page. Part of the price service
 // (service.ts lists the parts).
+import { withoutBanners } from "./animeBanners.js";
 import { isHardToFindNew, type NewSightings } from "./hardToFind.js";
 import { isRebind } from "./rebinds.js";
 import { coverlessOf } from "../models/coversAndSitemap.js";
@@ -39,7 +40,7 @@ import {
   boxSetLinks,
   storeName,
 } from "./stores/storeLinks.js";
-import { editionCoverId } from "./sources/covers.js";
+import { editionCoverId, warmHardcoverCovers } from "./sources/covers.js";
 import { baseName, isNovelName, novelName } from "./lightNovel.js";
 import { editionsKey, volumesKey } from "./volumesKey.js";
 import { type CatalogBook, type SeriesInfo } from "./types.js";
@@ -242,11 +243,16 @@ const isLong = (v: CatalogBook) => (v.pages ?? 0) >= NOVEL_PAGES && !v.comic;
 
 // a light novel by exactly this name. AniList's search answers almost any
 // name with some novel ("Berserk" -> Berserk: The Flame Dragon Knight), and
-// treating that as Berserk's own would drop its long volumes from the manga
+// treating that as Berserk's own would drop its long volumes from the manga.
+// AniList's word only: MangaBaka knows novels AniList doesn't, and a manhwa's
+// print volumes run 240 pages, so its answer took Omniscient Reader's
+// vols. 5-9 off the manga's list
 const sameSeries = (a: string, b: string) => seriesOf(a) === seriesOf(b);
 async function hasLightNovel(name: string) {
-  const info = await getSeriesInfo(novelName(name)).catch(() => null);
-  if (!info) return false;
+  const info = await getSeriesInfo(novelName(name), {
+    aniListOnly: true,
+  }).catch(() => null);
+  if (!info || info.source === "mangabaka") return false;
   return [info.name, ...info.altNames].some((n) =>
     sameSeries(baseName(n), name),
   );
@@ -849,9 +855,9 @@ async function mergeIntoOneList(
   // looks like on the page, and it leaves alone a real volume that just
   // has an older ISBN (a publisher's first volumes often do)
   const check = publisherCheck([...byNumber.values()]);
-  const coverless = await coverlessOf([...check.odd]).catch(
-    () => new Set<string>(),
-  );
+  const coverless = await coverlessOf([...check.odd], {
+    butHardcover: true,
+  }).catch(() => new Set<string>());
   const publisher = {
     ...check,
     odd: new Set([...check.odd].filter((isbn13) => coverless.has(isbn13))),
@@ -1027,8 +1033,13 @@ export async function getSeriesWithVolumes(
     );
 
   // start finding every cover now, in one batch, so they're ready by the
-  // time the browser asks for them (failures are retried when it asks)
-  volumes.forEach((v) => editionCoverId(v.isbn13).catch(() => {}));
+  // time the browser asks for them (failures are retried when it asks).
+  // Then the ones Open Library has none for, from Hardcover in one go: its
+  // vol. 1 is the series' English cover (englishCover.ts)
+  const coverIsbns = volumes.map((v) => v.isbn13);
+  void Promise.allSettled(coverIsbns.map((isbn) => editionCoverId(isbn)))
+    .then(() => warmHardcoverCovers(coverIsbns))
+    .catch((e: Error) => console.error("hardcover covers:", e.message));
 
   // the main name's problems always count. An other name's only count when
   // they left the page nearly empty: a slow obscure alias shouldn't flag a
@@ -1102,7 +1113,8 @@ export async function getSeriesWithVolumes(
   return {
     name,
     slug: slugify(name),
-    info,
+    // without the anime's banner addresses: only After the anime shows one
+    info: withoutBanners(info),
     incomplete,
     // which country's prices these are, so a page can't show them as the other's
     country,

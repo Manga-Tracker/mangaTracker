@@ -24,6 +24,18 @@ export function allowedWidth(asked: unknown): CoverWidth | null {
   return COVER_WIDTHS.find((width) => width >= wanted) ?? COVER_WIDTHS.at(-1)!;
 }
 
+// An anime banner's widths (client lib/coverSizes.ts BANNER_WIDTHS): a
+// phone draws it about 360 wide at 2-3x, a laptop about 600 at 1-2x
+export const BANNER_WIDTHS = [640, 1280] as const;
+export type BannerWidth = (typeof BANNER_WIDTHS)[number];
+export function allowedBannerWidth(asked: unknown): BannerWidth | null {
+  const wanted = Number(asked);
+  if (!asked || !Number.isFinite(wanted) || wanted <= 0) return null;
+  return (
+    BANNER_WIDTHS.find((width) => width >= wanted) ?? BANNER_WIDTHS.at(-1)!
+  );
+}
+
 // WebP's quality setting. At 65 a cover looked the same to the eye as at
 // 75 in a side-by-side, and weighs about a tenth less
 const QUALITY = 65;
@@ -31,7 +43,10 @@ const QUALITY = 65;
 // The picture at that width, as WebP. Never made wider than it is: a 300px
 // scan asked for at 480 stays 300. Throws if it isn't a picture sharp can
 // read; the caller then sends the original
-export async function resizeCover(image: Buffer, width: CoverWidth) {
+export async function resizeCover(
+  image: Buffer,
+  width: CoverWidth | BannerWidth,
+) {
   return sharp(image)
     .resize({ width, withoutEnlargement: true })
     .webp({ quality: QUALITY })

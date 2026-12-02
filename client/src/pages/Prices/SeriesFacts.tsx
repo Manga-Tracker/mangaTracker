@@ -5,7 +5,7 @@ import { isLoved } from "../../lib/lovedRating";
 import FoldedBlurb from "./FoldedBlurb";
 import { pricesStyles as styles } from "./styles";
 
-// AniList's take on a series: score, genres and the blurb,
+// MangaBaka's or AniList's take on a series: score, genres and the blurb,
 // collapsed to a few lines until you ask for more. `completeInEnglish`: its
 // last volume in English, when a trusted source marks it (Series)
 export default function SeriesFacts({
@@ -28,7 +28,7 @@ export default function SeriesFacts({
         {info.siteUrl && (
           <li>
             <a href={info.siteUrl} target="_blank" rel="noreferrer">
-              AniList
+              {info.source === "mangabaka" ? "MangaBaka" : "AniList"}
             </a>
           </li>
         )}

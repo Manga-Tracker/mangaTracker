@@ -313,7 +313,10 @@ export type ApiError = { error: { msg: string; path?: string }[] };
 // ---------- the price checker ----------
 
 export type SeriesInfo = {
-  anilistId: number;
+  // where the answer came from (server prices/sources/mangabaka.ts):
+  // MangaBaka, or AniList when missing
+  source?: "mangabaka";
+  anilistId: number | null;
   name: string;
   score: number | null;
   popularityRank: number | null;

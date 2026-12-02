@@ -53,6 +53,10 @@ type SeriesRecord = {
   // out of 10, already pulled toward the site's average when few have voted
   bayesian_rating?: number | null;
   rating_votes?: number | null;
+  // its cover: one per series, often its latest volume's, about 160px wide
+  image?: { url?: { original?: string | null } | null } | null;
+  // its blurb, often a publisher's ("From Viz: ...")
+  description?: string | null;
 };
 
 export type MuRating = {
@@ -145,4 +149,61 @@ export async function getAnimeLines(
 ): Promise<AnimeLines | null> {
   const series = await findSeries(names);
   return series ? animeLinesOf(series) : null;
+}
+
+// ---------- a series' cover and blurb (prices/seriesSources.ts) ----------
+
+// MangaBaka gives a series' MangaUpdates address code ("su6blie"): it's the
+// series' number written in base 36, so its record is one request away
+export const muSeriesIdOf = (code: string) =>
+  /^[0-9a-z]+$/i.test(code) ? parseInt(code, 36) : null;
+
+// its blurb as plain text: no "From Viz:" opening, markup, links or notes
+export function plainBlurb(text: string | null | undefined) {
+  const plain = (text ?? "")
+    .replace(/<br\s*\/?>/gi, "\n")
+    .replace(/<[^>]+>/g, "")
+    .replace(/\[\/?[a-z]+(=[^\]]*)?\]/gi, "")
+    .replace(/\*\*|__/g, "")
+    .replace(/^\s*(from|source:)\s+[^:\n]{1,40}:\s*/i, "")
+    .replace(/\s*\((source|from):[^)]*\)/gi, "")
+    .replace(/[ \t]+\n/g, "\n")
+    .replace(/\n{3,}/g, "\n\n")
+    .trim();
+  return plain
+    .split(/\n\s*notes?\s*:/i)[0]!
+    .trim()
+    .slice(0, 1500);
+}
+
+export type CoverAndBlurb = {
+  coverUrl: string | null;
+  description: string | null;
+};
+
+// A series' cover and blurb: by its MangaBaka-given code when there is one,
+// else under one of its real names (pickHit). Null when MangaUpdates doesn't
+// know it. Throws when it can't be asked
+export async function getCoverAndBlurb({
+  code,
+  names,
+}: {
+  code?: string | null;
+  names: string[];
+}): Promise<CoverAndBlurb | null> {
+  const id = code ? muSeriesIdOf(code) : null;
+  // by its code; an old code (a series since merged: 404) is searched for by
+  // name instead. MangaUpdates down still throws, so the next source is asked
+  const byCode = id
+    ? await ask<SeriesRecord>(`/series/${id}`).catch((e: Error) => {
+        if (/responded 404/.test(e.message)) return null;
+        throw e;
+      })
+    : null;
+  const series = byCode ?? (names.length ? await findSeries(names) : null);
+  if (!series) return null;
+  return {
+    coverUrl: series.image?.url?.original || null,
+    description: plainBlurb(series.description) || null,
+  };
 }

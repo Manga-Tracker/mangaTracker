@@ -2,12 +2,17 @@
 // addresses they're resized from (prices/sources/covers.ts)
 import sharp from "sharp";
 import {
+  BANNER_WIDTHS as CLIENT_BANNER_WIDTHS,
   COVER_WIDTHS as CLIENT_WIDTHS,
+  bannerChoices,
+  bannerRatio,
   coverChoices,
   isOwnPick,
 } from "../../../../client/src/lib/coverSizes.js";
 import {
+  BANNER_WIDTHS,
   COVER_WIDTHS,
+  allowedBannerWidth,
   allowedWidth,
   isBlankPage,
   isCoverShaped,
@@ -15,6 +20,7 @@ import {
 } from "../../prices/sources/coverResizer.js";
 import { firstVolumeIsbn } from "../../prices/sources/englishCover.js";
 import { anilistSources, googleCoverAt } from "../../prices/sources/covers.js";
+import { isAnimeBanner } from "../../prices/coverHosts.js";
 
 // a plain picture of that size, as a JPEG
 const picture = (width: number, height: number) =>
@@ -175,4 +181,80 @@ test("a blank white page is not a cover; a cover with white on it is", async () 
   ).toBe(false);
   // and any ordinary picture
   expect(await isBlankPage(await picture(300, 450))).toBe(false);
+});
+
+const BANNER =
+  "https://s4.anilist.co/file/anilistcdn/media/anime/banner/172463-3J2o3qQZadFJ.jpg";
+
+test("an anime banner: the page and the server agree on its widths", () => {
+  expect([...CLIENT_BANNER_WIDTHS]).toEqual([...BANNER_WIDTHS]);
+  expect(allowedBannerWidth("640")).toBe(640);
+  expect(allowedBannerWidth("700")).toBe(1280);
+  expect(allowedBannerWidth("9000")).toBe(1280);
+  expect(allowedBannerWidth(undefined)).toBeNull();
+});
+
+test("an anime banner is only AniList's, asked for through our route", () => {
+  expect(isAnimeBanner(BANNER)).toBe(true);
+  // a manga's banner, a cover, another host or a path around: never
+  for (const other of [
+    "https://s4.anilist.co/file/anilistcdn/media/manga/banner/101517-FrJtb3Th3HtF.jpg",
+    "https://s4.anilist.co/file/anilistcdn/media/anime/cover/large/x.jpg",
+    "https://evil.example/file/anilistcdn/media/anime/banner/x.jpg",
+    "https://s4.anilist.co/file/anilistcdn/media/anime/banner/../../x.jpg",
+    "http://s4.anilist.co/file/anilistcdn/media/anime/banner/x.jpg",
+  ]) {
+    expect(isAnimeBanner(other)).toBe(false);
+    expect(bannerChoices(other)).toEqual([]);
+  }
+  expect(bannerChoices(BANNER)).toEqual([
+    {
+      url: `/api/prices/cover/banner?u=${encodeURIComponent(BANNER)}&w=640`,
+      width: 640,
+    },
+    {
+      url: `/api/prices/cover/banner?u=${encodeURIComponent(BANNER)}&w=1280`,
+      width: 1280,
+    },
+  ]);
+  expect(bannerChoices(undefined)).toEqual([]);
+});
+
+test("Kitsu's banner is allowed too, and only its own", () => {
+  const kitsu = "https://media.kitsu.app/anime/cover_images/42765/small.jpg";
+  expect(isAnimeBanner(kitsu)).toBe(true);
+  expect(
+    isAnimeBanner("https://media.kitsu.io/anime/42765/original.jpeg?1597"),
+  ).toBe(true);
+  expect(bannerChoices(kitsu)).toHaveLength(2);
+  // its newer kind of address
+  for (const newer of [
+    "https://media.kitsu.app/anime/48363/cover_image/small-a0d817e4c2c28d8a05ca291aef515443.jpeg",
+    "https://media.kitsu.app/anime/48363/cover_image/8698500ebb25794e97e7602eb4876ce5.jpg",
+  ]) {
+    expect(isAnimeBanner(newer)).toBe(true);
+    expect(bannerChoices(newer)).toHaveLength(2);
+  }
+  for (const other of [
+    "https://media.kitsu.app/manga/cover_images/1/small.jpg",
+    "https://media.kitsu.app/anime/cover_images/x/small.jpg",
+    "https://media.kitsu.app/anime/cover_images/1/../../small.jpg",
+    "https://media.kitsu.app.evil.example/anime/cover_images/1/small.jpg",
+    "https://media.kitsu.app/anime/1/cover_image/small-../../x.jpeg",
+  ]) {
+    expect(isAnimeBanner(other)).toBe(false);
+    expect(bannerChoices(other)).toEqual([]);
+  }
+});
+
+test("a banner's frame follows its shape, within limits", () => {
+  // Kitsu's full-size pictures: their own shape
+  expect(bannerRatio(2048, 502)).toBeCloseTo(4.08, 2);
+  expect(bannerRatio(2000, 602)).toBeCloseTo(3.32, 2);
+  // AniList's thin strip: a little taller
+  expect(bannerRatio(1900, 400)).toBe(4.2);
+  // a 4:3 picture: no taller than 2.5:1
+  expect(bannerRatio(1900, 1425)).toBe(2.5);
+  // not loaded: a usual shape
+  expect(bannerRatio(0, 0)).toBe(3.8);
 });

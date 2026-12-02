@@ -1,5 +1,184 @@
+// Finding a series by name from the reader's own browser or phone: AniList
+// first, MangaBaka (lib/mangabaka.ts) as the backup when AniList can't be
+// asked or has nothing (aniListFirst), as on the server
+// (prices/seriesSources.ts). Covers are never MangaBaka's: its matches'
+// come from listCovers.
 // AniList's public GraphQL API: free, no key, ~30-90 requests a minute
+import {
+  MangaBakaBusy,
+  aniListIdOf,
+  formatOf,
+  genresAndTags,
+  isAdult,
+  isComic,
+  mangaBakaByAniList,
+  malIdOf,
+  otherNamesOf as bakaOtherNames,
+  readersOf,
+  searchMangaBaka,
+  titlesOf,
+  yearOf,
+  type BakaHit,
+} from "./mangabaka";
+
 const ANILIST_URL = "https://graphql.anilist.co";
+
+// ---------- a list's covers ----------
+
+// The covers our server already has for these series (lib/api.ts plugs it
+// in; this file stays free of the API so the import's tests can load it).
+// Keys "al:<AniList id>", "mb:<MangaBaka id>"
+type SavedCovers = (
+  anilistIds: number[],
+  mangabakaIds: number[],
+  signal?: AbortSignal,
+) => Promise<Record<string, string>>;
+let savedCovers: SavedCovers | null = null;
+export const setSavedCovers = (ask: SavedCovers | null) => {
+  savedCovers = ask;
+};
+
+const COVERS_QUERY = `
+  query ($ids: [Int]) {
+    Page(perPage: 50) {
+      media(id_in: $ids, type: MANGA) { id coverImage { extraLarge large } }
+    }
+  }
+`;
+
+// Each MangaBaka match's cover, in this order (as the server's
+// seriesSources.ts LIST_COVER_SOURCES): what our server has saved, then
+// AniList's, all in one request. Keyed by MangaBaka id; a match with none
+// is left out. Never throws: a list without covers beats no list
+export async function listCovers(
+  hits: BakaHit[],
+  signal?: AbortSignal,
+): Promise<Map<number, string>> {
+  const covers = new Map<number, string>();
+  const missing = () => hits.filter((h) => !covers.has(h.id));
+  if (savedCovers && hits.length) {
+    const saved = await savedCovers(
+      hits.flatMap((h) => (aniListIdOf(h) == null ? [] : [aniListIdOf(h)!])),
+      hits.map((h) => h.id),
+      signal,
+    ).catch(() => ({}) as Record<string, string>);
+    for (const h of hits) {
+      const url = saved[`mb:${h.id}`] ?? saved[`al:${aniListIdOf(h)}`];
+      if (url) covers.set(h.id, url);
+    }
+  }
+  const ids = [
+    ...new Set(
+      missing().flatMap((h) =>
+        aniListIdOf(h) == null ? [] : [aniListIdOf(h)!],
+      ),
+    ),
+  ].slice(0, 50);
+  // AniList just asked us to slow down: not asked again for covers until
+  // its wait is over
+  if (ids.length && Date.now() >= aniListRestsUntil) {
+    try {
+      const data = await askAniList<{
+        Page?: {
+          media?: {
+            id: number;
+            coverImage?: { extraLarge?: string; large?: string } | null;
+          }[];
+        };
+      }>(COVERS_QUERY, { ids }, signal);
+      const byId = new Map(
+        (data?.Page?.media ?? []).map((m) => [
+          m.id,
+          m.coverImage?.extraLarge || m.coverImage?.large,
+        ]),
+      );
+      for (const h of missing()) {
+        const url = byId.get(aniListIdOf(h)!);
+        if (url) covers.set(h.id, url);
+      }
+    } catch (e) {
+      if (signal?.aborted) throw e;
+      restAniList(e);
+    }
+  }
+  return covers;
+}
+
+// AniList first; MangaBaka when AniList can't be asked (busy, down, or
+// refusing us), or finds nothing. `found`: whether AniList's answer stands;
+// a search someone is typing takes AniList's empty answer (its "Did you
+// mean" retry does better than MangaBaka's loose matches). When AniList
+// failed and MangaBaka can't help either, AniList's failure is thrown, so
+// an import waits and asks again as it always did
+let leanedOnMangaBaka = 0;
+// until when AniList asked us to wait (its own wait, or 30s), and whether
+// it couldn't be reached at all (its stricter one-minute block)
+let aniListRestsUntil = 0;
+let restWasUnreachable = false;
+// for the tests
+export const forgetAniListWaits = () => {
+  aniListRestsUntil = 0;
+  restWasUnreachable = false;
+  leanedOnMangaBaka = 0;
+};
+const restAniList = (e: unknown) => {
+  const status = (e as { status?: number }).status;
+  if (e instanceof AniListBusy) {
+    aniListRestsUntil = Date.now() + e.waitSeconds * 1000;
+    restWasUnreachable = e.unreachable;
+  } else if (status === 429) {
+    aniListRestsUntil = Date.now() + 30_000;
+    restWasUnreachable = false;
+  }
+};
+// AniList's wait, still running: it isn't asked meanwhile (asking during
+// its block risks a longer one)
+const aniListResting = () => {
+  const left = aniListRestsUntil - Date.now();
+  return left > 0
+    ? new AniListBusy(Math.ceil(left / 1000), restWasUnreachable)
+    : null;
+};
+// a list with something in it
+const hasSome = (items: unknown[]) => items.length > 0;
+
+// `backupFound`: what MangaBaka's answer must have to count, when that
+// differs from AniList's (a search takes AniList's "nothing", never
+// MangaBaka's: AniList couldn't be asked, so its failure is the answer)
+async function aniListFirst<T>(
+  fromAniList: () => Promise<T>,
+  fromMangaBaka: () => Promise<T>,
+  found: (answer: T) => boolean,
+  signal?: AbortSignal,
+  backupFound: (answer: T) => boolean = found,
+): Promise<T> {
+  let aniList: { answer: T } | null = null;
+  let failure: unknown = aniListResting();
+  if (!failure) {
+    try {
+      const answer = await fromAniList();
+      if (found(answer)) return answer;
+      aniList = { answer };
+    } catch (e) {
+      if (signal?.aborted) throw e;
+      restAniList(e);
+      failure = e;
+    }
+  }
+  // counted as it's sent, found or not: an import's next rows go at
+  // MangaBaka's pace (aniListGapMs), so a run of titles AniList doesn't
+  // know never spends more than its 30 searches a minute
+  leanedOnMangaBaka = Date.now();
+  try {
+    const answer = await fromMangaBaka();
+    if (backupFound(answer)) return answer;
+  } catch (e) {
+    if (signal?.aborted) throw e;
+    if (!(e instanceof MangaBakaBusy)) console.error(e);
+  }
+  if (aniList) return aniList.answer;
+  throw failure;
+}
 
 const SEARCH_QUERY = `
   query ($search: String, $perPage: Int, $sort: [MediaSort] = [SEARCH_MATCH]) {
@@ -37,11 +216,59 @@ export type CoverHit = {
 // dropdown lists thirty
 // `popular`: the most read first, not the closest names (a typo's retry by
 // one of its words, lib/nearMatches.ts)
-export async function searchCovers(
+// AniList's matches first, MangaBaka's when AniList can't be asked. AniList
+// finding none stands: the add page's "Did you mean" retries by word
+export const searchCovers = (
   search: string,
   signal?: AbortSignal,
   perPage = 6,
   popular = false,
+): Promise<CoverHit[]> =>
+  aniListFirst(
+    () => aniListCovers(search, signal, perPage, popular),
+    () => mangaBakaCovers(search, signal, perPage, popular),
+    () => true,
+    signal,
+    hasSome,
+  );
+
+// MangaBaka's matches as cover hits: not adult ones (as AniList's search
+// asks), each with its cover from listCovers, the ones without left out.
+// `id` is the AniList id, else MangaBaka's as a negative number, so the two
+// never clash
+async function mangaBakaCovers(
+  search: string,
+  signal: AbortSignal | undefined,
+  perPage: number,
+  popular: boolean,
+): Promise<CoverHit[]> {
+  const hits = (
+    await searchMangaBaka(search, { limit: perPage, popular, signal })
+  ).filter((h) => !isAdult(h) && formatOf(h) !== null);
+  const covers = await listCovers(hits, signal);
+  return hits.flatMap((h) => {
+    const cover = covers.get(h.id);
+    const titles = titlesOf(h);
+    const title = titles.english || titles.romaji;
+    if (!cover || !title) return [];
+    return [
+      {
+        id: aniListIdOf(h) ?? -h.id,
+        title,
+        year: yearOf(h),
+        cover,
+        ...genresAndTags(h),
+        lightNovel: h.type === "novel",
+      },
+    ];
+  });
+}
+
+async function aniListCovers(
+  search: string,
+  signal: AbortSignal | undefined,
+  perPage: number,
+  popular: boolean,
 ): Promise<CoverHit[]> {
   const response = await fetch(ANILIST_URL, {
     method: "POST",
@@ -308,8 +535,23 @@ const NAMES_QUERY = `
 `;
 
 // the names a series goes by, for a match that came without them (from the
-// shared matches or an older import). Throws AniListBusy as searchManga does
-export async function seriesNames(
+// shared matches or an older import), by its AniList id: AniList's, else
+// MangaBaka's. Throws AniListBusy as searchManga does
+export const seriesNames = (
+  id: number,
+  signal?: AbortSignal,
+): Promise<string[] | null> =>
+  aniListFirst(
+    () => aniListNames(id, signal),
+    async () => {
+      const hit = await mangaBakaByAniList(id, signal);
+      return hit ? namesOf(asCandidate(hit, null)) : null;
+    },
+    (names) => Boolean(names?.length),
+    signal,
+  );
+
+async function aniListNames(
   id: number,
   signal?: AbortSignal,
 ): Promise<string[] | null> {
@@ -334,13 +576,18 @@ export async function seriesNames(
   return data?.Media ? namesOf(data.Media) : null;
 }
 
-// AniList's own limit, from the headers on its last answer: how long to leave
-// between lookups so a long import never runs into it
+// How long to leave between lookups so a long import never runs into a
+// limit: AniList's own, from the headers on its last answer. For a minute
+// after MangaBaka stood in, at least its 30 searches a minute
+const MANGABAKA_GAP_MS = 2100;
 let limit = { perMinute: 30, remaining: 30, resetAt: 0 };
 export function aniListGapMs() {
   if (limit.remaining <= 1 && limit.resetAt > Date.now())
     return limit.resetAt - Date.now() + 500;
-  return Math.ceil(60_000 / Math.max(limit.perMinute, 1)) + 100;
+  const aniListGap = Math.ceil(60_000 / Math.max(limit.perMinute, 1)) + 100;
+  return Date.now() - leanedOnMangaBaka < 60_000
+    ? Math.max(MANGABAKA_GAP_MS, aniListGap)
+    : aniListGap;
 }
 const readLimit = (headers: Headers) => {
   const perMinute = Number(headers.get("X-RateLimit-Limit"));
@@ -425,14 +672,64 @@ async function searchOnce(
   return (novel ? data?.novel : data?.manga)?.media ?? [];
 }
 
-// AniList's top five for a name, manga or light novels. Throws AniListBusy
-// when it asks to slow down (or can't be reached)
+// MangaBaka's matches as AniList's (matchFrom reads both the same): only
+// ones with an AniList id, as the import keeps its matches by it
+export function asCandidate(
+  hit: BakaHit,
+  cover: string | null,
+): MatchCandidate {
+  const titles = titlesOf(hit);
+  const own = new Set(
+    [titles.english, titles.romaji, titles.native].filter(Boolean),
+  );
+  return {
+    id: aniListIdOf(hit) ?? -hit.id,
+    idMal: malIdOf(hit),
+    popularity: readersOf(hit),
+    isAdult: isAdult(hit),
+    synonyms: bakaOtherNames(hit).filter((n) => !own.has(n)),
+    title: titles,
+    coverImage: cover ? { large: cover } : null,
+  };
+}
+
+// MangaBaka's top five for a name, manga or light novels. Their covers are
+// asked for only when one of them is the series (matchFrom): an import's
+// row with no match shouldn't cost an AniList request
+async function mangaBakaCandidates(
+  search: string,
+  signal: AbortSignal | undefined,
+  novel: boolean,
+  isTheSeries: (found: MatchCandidate[]) => boolean,
+): Promise<MatchCandidate[]> {
+  const hits = (await searchMangaBaka(search, { limit: 10, signal }))
+    .filter((h) => (novel ? h.type === "novel" : isComic(h)))
+    .filter((h) => aniListIdOf(h) != null)
+    .slice(0, 5);
+  const bare = hits.map((h) => asCandidate(h, null));
+  if (!isTheSeries(bare)) return bare;
+  const covers = await listCovers(hits, signal);
+  return hits.map((h) => asCandidate(h, covers.get(h.id) ?? null));
+}
+
+// A name's top five, manga or light novels: AniList's when one of them is
+// the series (matchFrom), else MangaBaka's. Throws AniListBusy when AniList
+// asks to slow down (or can't be reached) and MangaBaka can't stand in
 const searchManga = (
   search: string,
   signal?: AbortSignal,
   novel = false,
+  exactOnly = false,
 ): Promise<MatchCandidate[] | null> =>
-  searchOnce(withoutAccents(search), signal, novel);
+  aniListFirst<MatchCandidate[] | null>(
+    () => searchOnce(withoutAccents(search), signal, novel),
+    () =>
+      mangaBakaCandidates(withoutAccents(search), signal, novel, (found) =>
+        Boolean(matchFrom(search, found, exactOnly)),
+      ),
+    (found) => Boolean(found && matchFrom(search, found, exactOnly)),
+    signal,
+  );
 
 const PICK_QUERY = `
   query ($search: String, $sort: [MediaSort] = [SEARCH_MATCH]) {
@@ -463,12 +760,60 @@ export type SeriesHit = {
   cover: string | null;
 };
 
-// what AniList has by a name, for someone choosing the series themselves (the
-// book import's Edit). Throws AniListBusy when it asks to slow down
-export async function searchSeries(
+// what AniList has by a name (MangaBaka's when AniList can't be asked), for
+// someone choosing the series themselves (the book import's Edit). Only series with
+// an AniList id: the import keeps its matches by it. Throws AniListBusy when
+// AniList asks to slow down
+export const searchSeries = (
   search: string,
   signal?: AbortSignal,
   // the most read first (a typo's retry, lib/nearMatches.ts)
+  popular = false,
+): Promise<SeriesHit[]> =>
+  aniListFirst(
+    () => aniListSeries(search, signal, popular),
+    async () => {
+      const hits = (
+        await searchMangaBaka(withoutAccents(search), {
+          limit: 8,
+          popular,
+          signal,
+        })
+      )
+        // only series the import can keep (an AniList id), with a name to
+        // show: a hit with no English or romanised name would be a blank row
+        .filter((h) => aniListIdOf(h) != null)
+        .filter((h) => {
+          const titles = titlesOf(h);
+          return Boolean(titles.english || titles.romaji);
+        });
+      const covers = await listCovers(hits, signal);
+      return hits.map((h) => {
+        const titles = titlesOf(h);
+        const name = titles.english || titles.romaji || "";
+        return {
+          anilistId: aniListIdOf(h)!,
+          malId: malIdOf(h),
+          name,
+          otherName:
+            titles.romaji && plain(titles.romaji) !== plain(name)
+              ? titles.romaji
+              : null,
+          year: yearOf(h),
+          format: formatOf(h),
+          adult: isAdult(h),
+          cover: covers.get(h.id) ?? null,
+        };
+      });
+    },
+    () => true,
+    signal,
+    hasSome,
+  );
+
+async function aniListSeries(
+  search: string,
+  signal?: AbortSignal,
   popular = false,
 ): Promise<SeriesHit[]> {
   type Media = {
@@ -520,7 +865,7 @@ export async function findManga(
   wait: (ms: number) => Promise<void> = (ms) =>
     new Promise((done) => setTimeout(done, ms)),
 ) {
-  const results = await searchManga(search, signal, novel);
+  const results = await searchManga(search, signal, novel, exactOnly);
   const found = matchFrom(search, results ?? [], exactOnly);
   if (found || !LONG_VOWEL.test(search)) return found;
   // nothing by "Sajo": AniList may spell it "Sajou"

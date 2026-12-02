@@ -16,6 +16,8 @@ pricesRouter.get("/ca/:isbn", perMinute(20), prices.canadaVolume);
 // typeahead: called as people type, so it gets a bigger allowance
 pricesRouter.get("/series-search", perMinute(120), prices.seriesSearch);
 pricesRouter.get("/series-near", perMinute(60), prices.seriesNear);
+// a search list's saved covers (client lib/anilist.ts listCovers)
+pricesRouter.get("/series-covers", perMinute(120), prices.seriesCovers);
 pricesRouter.get("/highlights", perMinute(60), prices.highlights);
 // the About page's "volumes priced" count, worked out hourly
 pricesRouter.get("/stats", perMinute(60), prices.stats);
@@ -45,6 +47,8 @@ pricesRouter.use("/cover", (_req, res, next) => {
 // covers: a series page loads 30+ at once
 // (before /cover/:isbn, or "series" would be read as an ISBN)
 pricesRouter.get("/cover/series", perMinute(600), prices.seriesCover);
+// an anime's banner, for its After the anime page
+pricesRouter.get("/cover/banner", perMinute(120), prices.animeBanner);
 // a shared shelf's link-preview picture. Under /cover/ so Cloudflare keeps
 // it like the covers
 pricesRouter.get("/cover/shelf/:code", perMinute(60), prices.shelfCardImage);

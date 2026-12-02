@@ -107,6 +107,26 @@ const schema = z.object({
   // MyAnimeList's official API, for series scores: the app's client ID
   // (myanimelist.net/apiconfig). The secret isn't used
   MAL_CLIENT_ID: optional,
+  // Hardcover's API, for volume covers Open Library hasn't got
+  // (prices/sources/hardcover.ts): a token from hardcover.app/account/api,
+  // written without "Bearer". Free plan: 5,000 calls a day. Without it,
+  // Hardcover is skipped
+  HARDCOVER_TOKEN: optional,
+  // "anilist": the server as before Hardcover and MangaBaka (AniList alone
+  // for series, Open Library then Google for covers). Unset: AniList first,
+  // MangaBaka as its backup, Hardcover before Google (prices/seriesSources.ts).
+  // The browser's own MangaBaka backup (client lib/anilist.ts) isn't covered:
+  // it only steps in when AniList can't be asked
+  SERIES_SOURCE: optional,
+  // the anime pictures on After the anime pages (prices/animeBanners.ts):
+  // "on" (unset) Kitsu's full-size picture first, then AniList's banner;
+  // "anilist" AniList's only; "off" none anywhere. Takes effect at once, for
+  // pages and the banner route, without an app release: the answer to a
+  // rights holder's complaint, or a store asking for permission
+  ANIME_BANNERS: z.preprocess(
+    blankToUndefined,
+    z.enum(["on", "anilist", "off"]).default("on"),
+  ),
   // Cloudflare Turnstile's secret: live price checks only for people
   TURNSTILE_SECRET_KEY: optional,
   // The phone apps' stand-in for Turnstile (app/appPass.ts): signs the

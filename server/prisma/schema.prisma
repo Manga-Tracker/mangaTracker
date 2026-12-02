@@ -491,10 +491,15 @@ model EditionCover {
   isbn13            String    @id @db.Char(13)
   coverId           Int?      @map("cover_id")
   checkedAt         DateTime  @default(now()) @map("checked_at") @db.Timestamptz(6)
-  // Google Books' cover when Open Library has none (covers.ts fallbackCover);
-  // a check time with no url: Google had none either
+  // the cover when Open Library has none (covers.ts fallbackCover):
+  // Hardcover's, else Google Books'. A check time with no url: none there
   fallbackUrl       String?   @map("fallback_url")
   fallbackCheckedAt DateTime? @map("fallback_checked_at") @db.Timestamptz(6)
+  // when Hardcover was asked for it by ISBN (before Google); its cover, if
+  // any, is the fallbackUrl
+  hardcoverCheckedAt DateTime? @map("hardcover_checked_at") @db.Timestamptz(6)
+  // the Hardcover picture the cover route turned down: never saved again
+  hardcoverRejectedUrl String? @map("hardcover_rejected_url")
 
   @@map("edition_covers")
 }

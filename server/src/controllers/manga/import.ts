@@ -1,5 +1,6 @@
 // Bringing a list in: the import itself, finding a title on the shelf, and the
 // import matches readers share so the next import of the same title is quicker.
+import { IMPORTABLE_COVER } from "../../prices/coverHosts.js";
 import { noteImportedBooks } from "../../prices/readerBooks.js";
 import type { Request, Response } from "express";
 import { body, matchedData, query } from "express-validator";
@@ -66,12 +67,12 @@ export const importList = [
   body("entries.*.genre").optional().isString().trim().isLength({ max: 100 }),
   body("entries.*.otherNames").optional().isArray({ max: 12 }),
   body("entries.*.otherNames.*").isString().trim().isLength({ max: 300 }),
-  // only AniList's and Kitsu's own image servers, so an import can't point covers
-  // anywhere else
+  // only the catalogs' own image servers (prices/coverHosts.ts), so an
+  // import can't point covers anywhere else
   body("entries.*.cover")
     .optional()
     .isURL({ protocols: ["https"], require_protocol: true })
-    .matches(/^https:\/\/(s4\.anilist\.co|media\.kitsu\.(app|io))\//),
+    .matches(IMPORTABLE_COVER),
   rejectInvalid,
   async (req: Request, res: Response) => {
     const userId = req.session.userId!;

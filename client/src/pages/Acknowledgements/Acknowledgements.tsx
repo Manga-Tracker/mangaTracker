@@ -1,8 +1,10 @@
 // Credits for the services behind the site. MangaDex and MangaUpdates require a
 // credit, Open Library asks for a link, Wikipedia's text is shared on the
-// condition it's credited, and Amazon and eBay require the affiliate wording
+// condition it's credited, Hardcover's covers are uploaded by its readers so
+// a takedown route must be listed, and Amazon and eBay require the affiliate wording
 // below word for word. Add a service here when the site starts using it, and
 // its affiliate line when its links start earning.
+import { CONTACT_EMAIL } from "../../lib/contact";
 import { usePageMeta } from "../../lib/seo";
 import { acknowledgementsStyles as styles } from "./styles";
 
@@ -23,6 +25,11 @@ const DATA = [
     body: "Which chapters are in which volume, from its chapter lists, where MangaDex doesn't say.",
   },
   {
+    name: "MangaBaka",
+    url: "https://mangabaka.org",
+    body: "Series details: names, genres, status, authors and ratings.",
+  },
+  {
     name: "AniList",
     url: "https://anilist.co",
     body: "Series details, scores, genres and what's trending.",
@@ -35,7 +42,7 @@ const DATA = [
   {
     name: "Kitsu",
     url: "https://kitsu.app",
-    body: "Importing a list from a Kitsu account.",
+    body: "Importing a list from a Kitsu account, and the anime pictures on After the anime pages.",
   },
   {
     name: "Open Library",
@@ -43,9 +50,14 @@ const DATA = [
     body: "Volume details and cover images.",
   },
   {
+    name: "Hardcover",
+    url: "https://hardcover.app",
+    body: "Cover images Open Library doesn't have, matched to each volume by its ISBN.",
+  },
+  {
     name: "Google Books",
     url: "https://books.google.com",
-    body: "New and upcoming volumes, their release dates, covers Open Library doesn't have, and ebook prices.",
+    body: "New and upcoming volumes, their release dates, covers neither Open Library nor Hardcover has, and ebook prices.",
   },
 ];
 
@@ -188,6 +200,23 @@ export function AcknowledgementsPage() {
         </h2>
         <p className={styles.body}>
           Manga titles and covers belong to their creators and publishers.
+        </p>
+      </section>
+
+      <section id="takedowns" aria-labelledby="ack-takedowns">
+        <h2 id="ack-takedowns" className={styles.sectionTitle}>
+          Taking something down
+        </h2>
+        <p className={styles.body}>
+          Own a cover or other work shown here and want it removed? Email{" "}
+          <a href={`mailto:${CONTACT_EMAIL}`} className={styles.itemName}>
+            {CONTACT_EMAIL}
+          </a>
+          .
+        </p>
+        <p className={styles.body}>
+          Say which work it is, the page it's on, and that you own it or act for
+          its owner. It's taken down once that's checked.
         </p>
       </section>
     </article>

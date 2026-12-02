@@ -1,5 +1,6 @@
 // Edition covers that were looked up, and what the sitemap lists. Part of
 // the price queries (priceQueries.ts lists the parts).
+import { isHardcoverCover } from "../prices/coverHosts.js";
 import { prisma } from "../config/prisma.js";
 import { ON_ITS_OWN_PAGE_FOR_MS } from "./priceAge.js";
 
@@ -43,14 +44,28 @@ export const hasNoCover = (
 
 // of these editions, the ones looked for and found to have no cover at
 // all (neither Open Library's nor a fallback). One never looked for isn't
-// in it: nothing is known of it yet
-export async function coverlessOf(isbns: string[]) {
+// in it: nothing is known of it yet. `butHardcover`: a Hardcover picture
+// counts as none (its readers' uploads; the publisher check reads "no
+// cover" as a wrong edition, as it did before Hardcover)
+export async function coverlessOf(
+  isbns: string[],
+  { butHardcover = false } = {},
+) {
   if (!isbns.length) return new Set<string>();
   const rows = await prisma.editionCover.findMany({
     where: { isbn13: { in: isbns } },
     select: { isbn13: true, coverId: true, fallbackUrl: true },
   });
-  return new Set(rows.filter(hasNoCover).map((row) => row.isbn13.trim()));
+  return new Set(
+    rows
+      .map((row) =>
+        butHardcover && isHardcoverCover(row.fallbackUrl)
+          ? { ...row, fallbackUrl: null }
+          : row,
+      )
+      .filter(hasNoCover)
+      .map((row) => row.isbn13.trim()),
+  );
 }
 
 export async function saveCoverIds(found: [string, number | null][]) {
@@ -96,11 +111,15 @@ export async function getSitemapEntries(now = Date.now()) {
       ORDER BY b.isbn13
     `,
     prisma.$queryRaw<{ name: string; fetchedAt: Date }[]>`
-      SELECT DISTINCT ON (info->>'anilistId') info->>'name' AS name,
+      SELECT DISTINCT ON (series) info->>'name' AS name,
              fetched_at AS "fetchedAt"
-      FROM series_info
+      FROM series_info,
+        -- one id for each series: its AniList id, else its MangaBaka one
+        -- (as listKnownSeries), so series without an AniList id stay apart
+        LATERAL (SELECT COALESCE(info->>'anilistId',
+          'mangabaka:' || (info->>'mangabakaId'), slug) AS series) ids
       WHERE info IS NOT NULL AND info->>'name' IS NOT NULL
-      ORDER BY info->>'anilistId', fetched_at DESC
+      ORDER BY series, fetched_at DESC
     `,
   ]);
   return { volumes, series };

@@ -7,6 +7,7 @@ import { demoResponse, isDemo } from "./demo";
 import { isOffline, noteAnswer, offlineAnswer, orOffline } from "./offline";
 import { forgetSavedTo } from "./seriesMemory";
 import type { ApiError } from "./types";
+import { setSavedCovers } from "./anilist";
 
 export const API_URL: string = import.meta.env.VITE_API_URL ?? "";
 
@@ -127,3 +128,16 @@ export const afterSignIn = (params: URLSearchParams) => {
 // a sign-in link that comes back to `path` afterwards
 export const signInPath = (path: string) =>
   `/signin?${new URLSearchParams({ next: path })}`;
+
+// A search list's covers we already have, before AniList is asked (lib/
+// anilist.ts listCovers): plugged in here, so that file stays free of the API
+setSavedCovers(async (anilistIds, mangabakaIds, signal) => {
+  const asked = new URLSearchParams();
+  if (anilistIds.length) asked.set("al", anilistIds.slice(0, 50).join(","));
+  if (mangabakaIds.length) asked.set("mb", mangabakaIds.slice(0, 50).join(","));
+  const { covers } = await getJson<{ covers: Record<string, string> }>(
+    `/api/prices/series-covers?${asked}`,
+    signal,
+  );
+  return covers;
+});

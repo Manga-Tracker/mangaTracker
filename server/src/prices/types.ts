@@ -61,20 +61,40 @@ export type CatalogBook = {
   published?: string;
 };
 
-// a series as AniList describes it, cached in series_info.info
+// a series as MangaBaka or AniList describes it, cached in series_info.info
 // Whether a series has an anime, and where it's up to, as AniList lists it:
 //   none      no anime
 //   upcoming  announced, not started
 //   airing    episodes still coming out
 //   ended     every anime of it has finished
 // `episodes` is how many the one airing is planned to run, when AniList says
+// `banner` is the newest show's wide picture, for the After the anime page:
+// AniList's, or Kitsu's when AniList has none. Null when neither has one;
+// missing when it was saved before banners were looked for (asked again
+// soon: anilist.ts lacksBanner)
 export type AnimeState = {
   state: "none" | "upcoming" | "airing" | "ended";
   episodes: number | null;
+  banner?: string | null;
+  // which way of picking chose it (anilist.ts BANNER_RULE)
+  bannerRule?: number;
+  // AniList's own banner, kept beside Kitsu's picture so the switch can go
+  // back to it at once (prices/animeBanners.ts)
+  aniListBanner?: string | null;
+  // its shows on AniList, best-known first (anilist.ts bannerShowIds): the
+  // ones Kitsu is asked about for its picture, after the answer is saved
+  showIds?: number[];
 };
 
 export type SeriesInfo = {
-  anilistId: number;
+  // where the answer came from: MangaBaka (sources/mangabaka.ts), or AniList
+  // when missing
+  source?: "mangabaka";
+  mangabakaId?: number;
+  // its AniList id: MangaBaka knows it for most series, not all
+  anilistId: number | null;
+  // its MangaUpdates address code ("su6blie"), from MangaBaka
+  mangaUpdatesId?: string | null;
   name: string;
   score: number | null;
   popularityRank: number | null;

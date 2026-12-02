@@ -44,7 +44,9 @@ export async function scoreQueue(now = Date.now()): Promise<Waiting[]> {
     series
       // a row saved without an id (a novel built from the catalog) has no
       // AniList entry to ask about
-      .filter((s) => Number.isInteger(s.anilistId))
+      .filter((s): s is typeof s & { anilistId: number } =>
+        Number.isInteger(s.anilistId),
+      )
       .filter((s) => now - lastLook(s.anilistId) >= FRESH_MS)
       .sort((a, b) => lastLook(a.anilistId) - lastLook(b.anilistId))
       .slice(0, A_RUN)

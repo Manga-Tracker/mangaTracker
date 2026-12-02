@@ -1,0 +1,47 @@
+// The image addresses this server takes covers from, by who serves them:
+// the one list, read by the cover routes (sources/covers.ts), where a
+// series' saved cover came from (seriesSources.ts), the cover checks
+// (models/coversAndSitemap.ts) and what an import may save
+// (controllers/manga/import.ts). Only addresses of exactly these shapes
+// are fetched by the cover routes, so they can't be used to make this
+// server fetch anything else. (The browser keeps its own copy:
+// client lib/coverSizes.ts, which the app shares.)
+
+// a series cover on AniList's image host, which keeps each one at up to
+// three widths under one file name
+export const ANILIST_COVER =
+  /^(https:\/\/s4\.anilist\.co\/file\/anilistcdn\/media\/manga\/cover\/)(small|medium|large)(\/[\w.-]+)$/;
+// an anime's banner, for the After the anime page (afterAnime/): Kitsu's
+// full-size picture (sources/kitsu.ts), or AniList's (one size, 1900x400)
+// when Kitsu has none
+export const ANILIST_BANNER =
+  /^https:\/\/s4\.anilist\.co\/file\/anilistcdn\/media\/anime\/banner\/[\w.-]+$/;
+// MangaUpdates' covers: one size, about 160px wide
+export const MANGAUPDATES_COVER =
+  /^https:\/\/cdn\.mangaupdates\.com\/image\/(?:thumb\/)?i\d+\.(?:jpe?g|png|gif|webp)$/i;
+// Hardcover's, the host its API answers with (an edition's cover, by ISBN)
+export const HARDCOVER_COVER =
+  /^https:\/\/assets\.hardcover\.app\/[\w./-]+\.(?:jpe?g|png|webp)$/i;
+// Google Books' (an edition's cover)
+export const GOOGLE_COVER = /^https:\/\/books\.google(?:usercontent)?\.com\//;
+// what a list import may set as a series' cover: the catalogs' own image
+// servers (AniList, Kitsu, MangaUpdates)
+export const IMPORTABLE_COVER =
+  /^https:\/\/(s4\.anilist\.co|media\.kitsu\.(app|io)|cdn\.mangaupdates\.com)\//;
+
+export const isHardcoverCover = (url: string | null | undefined) =>
+  Boolean(url && HARDCOVER_COVER.test(url));
+export const isGoogleCover = (url: string | null | undefined) =>
+  Boolean(url && GOOGLE_COVER.test(url));
+// Kitsu's come at two kinds of address: the older
+// /anime/cover_images/<id>/small.jpg, and the newer
+// /anime/<id>/cover_image/small-<hash>.jpeg
+export const KITSU_BANNER =
+  /^https:\/\/media\.kitsu\.(?:app|io)\/anime\/(?:(?:cover_images\/)?\d+\/(?:tiny|small|large|original)|\d+\/cover_image\/(?:(?:tiny|small|large)-)?[0-9a-f]+)\.(?:jpe?g|png|webp)(?:\?\d+)?$/;
+export const isAniListBanner = (url: string | null | undefined) =>
+  Boolean(url && ANILIST_BANNER.test(url));
+export const isKitsuBanner = (url: string | null | undefined) =>
+  Boolean(url && KITSU_BANNER.test(url));
+// what the banner route will fetch: either
+export const isAnimeBanner = (url: string | null | undefined) =>
+  isAniListBanner(url) || isKitsuBanner(url);

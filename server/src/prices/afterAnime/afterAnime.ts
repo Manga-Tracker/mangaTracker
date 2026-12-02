@@ -2,6 +2,7 @@
 // series we can answer it for. What MangaUpdates says (animeSource.ts), read
 // into seasons (animeLines.ts), with readers' accepted corrections over it
 // (animeFixes.ts).
+import { shownBanner } from "../animeBanners.js";
 import { prisma } from "../../config/prisma.js";
 import { isNovelName } from "../lightNovel.js";
 import {
@@ -103,8 +104,16 @@ export async function getAfterAnime(
     manga: { finished: manga.finished, volumes: manga.volumes },
     books,
     // whether it has an anime and where that's up to, for a page with no
-    // answer to say why; null for a series saved before this was asked for
-    anime: info.anime ?? null,
+    // answer to say why, and its banner for the top of the page (as the
+    // ANIME_BANNERS switch says); null for a series saved before this was
+    // asked for
+    anime: info.anime
+      ? {
+          state: info.anime.state,
+          episodes: info.anime.episodes,
+          banner: shownBanner(info.anime),
+        }
+      : null,
   };
 }
 

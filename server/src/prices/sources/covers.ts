@@ -13,6 +13,17 @@
 // https://openlibrary.org/dev/docs/api/books
 // https://openlibrary.org/dev/docs/api/covers
 import { mayCallGoogle } from "../callLog.js";
+import {
+  hardcoverEditionCovers,
+  hasHardcover,
+  type HardcoverCover,
+} from "./hardcover.js";
+import {
+  ANILIST_COVER,
+  HARDCOVER_COVER,
+  MANGAUPDATES_COVER,
+} from "../coverHosts.js";
+export { isGoogleCover, isHardcoverCover } from "../coverHosts.js";
 import { openLibraryFetch } from "./openLibrary.js";
 import config from "../../config/config.js";
 import { prisma } from "../../config/prisma.js";
@@ -170,8 +181,8 @@ export const isbnCoverImageUrl = (isbn13: string, size: CoverSize = "M") =>
 
 // ---------- Google Books, for editions Open Library has no cover for ----------
 
-// About half of the US volumes we list have no cover on Open Library, and
-// Google Books has most of them. Asked only for those, once per edition (the
+// About half of the US volumes we list have no cover on Open Library.
+// Hardcover is asked first (below, by ISBN), then Google Books. Asked only for those, once per edition (the
 // answer is kept in edition_covers; a "none" is asked again after 30 days),
 // and never more than COVER_LOOKUPS_A_DAY a day, counted in api_usage like
 // the stores' budgets: Google Books allows about 1,000 calls a day for the
@@ -187,6 +198,22 @@ const googleCoverLabel = (day = coverDay()) => `gbcover:${day}`;
 const sharper = (thumbnail: string) =>
   `${thumbnail.replace(/^http:/, "https:").replace(/&edge=curl/, "")}&fife=w400-h600`;
 
+// A saved fallback cover that turned out unusable (its picture gone, or
+// not a cover at all: a photo of the book): forgotten, so Google is asked
+// next time. When Hardcover was asked stays, so it isn't asked again soon;
+// a Hardcover picture is remembered as turned down, so asking it again
+// later never saves the same one
+export const forgetFallbackCover = (isbn13: string, url: string) => {
+  thumbnails.delete(isbn13);
+  return prisma.editionCover.updateMany({
+    where: { isbn13, fallbackUrl: url },
+    data: {
+      fallbackUrl: null,
+      ...(HARDCOVER_COVER.test(url) ? { hardcoverRejectedUrl: url } : {}),
+    },
+  });
+};
+
 // A saved Google cover at another width. Its image host makes any width
 // (up to its own scan's), and a different width is only a different
 // address: it costs none of the day's lookups
@@ -199,12 +226,7 @@ export const googleCoverAt = (url: string, width: number) => {
 
 // ---------- AniList, for a series' cover ----------
 
-// A series cover on AniList's image host, which keeps each one at up to
-// three widths under one file name. Only an address of exactly this shape
-// is ever fetched for the series-cover route, so it can't be used to make
-// this server fetch anything else
-const ANILIST_COVER =
-  /^(https:\/\/s4\.anilist\.co\/file\/anilistcdn\/media\/manga\/cover\/)(small|medium|large)(\/[\w.-]+)$/;
+// A series cover on AniList's image host (coverHosts.ts has the shapes)
 // AniList's medium is 230px wide
 const ANILIST_MEDIUM = 230;
 
@@ -223,13 +245,114 @@ export function anilistSources(url: string, width: number): string[] {
   return sizes.map((size) => `${base}${size}${file}`);
 }
 
+// ---------- the other catalogs' series covers (prices/seriesSources.ts) ----------
+
+// MangaUpdates' covers (one size, about 160px wide) and Hardcover's, only
+// in the shapes coverHosts.ts allows
+
+// A series cover from any catalog we take them from, to resize from: AniList's
+// at the size that fits, the others as they are. Empty for anything else
+export function catalogSources(url: string, width: number): string[] {
+  const anilist = anilistSources(url, width);
+  if (anilist.length) return anilist;
+  return MANGAUPDATES_COVER.test(url) || HARDCOVER_COVER.test(url) ? [url] : [];
+}
+
+// ---------- Hardcover, by ISBN, before Google ----------
+
+// Hardcover holds each volume as its own edition: asked by ISBN, the exact
+// book, up to 50 in one call. Lookups made within GATHER_MS of each other
+// (a series page's covers, and its warm-up below) go out together, and an
+// edition already being asked about isn't asked twice
+type HardcoverAnswer = HardcoverCover | null | undefined;
+let hardcoverWaiting = new Map<string, (answer: HardcoverAnswer) => void>();
+let hardcoverTimer: NodeJS.Timeout | null = null;
+const hardcoverPending = new Map<string, Promise<HardcoverAnswer>>();
+
+// a picture narrower than this is a thumbnail: blurry at a card's size, so
+// Google's (which it makes at any width its scan has) is preferred
+const SMALL_WIDTH = 200;
+const isSmall = (cover: HardcoverCover) =>
+  cover.width != null && cover.width < SMALL_WIDTH;
+
+// Hardcover thumbnails a series page found and didn't save (the cover route
+// weighs each against Google's): remembered here, so a page opened again
+// doesn't ask Hardcover about them every time. In memory only: after a
+// restart, one is asked again once
+const thumbnails = new Map<string, { cover: HardcoverCover; at: number }>();
+const THUMBNAILS_KEPT = 5000;
+function rememberThumbnail(isbn13: string, cover: HardcoverCover) {
+  thumbnails.delete(isbn13);
+  thumbnails.set(isbn13, { cover, at: Date.now() });
+  if (thumbnails.size > THUMBNAILS_KEPT)
+    thumbnails.delete(thumbnails.keys().next().value!);
+}
+const rememberedThumbnail = (isbn13: string) => {
+  const kept = thumbnails.get(isbn13);
+  return kept && Date.now() - kept.at < RETRY_NONE_MS ? kept.cover : null;
+};
+
+async function sendHardcoverBatch() {
+  hardcoverTimer = null;
+  const batch = hardcoverWaiting;
+  hardcoverWaiting = new Map();
+  const covers = await hardcoverEditionCovers([...batch.keys()]).catch(
+    (e: Error) => {
+      console.error("hardcover covers failed:", e.message);
+      return new Map<string, HardcoverCover | null>();
+    },
+  );
+  // one left out couldn't be asked: not known. One in a shape the cover
+  // route can't send counts as none
+  for (const [isbn13, done] of batch) {
+    const cover = covers.get(isbn13);
+    done(
+      cover === undefined
+        ? undefined
+        : cover && HARDCOVER_COVER.test(cover.url)
+          ? cover
+          : null,
+    );
+  }
+}
+
+// An edition's cover on Hardcover: its picture, null when it has none, or
+// undefined when Hardcover couldn't be asked
+function hardcoverCoverOf(isbn13: string): Promise<HardcoverAnswer> {
+  const pending = hardcoverPending.get(isbn13);
+  if (pending) return pending;
+  const asked = new Promise<HardcoverAnswer>((done) => {
+    hardcoverWaiting.set(isbn13, done);
+    hardcoverTimer ??= setTimeout(sendHardcoverBatch, GATHER_MS);
+  }).finally(() => hardcoverPending.delete(isbn13));
+  hardcoverPending.set(isbn13, asked);
+  return asked;
+}
+
+const askedLately = (at: Date | null | undefined) =>
+  Boolean(at && Date.now() - at.getTime() < RETRY_NONE_MS);
+
+// keeps what Hardcover said of an edition, on the row Open Library's
+// answer made (only asked once there is one): a new row would read as
+// "Open Library has none" (getCoverIds, hasNoCover)
+const saveHardcoverAnswer = (isbn13: string, url: string | null) =>
+  prisma.editionCover.updateMany({
+    where: { isbn13 },
+    data: {
+      ...(url ? { fallbackUrl: url } : {}),
+      hardcoverCheckedAt: new Date(),
+    },
+  });
+
 const asking = new Map<string, Promise<string | null | undefined>>();
 
-// `ask`: false gives only a cover already found (a crawler's request never
-// spends one of the day's lookups). The answer: the cover's address, null
-// when Google Books has none, or undefined when we don't know (not asked:
-// a crawler, today's lookups used up, Google down). Only a known answer may
-// be kept by a cache
+// An edition's cover when Open Library has none: Hardcover's, else Google
+// Books'. A Hardcover thumbnail (under SMALL_WIDTH) only when Google has
+// none. `ask`: false gives only a cover already found (a crawler's
+// request, or a list of covers, never spends a lookup). The answer: the
+// cover's address, null when neither has one, or undefined when we don't
+// know (not asked: a crawler, today's lookups used up, a site down). Only a
+// known answer may be kept by a cache
 export function fallbackCover(
   isbn13: string,
   { ask = true }: { ask?: boolean } = {},
@@ -239,49 +362,133 @@ export function fallbackCover(
   const lookup = (async () => {
     const saved = await prisma.editionCover.findUnique({ where: { isbn13 } });
     if (saved?.fallbackUrl) return saved.fallbackUrl;
-    if (!ask) return saved?.fallbackCheckedAt ? null : undefined;
-    if (
-      saved?.fallbackCheckedAt &&
-      Date.now() - saved.fallbackCheckedAt.getTime() < RETRY_NONE_MS
-    )
-      return null;
-    const day = coverDay();
-    // today's share used: not known yet, asked again another day
-    if (
-      !(await priceQueries.claimApiCall(
-        googleCoverLabel(day),
-        COVER_LOOKUPS_A_DAY,
-        `${day.slice(0, 7)}-01`,
-      ))
-    )
-      return undefined;
-    const url = new URL(GOOGLE_URL);
-    url.searchParams.set("q", `isbn:${isbn13}`);
-    url.searchParams.set("fields", "items(volumeInfo/imageLinks/thumbnail)");
-    if (config.GOOGLE_BOOKS_API_KEY)
-      url.searchParams.set("key", config.GOOGLE_BOOKS_API_KEY);
-    // the background's share of Google used up: asked another day
-    if (!(await mayCallGoogle())) return undefined;
-    const res = await fetch(url, { signal: AbortSignal.timeout(8000) });
-    // out of quota or down: nothing saved, so it's asked another time
-    if (!res.ok) return undefined;
-    const body = (await res.json()) as {
-      items?: { volumeInfo?: { imageLinks?: { thumbnail?: string } } }[];
-    };
-    const thumbnail = body.items?.[0]?.volumeInfo?.imageLinks?.thumbnail;
-    const found = thumbnail ? sharper(thumbnail) : null;
-    await prisma.editionCover.upsert({
-      where: { isbn13 },
-      create: {
-        isbn13,
-        coverId: null,
-        fallbackUrl: found,
-        fallbackCheckedAt: new Date(),
-      },
-      update: { fallbackUrl: found, fallbackCheckedAt: new Date() },
-    });
-    return found;
+    // Hardcover counts as asked when there's no key to ask it with
+    const hardcoverAsked =
+      !hasHardcover() || Boolean(saved?.hardcoverCheckedAt);
+    if (!ask)
+      return hardcoverAsked && saved?.fallbackCheckedAt ? null : undefined;
+
+    // Hardcover once Open Library's answer is saved, so its own is kept.
+    // A thumbnail isn't saved yet: only once Google is known to have none
+    // (below), so a day Google couldn't be asked never makes it the cover
+    // for good. Till then it's remembered here
+    let hardcover: HardcoverAnswer = null;
+    if (saved && hasHardcover()) {
+      const remembered = rememberedThumbnail(isbn13);
+      if (remembered) hardcover = remembered;
+      else if (!askedLately(saved.hardcoverCheckedAt)) {
+        hardcover = await hardcoverCoverOf(isbn13);
+        // the one the cover route turned down before: none
+        if (hardcover && hardcover.url === saved.hardcoverRejectedUrl)
+          hardcover = null;
+        const small = hardcover ? isSmall(hardcover) : false;
+        if (hardcover && small) rememberThumbnail(isbn13, hardcover);
+        if (hardcover !== undefined)
+          await saveHardcoverAnswer(
+            isbn13,
+            hardcover && !small ? hardcover.url : null,
+          );
+      }
+      if (hardcover && !isSmall(hardcover)) return hardcover.url;
+    }
+    // Google's, else Hardcover's thumbnail: kept for good only when Google
+    // has none. Google's "none" when Hardcover couldn't be asked: not known
+    // yet
+    const google = await googleCover(isbn13, saved?.fallbackCheckedAt).catch(
+      () => undefined,
+    );
+    if (google) return google;
+    if (hardcover) {
+      if (google === null) {
+        await saveHardcoverAnswer(isbn13, hardcover.url);
+        thumbnails.delete(isbn13);
+      }
+      return hardcover.url;
+    }
+    return hardcover === undefined ? undefined : google;
   })();
   asking.set(isbn13, lookup);
   return lookup.finally(() => asking.delete(isbn13));
 }
+
+// Google Books' cover of an edition, as fallbackCover's last try: its
+// address, null when it has none, undefined when not asked
+async function googleCover(
+  isbn13: string,
+  checkedAt: Date | null | undefined,
+): Promise<string | null | undefined> {
+  if (askedLately(checkedAt)) return null;
+  const day = coverDay();
+  // today's share used: not known yet, asked again another day
+  if (
+    !(await priceQueries.claimApiCall(
+      googleCoverLabel(day),
+      COVER_LOOKUPS_A_DAY,
+      `${day.slice(0, 7)}-01`,
+    ))
+  )
+    return undefined;
+  const url = new URL(GOOGLE_URL);
+  url.searchParams.set("q", `isbn:${isbn13}`);
+  url.searchParams.set("fields", "items(volumeInfo/imageLinks/thumbnail)");
+  if (config.GOOGLE_BOOKS_API_KEY)
+    url.searchParams.set("key", config.GOOGLE_BOOKS_API_KEY);
+  // the background's share of Google used up: asked another day
+  if (!(await mayCallGoogle())) return undefined;
+  const res = await fetch(url, { signal: AbortSignal.timeout(8000) });
+  // out of quota or down: nothing saved, so it's asked another time
+  if (!res.ok) return undefined;
+  const body = (await res.json()) as {
+    items?: { volumeInfo?: { imageLinks?: { thumbnail?: string } } }[];
+  };
+  const thumbnail = body.items?.[0]?.volumeInfo?.imageLinks?.thumbnail;
+  const found = thumbnail ? sharper(thumbnail) : null;
+  await prisma.editionCover.upsert({
+    where: { isbn13 },
+    create: {
+      isbn13,
+      coverId: null,
+      fallbackUrl: found,
+      fallbackCheckedAt: new Date(),
+    },
+    // Google's "none" never wipes a cover Hardcover gave meanwhile
+    update: {
+      ...(found ? { fallbackUrl: found } : {}),
+      fallbackCheckedAt: new Date(),
+    },
+  });
+  return found;
+}
+
+// A series page's volumes that Open Library has no cover for, asked of
+// Hardcover in one go (through the same queue as the covers the page asks
+// for, so none is asked twice), so its vol. 1 (the series' English cover,
+// englishCover.ts) and the rest are ready before anyone opens them. Only
+// Hardcover: Google is asked one edition at a time, when it's shown. A
+// thumbnail isn't kept here: the cover route weighs it against Google's
+export async function warmHardcoverCovers(isbns: string[]) {
+  if (!hasHardcover() || !isbns.length) return;
+  const rows = await prisma.editionCover.findMany({
+    where: { isbn13: { in: isbns }, coverId: null, fallbackUrl: null },
+  });
+  const turnedDown = new Map(
+    rows.map((r) => [r.isbn13, r.hardcoverRejectedUrl]),
+  );
+  const wanted = rows
+    .filter((r) => !askedLately(r.hardcoverCheckedAt))
+    .map((r) => r.isbn13)
+    .filter((isbn13) => !rememberedThumbnail(isbn13));
+  await Promise.all(
+    wanted.map(async (isbn13) => {
+      let cover = await hardcoverCoverOf(isbn13);
+      // the one the cover route turned down before: none
+      if (cover && cover.url === turnedDown.get(isbn13)) cover = null;
+      if (cover === undefined) return;
+      if (cover && isSmall(cover)) rememberThumbnail(isbn13, cover);
+      else await saveHardcoverAnswer(isbn13, cover?.url ?? null);
+    }),
+  );
+}
+
+// for the tests
+export const forgetThumbnails = () => thumbnails.clear();

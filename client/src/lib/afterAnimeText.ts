@@ -268,6 +268,9 @@ export type MangaFacts = { finished: boolean; volumes: number | null };
 export type AnimeState = {
   state: "none" | "upcoming" | "airing" | "ended";
   episodes: number | null;
+  // the newest show's banner (After the anime's top), AniList's or Kitsu's;
+  // null or missing when there's none
+  banner?: string | null;
 };
 
 const dollars = (cents: number) => `$${(cents / 100).toFixed(2)}`;

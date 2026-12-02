@@ -25,21 +25,27 @@ import { sendError } from "../middlewares/errorHandler.js";
 import { searchVolumes, toIsbn13 } from "../prices/sources/catalog.js";
 import {
   CoverLookupPaused,
-  anilistSources,
+  catalogSources,
   coverImageUrl,
   editionCoverId,
   fallbackCover,
   googleCoverAt,
+  isGoogleCover,
+  isHardcoverCover,
+  forgetFallbackCover,
   isbnCoverImageUrl,
 } from "../prices/sources/covers.js";
 import {
   COVER_WIDTHS,
+  allowedBannerWidth,
   allowedWidth,
   isBlankPage,
   isCoverShaped,
   resizeCover,
+  type BannerWidth,
   type CoverWidth,
 } from "../prices/sources/coverResizer.js";
+import { mayShowBanner } from "../prices/animeBanners.js";
 import { englishCoverIsbn } from "../prices/sources/englishCover.js";
 import { isCrawler } from "../prices/crawlers.js";
 import { learnAnimeAnswer } from "../prices/afterAnime/afterAnime.js";
@@ -62,6 +68,7 @@ import {
   volumeExists,
 } from "../prices/service.js";
 import mangaQueries from "../models/mangaQueries.js";
+import { savedCoversByIds } from "../prices/sources/anilist.js";
 import { clientIp } from "../util/clientIp.js";
 
 // ---------- shared rules ----------
@@ -134,6 +141,33 @@ const seriesNear = [
   ...searchQuery,
   async (req: Request, res: Response) => {
     res.json({ names: await nearSeriesNames(matchedData(req).q) });
+  },
+];
+
+// GET /series-covers?al=1,2&mb=3  the covers saved for these series, by
+// AniList id (al) and MangaBaka id (mb), for a browser's search list before
+// it asks AniList (client lib/anilist.ts listCovers). Database only.
+// { covers: { "al:1": url, "mb:3": url } }
+const MOST_IDS = 50;
+const idList = (name: string) =>
+  query(name)
+    .optional()
+    .isString()
+    .matches(/^\d{1,10}(,\d{1,10}){0,49}$/)
+    .customSanitizer((v: string) =>
+      v.split(",").slice(0, MOST_IDS).map(Number),
+    );
+const seriesCovers = [
+  idList("al"),
+  idList("mb"),
+  rejectInvalid,
+  async (req: Request, res: Response) => {
+    const { al = [], mb = [] } = matchedData(req) as {
+      al?: number[];
+      mb?: number[];
+    };
+    res.set("Cache-Control", "public, max-age=3600");
+    res.json({ covers: await savedCoversByIds(al, mb) });
   },
 ];
 
@@ -410,6 +444,33 @@ const editionsIndex = async (_req: Request, res: Response) => {
 // and old pages still ask that way).
 // The page offers the browser several widths and it picks by the slot and
 // the screen (client lib/coverSizes.ts)
+// one edition's cover sent: Open Library's by id, else its fallback.
+// Hardcover's pictures are its readers': one has to be cover shaped (not a
+// photo of the book) and is never sent at its full size. "rejected": a
+// Hardcover picture that's gone or failed that check, nothing sent
+async function sendCover(
+  res: Response,
+  id: number | null,
+  fallback: string | null,
+  width: CoverWidth | null,
+): Promise<"sent" | "none" | "rejected"> {
+  const hardcover = Boolean(!id && fallback && isHardcoverCover(fallback));
+  try {
+    const sent = await sendImage(
+      res,
+      coverSource(id, fallback, width),
+      width ?? (hardcover ? HARDCOVER_PLAIN_WIDTH : null),
+      { mustNotBeBlank: true, mustBeCoverShaped: hardcover },
+    );
+    if (sent) return "sent";
+    return hardcover ? "rejected" : "none";
+  } catch (e) {
+    const gone = /answered (?:403|404|410)/.test((e as Error).message);
+    if (hardcover && gone) return "rejected";
+    throw e;
+  }
+}
+
 const cover = [
   ...isbnParam,
   async (req: Request, res: Response) => {
@@ -443,15 +504,25 @@ const cover = [
       // the image itself, from this site: no chain of redirects for search
       // engines to give up on, and the covers count as this site's in image
       // search. Cloudflare keeps it (a Cache Rule on /api/prices/cover/)
-      const sent = await sendImage(
-        res,
-        coverSource(id, fallback, width),
-        width,
-        { mustNotBeBlank: true },
-      );
+      let sent = await sendCover(res, id, fallback ?? null, width);
+      // a Hardcover picture that's gone or isn't a cover (a photo of the
+      // book): forgotten, and Google asked now instead of "no cover"
+      if (sent === "rejected") {
+        await forgetFallbackCover(isbn, fallback!);
+        const google = await fallbackCover(isbn, {
+          ask: !isCrawler(req.get("user-agent")),
+        }).catch(() => undefined);
+        sent = google ? await sendCover(res, null, google, width) : "none";
+        // not known yet (Google not asked): never kept
+        if (sent !== "sent" && google === undefined) {
+          res.set("Cache-Control", "no-store");
+          sendError(res, 404, "This edition has no cover.");
+          return;
+        }
+      }
       // a blank page for a cover: none, as far as the page is concerned (its
       // stand-in shows). Kept a day, as any "no cover" is
-      if (!sent) {
+      if (sent !== "sent") {
         res.set("Cache-Control", "public, max-age=86400");
         sendError(res, 404, "This edition has no cover.");
       }
@@ -474,22 +545,30 @@ const cover = [
 // no width asked: what it always was, Open Library's medium or the Google
 // cover as saved
 const WIDEST = COVER_WIDTHS.at(-1)!;
+// a Hardcover cover asked for with no width (link previews, old pages):
+// about Open Library's medium, never the original (often 300 KB)
+const HARDCOVER_PLAIN_WIDTH: CoverWidth = 330;
 function coverSource(
   id: number | null,
-  google: string | null | undefined,
+  fallback: string | null | undefined,
   width: CoverWidth | null,
 ) {
-  if (google) return width ? googleCoverAt(google, WIDEST) : google;
+  // Google's image host makes any width; Hardcover's is sent as it is
+  if (fallback)
+    return width && isGoogleCover(fallback)
+      ? googleCoverAt(fallback, WIDEST)
+      : fallback;
   return coverImageUrl(id!, width ? "L" : "M");
 }
 
-// GET /cover/series?name=<the series>&u=<its AniList cover>&w=170  a series'
+// GET /cover/series?name=<the series>&u=<its catalog cover>&w=170  a series'
 // cover, resized. In this order, the first one that can be had:
 //
 //   1. the English one: its first US volume's cover, where the series'
 //      volumes are saved (sources/englishCover.ts)
-//   2. the Japanese one: AniList's cover, `u`. Only AniList's own cover
-//      addresses are fetched (covers.ts anilistSources)
+//   2. the Japanese one: the catalog's cover, `u` (AniList's, MangaUpdates'
+//      or Hardcover's). Only those catalogs' own cover addresses are
+//      fetched (covers.ts catalogSources)
 //
 // `first=japan` swaps the two (New's In Japan side is about the Japanese
 // edition). Either `name` or `u` may be left out; with neither, a 400.
@@ -502,7 +581,7 @@ const seriesCover = async (req: Request, res: Response) => {
   const width = allowedWidth(req.query.w);
   const { u, name, first } = req.query;
   const japanese =
-    width && typeof u === "string" ? anilistSources(u, width) : [];
+    width && typeof u === "string" ? catalogSources(u, width) : [];
   const named = typeof name === "string" && name.length <= SERIES_NAME_MAX;
   if (!width || (!japanese.length && !named)) {
     sendError(res, 400, "That isn't a cover we can resize.");
@@ -557,6 +636,27 @@ const seriesCover = async (req: Request, res: Response) => {
   res.set("Cache-Control", "public, max-age=3600");
   sendError(res, 404, "No cover for this series.");
 };
+// GET /cover/banner?u=<an anime banner>&w=640  the After the anime page's
+// banner, resized. Only AniList's and Kitsu's banner addresses are fetched,
+// and only those the ANIME_BANNERS switch allows (prices/animeBanners.ts).
+// When it can't be fetched from here, the page goes without it (404)
+const animeBanner = async (req: Request, res: Response) => {
+  const width = allowedBannerWidth(req.query.w);
+  const { u } = req.query;
+  if (!width || typeof u !== "string" || !mayShowBanner(u)) {
+    sendError(res, 400, "That isn't a banner we can resize.");
+    return;
+  }
+  try {
+    await sendImage(res, u, width);
+  } catch (e) {
+    if (!/answered 404/.test((e as Error).message))
+      console.error("anime banner failed:", (e as Error).message);
+    res.set("Cache-Control", "public, max-age=3600");
+    sendError(res, 404, "No banner.");
+  }
+};
+
 // one picture to try: where it is, how long it may be kept (30 days unless
 // said), and whether to pass over a store's "no image" picture
 type CoverTry = { url: string; kept?: string; mustBeCoverShaped?: boolean };
@@ -601,8 +701,9 @@ const shelfCardImage = [
             : 0) ||
           (b.volumesOwned ?? 0) - (a.volumesOwned ?? 0),
       )
-      // AniList's own covers only, at their medium size (covers.ts)
-      .flatMap((m) => anilistSources(m.image ?? "", 220).slice(-1))
+      // the catalogs' own covers only, AniList's at its medium size
+      // (covers.ts)
+      .flatMap((m) => catalogSources(m.image ?? "", 220).slice(-1))
       .slice(0, MOST_COVERS);
     const covers = (
       await Promise.all(picked.map((url) => coverBytes(url).catch(() => null)))
@@ -646,7 +747,7 @@ const coverBytes = async (url: string) => (await fetchImage(url)).image;
 async function sendImage(
   res: Response,
   url: string,
-  width: CoverWidth | null = null,
+  width: CoverWidth | BannerWidth | null = null,
   {
     kept = "public, max-age=2592000",
     mustBeCoverShaped = false,
@@ -752,6 +853,7 @@ export default {
   canadaVolume,
   search,
   seriesSearch,
+  seriesCovers,
   volume,
   series,
   highlights,
@@ -761,6 +863,7 @@ export default {
   editionsIndex,
   cover,
   seriesCover,
+  animeBanner,
   shelfCardImage,
   volumeSummary,
   seriesSummary,

@@ -3,7 +3,7 @@ import type { CoverHit } from "../../lib/anilist";
 import clsx from "clsx";
 import { useCoverSearch } from "./useCoverSearch";
 import { coverSrc } from "../../lib/prices";
-import { isVolumeCover } from "../../lib/coverSizes";
+import { isOwnPick, isVolumeCover } from "../../lib/coverSizes";
 
 // The covers to pick from, small enough to sit under the big one; a sideways
 // strip on phones. One strip for all of them: their own books' covers first
@@ -88,7 +88,8 @@ export default function CoverPicker({
     Boolean(value) &&
     !results.some((r) => r.cover === value) &&
     !isVolumeCover(value) &&
-    !/anilist\.co|myanimelist|kitsu/i.test(value);
+    // a cover from a catalog (coverSizes.ts, the one list of them)
+    isOwnPick(value);
   const pickedOwn = ownCovers.find((c) => c.url === value);
   const hasOwn = ownCovers.length > 0;
   const searching = shownStatus === "loading" && shown.length === 0;

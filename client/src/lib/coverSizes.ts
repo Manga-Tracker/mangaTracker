@@ -31,8 +31,15 @@ export const COVER_WIDTHS = [120, 220, 330, 480] as const;
 export type CoverChoice = { url: string; width: number };
 
 const OUR_ROUTE = /^(\/api\/prices\/cover\/\d{13})(?:\?.*)?$/;
-const ANILIST =
-  /^https:\/\/s4\.anilist\.co\/file\/anilistcdn\/media\/manga\/cover\/(?:small|medium|large)\/[\w.-]+$/;
+// a series cover from a catalog the server resizes from (its covers.ts
+// catalogSources): AniList, MangaUpdates or Hardcover
+const CATALOG_COVER = [
+  /^https:\/\/s4\.anilist\.co\/file\/anilistcdn\/media\/manga\/cover\/(?:small|medium|large)\/[\w.-]+$/,
+  /^https:\/\/cdn\.mangaupdates\.com\/image\/(?:thumb\/)?i\d+\.(?:jpe?g|png|gif|webp)$/i,
+  /^https:\/\/assets\.hardcover\.app\/[\w./-]+\.(?:jpe?g|png|webp)$/i,
+];
+const isCatalogCover = (url: string) =>
+  CATALOG_COVER.some((shape) => shape.test(url));
 
 // A volume's own cover, looked up by its ISBN. (Only these can turn out to
 // be a store's "No image available" picture, which the Cover hides)
@@ -41,11 +48,13 @@ export const isVolumeCover = (url: string) => OUR_ROUTE.test(url);
 // Which series the cover is for, when it's a series' cover
 export type ForSeries = { name: string; japanFirst?: boolean };
 
-// A cover picked for the reader from a catalog (AniList, or MyAnimeList and
-// Kitsu from a list import): the Japanese edition's. Any other address is a
+// A cover picked for the reader from a catalog (AniList, MangaUpdates,
+// Hardcover, or MyAnimeList and Kitsu from a list import): the Japanese
+// edition's. Any other address is a
 // link they pasted themselves (the cover picker tells them apart the same
 // way)
-const FROM_A_CATALOG = /anilist\.co|myanimelist|kitsu/i;
+const FROM_A_CATALOG =
+  /anilist\.co|myanimelist|kitsu|mangaupdates\.com|hardcover\.app/i;
 export const isOwnPick = (url: string) =>
   !FROM_A_CATALOG.test(url) && !OUR_ROUTE.test(url);
 
@@ -62,16 +71,16 @@ export function coverChoices(
 ): CoverChoice[] {
   const ours = url?.match(OUR_ROUTE);
   if (ours) return everyWidth(`${ours[1]}?`);
-  const anilist = url && ANILIST.test(url) ? url : null;
+  const catalog = url && isCatalogCover(url) ? url : null;
   if (series && !(url && isOwnPick(url))) {
     const asked = new URLSearchParams({ name: series.name });
-    if (anilist) asked.set("u", anilist);
+    if (catalog) asked.set("u", catalog);
     if (series.japanFirst) asked.set("first", "japan");
     return everyWidth(`/api/prices/cover/series?${asked}&`);
   }
-  if (anilist)
+  if (catalog)
     return everyWidth(
-      `/api/prices/cover/series?u=${encodeURIComponent(anilist)}&`,
+      `/api/prices/cover/series?u=${encodeURIComponent(catalog)}&`,
     );
   return url ? [{ url, width: 0 }] : [];
 }
@@ -81,3 +90,31 @@ export function coverChoices(
 const SLOW_CHOICES = 2;
 export const forSlowConnection = (choices: CoverChoice[]) =>
   choices.slice(0, SLOW_CHOICES);
+
+// An anime's banner (After the anime's top), resized by the server at
+// these widths: the same list as its BANNER_WIDTHS, change both together.
+// Only AniList's and Kitsu's banner addresses (the server's coverHosts.ts
+// ANILIST_BANNER and KITSU_BANNER); none for anything else
+export const BANNER_WIDTHS = [640, 1280] as const;
+const ANIME_BANNER = [
+  /^https:\/\/s4\.anilist\.co\/file\/anilistcdn\/media\/anime\/banner\/[\w.-]+$/,
+  /^https:\/\/media\.kitsu\.(?:app|io)\/anime\/(?:(?:cover_images\/)?\d+\/(?:tiny|small|large|original)|\d+\/cover_image\/(?:(?:tiny|small|large)-)?[0-9a-f]+)\.(?:jpe?g|png|webp)(?:\?\d+)?$/,
+];
+export function bannerChoices(url: string | null | undefined): CoverChoice[] {
+  if (!url || !ANIME_BANNER.some((shape) => shape.test(url))) return [];
+  const address = `/api/prices/cover/banner?u=${encodeURIComponent(url)}&`;
+  return BANNER_WIDTHS.map((width) => ({ url: `${address}w=${width}`, width }));
+}
+
+// A banner's frame follows the picture's own shape, between 4.2:1 and
+// 2.5:1: Kitsu's pictures (about 3.3 to 4.1:1) show whole; AniList's thin
+// 4.75:1 strips are made a little taller, losing a sliver at each side; a
+// 4:3 picture is cut to 2.5:1 from its upper part, where faces are. Before
+// it has loaded, a usual shape holds its room
+export const BANNER_RATIO_BEFORE = 3.8;
+const WIDEST = 4.2;
+const TALLEST = 2.5;
+export function bannerRatio(width: number, height: number) {
+  if (!(width > 0 && height > 0)) return BANNER_RATIO_BEFORE;
+  return Math.min(WIDEST, Math.max(TALLEST, width / height));
+}

@@ -2,6 +2,10 @@
 // plus what's trending this season. Same numbers manga.london shows.
 // https://docs.anilist.co (rate limit 30-90 requests a minute)
 //
+// A series' facts come from AniList first, MangaBaka (mangabaka.ts) when
+// AniList has none or can't be asked; covers from Hardcover first. The order
+// of every source is in ../seriesSources.ts
+//
 // Caches, from slowest to fastest to change:
 //   series_info table  a week per series (getSeriesInfo)
 //   memory             an hour per typed search, 6h for trending, the
@@ -14,15 +18,38 @@ import type { AnimeState, SeriesHit, SeriesInfo } from "../types.js";
 import type { MalListing } from "../../util/shelf/malEntry.js";
 import { baseName, isNovelName, novelName } from "../lightNovel.js";
 import { volumesKey } from "../volumesKey.js";
+import { isAniListBanner } from "../coverHosts.js";
+import { firstKitsuBanner } from "./kitsu.js";
+import { bannerMode } from "../animeBanners.js";
 import priceQueries from "../../models/priceQueries.js";
 import { inBackground } from "../callLog.js";
 import { knownSeriesHits } from "../seriesNames.js";
 import { withShownScore } from "../scores.js";
+import {
+  aniListAlone,
+  firstFacts,
+  firstFound,
+  withCoverAndBlurb,
+  withListCovers,
+  sameSeries,
+} from "../seriesSources.js";
+import {
+  asPickable,
+  hitFacts,
+  isAdultHit,
+  searchMangaBakaAll,
+  mangaBakaSeries,
+  searchMangaBaka,
+  toInfo as mangaBakaInfo,
+} from "./mangabaka.js";
 
 export { slugify };
 
 const URL = "https://graphql.anilist.co";
 const SERIES_FRESH_MS = 7 * 24 * 60 * 60 * 1000;
+// MangaBaka's answer stands in for AniList's (down, busy, or without the
+// series): kept a day, so AniList is asked again soon
+const MANGABAKA_FRESH_MS = 24 * 60 * 60 * 1000;
 const TRENDING_FRESH_MS = 6 * 60 * 60 * 1000;
 const SEARCH_FRESH_MS = 60 * 60 * 1000;
 
@@ -30,7 +57,17 @@ const SEARCH_FRESH_MS = 60 * 60 * 1000;
 // another work a series is tied to: we read its anime adaptations
 type Relation = {
   relationType: string;
-  node: { type: string; status: string | null; episodes: number | null };
+  node: {
+    id?: number;
+    type: string;
+    status: string | null;
+    episodes: number | null;
+    // for the After the anime page's banner: the newest show's picture
+    format?: string | null;
+    // how many AniList readers track it: the best-known season has the most
+    popularity?: number | null;
+    bannerImage?: string | null;
+  };
 };
 
 type Media = {
@@ -271,7 +308,7 @@ const SERIES_QUERY = `
         id siteUrl status volumes averageScore genres synonyms popularity
         tags { name rank isMediaSpoiler }
         countryOfOrigin
-        relations { edges { relationType node { type status episodes } } }
+        relations { edges { relationType node { id type status episodes format popularity bannerImage } } }
         title { english romaji native }
         coverImage { large }
         description(asHtml: false)
@@ -303,7 +340,13 @@ const sameWords = (a: string) =>
 const FAR_MORE_READ = 3;
 export function pickNamed<
   M extends Pick<Media, "title" | "synonyms" | "popularity">,
->(search: string, media: M[]): M | null {
+>(
+  search: string,
+  media: M[],
+  // false: one of its names must be the name searched. MangaBaka's search
+  // is loose, so its first hit for "ORV Light Novel" was another series
+  firstWhenNoneNamed = true,
+): M | null {
   const isName = (name: string | null) =>
     Boolean(name) && sameName(name!) === sameName(search);
   const readers = (m: M) => m.popularity ?? 0;
@@ -335,7 +378,7 @@ export function pickNamed<
     (m) => startsWithIt(m.title.english) || startsWithIt(m.title.romaji),
   );
   if (startsWith.length) return meant(startsWith);
-  return media[0] ?? null;
+  return firstWhenNoneNamed ? (media[0] ?? null) : null;
 }
 
 // who wrote and drew it, in English letters ("Eiichiro Oda"): AniList's staff
@@ -363,12 +406,77 @@ export function animeOf(relations: Media["relations"]): AnimeState | undefined {
     .filter((node) => node.type === "ANIME" && node.status !== "CANCELLED");
   const withStatus = (status: string) =>
     animes.find((anime) => anime.status === status);
+  // AniList's own; askAniList puts Kitsu's in its place when Kitsu has one
+  const banner = bannerOf(animes) ?? null;
+  const state = (
+    state: AnimeState["state"],
+    episodes: number | null = null,
+  ): AnimeState => ({ state, episodes, banner, bannerRule: BANNER_RULE });
   const airing = withStatus("RELEASING");
-  if (airing) return { state: "airing", episodes: airing.episodes ?? null };
-  if (withStatus("FINISHED")) return { state: "ended", episodes: null };
-  if (withStatus("NOT_YET_RELEASED"))
-    return { state: "upcoming", episodes: null };
+  if (airing) return state("airing", airing.episodes ?? null);
+  if (withStatus("FINISHED")) return state("ended");
+  if (withStatus("NOT_YET_RELEASED")) return state("upcoming");
   return { state: "none", episodes: null };
+}
+
+// shows that are a series' seasons, not a film or a special
+// Which of a series' shows a banner is taken from, best first: its TV
+// seasons, then its web series and shorts (often a side story: Chainsaw
+// Biyori beside Chainsaw Man), then films and specials. Within each, the
+// best-known one: the most tracked, usually the first season, whose art
+// readers know and which can't spoil a later arc
+const BANNER_FORMATS = [["TV"], ["ONA", "TV_SHORT"]];
+const formatRank = (anime: Relation["node"]) => {
+  const rank = BANNER_FORMATS.findIndex((formats) =>
+    formats.includes(anime.format ?? ""),
+  );
+  return rank === -1 ? BANNER_FORMATS.length : rank;
+};
+
+// Bumped when the way a banner is picked changes, so saved ones are picked
+// again, a few a minute (lacksBanner)
+export const BANNER_RULE = 4;
+
+// The banner for the After the anime page, from AniList: the first show
+// in that order that has one. Only an address on AniList's banner host, so
+// the image route will fetch it
+function bannerOf(animes: Relation["node"][]): string | undefined {
+  const withBanner = watchable(animes).filter((anime) =>
+    isAniListBanner(anime.bannerImage),
+  );
+  return withBanner[0]?.bannerImage ?? undefined;
+}
+
+// a series' shows that are out, in the order a banner is looked for
+function watchable(animes: Relation["node"][]) {
+  return animes
+    .filter((anime) => anime.status !== "NOT_YET_RELEASED")
+    .sort(
+      (a, b) =>
+        formatRank(a) - formatRank(b) ||
+        (b.popularity ?? 0) - (a.popularity ?? 0),
+    );
+}
+
+// The AniList ids of a series' shows, in the order a banner is looked for,
+// for asking Kitsu when AniList has none
+export function bannerShowIds(relations: Media["relations"]): number[] {
+  const animes = (relations?.edges ?? [])
+    .filter((edge) => edge.relationType === "ADAPTATION")
+    .map((edge) => edge.node)
+    .filter((node) => node.type === "ANIME" && node.status !== "CANCELLED");
+  return watchable(animes)
+    .map((anime) => anime.id)
+    .filter((id): id is number => typeof id === "number");
+}
+
+// AniList's facts, with the shows to ask Kitsu about for a better banner
+// (fillBannerAfterwards): Kitsu is asked once the answer is sent, never
+// while a page waits
+function withBannerShows(info: SeriesInfo, found: Media): SeriesInfo {
+  if (!info.anime || info.anime.state === "none") return info;
+  const showIds = bannerShowIds(found.relations);
+  return { ...info, anime: { ...info.anime, showIds } };
 }
 
 const toInfo = (m: Media): SeriesInfo => ({
@@ -431,10 +539,13 @@ export async function knownSeriesName(name: string): Promise<string> {
 // to the same AniList entry), newest answer first. Database only
 export async function listKnownSeries(): Promise<SeriesInfo[]> {
   const rows = await prisma.$queryRaw<{ info: SeriesInfo }[]>`
-    SELECT DISTINCT ON (info->>'anilistId') info
-    FROM series_info
+    SELECT DISTINCT ON (series) info
+    FROM series_info,
+      -- one id for each series: its AniList id, else its MangaBaka one
+      LATERAL (SELECT COALESCE(info->>'anilistId',
+        'mangabaka:' || (info->>'mangabakaId'), slug) AS series) ids
     WHERE info IS NOT NULL AND info->>'name' IS NOT NULL
-    ORDER BY info->>'anilistId', fetched_at DESC
+    ORDER BY series, fetched_at DESC
   `;
   // with the score each one shows (scores.ts), not AniList's own
   return withShownScore(rows.map((r) => tidy(r.info)));
@@ -458,6 +569,20 @@ export const lacksAuthors = (info: unknown) =>
   info != null && !("authors" in (info as object));
 export const lacksAnime = (info: unknown) =>
   info != null && !("anime" in (info as object));
+// an anime whose banner was picked by an older rule, or never looked for
+// (a null banner with the current rule means looked, none). Not MangaBaka's
+// answers: it has no banners, so asking again would only spend its few
+// searches a minute on the same answer
+export const lacksBanner = (info: unknown) => {
+  const series = info as SeriesInfo | null;
+  const anime = series?.anime;
+  return Boolean(
+    anime &&
+    series.source !== "mangabaka" &&
+    anime.state !== "none" &&
+    anime.bannerRule !== BANNER_RULE,
+  );
+};
 export const lacksOrigin = (info: unknown) =>
   info != null && !("origin" in (info as object));
 export const lacksGenre = (info: unknown) =>
@@ -479,12 +604,16 @@ type SavedInfo = { info: unknown; fetchedAt: Date } | null;
 // whether a saved answer can be used as it is. Not when it's old or
 // incomplete, nor when it's a novel's row saved before novels were looked up
 // as novels (it holds the manga's answer). A row missing its Japanese name,
-// its authors, its anime or its country is asked for again too, a few a
-// minute
+// its authors, its anime, its anime's banner or its country is asked for
+// again too, a few a minute
 // (mayAskForNative)
 function savedAnswerStands(saved: SavedInfo, name: string) {
   if (!saved) return false;
-  const isFresh = Date.now() - saved.fetchedAt.getTime() < SERIES_FRESH_MS;
+  const freshFor =
+    (saved.info as SeriesInfo | null)?.source === "mangabaka"
+      ? MANGABAKA_FRESH_MS
+      : SERIES_FRESH_MS;
+  const isFresh = Date.now() - saved.fetchedAt.getTime() < freshFor;
   if (!isFresh || !isComplete(saved.info)) return false;
   const holdsTheMangasAnswer =
     isNovelName(name) &&
@@ -495,6 +624,7 @@ function savedAnswerStands(saved: SavedInfo, name: string) {
     lacksNativeName(saved.info) ||
     lacksAuthors(saved.info) ||
     lacksAnime(saved.info) ||
+    lacksBanner(saved.info) ||
     lacksOrigin(saved.info) ||
     lacksGenre(saved.info);
   // only counted against the minute's allowance when it would be used
@@ -517,24 +647,193 @@ async function askAniList(name: string): Promise<SeriesInfo | null> {
   });
   const found = pickNamed(search, answer.Page.media);
   if (!found) return null;
-  return novel ? asNovel(toInfo(found)) : toInfo(found);
+  // a novel has no After the anime page: no banner asked for
+  if (novel) return asNovel(toInfo(found));
+  return withBannerShows(toInfo(found), found);
 }
 
+// MangaBaka's answer for a series, picked from its matches the way AniList's
+// are (pickNamed). `before` is what was saved: its anime state stays when
+// MangaBaka only knows there is one (mangabaka.ts toInfo)
+async function askMangaBaka(
+  name: string,
+  before: SeriesInfo | null,
+): Promise<SeriesInfo | null> {
+  const novel = isNovelName(name);
+  const search = novel ? baseName(name) : name;
+  const hits = await searchMangaBaka(search, novel);
+  const picked = pickNamed(search, hits.map(asPickable), false);
+  if (!picked) return null;
+  const info = mangaBakaInfo(
+    await mangaBakaSeries(picked.hit.id),
+    before,
+    search,
+  );
+  return novel ? asNovel(info) : info;
+}
+
+const PICTURES_QUERY = `
+  query ($id: Int) {
+    Media(id: $id) { coverImage { large } description(asHtml: false) }
+  }
+`;
+// AniList's cover and blurb for one of its entries, the last backup
+// (seriesSources.ts)
+async function aniListPictures(id: number) {
+  const { Media: m } = await query<{
+    Media: Pick<Media, "coverImage" | "description"> | null;
+  }>(PICTURES_QUERY, { id });
+  return m
+    ? {
+        coverUrl: m.coverImage?.large ?? null,
+        description: storyOnly(plainText(m.description)) || null,
+      }
+    : null;
+}
+
+// A series' facts, then its cover and blurb, in seriesSources.ts's order.
+// `fill`: the cover and blurb, looked for once the page has its answer
+type Asked = {
+  info: SeriesInfo | null;
+  fill?: () => Promise<SeriesInfo>;
+};
+async function askSeries(
+  name: string,
+  before: SeriesInfo | null,
+  aniListOnly: boolean,
+): Promise<Asked> {
+  const facts = await firstFacts({
+    anilist: () => askAniList(name),
+    mangabaka: async () =>
+      aniListOnly ? null : await askMangaBaka(name, before),
+  });
+  if (!facts || aniListAlone()) return { info: facts };
+  // AniList answered with its cover: its facts, cover and blurb, as before
+  if (!facts.source && facts.coverUrl) return { info: facts };
+  // MangaBaka's facts (AniList down or without it), or AniList's without a
+  // cover: answered at once with what was saved, so no page waits on
+  // MangaUpdates (or an AniList that's down). Each piece is then looked for
+  // from the first source that has it
+  const saved = sameSeries(facts, before) ? before : null;
+  const fromAniList = facts.source
+    ? null
+    : { coverUrl: facts.coverUrl, description: facts.description || null };
+  return {
+    info: {
+      ...facts,
+      coverUrl: saved?.coverUrl || null,
+      description: saved?.description || facts.description || "",
+    },
+    fill: () =>
+      withCoverAndBlurb(
+        { ...facts, coverUrl: null, description: "" },
+        before,
+        async () =>
+          fromAniList ??
+          (facts.anilistId != null ? aniListPictures(facts.anilistId) : null),
+      ),
+  };
+}
+
+// Covers and blurbs being looked for after their page was answered: what's
+// found is written into the saved answer, if it's still the same series
+const coverLooks = new Set<Promise<void>>();
+function fillAfterwards(
+  slug: string,
+  info: SeriesInfo,
+  fill: () => Promise<SeriesInfo>,
+) {
+  const look: Promise<void> = fill()
+    .then(async (filled) => {
+      if (
+        filled.coverUrl === info.coverUrl &&
+        filled.description === info.description
+      )
+        return;
+      const pictures = JSON.stringify({
+        coverUrl: filled.coverUrl,
+        description: filled.description,
+      });
+      await prisma.$executeRaw`
+        UPDATE series_info
+        SET info = info::jsonb || ${pictures}::jsonb
+        WHERE slug = ${slug}
+          AND info->>'anilistId' IS NOT DISTINCT FROM ${info.anilistId == null ? null : String(info.anilistId)}
+          AND info->>'mangabakaId' IS NOT DISTINCT FROM ${info.mangabakaId == null ? null : String(info.mangabakaId)}
+      `;
+    })
+    .catch((e: Error) =>
+      console.error("series cover lookup failed:", e.message),
+    )
+    .finally(() => coverLooks.delete(look));
+  coverLooks.add(look);
+}
+
+// for the tests: every cover still being looked for, done
+// Kitsu's full-size picture of a series' best-known show (sources/kitsu.ts):
+// taller than AniList's thin 1900x400 strip, so more of the art shows. Asked
+// after the answer is sent and saved over AniList's banner when it has one,
+// with AniList's kept beside it (aniListBanner) for the ANIME_BANNERS switch.
+// The page shows AniList's until then. Only when the switch is "on"
+function fillBannerAfterwards(slug: string, info: SeriesInfo) {
+  const anime = info.anime;
+  const showIds = anime && anime.state !== "none" ? anime.showIds : undefined;
+  if (!showIds?.length || info.anilistId == null || bannerMode() !== "on")
+    return;
+  const look: Promise<void> = firstKitsuBanner(showIds)
+    .then(async (kitsu) => {
+      if (!kitsu) return;
+      const picture = JSON.stringify({
+        banner: kitsu,
+        aniListBanner: anime!.banner ?? null,
+      });
+      await prisma.$executeRaw`
+        UPDATE series_info
+        SET info = jsonb_set(info::jsonb, '{anime}', (info::jsonb -> 'anime') || ${picture}::jsonb)
+        WHERE slug = ${slug}
+          AND info->>'anilistId' = ${String(info.anilistId)}
+          AND info -> 'anime' ->> 'state' <> 'none'
+      `;
+    })
+    .catch((e: Error) =>
+      console.error("anime banner lookup failed:", e.message),
+    )
+    .finally(() => coverLooks.delete(look));
+  coverLooks.add(look);
+}
+
+export const coverLooksDone = async () => {
+  await Promise.all([...coverLooks]);
+};
+
 // keeps an answer, "there's none" included
-function saveInfo(slug: string, info: SeriesInfo | null) {
+// `forADay`: kept a day instead of a week (backupWasResting)
+function saveInfo(
+  slug: string,
+  info: SeriesInfo | null,
+  { forADay = false } = {},
+) {
   // Prisma needs DbNull (SQL NULL) rather than a JS null for a Json column
   const value = info ?? Prisma.DbNull;
+  const fetchedAt = forADay
+    ? new Date(Date.now() - SERIES_FRESH_MS + MANGABAKA_FRESH_MS)
+    : new Date();
   return prisma.seriesInfo.upsert({
     where: { slug },
-    create: { slug, info: value, fetchedAt: new Date() },
-    update: { info: value, fetchedAt: new Date() },
+    create: { slug, info: value, fetchedAt },
+    update: { info: value, fetchedAt },
   });
 }
 
 // a series' info with the score it shows (scores.ts). What's saved keeps
 // AniList's own score
-export async function getSeriesInfo(name: string): Promise<SeriesInfo | null> {
-  const info = await savedOrAskedInfo(name);
+// `aniListOnly`: AniList's word alone, as before MangaBaka (a light novel
+// check on every series page: MangaBaka's answer isn't used there)
+export async function getSeriesInfo(
+  name: string,
+  options: { aniListOnly?: boolean } = {},
+): Promise<SeriesInfo | null> {
+  const info = await savedOrAskedInfo(name, options);
   return info ? (await withShownScore([info]))[0]! : null;
 }
 
@@ -561,22 +860,112 @@ export async function savedSeriesInfos(
   return found;
 }
 
-async function savedOrAskedInfo(name: string): Promise<SeriesInfo | null> {
+// The covers saved with series (series_info), by their AniList or MangaBaka
+// id: a browser's search lists use these before asking AniList (client
+// lib/anilist.ts listCovers). Database only. Keys are "al:<id>", "mb:<id>"
+export async function savedCoversByIds(
+  anilistIds: number[],
+  mangabakaIds: number[],
+): Promise<Record<string, string>> {
+  if (!anilistIds.length && !mangabakaIds.length) return {};
+  const rows = await prisma.$queryRaw<
+    { al: string | null; mb: string | null; cover: string }[]
+  >`
+    -- each series' newest saved answer, then only if it has a cover: an
+    -- older answer's cover (another name's, maybe stale) never stands in
+    SELECT al, mb, cover FROM (
+      SELECT DISTINCT ON (series)
+        info->>'anilistId' AS al, info->>'mangabakaId' AS mb,
+        info->>'coverUrl' AS cover
+      FROM series_info,
+        -- the same AniList and MangaBaka number are different series
+        LATERAL (SELECT COALESCE('al:' || (info->>'anilistId'),
+          'mb:' || (info->>'mangabakaId')) AS series) ids
+      WHERE info->>'anilistId' = ANY(${anilistIds.map(String)}::text[])
+        OR info->>'mangabakaId' = ANY(${mangabakaIds.map(String)}::text[])
+      ORDER BY series, fetched_at DESC
+    ) newest
+    WHERE cover IS NOT NULL
+  `;
+  const covers: Record<string, string> = {};
+  for (const row of rows) {
+    if (row.al) covers[`al:${row.al}`] = row.cover;
+    if (row.mb) covers[`mb:${row.mb}`] = row.cover;
+  }
+  return covers;
+}
+
+// MangaBaka couldn't be asked for now (our share of its searches used, or
+// it asked us to slow down): AniList's "none" stood. Kept a day, so a series
+// only MangaBaka knows isn't hidden a week, and AniList isn't asked again
+// on every view
+const backupWasResting = (e: unknown) =>
+  /^MangaBaka/.test((e as Error).message) &&
+  /used up|responded 429/.test((e as Error).message);
+
+// AniList-only answers (savedOrAskedInfo), by slug, for a day: never saved
+// to series_info. Oldest dropped past a few thousand
+const ANILIST_ONLY_MS = 24 * 60 * 60 * 1000;
+const ANILIST_ONLY_MAX = 5000;
+const aniListOnlyAnswers = new Map<
+  string,
+  { info: SeriesInfo | null; at: number }
+>();
+function rememberAniListOnly(slug: string, info: SeriesInfo | null) {
+  aniListOnlyAnswers.delete(slug);
+  aniListOnlyAnswers.set(slug, { info, at: Date.now() });
+  if (aniListOnlyAnswers.size > ANILIST_ONLY_MAX) {
+    const oldest = aniListOnlyAnswers.keys().next().value!;
+    aniListOnlyAnswers.delete(oldest);
+  }
+}
+// undefined: not asked lately
+function aniListOnlyAnswer(slug: string) {
+  const had = aniListOnlyAnswers.get(slug);
+  if (!had || Date.now() - had.at > ANILIST_ONLY_MS) return undefined;
+  return had.info;
+}
+
+async function savedOrAskedInfo(
+  name: string,
+  { aniListOnly = false } = {},
+): Promise<SeriesInfo | null> {
   const slug = slugify(name);
   if (!slug) return null;
   const saved = await prisma.seriesInfo.findUnique({ where: { slug } });
   if (saved && savedAnswerStands(saved, name))
     return saved.info ? tidy(saved.info as SeriesInfo) : null;
+  const remembered = aniListOnly ? aniListOnlyAnswer(slug) : undefined;
+  if (remembered !== undefined) return remembered;
 
   try {
-    const info = await askAniList(name);
+    const { info, fill } = await askSeries(
+      name,
+      (saved?.info as SeriesInfo) ?? null,
+      aniListOnly,
+    );
+    // AniList's word alone (a light novel check from its manga's page) is
+    // a question, never the series' own answer: saving it would put "none"
+    // over what MangaBaka knows of the novel for a week. Remembered here
+    // for a day instead, so manga pages don't ask AniList each time
+    if (aniListOnly) {
+      rememberAniListOnly(slug, info);
+      return info;
+    }
     await saveInfo(slug, info);
+    if (info && fill) fillAfterwards(slug, info, fill);
+    if (info) fillBannerAfterwards(slug, info);
     return info;
   } catch (e) {
     // no match at all is an answer, kept like any other
     const noMatch = /responded 404/.test((e as Error).message);
     if (noMatch) {
-      await saveInfo(slug, null).catch(() => {});
+      if (aniListOnly) rememberAniListOnly(slug, null);
+      else await saveInfo(slug, null).catch(() => {});
+      return null;
+    }
+    if (backupWasResting(e) && !saved?.info && !aniListOnly) {
+      await saveInfo(slug, null, { forADay: true }).catch(() => {});
       return null;
     }
     // a stale answer beats none if AniList is down or rate limiting us
@@ -655,20 +1044,148 @@ const searchCache = new Map<string, { at: number; items: SeriesHit[] }>();
 // series matching what someone typed (the home page typeahead). `popular`:
 // the most read first, not the closest names: a typo's retry by one of its
 // words ("one" for "one peice") wants One Piece, not a series called "One"
+// AniList's answer, even an empty one: MangaBaka only when AniList can't be
+// asked. Its loose matches would beat that typo retry with junk, and each
+// keystroke would spend searches a series page may need
 export async function searchSeries(
   q: string,
   popular = false,
 ): Promise<SeriesHit[]> {
   try {
-    return withKnownNovels(await searchAniList(q, popular));
+    const found = await firstFound<SeriesHit[]>(
+      {
+        anilist: () => searchAniList(q, popular),
+        mangabaka: () => searchMangaBakaHits(q, popular),
+      },
+      () => true,
+    );
+    return withKnownNovels(found ?? []);
   } catch (e) {
-    // AniList has asked us to wait, or didn't answer: the series the site
-    // already knows, so a search for one of them still finds it
-    // (seriesNames.ts). Nothing known by that name: the failure as it was
+    // neither could answer: the series the site already knows, so a search
+    // for one of them still finds it (seriesNames.ts). Nothing known by that
+    // name: the failure as it was
     const known = await knownSeriesHits(q).catch(() => []);
     if (known.length) return known;
     throw e;
   }
+}
+
+// what someone typed, without a closing "light novel": no catalog searches
+// on it, and novels lead
+const searchedFor = (q: string) => {
+  const asked = q.replace(/\s*\b(light\s*novels?|ln)\s*$/i, "").trim();
+  return {
+    asked: asked || q,
+    novelsFirst: asked !== q.trim() && asked.length > 0,
+  };
+};
+
+// MangaBaka's matches as search hits: manga with an official English name,
+// each novel under its manga (withNovels). No covers of its own (its licence,
+// mangabaka.ts): saved ones, else AniList's (seriesSources.ts withListCovers)
+async function searchMangaBakaHits(
+  q: string,
+  popular: boolean,
+): Promise<SeriesHit[]> {
+  const key = `mangabaka:${popular ? "popular:" : ""}${q.trim().toLowerCase()}`;
+  const cached = searchCache.get(key);
+  if (cached && Date.now() - cached.at < SEARCH_FRESH_MS) return cached.items;
+  const { asked, novelsFirst } = searchedFor(q);
+  const found = await searchMangaBakaAll(asked, {
+    limit: 50,
+    popular,
+    typing: true,
+  });
+  const listed = found
+    // not adult ones, as the site's other searches
+    .filter((hit) => !isAdultHit(hit))
+    .map(hitFacts)
+    .filter((f) => f.name && (f.comic || f.novel))
+    .map((f) => ({ f, name: f.novel ? novelName(f.name!) : f.name! }));
+  const manga = listed.filter((x) => !x.f.novel);
+  const novels = listed.filter((x) => x.f.novel);
+  const ordered = novelsFirst
+    ? withNovels(novels, manga)
+    : withNovels(manga, novels);
+  const hits = ordered.map(({ f, name }) => ({
+    anilistId: f.anilistId,
+    name,
+    slug: slugify(name),
+    ...(f.novel ? { lightNovel: true as const } : {}),
+    year: f.year,
+    score: f.score,
+    volumes: f.volumes,
+    status: f.status,
+    coverUrl: null as string | null,
+    thumbUrl: null as string | null,
+  }));
+  const items = await withShownScore(
+    await withListCovers(hits, {
+      saved: savedListCovers,
+      anilist: aniListListCovers,
+    }),
+  );
+  searchCache.set(key, { at: Date.now(), items });
+  if (searchCache.size > 1000)
+    searchCache.delete(searchCache.keys().next().value!);
+  return items;
+}
+
+type Listed = { name: string; anilistId: number | null };
+
+// the covers saved with these series (series_info), when what's saved is
+// the same entry. Database only
+async function savedListCovers<T extends Listed>(missing: T[]) {
+  const saved = await savedSeriesInfos(missing.map((i) => i.name));
+  const found = new Map<
+    T,
+    { coverUrl: string | null; thumbUrl: string | null }
+  >();
+  for (const item of missing) {
+    const info = saved.get(item.name);
+    const same =
+      info?.anilistId == null ||
+      item.anilistId == null ||
+      info.anilistId === item.anilistId;
+    // the dropdown's small picture is the same cover (it reads thumbUrl)
+    if (info?.coverUrl && same)
+      found.set(item, { coverUrl: info.coverUrl, thumbUrl: info.coverUrl });
+  }
+  return found;
+}
+
+const COVERS_QUERY = `
+  query ($ids: [Int]) {
+    Page(perPage: 50) {
+      media(id_in: $ids, type: MANGA) { id coverImage { large medium } }
+    }
+  }
+`;
+// AniList's covers for a whole list, in one request: the last backup
+async function aniListListCovers<T extends Listed>(missing: T[]) {
+  const found = new Map<
+    T,
+    { coverUrl: string | null; thumbUrl: string | null }
+  >();
+  const ids = [
+    ...new Set(
+      missing.flatMap((i) => (i.anilistId == null ? [] : [i.anilistId])),
+    ),
+  ].slice(0, 50);
+  if (!ids.length) return found;
+  const data = await query<{
+    Page: { media: Pick<Media, "id" | "coverImage">[] };
+  }>(COVERS_QUERY, { ids });
+  const byId = new Map(data.Page.media.map((m) => [m.id, m.coverImage]));
+  for (const item of missing) {
+    const cover = item.anilistId == null ? null : byId.get(item.anilistId);
+    if (cover?.large || cover?.medium)
+      found.set(item, {
+        coverUrl: cover.large ?? cover.medium ?? null,
+        thumbUrl: cover.medium ?? null,
+      });
+  }
+  return found;
 }
 
 // a novel AniList doesn't list (Solo Leveling's, like many Korean web novels)
@@ -722,13 +1239,11 @@ async function searchAniList(
   const hit = searchCache.get(key);
   if (hit && Date.now() - hit.at < SEARCH_FRESH_MS) return hit.items;
 
-  // AniList doesn't search on "light novel": it's taken off, and novels lead
-  const asked = q.replace(/\s*\b(light\s*novels?|ln)\s*$/i, "").trim();
-  const novelsFirst = asked !== q.trim() && asked.length > 0;
+  const { asked, novelsFirst } = searchedFor(q);
   const data = await query<Record<"manga" | "novel", { media: Media[] }>>(
     SEARCH_QUERY,
     {
-      search: asked || q,
+      search: asked,
       ...(popular ? { sort: ["POPULARITY_DESC"] } : {}),
     },
   );

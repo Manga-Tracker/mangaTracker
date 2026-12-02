@@ -8,7 +8,7 @@ import { usePageMeta } from "../../lib/seo";
 import { acknowledgementsStyles as styles } from "../Acknowledgements/styles";
 
 // the day this page last changed in what it says
-const UPDATED = "November 30, 2026";
+const UPDATED = "December 2, 2026";
 
 type Entry = { name: string; body: string };
 
@@ -127,10 +127,6 @@ const OTHERS: Entry[] = [
   {
     name: "Stores, when you follow a link",
     body: "Amazon, eBay, Books-A-Million and the others see your visit like any visit, and an affiliate link tells them it came from here. What you do there is under their privacy policy.",
-  },
-  {
-    name: "Cover images",
-    body: "Some covers load straight from MangaDex, AniList, Open Library and Google Books, which see the request.",
   },
   {
     name: "Imports",

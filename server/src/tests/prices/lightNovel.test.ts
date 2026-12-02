@@ -413,21 +413,25 @@ test("a series' anime, read from what AniList ties to it", async () => {
       tie("ALTERNATIVE", "MANGA", "FINISHED"),
       tie("ADAPTATION", "ANIME", "RELEASING", 12),
     ),
-  ).toEqual({ state: "airing", episodes: 12 });
+  ).toEqual({ state: "airing", episodes: 12, banner: null, bannerRule: 4 });
   // a new season airing beside finished ones is still airing
   expect(
     of(
       tie("ADAPTATION", "ANIME", "FINISHED", 24),
       tie("ADAPTATION", "ANIME", "RELEASING"),
     ),
-  ).toEqual({ state: "airing", episodes: null });
+  ).toEqual({ state: "airing", episodes: null, banner: null, bannerRule: 4 });
   expect(of(tie("ADAPTATION", "ANIME", "FINISHED", 24))).toEqual({
     state: "ended",
     episodes: null,
+    banner: null,
+    bannerRule: 4,
   });
   expect(of(tie("ADAPTATION", "ANIME", "NOT_YET_RELEASED"))).toEqual({
     state: "upcoming",
     episodes: null,
+    banner: null,
+    bannerRule: 4,
   });
   // no anime: a spin-off manga, a cancelled anime, an anime it's only a side story of
   expect(
@@ -440,4 +444,114 @@ test("a series' anime, read from what AniList ties to it", async () => {
   expect(of()).toEqual({ state: "none", episodes: null });
   // the relations weren't asked for: nothing is claimed
   expect(animeOf(undefined)).toBeUndefined();
+});
+
+test("a series' anime banner: its best-known season's", async () => {
+  const { animeOf } = await import("../../prices/sources/anilist.js");
+  const BANNERS = "https://s4.anilist.co/file/anilistcdn/media/anime/banner/";
+  const show = (
+    format: string,
+    popularity: number,
+    banner: string | null,
+    status = "FINISHED",
+  ) => ({
+    relationType: "ADAPTATION",
+    node: {
+      type: "ANIME",
+      status,
+      episodes: null,
+      format,
+      popularity,
+      bannerImage: banner && BANNERS + banner,
+    },
+  });
+  const bannerOf = (...edges: ReturnType<typeof show>[]) =>
+    animeOf({ edges })?.banner;
+
+  // Jujutsu Kaisen: the first season is the most tracked, not the newest
+  expect(
+    bannerOf(
+      show("TV", 900_000, "1.jpg"),
+      show("TV", 200_000, "3.jpg"),
+      show("TV", 600_000, "2.jpg"),
+      show("MOVIE", 300_000, "film.jpg"),
+    ),
+  ).toBe(BANNERS + "1.jpg");
+  // Chainsaw Man: a web short beside the season never wins, however new
+  expect(
+    bannerOf(show("ONA", 50_000, "biyori.jpg"), show("TV", 800_000, "1.jpg")),
+  ).toBe(BANNERS + "1.jpg");
+  // the best-known season has none: the next that has one
+  expect(bannerOf(show("TV", 900_000, null), show("TV", 100, "2.jpg"))).toBe(
+    BANNERS + "2.jpg",
+  );
+  // no TV season with one: a web series, before a film
+  expect(
+    bannerOf(show("MOVIE", 900_000, "film.jpg"), show("ONA", 10, "web.jpg")),
+  ).toBe(BANNERS + "web.jpg");
+  // only a film has one: the film's
+  expect(bannerOf(show("MOVIE", 1, "film.jpg"))).toBe(BANNERS + "film.jpg");
+  // one not out yet isn't what was watched
+  expect(
+    bannerOf(
+      show("TV", 10, "1.jpg"),
+      show("TV", 900_000, "next.jpg", "NOT_YET_RELEASED"),
+    ),
+  ).toBe(BANNERS + "1.jpg");
+  // an address off AniList's banner host is never kept
+  const offHost = show("TV", 1, null);
+  offHost.node.bannerImage = "https://evil.example/x.jpg";
+  expect(animeOf({ edges: [offHost] })).toEqual({
+    state: "ended",
+    episodes: null,
+    banner: null,
+    bannerRule: 4,
+  });
+  // none on AniList: null, looked for (Kitsu is asked next)
+  expect(animeOf({ edges: [show("TV", 1, null)] })?.banner).toBeNull();
+});
+
+test("Kitsu is asked about the shows in banner order", async () => {
+  const { bannerShowIds, lacksBanner, BANNER_RULE } =
+    await import("../../prices/sources/anilist.js");
+  const show = (
+    id: number,
+    format: string,
+    popularity: number,
+    status = "FINISHED",
+  ) => ({
+    relationType: "ADAPTATION",
+    node: { id, type: "ANIME", status, episodes: null, format, popularity },
+  });
+  expect(
+    bannerShowIds({
+      edges: [
+        show(1, "TV", 500),
+        show(2, "MOVIE", 9000),
+        show(3, "TV", 800),
+        show(6, "ONA", 9000),
+        show(4, "TV", 9000, "NOT_YET_RELEASED"),
+        show(5, "TV", 9000, "CANCELLED"),
+      ],
+    }),
+  ).toEqual([3, 1, 6, 2]);
+
+  // a row saved before banners were looked for, or picked by an older rule,
+  // is asked again; one picked by this rule (a banner, or null for none) and
+  // one with no anime aren't
+  const anime = (extra: object) => ({
+    anime: { state: "ended", episodes: null, ...extra },
+  });
+  expect(lacksBanner(anime({}))).toBe(true);
+  expect(lacksBanner(anime({ banner: "https://x" }))).toBe(true);
+  expect(lacksBanner(anime({ banner: null, bannerRule: BANNER_RULE }))).toBe(
+    false,
+  );
+  expect(
+    lacksBanner(anime({ banner: "https://x", bannerRule: BANNER_RULE })),
+  ).toBe(false);
+  expect(lacksBanner({ anime: { state: "none", episodes: null } })).toBe(false);
+  expect(lacksBanner({})).toBe(false);
+  // MangaBaka's answers have no banners to look for
+  expect(lacksBanner({ source: "mangabaka", ...anime({}) })).toBe(false);
 });

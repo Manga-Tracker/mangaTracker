@@ -47,6 +47,9 @@ const REMEMBER_MS = 10 * 60 * 1000;
 const REMEMBER_MAX = 5_000;
 const remembered = new Map<string, { isbn: string | null; at: number }>();
 
+// for the tests
+export const forgetEnglishCoverIsbns = () => remembered.clear();
+
 export async function englishCoverIsbn(name: string): Promise<string | null> {
   const key = volumesKey(name);
   const hit = remembered.get(key);

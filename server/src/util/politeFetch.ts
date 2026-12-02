@@ -8,6 +8,12 @@ const GAP_MS: Record<string, number> = {
   // under 4 a second
   "api.mangadex.org": 300,
   "api.mangaupdates.com": 1100,
+  // 180 a minute (its searches have their own limit: sources/mangabaka.ts)
+  "api.mangabaka.org": 350,
+  // 60 a minute (sources/hardcover.ts)
+  "api.hardcover.app": 1000,
+  // a banner's backup source (sources/kitsu.ts), asked rarely
+  "kitsu.io": 1000,
   // a backup source, asked rarely: one at a time, a second apart
   "en.wikipedia.org": 1000,
 };
