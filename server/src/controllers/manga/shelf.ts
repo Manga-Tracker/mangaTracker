@@ -393,12 +393,21 @@ export const setSeen = [
   rejectInvalid,
   async (req: Request, res: Response) => {
     const { kind, number, hiddenVolumes, hiddenBooks } = matchedData(req);
+    // the series shown again from an app too old to know books by their key
+    // (nothing seen, no volume hidden, no books said): its hidden books go
+    // too, or a book hidden on the web would stay hidden after it
+    const shownAgainByOldApp =
+      kind === "volume" &&
+      number == null &&
+      Array.isArray(hiddenVolumes) &&
+      hiddenVolumes.length === 0 &&
+      hiddenBooks === undefined;
     await mangaQueries.setSeen(
       res.locals.manga.id,
       kind,
       number ?? null,
       kind === "volume" ? hiddenVolumes : undefined,
-      kind === "volume" ? hiddenBooks : undefined,
+      kind === "volume" ? (shownAgainByOldApp ? [] : hiddenBooks) : undefined,
     );
     res.sendStatus(204);
   },

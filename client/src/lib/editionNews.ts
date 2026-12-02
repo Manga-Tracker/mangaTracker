@@ -23,6 +23,18 @@ export function todayOf(now = new Date()) {
   return `${now.getFullYear()}-${two(now.getMonth() + 1)}-${two(now.getDate())}`;
 }
 
+// still to come on `today`: a day after it, or a month that hasn't begun
+// ("2027-03"), as the server reads it (util/shelf/editionPlace.ts
+// comesAfter), so the bar and the email agree
+const MONTH = /^\d{4}-\d{2}$/;
+function stillComing(published: string | null | undefined, today: string) {
+  const day = fullDayOf(published);
+  if (day) return day > today;
+  return (
+    published != null && MONTH.test(published) && published > today.slice(0, 7)
+  );
+}
+
 // The news the series' page has for someone collecting an edition: their
 // next book is just out, or has a day it comes out. As for single volumes
 // (pages/Details/releaseNews.ts), it's news only for someone caught up:
@@ -53,9 +65,7 @@ export function editionRelease(
   // out: news only when it's the newest out. With another after it that
   // isn't known to be still coming, they're further behind than one book
   const after = books[furthest + 2];
-  const afterDay = fullDayOf(after?.published);
-  const afterIsComing = afterDay != null && afterDay > today;
-  if (after && !afterIsComing) return null;
+  if (after && !stillComing(after.published, today)) return null;
   return { book: next, isOut: true, day };
 }
 
@@ -219,9 +229,19 @@ export function forEdition(
       (next.lastVolume != null &&
         (m.hiddenVolumes ?? []).includes(next.lastVolume));
   const judged = next.bookKey != null || next.lastVolume != null;
+  // on the list, counted in what they'd buy: "within 2" is two books to get,
+  // as the card counts them, never the single volumes they hold (Definitive
+  // 5 is one book, not 24 volumes behind vol. 36). A server too old to send
+  // the setting keeps its answer in volumes
+  const toGetCount = ownCount + after.length;
+  const listed =
+    found.volumesWithin === undefined
+      ? found.volumeListed
+      : found.volumesWithin == null || toGetCount <= found.volumesWithin;
   return {
     ...found,
-    hasNewVolume: judged ? found.volumeListed && !hidden : found.hasNewVolume,
+    volumeListed: judged ? listed : found.volumeListed,
+    hasNewVolume: judged ? listed && !hidden : found.hasNewVolume,
     editionBooks: {
       label: next.label,
       next: next.number,
@@ -230,7 +250,7 @@ export function forEdition(
       single: next.single,
       lastVolume: next.lastVolume,
       bookKey: next.bookKey,
-      behind: ownCount + after.length,
+      behind: toGetCount,
       isbn13: next.isbn13,
       title: next.title,
       toGet: all.map(({ number, isbn13, title, name }) => ({

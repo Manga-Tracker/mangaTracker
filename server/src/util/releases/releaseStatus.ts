@@ -86,6 +86,10 @@ export type ReleaseStatus = {
   hasNewJapaneseVolume: boolean;
   // on the New tab but for "Hide": listed and not new means they've hidden it
   volumeListed: boolean;
+  // their "within" for volumes (Settings), null for "next": someone who
+  // collects an edition is counted in its books instead (client lib/
+  // editionNews.ts forEdition), since a book of three is three volumes
+  volumesWithin: number | null;
   chapterListed: boolean;
   japanListed: boolean;
   // the panel on the details page: they're on the volume right before the newest
@@ -427,6 +431,7 @@ export function getReleaseStatus(
     hasNewJapaneseVolume:
       japanListed && latestJapaneseVolume! > (seenJapanVolume ?? 0),
     volumeListed,
+    volumesWithin: volumes.mode === "within" ? volumes.within : null,
     chapterListed,
     japanListed,
     outVolumes,

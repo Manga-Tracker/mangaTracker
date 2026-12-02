@@ -159,6 +159,9 @@ export type ReleaseStatus = {
   hasNewJapaneseVolume: boolean;
   // on the New tab but for "Hide": listed and not new means they've hidden it
   volumeListed: boolean;
+  // their "within" for volumes (Settings), null for "next"; missing from a
+  // server older than it. An edition is counted in books (editionNews.ts)
+  volumesWithin?: number | null;
   chapterListed: boolean;
   japanListed: boolean;
   // the panel on the details page: they're on the volume right before the newest

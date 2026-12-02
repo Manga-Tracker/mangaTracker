@@ -15,6 +15,11 @@ import type { Manga } from "../../lib/types";
 type Place = Manga["editionPlace"];
 type Held = { key: string; place: Place };
 
+// how many times one state is asked for before giving up (a change that
+// can't be sent, offline), and the wait before asking again
+const MOST_ASKS = 3;
+const ASK_AGAIN_AFTER_MS = 1500;
+
 // what the place is worked out from: which series, what they own, how far
 // they've read, and whether that counts (they track by the volume: the
 // series' setting and Track by, server controllers/manga/shelf.ts
@@ -47,24 +52,31 @@ export function useEditionPlace(
   }
 
   // what they own or have read has changed since: asked for again. An
-  // answer for another state than this one (a change waiting to be sent,
-  // offline) is kept but never given
+  // answer for another state than this one is kept but never given, and
+  // asked for again shortly: a tick still being saved when the server
+  // answered (a slide sends its saves one at a time)
   const id = manga?.id;
   const stale = key != null && held?.key !== key;
+  const [missed, setMissed] = useState<{ key: string; count: number }>();
+  const misses = missed && missed.key === key ? missed.count : 0;
   useEffect(() => {
-    if (!stale || id == null) return;
+    if (!stale || id == null || key == null || misses >= MOST_ASKS) return;
     const controller = new AbortController();
-    getJson<{ manga?: Manga }>(`/api/manga/${id}`, controller.signal)
-      .then((data) => {
-        if (controller.signal.aborted || !data?.manga) return;
-        setHeld({
-          key: placeKeyOf(data.manga, trackBy),
-          place: data.manga.editionPlace ?? null,
-        });
-      })
-      .catch(() => {});
-    return () => controller.abort();
-  }, [stale, key, id, trackBy]);
+    const ask = () =>
+      getJson<{ manga?: Manga }>(`/api/manga/${id}`, controller.signal)
+        .then((data) => {
+          if (controller.signal.aborted || !data?.manga) return;
+          const answered = placeKeyOf(data.manga, trackBy);
+          setHeld({ key: answered, place: data.manga.editionPlace ?? null });
+          if (answered !== key) setMissed({ key, count: misses + 1 });
+        })
+        .catch(() => {});
+    const timer = setTimeout(ask, misses ? ASK_AGAIN_AFTER_MS : 0);
+    return () => {
+      clearTimeout(timer);
+      controller.abort();
+    };
+  }, [stale, key, id, trackBy, misses]);
 
   return held && held.key === key ? held.place : undefined;
 }

@@ -503,4 +503,24 @@ test("a hidden edition book is saved as that book, and nothing else is taken", a
     .expect(204);
   const after = await agent.get(`/api/manga/${m.id}`).expect(200);
   expect(after.body.manga.hiddenBooks).toEqual([]);
+  // an app too old to know books shows the series again without them:
+  // they go too. A volume hidden from it keeps them
+  const hideBook = () =>
+    agent
+      .patch(`/api/manga/${m.id}/seen`)
+      .send({ kind: "volume", number: null, hiddenBooks: ["vizbig:5"] })
+      .expect(204);
+  const booksNow = async () =>
+    (await agent.get(`/api/manga/${m.id}`).expect(200)).body.manga.hiddenBooks;
+  await hideBook();
+  await agent
+    .patch(`/api/manga/${m.id}/seen`)
+    .send({ kind: "volume", number: 37, hiddenVolumes: [37] })
+    .expect(204);
+  expect(await booksNow()).toEqual(["vizbig:5"]);
+  await agent
+    .patch(`/api/manga/${m.id}/seen`)
+    .send({ kind: "volume", number: null, hiddenVolumes: [] })
+    .expect(204);
+  expect(await booksNow()).toEqual([]);
 });

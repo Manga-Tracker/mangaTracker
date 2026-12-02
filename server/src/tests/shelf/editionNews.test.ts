@@ -42,6 +42,28 @@ test("a card says the next book, and how many books to get", () => {
   expect(cardFor(place(null, 0, 12))).toBeNull();
 });
 
+test("a reader's within counts the books to get, never single volumes", () => {
+  // Definitive 5 out, one book to get; the check, counting single volumes,
+  // put them 24 behind vol. 36 and left it off the list
+  const farInVolumes = { ...found, volumeListed: false, hasNewVolume: false };
+  const read = (behind: number, within: number | null | undefined) =>
+    forEdition(
+      { editionPlace: place(5, behind, 4) },
+      { ...farInVolumes, volumesWithin: within },
+    );
+  // within 1: the one book is news
+  expect(read(1, 1)).toMatchObject({ volumeListed: true, hasNewVolume: true });
+  // three books to get, within 2: held back, as a single volume reader is
+  expect(read(3, 2)).toMatchObject({
+    volumeListed: false,
+    hasNewVolume: false,
+  });
+  // "next": listed however far behind
+  expect(read(3, null)?.hasNewVolume).toBe(true);
+  // a server too old to send it: its answer stands
+  expect(read(1, undefined)?.hasNewVolume).toBe(false);
+});
+
 test("someone with every book of their edition has no volume news", () => {
   const all = forEdition({ editionPlace: place(null, 0, 12) }, found);
   expect(all?.hasNewVolume).toBe(false);
@@ -156,6 +178,16 @@ test("an edition's next book is news when it's just out, or has a day", async ()
   // none of the edition yet, and all of it
   expect(editionRelease(line, [], null, today)).toBeNull();
   expect(editionRelease(line, upTo(12), null, today)).toBeNull();
+
+  // the book after next dated with a month still to come ("2027-01"): still
+  // coming, as the server reads it, so the newest out is news; a month
+  // already begun is not
+  const byMonth = (after: string) =>
+    lineOf(["2020-01-07", "2020-04-07", "2026-11-10", after]);
+  expect(
+    editionRelease(byMonth("2027-01"), upTo(6), null, today),
+  ).toMatchObject({ isOut: true, book: { number: 3 } });
+  expect(editionRelease(byMonth("2026-11"), upTo(6), null, today)).toBeNull();
 
   // a year alone is never said
   const vague = lineOf(["2020-01-07", "2020-04-07", "2026", null]);
