@@ -60,8 +60,7 @@ const QUESTIONS = [
           cover="13"
           news="Vol. 13 next"
           behind="2 volumes to get"
-          yours="You own up to vol. 12"
-          label="A New card: Vol. 13 next, 2 volumes to get, you own up to vol. 12"
+          label="A New card: Vol. 13 next, 2 volumes to get"
         />
       </>
     ),

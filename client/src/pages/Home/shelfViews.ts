@@ -31,7 +31,11 @@ export type CardNews = {
   text: string;
   // the same, cut short for a phone's row ("Def. 3 next"), when it's long
   short?: string;
+  // where they are ("You own vols. 1–20")
   yours?: string;
+  // the line under the news on the card itself (cardLineOf): null keeps
+  // its slot empty, so a row of cards lines up
+  onCard?: string | null;
   // "2 volumes behind", when they are: the card says it under the text,
   // and goes grey
   behind?: string;
@@ -366,6 +370,17 @@ function chapterYours(m: Manga, found: ReleaseStatus | null | undefined) {
   if (!place) return undefined;
   return rows[0]?.mine ? `${place} · next is on your shelf` : place;
 }
+
+// The line under a card's news: where they are. A card whose tap opens its
+// list leaves it to the list, which says it ("On your shelf · You own vols.
+// 1–20"), so the card says only what's next. Every other card keeps it, and
+// on Chapters a reader's place always stays on the card
+export const cardLineOf = (
+  news: CardNews,
+  kind: ReleaseKind,
+  opensList: boolean,
+): string | null =>
+  kind === "chapters" || !opensList ? (news.yours ?? null) : null;
 
 export function newsFor(
   m: Manga,

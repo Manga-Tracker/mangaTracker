@@ -13,7 +13,8 @@ type Props = {
   // "2 volumes behind"
   behind?: string;
   // "You own up to vol. 12"
-  yours: string;
+  // where they are; a card that opens its list leaves it to the list
+  yours?: string;
   // the line a tapped chapter card opens with
   opens?: string;
   // for screen readers: the whole card in words
@@ -38,7 +39,7 @@ export default function CardSketch({
             {news}
             {behind && <span className={styles.sketchBehind}> · {behind}</span>}
           </span>
-          <span className={styles.sketchYours}>{yours}</span>
+          {yours && <span className={styles.sketchYours}>{yours}</span>}
         </span>
         <span className={styles.picHide}>Hide</span>
       </span>

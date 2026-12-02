@@ -25,8 +25,11 @@ export type CardNews = {
   // cut short for a phone's row and a compact row ("Def. 3 next"); the
   // whole of it stays for screen readers and hover
   short?: string;
-  // where they've got to, right under it
+  // where they've got to: said in the card's list, not on the card
   yours?: string;
+  // the line under it on the card: where they are, unless the card's list
+  // says it (null keeps its slot; pages/Home/shelfViews.ts cardLineOf)
+  onCard?: string | null;
   // "2 volumes behind", when they are: said under it, and the card goes
   // grey (a step through a backlog, not the newest volume)
   behind?: string;
@@ -318,9 +321,14 @@ export default function MangaCard({
             )}
           </p>
         )}
-        {news && (
-          <p className="min-h-[1.3em] text-[0.82rem] leading-[1.3] text-ink-soft">
-            {news.yours && <KeepRanges text={news.yours} />}
+        {/* where they are, unless the card's list says it (shelfViews.ts
+            cardLineOf). An empty one keeps its slot on a laptop so a row of
+            cards lines up; a phone's row closes up instead */}
+        {news && news.onCard !== undefined && (
+          <p
+            className={`min-h-[1.3em] text-[0.82rem] leading-[1.3] text-ink-soft${news.onCard ? "" : " upto-720:hidden"}`}
+          >
+            {news.onCard && <KeepRanges text={news.onCard} />}
           </p>
         )}
         {/* the New tab's cards all match: only what's out and where they are */}

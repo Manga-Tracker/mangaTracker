@@ -4,6 +4,7 @@ import {
   isHiddenAs,
   hideOf,
   newestOf,
+  cardLineOf,
   newsFor,
   opensAList,
   shelfCounts,
@@ -209,6 +210,13 @@ test("a New card says what's next and where they are, apart", () => {
     behind: undefined,
     yours: "You own up to vol. 4",
   });
+  // on the card itself: kept unless the card's list says it
+  const news = newsFor(m, newest, "volumes");
+  expect(cardLineOf(news, "volumes", false)).toBe("You own up to vol. 4");
+  expect(cardLineOf(news, "volumes", true)).toBeNull();
+  expect(cardLineOf(newsFor(m, newest, "japan"), "japan", false)).toBe(
+    "You own up to vol. 4",
+  );
   const behind = found({
     nextVolume: 5,
     latestVolume: 7,
@@ -229,6 +237,10 @@ test("a New card says what's next and where they are, apart", () => {
     behind: undefined,
     yours: "Ch. 30",
   });
+  // a chapter reader's place stays on the card, list or not
+  expect(cardLineOf(newsFor(m, chapter, "chapters"), "chapters", true)).toBe(
+    "Ch. 30",
+  );
   const chaptersBehind = found({
     nextChapter: 31,
     latestChapter: 34,

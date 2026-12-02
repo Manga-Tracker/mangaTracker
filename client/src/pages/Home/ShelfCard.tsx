@@ -6,7 +6,12 @@ import { useNextFor } from "../../lib/prefs";
 import { withGapFirst } from "../../lib/releaseMath";
 import { nextCoverOf } from "../../lib/editionNews";
 import { buyLinkFor, detailsSearchFor } from "./newTabLinks";
-import { newsFor, opensAList, type ReleaseKind } from "./shelfViews";
+import {
+  cardLineOf,
+  newsFor,
+  opensAList,
+  type ReleaseKind,
+} from "./shelfViews";
 import { homeStyles as styles } from "./styles";
 
 type Props = {
@@ -55,12 +60,18 @@ export default function ShelfCard({
   const hideLabel = viewingHidden ? "Unhide" : "Hide";
   // what the card says is next: their first gap, for a reader who chose that
   const shown = withGapFirst(found, useNextFor());
+  const news = showingNew ? newsFor(manga, shown, releaseKind) : undefined;
 
   return (
     <div className={wrapperClass}>
       <MangaCard
         currentManga={manga}
-        news={showingNew ? newsFor(manga, shown, releaseKind) : undefined}
+        news={
+          news && {
+            ...news,
+            onCard: cardLineOf(news, releaseKind, opensList),
+          }
+        }
         linkTo={showingNew ? buyLinkFor(shown, releaseKind) : undefined}
         onOpen={opensList ? onOpenReleases : undefined}
         japanFirst={showingNew && releaseKind === "japan"}
