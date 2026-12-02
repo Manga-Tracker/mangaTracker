@@ -79,6 +79,30 @@ function pastTheirEdition(place: Place, found: ReleaseStatus): ToBuy[] {
   return pastTheEdition([...byVolume.values()], place.others ?? []);
 }
 
+// one thing to get, as the card and its list name it: a book of their
+// edition, another edition's book, or a single volume. `firstVolume` is
+// known for what's past the edition (their own books are all before it)
+type NextUp = {
+  label: string;
+  number: number;
+  name: string;
+  stamp: string;
+  isbn13: string | null;
+  title: string | null;
+  firstVolume: number | null;
+};
+const asNextUp =
+  (label: string) =>
+  (b: ToBuy): NextUp => ({
+    label: b.book?.label ?? label,
+    number: b.book?.number ?? b.volumes[0]!,
+    name: b.name,
+    stamp: b.book ? `Book ${b.book.number}` : b.name,
+    isbn13: b.isbn13,
+    title: b.title,
+    firstVolume: b.volumes[0]!,
+  });
+
 // one of those as a row of the New tab's list
 const asToGet = (b: ToBuy): EditionBookToGet => ({
   number: b.book?.number ?? b.volumes[0]!,
@@ -126,24 +150,42 @@ export function forEdition(
         toGet: [...(place.toGet ?? []), ...past.map(asToGet)],
       },
     };
-  // every book of theirs: what comes after, or no news
-  if (!past.length) return noNews;
+  // nothing of theirs past their furthest book. Books of it missing before
+  // that (owning Definitive 1 and 4, not 2 and 3) are still theirs to get,
+  // first in the list, with what comes after the edition after them
+  const own: NextUp[] = (place.toGet ?? []).map((b) => ({
+    label: place.label,
+    number: b.number,
+    name: bookName(place.label, b.number),
+    stamp: `Book ${b.number}`,
+    isbn13: b.isbn13,
+    title: b.title,
+    firstVolume: null,
+  }));
+  const after = past.map(asNextUp(place.label));
+  const all = [...own, ...after];
+  if (!all.length) return noNews;
+  // a reader who fills gaps first: the first missing; else the first thing
+  // past the furthest they have
   const furthest = found.currentVolume ?? 0;
-  const next =
-    nextFor === "gap"
-      ? past[0]!
-      : (past.find((b) => b.volumes[0]! > furthest) ?? past[0]!);
+  const pastTheirs = after.find((b) => b.firstVolume! > furthest);
+  const next = nextFor === "gap" ? all[0]! : (pastTheirs ?? all[0]!);
   return {
     ...found,
     editionBooks: {
-      label: next.book?.label ?? place.label,
-      next: next.book?.number ?? next.volumes[0]!,
+      label: next.label,
+      next: next.number,
       nextName: next.name,
-      stamp: next.book ? `Book ${next.book.number}` : next.name,
-      behind: past.length,
+      stamp: next.stamp,
+      behind: all.length,
       isbn13: next.isbn13,
       title: next.title,
-      toGet: past.map(asToGet),
+      toGet: all.map(({ number, isbn13, title, name }) => ({
+        number,
+        isbn13,
+        title,
+        name,
+      })),
     },
   };
 }

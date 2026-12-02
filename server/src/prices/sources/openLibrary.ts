@@ -65,17 +65,27 @@ let wakeUp: ReturnType<typeof setTimeout> | null = null;
 
 const nextLine = () => LANES.map((lane) => lines[lane]).find((l) => l.length);
 
+// turns away every request that has waited too long, in every lane: a job's
+// behind a steady run of visitors' would otherwise never be looked at, and
+// pile up
+function dropExpired(now: number) {
+  for (const lane of LANES) {
+    const kept = lines[lane].filter((one) => {
+      const expired = now - one.queuedAt > MAX_WAIT_MS[one.lane];
+      if (expired) one.fail(new Error("Open Library requests are backed up"));
+      return !expired;
+    });
+    lines[lane] = kept;
+  }
+}
+
 // starts what can start now: the first lane with anyone in it first
 function startWhatCan() {
+  dropExpired(Date.now());
   while (out < IN_FLIGHT) {
     const line = nextLine();
     if (!line) return;
     const first = line[0]!;
-    if (Date.now() - first.queuedAt > MAX_WAIT_MS[first.lane]) {
-      line.shift();
-      first.fail(new Error("Open Library requests are backed up"));
-      continue;
-    }
     const wait = lastStart + GAP_MS - Date.now();
     if (wait > 0) {
       wakeUp ??= setTimeout(() => {

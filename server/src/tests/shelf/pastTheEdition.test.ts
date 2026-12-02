@@ -157,6 +157,24 @@ test("two editions go on: the one they've bought first, else the biggest", () =>
   );
 });
 
+test("books missing inside their edition are still theirs to get", () => {
+  // Definitive 1 and 4 owned, 2 and 3 not: the edition isn't done with them
+  const owned = [...three(1), ...three(4)];
+  const { card, list } = newTab(owned);
+  expect(card?.text).toBe("VIZBIG 5 next");
+  expect(card?.behind).toBe("11 books to get");
+  expect(list?.slice(0, 3)).toEqual([
+    "Definitive 2",
+    "Definitive 3",
+    "VIZBIG 5",
+  ]);
+  expect(list?.at(-1)).toBe("Vol. 37");
+  // a reader who fills gaps first: their edition's first missing book
+  expect(newTab(owned, { nextFor: "gap" }).card?.text).toBe(
+    "Definitive 2 next",
+  );
+});
+
 test("their own next book still to come: they wait for it", () => {
   const coming = {
     ...DEFINITIVE,

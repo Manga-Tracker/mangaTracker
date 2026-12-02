@@ -149,19 +149,25 @@ function editionNews(
     others: series.others,
     recorded: series.recorded,
   });
-  // every book of it theirs: what comes after (pastEditionNews)
+  // every book of it theirs, none missing before their furthest either:
+  // what comes after (pastEditionNews). With books of it missing, they're
+  // behind in their own edition, which is a backlog, not news
   if (place.next == null && place.upTo != null)
-    return pastEditionNews(series, place, today, soonWithin);
+    return place.behind === 0
+      ? pastEditionNews(series, place, today, soonWithin)
+      : null;
   const day = fullDay(place.nextPublished);
   if (place.upTo == null || place.next == null || !day) return null;
   const kind = whenOf(day, today, soonWithin);
   if (!kind) return null;
   // out and the only one they lack; or coming, with every book out theirs
   if (place.behind !== (kind === "out" ? 1 : 0)) return null;
-  // dismissed on the series page, whose bar counts a book by its last
-  // volume (client pages/Details/releaseNews.ts editionBookNews)
+  // dismissed on the site: the series page's bar counts a book by its last
+  // volume (client pages/Details/releaseNews.ts editionBookNews), New's
+  // Hide by the first (shelfViews.ts newestOf: the next single volume).
+  // Its first volume dismissed covers both
   const book = line.books.find((b) => b.number === place.next);
-  if (book && dismissed(series, Math.max(...book.volumes))) return null;
+  if (book && dismissed(series, Math.min(...book.volumes))) return null;
   return {
     key: `${kind}:${series.mangaId}:${line.key}${place.next}`,
     kind,
@@ -207,7 +213,8 @@ function pastEditionNews(
   // its own day, in full: none, and nothing is claimed
   const day = fullDay(only.published);
   if (!day || whenOf(day, today, soonWithin) !== "out") return null;
-  if (dismissed(series, Math.max(...only.volumes))) return null;
+  // dismissed on the site, by New's Hide or the series page (editionNews)
+  if (dismissed(series, Math.min(...only.volumes))) return null;
   // keyed as the edition's own news is ("out:7:vizbig12"), so the same book
   // isn't mailed twice if they later collect that edition
   return {

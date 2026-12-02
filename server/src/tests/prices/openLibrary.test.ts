@@ -194,3 +194,38 @@ test("after 30 seconds in line a person's request is turned away, a job's still 
   expect(seen.order).toContain("https://x.test/job");
   expect(seen.order).not.toContain("https://x.test/person");
 });
+
+test("a job's request behind a steady run of people's is still turned away in time", async () => {
+  const { openLibraryFetch } = await load({
+    EMAIL_FOR_OPEN_LIB: "me@example.org",
+  });
+  const { asBackground } = await import("../../prices/callLog.js");
+  const { seen, replyOne } = heldOpenLibrary();
+  // what became of a request: sent, or turned away
+  const outcome = (asked: Promise<Response>) =>
+    asked.then(
+      () => "sent",
+      (e: Error) => e.message,
+    );
+  const first = ["1", "2", "3"].map((u) =>
+    outcome(openLibraryFetch(`https://x.test/${u}`, 5000)),
+  );
+  await new Promise((r) => setTimeout(r, 900));
+  const job = outcome(
+    asBackground(() => openLibraryFetch("https://x.test/job", 5000)),
+  );
+  // six minutes on, with all three still out, a person asks: the job has
+  // waited past its five minutes, though a person is ahead of it in line
+  const realNow = Date.now;
+  Date.now = () => realNow() + 6 * 60_000;
+  try {
+    const person = outcome(openLibraryFetch("https://x.test/person", 5000));
+    expect(await job).toBe("Open Library requests are backed up");
+    for (let i = 0; i < 4; i++) await replyOne();
+    expect(await person).toBe("sent");
+  } finally {
+    Date.now = realNow;
+  }
+  await Promise.all(first);
+  expect(seen.order).not.toContain("https://x.test/job");
+});

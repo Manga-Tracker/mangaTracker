@@ -183,6 +183,18 @@ test("an edition that has run out: what comes after is still told", () => {
   ]);
   // only Definitive: VIZBIG 3, 4 and vol. 13 to get, a backlog
   expect(isEmpty({ ...news(collector(upTo(6))), drops: [] })).toBe(true);
+  // Definitive 1 missing, everything else theirs: behind in their own
+  // edition, so not another edition's news either
+  const missingOne = upTo(9).filter((v) => v > 3);
+  expect(isEmpty({ ...news(collector(missingOne, day(30))), drops: [] })).toBe(
+    true,
+  );
+  // hidden on New (it saves the next single volume, VIZBIG 4's first) or
+  // closed on the series page (its last): never mailed
+  for (const seenVolume of [10, 12])
+    expect(news({ ...collector(upTo(9), day(30)), seenVolume }).out).toEqual(
+      [],
+    );
 });
 
 // ---------- price drops ----------
