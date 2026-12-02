@@ -143,7 +143,9 @@ export default function SeriesIndex() {
       ?.scrollIntoView({ behavior: "smooth", block: "start" });
     scrollTo.current = null;
   }, [page, sort]);
-  const pager = (
+  // above the list and under it: a long list is changed page from either
+  // end. Each its own name, so a screen reader tells the two apart
+  const pager = (where: "top" | "bottom") => (
     <RangePager
       total={shown.length}
       pageSize={PAGE_SIZE}
@@ -157,7 +159,7 @@ export default function SeriesIndex() {
         const query = next.toString();
         return query ? `/series?${query}` : "/series";
       }}
-      label="Series pages"
+      label={where === "top" ? "Series pages" : "Series pages, end of list"}
       labelFor={(start, end) =>
         sort === "az"
           ? `${letterOf(shown[start]!.name)}–${letterOf(shown[Math.min(end, shown.length - 1)]!.name)}`
@@ -278,7 +280,11 @@ export default function SeriesIndex() {
               </a>
             ))}
           </nav>
-          <div id="series-list" className="scroll-mt-4" />
+          {/* where a new page scrolls to, holding the top pager (an empty
+              anchor of its own would add a second gap above it) */}
+          <div id="series-list" className="scroll-mt-4">
+            {pager("top")}
+          </div>
           {groups.map(([letter, list]) => (
             <section
               key={letter}
@@ -305,11 +311,15 @@ export default function SeriesIndex() {
               </ul>
             </section>
           ))}
-          {pager}
+          {pager("bottom")}
         </>
       ) : (
         <>
-          <div id="series-list" className="scroll-mt-4" />
+          {/* where a new page scrolls to, holding the top pager (an empty
+              anchor of its own would add a second gap above it) */}
+          <div id="series-list" className="scroll-mt-4">
+            {pager("top")}
+          </div>
           <ul className={styles.grid}>
             {pageItems.map((s) => (
               <li key={s.name}>
@@ -324,7 +334,7 @@ export default function SeriesIndex() {
               </li>
             ))}
           </ul>
-          {pager}
+          {pager("bottom")}
         </>
       )}
     </div>
