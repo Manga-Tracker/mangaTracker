@@ -16,13 +16,24 @@ type Place = Manga["editionPlace"];
 type Held = { key: string; place: Place };
 
 // what the place is worked out from: which series, what they own, how far
-// they've read
+// they've read, and whether that counts (they track by the volume: the
+// series' setting and Track by, server controllers/manga/shelf.ts
+// readByVolume)
 export const placeKeyOf = (
-  m: Pick<Manga, "id" | "readVolume" | "ownedList" | "volumesOwned">,
-) => `${m.id}|${ownedOf(m).join(",")}|${m.readVolume ?? ""}`;
+  m: Pick<
+    Manga,
+    "id" | "readVolume" | "ownedList" | "volumesOwned" | "byVolume"
+  >,
+  trackBy: unknown,
+) =>
+  `${m.id}|${ownedOf(m).join(",")}|${m.readVolume ?? ""}|${Boolean(m.byVolume)}|${String(trackBy ?? "")}`;
 
-export function useEditionPlace(manga: Manga | null): Place | undefined {
-  const key = manga ? placeKeyOf(manga) : null;
+export function useEditionPlace(
+  manga: Manga | null,
+  // their Track by setting (Settings)
+  trackBy: unknown,
+): Place | undefined {
+  const key = manga ? placeKeyOf(manga, trackBy) : null;
   const came = manga?.editionPlace;
   const [held, setHeld] = useState<Held | null>(() =>
     key != null && came !== undefined ? { key, place: came } : null,
@@ -47,13 +58,13 @@ export function useEditionPlace(manga: Manga | null): Place | undefined {
       .then((data) => {
         if (controller.signal.aborted || !data?.manga) return;
         setHeld({
-          key: placeKeyOf(data.manga),
+          key: placeKeyOf(data.manga, trackBy),
           place: data.manga.editionPlace ?? null,
         });
       })
       .catch(() => {});
     return () => controller.abort();
-  }, [stale, key, id]);
+  }, [stale, key, id, trackBy]);
 
   return held && held.key === key ? held.place : undefined;
 }

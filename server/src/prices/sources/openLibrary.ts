@@ -48,7 +48,9 @@ const laneNow = (): Lane =>
 type Waiting = {
   url: string | URL;
   timeoutMs: number;
-  queuedAt: number;
+  // when it's turned away if still in line: its lane's wait from when it
+  // was asked (or moved up, never sooner: moveUpWaiting)
+  deadline: number;
   lane: Lane;
   answer: (res: Response) => void;
   fail: (e: Error) => void;
@@ -71,7 +73,7 @@ const nextLine = () => LANES.map((lane) => lines[lane]).find((l) => l.length);
 function dropExpired(now: number) {
   for (const lane of LANES) {
     const kept = lines[lane].filter((one) => {
-      const expired = now - one.queuedAt > MAX_WAIT_MS[one.lane];
+      const expired = now > one.deadline;
       if (expired) one.fail(new Error("Open Library requests are backed up"));
       return !expired;
     });
@@ -122,8 +124,8 @@ async function send({ url, timeoutMs }: Waiting) {
 // A request someone else asked for and is still waiting in a slower lane,
 // that a caller in a faster one now waits on too (one shared answer: the
 // catalog's cache of a work's editions): it moves up to the caller's lane,
-// so a person never waits behind a job's line for it. Its wait counts from
-// now, as the caller's would
+// so a person never waits behind a job's line for it. It's turned away no
+// sooner than it would have been: the job is waiting on the same answer
 export function moveUpWaiting(url: string | URL) {
   const lane = laneNow();
   const rank = LANES.indexOf(lane);
@@ -133,7 +135,10 @@ export function moveUpWaiting(url: string | URL) {
     );
     if (at < 0) continue;
     const [one] = lines[slower].splice(at, 1);
-    lines[lane].push({ ...one!, lane, queuedAt: Date.now() });
+    // the person's wait from now, or what the job had left if that's longer:
+    // moving up never makes it give up sooner
+    const deadline = Math.max(one!.deadline, Date.now() + MAX_WAIT_MS[lane]);
+    lines[lane].push({ ...one!, lane, deadline });
     startWhatCan();
     return;
   }
@@ -145,7 +150,7 @@ export function openLibraryFetch(url: string | URL, timeoutMs: number) {
     lines[lane].push({
       url,
       timeoutMs,
-      queuedAt: Date.now(),
+      deadline: Date.now() + MAX_WAIT_MS[lane],
       lane,
       answer,
       fail,

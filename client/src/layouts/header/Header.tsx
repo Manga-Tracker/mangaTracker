@@ -22,7 +22,7 @@ import { probablySignedIn, useAuth } from "../../store/auth";
 import { useShelf } from "../../store/shelf";
 import { loadToBuyOnce, useToBuy } from "../../store/toBuy";
 import { isDemo } from "../../lib/demo";
-import { readLocal, useReleaseChecksOn } from "../../lib/prefs";
+import { readLocal, useNextFor, useReleaseChecksOn } from "../../lib/prefs";
 import { forgetShelfPlace } from "../../lib/shelfTabKey";
 import { LAST_NEW_COUNT_KEY } from "../../lib/shelf";
 import { shownNewCount } from "../../lib/releaseMath";
@@ -81,6 +81,9 @@ export default function Header() {
   const manga = useShelf((s) => s.manga);
   const releases = useShelf((s) => s.releases);
   const outcomes = useShelf((s) => s.outcomes);
+  // "fill gaps first" (Settings) decides which book an edition card names,
+  // and so whether it's hidden: the same as the New tab reads it
+  const nextFor = useNextFor();
   // the same count the shelf's New tab shows
   const newCount = useMemo(() => {
     const saved = readLocal(LAST_NEW_COUNT_KEY);
@@ -88,12 +91,12 @@ export default function Header() {
       shownNewCount(
         manga ?? [],
         // (a series collected as an edition is read in its books)
-        editionReleases(manga ?? [], releases),
+        editionReleases(manga ?? [], releases, nextFor),
         outcomes,
         saved ? Number(saved) : null,
       ) ?? 0
     );
-  }, [manga, releases, outcomes]);
+  }, [manga, releases, outcomes, nextFor]);
   // the installed app's icon says it too (lib/alerts.ts)
   useEffect(() => {
     if (isSignedIn && !isDemo()) showOnIcon(newCount);

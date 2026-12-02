@@ -168,7 +168,7 @@ function SeriesDetails() {
   );
   // where they are in the edition they collect, as the server works it out,
   // kept in step with what they tick here (useEditionPlace.ts)
-  const editionPlace = useEditionPlace(mangaData);
+  const editionPlace = useEditionPlace(mangaData, trackBy);
   // goes up when their recorded books may have changed (a book added, a
   // spine ticked): Your books and the shelf's names read them again
   const [booksChanged, setBooksChanged] = useState(0);

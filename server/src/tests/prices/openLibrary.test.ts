@@ -261,3 +261,34 @@ test("a request a job is waiting on moves up when a person needs it too", async 
     "https://x.test/other",
   ]);
 });
+
+test("moved up, a job's request still gets the job's wait", async () => {
+  const { openLibraryFetch, moveUpWaiting } = await load({
+    EMAIL_FOR_OPEN_LIB: "me@example.org",
+  });
+  const { asBackground } = await import("../../prices/callLog.js");
+  const { replyOne } = heldOpenLibrary();
+  const outcome = (asked: Promise<Response>) =>
+    asked.then(
+      () => "sent",
+      (e: Error) => e.message,
+    );
+  const first = ["1", "2", "3"].map((u) =>
+    outcome(openLibraryFetch(`https://x.test/${u}`, 5000)),
+  );
+  await new Promise((r) => setTimeout(r, 900));
+  const shared = outcome(
+    asBackground(() => openLibraryFetch("https://x.test/editions", 5000)),
+  );
+  moveUpWaiting("https://x.test/editions");
+  // 31 seconds on, past a person's wait but well inside a job's
+  const realNow = Date.now;
+  Date.now = () => realNow() + 31_000;
+  try {
+    for (let i = 0; i < 4; i++) await replyOne();
+    expect(await shared).toBe("sent");
+  } finally {
+    Date.now = realNow;
+  }
+  await Promise.all(first);
+});
