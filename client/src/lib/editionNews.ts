@@ -224,11 +224,12 @@ export function forEdition(
   };
 }
 
-// collected in an edition's books (the shelf sent its place): its volume
-// news is an edition's, and with none to give it has none, never a single
-// volume of its own books (Prices' Next for you reads this)
+// collected in an edition's books (the shelf sent its place, even one from
+// an older server without the counts): its volume news is an edition's, and
+// with none to give it has none, never a single volume of its own books
+// (Prices' Next for you reads this)
 export const collectsInBooks = (m: Pick<Manga, "editionPlace">) =>
-  inBooks(m) != null;
+  m.editionPlace != null;
 
 // every series' answer, read that way: what the New tab and its count use
 export function editionReleases(

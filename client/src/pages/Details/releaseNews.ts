@@ -106,12 +106,21 @@ type Asked = {
   checksOn: boolean;
   planned: boolean;
   tracksChapters: boolean;
+  // they track volumes (the series' setting and Track by): only then is
+  // "read up to a volume" where they are, as the release check reads it
+  // (server util/releases/releaseStatus.ts placeFor). Missing: by the
+  // series' own setting
+  tracksVolumes?: boolean;
   highestOwned: number;
   // a coming release whose notice they've closed (Details keeps these)
   upcomingClosed: (kind: "volume" | "chapter", number: number) => boolean;
 };
 
 const byNumber = (a: Volume, b: Volume) => a.volume - b.volume;
+
+// how far they've read by the volume, when they track volumes
+const readVolumeOf = ({ manga, tracksVolumes }: Asked) =>
+  (tracksVolumes ?? manga.byVolume) ? (manga.readVolume ?? null) : null;
 
 // a volume out now: its prices, with the price when we know one
 const buyLink = (v: Volume) => ({
@@ -127,9 +136,10 @@ const preorderLink = (v: Volume) => ({
   label: "Preorder",
 });
 
-// a book they've closed: up to its last volume seen, or that volume hidden
-// on its own, as the email reads it (server digest/digestRules.ts
-// dismissed) and New's Hide saves it
+// a book or volume they've closed: up to its last volume seen, or that
+// volume hidden on its own, as the email reads it (server digest/
+// digestRules.ts dismissed) and New's Hide saves it (pages/Home/
+// shelfViews.ts hideOf)
 const dismissedBook = (
   manga: Pick<Manga, "seenVolume" | "hiddenVolumes">,
   lastVolume: number,
@@ -145,12 +155,7 @@ function editionBookNews(asked: Asked): Release | null {
   if (!asked.edition) return null;
   const { line, owned } = asked.edition;
   const { manga } = asked;
-  const news = editionRelease(
-    line,
-    owned,
-    manga.byVolume ? (manga.readVolume ?? null) : null,
-    todayOf(),
-  );
+  const news = editionRelease(line, owned, readVolumeOf(asked), todayOf());
   if (!news) return pastEditionNews(asked);
   const { book } = news;
   const name = `${line.label} ${book.number}`;
@@ -231,13 +236,13 @@ function singleVolumeNews(asked: Asked): Release | null {
   const coming = whole.filter((v) => !out.includes(v)).sort(byNumber);
   // where they are: the furthest they own, or read when they keep their
   // place by volume without owning the books
-  const place = Math.max(
-    asked.highestOwned,
-    manga.byVolume ? (manga.readVolume ?? 0) : 0,
-  );
+  const place = Math.max(asked.highestOwned, readVolumeOf(asked) ?? 0);
   // a gap before that is being behind, not news
   if (!place || buyOptions.gaps.length > 0) return null;
-  const seen = manga.seenVolume ?? 0;
+  // closed: up to it seen, or it hidden on its own (New's Hide on a card
+  // past an edition's end hides one volume), as the release check and the
+  // email read it
+  const closed = (volume: number) => dismissedBook(manga, volume);
 
   // the catalog's list can be short (still loading, or a search that came
   // back thin) while the server knows a newer volume is out: its news, from
@@ -249,7 +254,7 @@ function singleVolumeNews(asked: Asked): Release | null {
       place !== serverLatest - 1 ||
       releaseStatus?.nextVolume !== serverLatest ||
       !book ||
-      seen >= serverLatest
+      closed(serverLatest)
     )
       return null;
     return {
@@ -264,7 +269,7 @@ function singleVolumeNews(asked: Asked): Release | null {
 
   if (place === newest.volume - 1) {
     // out long ago (a list that only now has it): one to get, not news
-    if (seen >= newest.volume || outLongAgo(newest.published)) return null;
+    if (closed(newest.volume) || outLongAgo(newest.published)) return null;
     return {
       headline: `Vol. ${newest.volume} is out!`,
       link: buyLink(newest),
@@ -276,7 +281,7 @@ function singleVolumeNews(asked: Asked): Release | null {
   if (
     place >= newest.volume &&
     next &&
-    seen < next.volume &&
+    !closed(next.volume) &&
     !asked.upcomingClosed("volume", next.volume)
   ) {
     const day = preorderDay(next.published);

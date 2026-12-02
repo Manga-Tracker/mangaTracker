@@ -2,7 +2,7 @@
 // must never contradict each other:
 //   New        the release check (util/releases/releaseStatus.ts) read in
 //              their edition (client lib/editionNews.ts editionReleases)
-//   Hide       on New (client pages/Home/shelfViews.ts newestOf)
+//   Hide       on New (client pages/Home/shelfViews.ts hideOf)
 //   the email  and phone alerts (digest/digestRules.ts releaseNews)
 //   the bar    on the series page, and its x (client pages/Details/
 //              releaseNews.ts)
@@ -15,6 +15,7 @@
 //      announce what the card said
 //   3. after the bar's x: the bar, the email and New all leave it out
 //   4. a hide silences the same books on all of them
+//   5. Hide on an edition's book hides that book and nothing else
 //
 // The shelf: Vagabond as it's sold. Definitive 1-4 hold vols. 1-12 (a fifth,
 // vols. 13-15, in some states), VIZBIG 1-12 hold vols. 1-36, vol. 37 only on
@@ -29,8 +30,8 @@ import {
 } from "../../../../client/src/lib/editionNews.js";
 import { withGapFirst } from "../../../../client/src/lib/releaseMath.js";
 import {
+  hideOf,
   isHiddenAs,
-  newestOf,
 } from "../../../../client/src/pages/Home/shelfViews.js";
 import type { ReleaseStatus } from "../../../../client/src/lib/types.js";
 
@@ -84,7 +85,11 @@ type State = {
   owned: number[];
   readVolume: number | null;
   seenVolume: number | null;
+  hiddenVolumes?: number[];
   nextFor: "after" | "gap";
+  // they track the series by chapter: a "read up to" volume saved from
+  // before is kept, and never counts as where they are
+  byChapter?: boolean;
   // a coming book's notice closed on the bar (this device only)
   closedNotice?: number;
 };
@@ -105,26 +110,33 @@ function surfaces(s: State) {
     title: `Vagabond, Vol. ${volume}`,
     published: volume === 37 ? s.vol37! : old(),
   }));
-  const place = editionPlaceOf(s.mine, s.readVolume, owned, TODAY, {
+  // how far they've read by the volume, as every surface is given it
+  // (util/releases/releaseStatus.ts placeFor, digest/digestData.ts,
+  // controllers/manga/shelf.ts readByVolume, the page's tracksVolumes)
+  const readByVolume = s.byChapter ? null : s.readVolume;
+  const place = editionPlaceOf(s.mine, readByVolume, owned, TODAY, {
     others: [s.vizbig],
   });
   const runFromOne = owned.every((v, i) => v === i + 1);
   const manga = {
     id: 1,
     name: "Vagabond",
-    byVolume: true,
+    byVolume: !s.byChapter,
     bookmark: null,
     readVolume: s.readVolume,
     seenVolume: s.seenVolume,
-    hiddenVolumes: [] as number[],
+    hiddenVolumes: s.hiddenVolumes ?? [],
     volumesOwned: owned.length ? Math.max(...owned) : null,
     ownedList: runFromOne ? [] : owned,
     editionPlace: place,
   };
-  const status = getReleaseStatus(manga as never, {
-    dates: null,
-    englishVolumes: volumes.filter((v) => !notOut(v.published)),
-  });
+  const status = getReleaseStatus(
+    { ...manga, readVolume: readByVolume } as never,
+    {
+      dates: null,
+      englishVolumes: volumes.filter((v) => !notOut(v.published)),
+    },
+  );
   // New: the answer read in their edition, as the shelf has it
   const found = editionReleases(
     [manga as never],
@@ -138,14 +150,14 @@ function surfaces(s: State) {
       {
         mangaId: 1,
         name: "Vagabond",
-        readVolume: s.readVolume,
+        readVolume: readByVolume,
         owned,
         volumes: volumes.map((v) => ({ ...v, coverUrl: null })),
         line: s.mine as never,
         others: [s.vizbig] as never,
         recorded: [],
         seenVolume: s.seenVolume,
-        hiddenVolumes: [],
+        hiddenVolumes: s.hiddenVolumes ?? [],
       },
     ],
     TODAY,
@@ -164,7 +176,8 @@ function surfaces(s: State) {
     edition: { line: s.mine as never, owned, place },
     checksOn: true,
     planned: false,
-    tracksChapters: false,
+    tracksChapters: Boolean(s.byChapter),
+    tracksVolumes: !s.byChapter,
     highestOwned: owned.length ? Math.max(...owned) : 0,
     upcomingClosed: (kind, number) =>
       kind === "volume" && number === s.closedNotice,
@@ -175,7 +188,7 @@ function surfaces(s: State) {
     newShows: found.hasNewVolume,
     newHides: isHiddenAs(found, "volumes"),
     newNames: card?.text.replace(/ next$/, "") ?? null,
-    hideSaves: newestOf(found, "volumes"),
+    hide: hideOf(manga as never, found, "volumes"),
     mailed: mail.out.map((i) => i.book),
     barNames:
       bar?.headline.replace(/ is out!$/, "").replace(/ comes out .*$/, "") ??
@@ -237,6 +250,30 @@ for (const [mineLabel, mine] of [
                 nextFor,
               });
 
+// the state after a Hide that saved this
+const hidden = (
+  s: State,
+  change: { number: number | null; hiddenVolumes?: number[] },
+): State => ({
+  ...s,
+  seenVolume: change.number,
+  hiddenVolumes: change.hiddenVolumes ?? s.hiddenVolumes,
+});
+
+// the volumes a card's name stands for: "Definitive 2", "VIZBIG 5" (three
+// each, on this shelf), "Vol. 37"
+const volumesNamed = (name: string) => {
+  const single = name.match(/^Vol\. (\d+)$/);
+  if (single) return [Number(single[1])];
+  const book = name.match(/ (\d+)$/);
+  return book ? three(Number(book[1])) : [];
+};
+
+// chapter readers with an old "read up to vol. 15" still saved
+for (const s of [...states])
+  if (s.readVolume === 15)
+    states.push({ ...s, byChapter: true, label: `${s.label}, by chapter` });
+
 // ---------- the rules ----------
 test(`what the email or the bar announces, New never hides (${states.length} states)`, () => {
   const broken: string[] = [];
@@ -254,8 +291,8 @@ test("after Hide on New: no card, and nothing announces what it said", () => {
   const broken: string[] = [];
   for (const s of states) {
     const before = surfaces(s);
-    if (!before.newShows || before.hideSaves == null) continue;
-    const after = surfaces({ ...s, seenVolume: before.hideSaves });
+    if (!before.newShows || !before.hide) continue;
+    const after = surfaces(hidden(s, before.hide));
     const named = before.newNames;
     if (after.newShows)
       broken.push(`${s.label}: New still shows "${after.newNames}"`);
@@ -328,6 +365,30 @@ test("a hide silences the same books everywhere: New, the email and the bar", ()
         broken.push(`${s.label}: "${name}" hidden on New, still announced`);
     }
   }
+  expect(broken).toEqual([]);
+});
+
+test("Hide on an edition's book hides that book, and only it", () => {
+  // hide what the card names, then buy it: everything then says what it
+  // would have said without the hide (it hid nothing else)
+  const broken: string[] = [];
+  let tried = 0;
+  for (const s of states) {
+    const before = surfaces(s);
+    if (!before.newShows || !before.hide?.hiddenVolumes || !before.newNames)
+      continue;
+    const bought = [...new Set([...s.owned, ...volumesNamed(before.newNames)])];
+    const withHide = surfaces({ ...hidden(s, before.hide), owned: bought });
+    const without = surfaces({ ...s, owned: bought });
+    tried++;
+    const said = (at: typeof withHide) =>
+      `${at.newShows ? at.newNames : "-"} | ${at.mailed.join()} | ${at.barNames ?? "-"}`;
+    if (said(withHide) !== said(without))
+      broken.push(
+        `${s.label}: hid "${before.newNames}", bought it: ${said(withHide)} instead of ${said(without)}`,
+      );
+  }
+  expect(tried).toBeGreaterThan(50);
   expect(broken).toEqual([]);
 });
 

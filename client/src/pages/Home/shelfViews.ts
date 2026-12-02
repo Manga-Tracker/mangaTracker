@@ -184,19 +184,36 @@ export const newestOf = (
   found: ReleaseStatus | null | undefined,
   kind: ReleaseKind,
 ) => {
-  // an edition's card names a book: up to its last volume, as the series
-  // page closes one, so the email and phone alerts, which go by that book,
-  // don't send it either. (Its last volume can be well past the next single
-  // volume: a reader who has read past what they own)
-  if (kind === "volumes") {
-    const book = found?.editionBooks?.lastVolume;
-    const next = found?.nextVolume;
-    if (book == null) return next;
-    return next == null ? book : Math.max(next, book);
-  }
+  if (kind === "volumes") return found?.nextVolume;
   if (kind === "chapters") return found?.nextChapter;
   return found?.latestJapaneseVolume;
 };
+
+// What "Hide" on a card saves: how far they've seen, and for volumes the
+// volumes hidden one at a time. Null: nothing to hide.
+//   - a card naming one of an edition's books hides that book, and only
+//     it: its last volume joins the ones hidden one at a time, which New,
+//     the email and the series page all go by. Once that book is theirs,
+//     the next one shows as usual (hiding "Definitive 2" with 3 and 4 also
+//     missing hid those too while Hide raised how far they'd seen)
+//   - any other card: everything up to what it shows is seen
+export function hideOf(
+  m: Pick<
+    Manga,
+    "seenVolume" | "seenChapter" | "seenJapanVolume" | "hiddenVolumes"
+  >,
+  found: ReleaseStatus | null | undefined,
+  kind: ReleaseKind,
+): { number: number | null; hiddenVolumes?: number[] } | null {
+  const book = kind === "volumes" ? found?.editionBooks?.lastVolume : null;
+  if (book != null)
+    return {
+      number: m.seenVolume ?? null,
+      hiddenVolumes: [...new Set([...(m.hiddenVolumes ?? []), book])],
+    };
+  const newest = newestOf(found, kind);
+  return newest == null ? null : { number: newest };
+}
 
 // the counts on the tabs and on the New tab's switch
 export function shelfCounts(list: Manga[], releases: Releases) {

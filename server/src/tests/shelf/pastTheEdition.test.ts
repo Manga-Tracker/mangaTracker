@@ -17,7 +17,7 @@ import {
   buyLinkFor,
   stampFor,
 } from "../../../../client/src/pages/Home/newTabLinks.js";
-import { newestOf } from "../../../../client/src/pages/Home/shelfViews.js";
+import { hideOf } from "../../../../client/src/pages/Home/shelfViews.js";
 import type { ReleaseStatus } from "../../../../client/src/lib/types.js";
 
 const TODAY = "2026-12-01";
@@ -244,16 +244,22 @@ test("filling gaps first picks their own missing book, books left or not", () =>
   expect(newTab(done, { nextFor: "gap" }).card?.text).toBe("Definitive 2 next");
 });
 
-test("Hide on an edition card hides the whole book it names", () => {
+test("Hide on an edition card hides the book it names, and only it", () => {
   // Definitive 1 owned (vols. 1-3), read to vol. 6: the card names
   // Definitive 3 (vols. 7-9), while the next single volume is vol. 4
   const { answer, card } = newTab(three(1), { read: 6 });
   expect(card?.text).toBe("Definitive 3 next");
   expect(answer?.nextVolume).toBe(4);
-  // up to its last volume, as the series page closes a book
-  expect(newestOf(answer, "volumes")).toBe(9);
+  // its last volume joins the ones hidden one at a time; how far they've
+  // seen stays as it was
+  expect(hideOf({ seenVolume: null } as never, answer, "volumes")).toEqual({
+    number: null,
+    hiddenVolumes: [9],
+  });
   // past the edition, a single volume: that volume
-  expect(newestOf(newTab(upTo(36)).answer, "volumes")).toBe(37);
+  expect(
+    hideOf({ seenVolume: 20 } as never, newTab(upTo(36)).answer, "volumes"),
+  ).toEqual({ number: 20, hiddenVolumes: [37] });
 });
 
 test("New hides an edition book by its last volume, as the email does", () => {

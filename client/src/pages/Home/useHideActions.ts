@@ -9,8 +9,8 @@ import type { Manga } from "../../lib/types";
 import { useShelf } from "../../store/shelf";
 import { useLingeringNote } from "./useLingeringNote";
 import {
+  hideOf,
   isHiddenAs,
-  newestOf,
   SEEN_KIND,
   seenOf,
   type ReleaseKind,
@@ -60,9 +60,10 @@ export function useHideActions({
   const kind = SEEN_KIND[releaseKind];
 
   const hide = async (m: Manga) => {
-    const found = releases[m.id];
-    const newest = newestOf(found, releaseKind);
-    if (newest == null) return;
+    // what its card shows, hidden (shelfViews.ts hideOf: an edition's book
+    // on its own, else everything up to what it shows)
+    const change = hideOf(m, releases[m.id], releaseKind);
+    if (!change) return;
     const was = before(m, kind);
     setFailed(false);
     // clearing what they've hidden is what puts it back on the list
@@ -70,10 +71,10 @@ export function useHideActions({
     const saved = await markSeen(
       m.id,
       kind,
-      restored ? null : newest,
+      restored ? null : change.number,
       // (single volumes could be hidden from a list once: bringing a
       // series back clears those too)
-      kind === "volume" && restored ? [] : undefined,
+      restored ? (kind === "volume" ? [] : undefined) : change.hiddenVolumes,
     );
     if (saved) setHidden({ ...was, name: m.name, kind, restored });
     else setFailed(true);
@@ -119,16 +120,10 @@ export function useHideActions({
   // as it was
   const hideAll = async () => {
     const series = shown.flatMap((m) => {
-      const found = releases[m.id];
-      const newest = newestOf(found, releaseKind);
-      return newest == null
-        ? []
-        : [
-            {
-              m,
-              number: newest,
-            },
-          ];
+      const change = hideOf(m, releases[m.id], releaseKind);
+      return change
+        ? [{ m, number: change.number, list: change.hiddenVolumes }]
+        : [];
     });
     if (!series.length) return;
     await many(series, {

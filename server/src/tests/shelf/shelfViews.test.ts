@@ -2,6 +2,7 @@
 import {
   filterShelf,
   isHiddenAs,
+  hideOf,
   newestOf,
   newsFor,
   opensAList,
@@ -472,4 +473,24 @@ test("a reader far behind on Chapters is told where they are", async () => {
   );
   // the newest not known: just their chapter
   expect(standing({ name: "X", on: 12, latest: null })).toBe("ch. 12");
+});
+
+// what Hide on a New card saves (pages/Home/shelfViews.ts hideOf)
+test("Hide on an edition's book hides that book alone; any other card, up to it", () => {
+  const seen = { seenVolume: 4, hiddenVolumes: [20] };
+  const book = {
+    nextVolume: 5,
+    editionBooks: { lastVolume: 9 },
+  } as unknown as ReleaseStatus;
+  // the book's last volume joins the ones hidden one at a time; how far
+  // they've seen stays as it was
+  expect(hideOf(seen as never, book, "volumes")).toEqual({
+    number: 4,
+    hiddenVolumes: [20, 9],
+  });
+  // a single volume's card: seen up to it
+  const single = { nextVolume: 5 } as unknown as ReleaseStatus;
+  expect(hideOf(seen as never, single, "volumes")).toEqual({ number: 5 });
+  // nothing next: nothing to hide
+  expect(hideOf(seen as never, {} as ReleaseStatus, "volumes")).toBeNull();
 });

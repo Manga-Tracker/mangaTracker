@@ -412,3 +412,64 @@ test("the shelf sends what goes on past the edition they collect", async () => {
     await prisma.seriesVolumes.deleteMany({ where: { key } });
   }
 });
+
+// A chapter reader's old "read up to vol. 12", saved before they switched,
+// isn't where they are: the books it covers aren't counted as read
+test("a chapter reader's old read up to volume doesn't place them in their edition", async () => {
+  const { agent, userId } = await signedIn();
+  const NAME = "Zzchapter Edition Series";
+  const key = `${volumesKey(NAME)}:editions`;
+  const three = (book: number) => [book * 3 - 2, book * 3 - 1, book * 3];
+  await prisma.seriesVolumes.deleteMany({ where: { key } });
+  await prisma.seriesVolumes.create({
+    data: {
+      key,
+      volumes: [
+        {
+          key: "vizbig",
+          kind: "omnibus",
+          label: "VIZBIG",
+          books: Array.from({ length: 6 }, (_, i) => ({
+            number: i + 1,
+            volumes: three(i + 1),
+            isbn13: null,
+            title: null,
+            listed: true,
+          })),
+        },
+      ],
+    },
+  });
+  try {
+    const placeOf = async (byVolume: boolean) => {
+      const m = await prisma.manga.create({
+        data: {
+          userId,
+          name: NAME,
+          edition: "vizbig",
+          byVolume,
+          readVolume: 12,
+          volumesOwned: 3,
+        },
+      });
+      const shelf = await agent.get("/api/manga").expect(200);
+      const one = await agent.get(`/api/manga/${m.id}`).expect(200);
+      await prisma.manga.delete({ where: { id: m.id } });
+      type Place = { read: number | null; upTo: number | null };
+      const fromShelf = (
+        shelf.body.manga as { id: number; editionPlace: Place }[]
+      ).find((x) => x.id === m.id)!.editionPlace;
+      return { fromShelf, fromSeries: one.body.manga.editionPlace as Place };
+    };
+    // by the volume: read to vol. 12 is VIZBIG 4
+    const byVolume = await placeOf(true);
+    expect(byVolume.fromShelf).toMatchObject({ read: 4, upTo: 4 });
+    expect(byVolume.fromSeries).toMatchObject({ read: 4, upTo: 4 });
+    // by chapter: only what they own, VIZBIG 1
+    const byChapter = await placeOf(false);
+    expect(byChapter.fromShelf).toMatchObject({ read: null, upTo: 1 });
+    expect(byChapter.fromSeries).toMatchObject({ read: null, upTo: 1 });
+  } finally {
+    await prisma.seriesVolumes.deleteMany({ where: { key } });
+  }
+});

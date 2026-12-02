@@ -8,6 +8,7 @@ import { shelfEditions, shelfSeries } from "../collector/shelfSeries.js";
 import { getCheapestCopies, newMedians } from "../models/priceHistory.js";
 import { getSavedVolume } from "../models/savedVolumes.js";
 import type { Prefs } from "../models/userQueries.js";
+import { placeFor } from "../util/releases/releaseStatus.js";
 import { shopName } from "../prices/volumeNames.js";
 import {
   arrivedBooks,
@@ -25,7 +26,10 @@ import {
 } from "./digestRules.js";
 
 // their shelf, as the rules read it
-async function shelfOf(userId: number): Promise<DigestSeries[]> {
+async function shelfOf(
+  userId: number,
+  trackBy?: unknown,
+): Promise<DigestSeries[]> {
   const manga = await prisma.manga.findMany({ where: { userId } });
   const [listed, editions] = await Promise.all([
     shelfSeries(manga),
@@ -35,7 +39,10 @@ async function shelfOf(userId: number): Promise<DigestSeries[]> {
   return manga.map((m) => ({
     mangaId: m.id,
     name: m.name,
-    readVolume: m.readVolume,
+    // by the volume only when they track volumes, as the release check
+    // reads it (util/releases/releaseStatus.ts placeFor): an old "read up
+    // to vol. 12" a chapter reader still has saved isn't where they are
+    readVolume: placeFor(m, trackBy).readVolume ?? null,
     owned: [...ownedSet(m)],
     volumes: volumesOf.get(m.id) ?? [],
     line: editions.get(m.id)?.line ?? null,
@@ -150,7 +157,7 @@ export async function newsFor(
   // release checks switched off in settings: no release news this way either
   const wantsReleases = prefs.releaseChecks !== "off";
   const [shelf, toBuy, told] = await Promise.all([
-    wantsReleases ? shelfOf(user.id) : [],
+    wantsReleases ? shelfOf(user.id, prefs.trackBy) : [],
     toBuyBooksOf(user.id, country, forAlerts ? today : null),
     prisma.digestItem.findMany({
       where: { userId: user.id },

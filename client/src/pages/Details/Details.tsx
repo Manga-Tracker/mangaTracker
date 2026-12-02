@@ -536,6 +536,7 @@ function SeriesDetails() {
     checksOn,
     planned,
     tracksChapters: tracksOf(mangaData, trackBy).chapters,
+    tracksVolumes: tracksOf(mangaData, trackBy).volumes,
     highestOwned,
     upcomingClosed: (kind, number) =>
       isUpcomingClosed(mangaData.id, kind, number),

@@ -8,6 +8,8 @@ import { isShown } from "../../models/bookQueries.js";
 import { ownedSet } from "../../collector/shelfMath.js";
 import { editionStamp } from "../../util/shelf/editionStamp.js";
 import { editionPlaceOf } from "../../util/shelf/editionPlace.js";
+import { placeFor } from "../../util/releases/releaseStatus.js";
+import userQueries from "../../models/userQueries.js";
 import { shelfEditions } from "../../collector/shelfSeries.js";
 import { withoutEdition } from "../../util/shelf/editionNames.js";
 import { slugify } from "../../prices/stores/match.js";
@@ -45,11 +47,27 @@ import {
 //   editionPlace  where they are in the edition they collect ("VIZBIG 4"),
 //                 for a series collected in one, and the other editions'
 //                 books past its end (util/shelf/editionPlace.ts)
+// how far they've read by the volume: only when they track volumes (the
+// series' own setting, and Track by in Settings), as the release check
+// reads it (util/releases/releaseStatus.ts placeFor). A chapter reader can
+// have an old "read up to vol. 12" saved from before they switched, and it
+// would count books as read they never said they'd read
+const readByVolume = (m: Manga, trackBy: unknown) =>
+  placeFor(m, trackBy).readVolume ?? null;
+
+// the reader's Track by setting; a problem here just means the default
+const trackByOf = (userId: number) =>
+  userQueries
+    .getPrefs(userId)
+    .then((prefs) => prefs.trackBy)
+    .catch(() => undefined);
+
 export const list = async (req: Request, res: Response) => {
   const userId = req.session.userId!;
-  const [shelf, books] = await Promise.all([
+  const [shelf, books, trackBy] = await Promise.all([
     mangaQueries.getShelf(userId),
     bookQueries.shelfBooksBySeries(userId),
+    trackByOf(userId),
   ]);
   // (never the reason the shelf doesn't open: without it cards say volumes)
   const editions = await shelfEditions(shelf).catch(
@@ -65,7 +83,7 @@ export const list = async (req: Request, res: Response) => {
         editionPlace: edition
           ? editionPlaceOf(
               edition.line,
-              m.readVolume,
+              readByVolume(m, trackBy),
               [...ownedSet(m)],
               undefined,
               {
@@ -116,18 +134,21 @@ export const add = [
 // as the shelf's list does (list, above): the series page's release bar
 // reads it to go on past the edition's end, as New does. Never the reason
 // the page doesn't open: without it the bar keeps to the edition
-export const detail = async (_req: Request, res: Response) => {
+export const detail = async (req: Request, res: Response) => {
   const m = res.locals.manga as Manga;
-  const edition = await shelfEditions([m])
-    .then((editions) => editions.get(m.id))
-    .catch(() => undefined);
+  const [edition, trackBy] = await Promise.all([
+    shelfEditions([m])
+      .then((editions) => editions.get(m.id))
+      .catch(() => undefined),
+    trackByOf(req.session.userId!),
+  ]);
   res.json({
     manga: {
       ...m,
       editionPlace: edition
         ? editionPlaceOf(
             edition.line,
-            m.readVolume,
+            readByVolume(m, trackBy),
             [...ownedSet(m)],
             undefined,
             { others: edition.others, recorded: edition.recorded },
