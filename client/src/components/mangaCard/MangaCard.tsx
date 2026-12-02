@@ -11,13 +11,7 @@ import KeepRanges from "../keepRanges/KeepRanges";
 import StarRating from "../starRating/StarRating";
 import type { Manga } from "../../lib/types";
 import { ownedOf } from "../../lib/ownedVolumes";
-import {
-  coverLine,
-  genreOf,
-  ownedTextOf,
-  progressOf,
-  rowKindLine,
-} from "./cardText";
+import { coverLine, ownedTextOf, progressOf, rowKindLine } from "./cardText";
 
 // what's come out for it on the New tab
 export type CardNews = {
@@ -208,12 +202,9 @@ export default function MangaCard({
     : currentManga.planned
       ? "to read"
       : placeText;
-  const genre = genreOf(currentManga);
   const kindLine = rowKindLine(currentManga);
 
   const rootClass = asColumns ? ROW_COLUMNS_CLASS : ROOT_CLASS[shape];
-  let newsGenreHidden = "";
-  if (news) newsGenreHidden = compact ? " hidden" : " upto-720:hidden";
   // the first screenful comes in one after another; cards added further
   // down as a long shelf grows show at once, never fading in mid-scroll
   const delay =
@@ -300,24 +291,24 @@ export default function MangaCard({
             )}
           </>
         ) : (
-          <p
-            // on the New tab the genre makes way for the news on a small card
-            className={`min-h-[1.5em] truncate font-mono text-[0.78rem] text-muted${newsGenreHidden}`}
-          >
-            {news ? genre : coverLine(currentManga, placeText, ownedText)}
-          </p>
+          // on the New tab the news says it all: no genre line
+          !news && (
+            <p className="min-h-[1.5em] truncate font-mono text-[0.78rem] text-muted">
+              {coverLine(currentManga, placeText, ownedText)}
+            </p>
+          )
         )}
         {news && (
-          // red when it's the newest volume; grey when it's a step through
-          // a backlog, with how far behind they are under it
-          <p
-            className={`font-brand text-[1.05rem] tracking-[1px] ${news.behind ? "text-ink-soft" : "text-accent"}`}
-          >
+          // what's right after theirs, in the accent however far behind
+          // they are; how far, in grey on a line of its own under it
+          <p className="font-brand text-[1.05rem] tracking-[1px] text-accent">
             {/* the edition's name in full ("Definitive 3 next", never "Def."),
                 and how far behind on a line of its own under it */}
             {news.text}
             {news.behind && (
-              <span className="block text-[0.92rem]">{news.behind}</span>
+              <span className="block text-[0.92rem] text-ink-soft">
+                {news.behind}
+              </span>
             )}
           </p>
         )}
