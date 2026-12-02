@@ -200,6 +200,8 @@ function surfaces(s: State) {
     barSaves: bar?.seen.number ?? null,
     // an edition's book: its x hides that book (seen.book)
     barBook: bar?.seen.book ?? null,
+    // a single volume past the edition: its x hides it on its own
+    barAlone: bar?.seen.alone ?? false,
     // a coming book's notice: its x only closes the notice
     barIsComing: bar?.seen.upcoming ?? false,
   };
@@ -271,18 +273,25 @@ const hidden = (
   hiddenBooks: change.hiddenBooks ?? s.hiddenBooks,
 });
 
-// the state after the bar's x on a book that's out: that book hidden, or
-// for a single volume, seen up to it (Details.tsx hideRelease)
+// the state after the bar's x on what's out: a book hidden as that book, a
+// single volume past the edition on its own, anything else seen up to it
+// (Details.tsx hideRelease)
 const closedOnBar = (
   s: State,
-  at: { barSaves: number | null; barBook: string | null },
-): State =>
-  at.barBook
-    ? {
-        ...s,
-        hiddenBooks: [...new Set([...(s.hiddenBooks ?? []), at.barBook])],
-      }
-    : { ...s, seenVolume: at.barSaves };
+  at: { barSaves: number | null; barBook: string | null; barAlone: boolean },
+): State => {
+  if (at.barBook)
+    return {
+      ...s,
+      hiddenBooks: [...new Set([...(s.hiddenBooks ?? []), at.barBook])],
+    };
+  if (at.barAlone && at.barSaves != null)
+    return {
+      ...s,
+      hiddenVolumes: [...new Set([...(s.hiddenVolumes ?? []), at.barSaves])],
+    };
+  return { ...s, seenVolume: at.barSaves };
+};
 
 // the volumes a card's name stands for: "Definitive 2", "VIZBIG 5" (three
 // each, on this shelf), "Vol. 37"

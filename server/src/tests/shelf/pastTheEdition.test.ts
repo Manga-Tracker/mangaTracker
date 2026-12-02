@@ -268,8 +268,8 @@ test("New hides an edition book as that book, as the email does", () => {
   const editionPlace = editionPlaceOf(FIVE, null, upTo(12), TODAY, {
     others: [],
   });
-  // the release check judged vol. 13, hidden long ago on its own: it said
-  // "not new", while the book holds 14 and 15 they never dismissed
+  // the release check judged vol. 13 and said "not new" (hidden on its own,
+  // say): the book is judged by its own rule, not by that answer
   const checked = {
     ...found(upTo(12), 15),
     hasNewVolume: false,
@@ -277,11 +277,15 @@ test("New hides an edition book as that book, as the email does", () => {
   } as ReleaseStatus;
   const shown = (over: object) =>
     forEdition({ editionPlace, ...over }, checked)?.hasNewVolume;
-  expect(shown({ seenVolume: 13 })).toBe(true);
+  expect(shown({ seenVolume: 12 })).toBe(true);
   // a single volume hidden with a number the book holds: still shown
+  expect(shown({ hiddenVolumes: [13] })).toBe(true);
   expect(shown({ hiddenVolumes: [15] })).toBe(true);
-  // the book itself hidden, or everything up to its last volume seen: not
+  // the book itself hidden: not
   expect(shown({ hiddenBooks: ["definitive:5"] })).toBe(false);
+  // nor seen up to its first volume: how a book was hidden before books had
+  // keys (Hide saved "seen up to" vol. 13 for Definitive 5)
+  expect(shown({ seenVolume: 13 })).toBe(false);
   expect(shown({ seenVolume: 15 })).toBe(false);
 });
 

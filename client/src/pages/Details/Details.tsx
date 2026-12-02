@@ -64,7 +64,7 @@ import YourReviews from "./YourReviews";
 import RatingField from "./RatingField";
 import ReadingPlace, { type ReadingChange } from "./ReadingPlace";
 import ReleaseBar from "./ReleaseBar";
-import { releaseNews, shelfSize } from "./releaseNews";
+import { releaseNews, shelfSize, type Release } from "./releaseNews";
 import { useEditionPlace } from "./useEditionPlace";
 import SeriesActions from "./SeriesActions";
 import ShelfBox from "./ShelfBox";
@@ -380,12 +380,7 @@ function SeriesDetails() {
   // shows what they own now
   // the red bar's ×: this release is seen (as New's Hide marks it), so the
   // bar goes until the next one. Gone at once; back if the save fails
-  const hideRelease = (seen: {
-    kind: "volume" | "chapter";
-    number: number;
-    upcoming: boolean;
-    book?: string;
-  }) => {
+  const hideRelease = (seen: Release["seen"]) => {
     if (!mangaData) return;
     // still coming: only its notice goes, in this browser. Marking it seen
     // would also hide the day it's out, here and on the New tab
@@ -407,6 +402,22 @@ function SeriesDetails() {
         undefined,
         books,
       ).catch(() => setMangaData((now) => now && { ...now, hiddenBooks: was }));
+      return;
+    }
+    // a single volume past an edition's end: hidden on its own, as New's
+    // Hide does, so the edition's books before it aren't
+    if (seen.alone) {
+      const was = mangaData.hiddenVolumes ?? [];
+      const volumes = [...new Set([...was, seen.number])];
+      setMangaData((now) => now && { ...now, hiddenVolumes: volumes });
+      saveSeen(
+        mangaData.id,
+        "volume",
+        mangaData.seenVolume ?? null,
+        volumes,
+      ).catch(() =>
+        setMangaData((now) => now && { ...now, hiddenVolumes: was }),
+      );
       return;
     }
     const field = seen.kind === "volume" ? "seenVolume" : "seenChapter";

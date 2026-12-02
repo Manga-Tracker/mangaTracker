@@ -59,7 +59,12 @@ const volumes = (vol37: string) =>
 
 function bar(
   owned: number[],
-  { vizbig12 = day(-900), vol37 = day(-3), withPlace = true } = {},
+  {
+    vizbig12 = day(-900),
+    vol37 = day(-3),
+    withPlace = true,
+    hidden = {} as Partial<Manga>,
+  } = {},
 ) {
   const VIZBIG = line("vizbig", "omnibus", "VIZBIG", 12, vizbig12);
   const place = editionPlaceOf(DEFINITIVE, null, owned, day(0), {
@@ -72,6 +77,7 @@ function bar(
     readVolume: null,
     seenVolume: null,
     bookmark: null,
+    ...hidden,
   } as unknown as Manga;
   return releaseNews({
     manga,
@@ -98,7 +104,16 @@ function bar(
 }
 
 test("every Definitive and VIZBIG theirs: vol. 37, just out, is news", () => {
-  expect(bar(upTo(36))?.headline).toBe("Vol. 37 is out!");
+  const got = bar(upTo(36));
+  expect(got?.headline).toBe("Vol. 37 is out!");
+  // its x hides vol. 37 on its own, as New's Hide does
+  expect(got?.seen).toEqual({
+    kind: "volume",
+    number: 37,
+    upcoming: false,
+    alone: true,
+  });
+  expect(bar(upTo(36), { hidden: { hiddenVolumes: [37] } })).toBeNull();
 });
 
 test("the one book past their edition they lack, just out: that book", () => {
@@ -112,6 +127,15 @@ test("the one book past their edition they lack, just out: that book", () => {
     upcoming: false,
     book: "vizbig:12",
   });
+  // closed already: as that book, or seen up to its first volume (how a
+  // book was hidden before books had keys); a single vol. 36 hidden on its
+  // own doesn't close it
+  const soon = { vizbig12: day(-4), vol37: day(30) };
+  for (const hidden of [{ hiddenBooks: ["vizbig:12"] }, { seenVolume: 34 }])
+    expect(bar(upTo(33), { ...soon, hidden })).toBeNull();
+  expect(
+    bar(upTo(33), { ...soon, hidden: { hiddenVolumes: [36] } })?.headline,
+  ).toBe("VIZBIG 12 is out!");
 });
 
 test("more than one thing to get, or their own edition unfinished: nothing", () => {

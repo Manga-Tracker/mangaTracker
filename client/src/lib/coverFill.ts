@@ -4,7 +4,8 @@
 // the same series' title. Anything AniList answered for without a cover to
 // keep is left alone for a week before it's asked about again. Remembered in
 // this browser. A lookup that failed (offline, AniList busy) isn't an answer:
-// that visit's look-ups stop there, and the next visit asks again
+// that series is asked about again next visit, and the rest go on, unless
+// two fail in a row (offline, or AniList busy): then the rest wait too
 import { apiFetch } from "./api";
 import { searchCovers } from "./anilist";
 import { readLocal, writeLocal } from "./prefs";
@@ -37,6 +38,41 @@ const wait = (ms: number, signal: AbortSignal) =>
     });
   });
 
+// One series asked about: "answered" when AniList answered (a cover found
+// and saved, none to keep, or a lasting refusal), "later" when it couldn't
+// be asked or saved for now
+async function lookUp(
+  m: Manga,
+  signal: AbortSignal,
+  onFound: (id: number, cover: string) => void,
+): Promise<"answered" | "later"> {
+  try {
+    const hits = await searchCovers(m.name, signal);
+    const hit = hits.find(
+      (h) =>
+        h.cover &&
+        h.lightNovel === Boolean(m.lightNovel) &&
+        sameTitle(h.title, m.name),
+    );
+    if (!hit) return "answered";
+    const res = await apiFetch(`/api/manga/${m.id}/image`, {
+      method: "PATCH",
+      body: { image: hit.cover },
+      signal,
+    });
+    if (res.ok) onFound(m.id, hit.cover);
+    else if (tryAgainLater(res.status)) return "later";
+    return "answered";
+  } catch (err) {
+    return tryAgainLater((err as { status?: number }).status)
+      ? "later"
+      : "answered";
+  }
+}
+
+// two failures in a row: offline, or AniList busy. The rest wait
+const MOST_FAILED_IN_A_ROW = 2;
+
 // looks them up one by one, saving each cover it's sure of; onFound puts it
 // on the shelf straight away
 export async function fillCovers(
@@ -45,37 +81,23 @@ export async function fillCovers(
   onFound: (id: number, cover: string) => void,
 ) {
   const queue = needingCovers(manga, readTried(), Date.now());
+  let failedInARow = 0;
   for (const m of queue) {
     if (signal.aborted) return;
-    try {
-      const hits = await searchCovers(m.name, signal);
-      const hit = hits.find(
-        (h) =>
-          h.cover &&
-          h.lightNovel === Boolean(m.lightNovel) &&
-          sameTitle(h.title, m.name),
+    const result = await lookUp(m, signal, onFound);
+    if (signal.aborted) return;
+    if (result === "later") {
+      // not marked: asked about again next visit
+      failedInARow++;
+      if (failedInARow >= MOST_FAILED_IN_A_ROW) return;
+    } else {
+      failedInARow = 0;
+      // not asked again for a while
+      writeLocal(
+        TRIED_KEY,
+        JSON.stringify({ ...readTried(), [m.id]: Date.now() }),
       );
-      if (hit) {
-        const res = await apiFetch(`/api/manga/${m.id}/image`, {
-          method: "PATCH",
-          body: { image: hit.cover },
-          signal,
-        });
-        // not saved for now: asked about again next visit
-        if (!res.ok && tryAgainLater(res.status)) return;
-        if (res.ok) onFound(m.id, hit.cover);
-      }
-    } catch (err) {
-      // offline or AniList busy: no answer, so nothing is marked; the rest
-      // wait for the next visit rather than failing one after another
-      if (signal.aborted) return;
-      if (tryAgainLater((err as { status?: number }).status)) return;
     }
-    // AniList answered, found or not: not asked again for a while
-    writeLocal(
-      TRIED_KEY,
-      JSON.stringify({ ...readTried(), [m.id]: Date.now() }),
-    );
     await wait(GAP_MS, signal);
   }
 }

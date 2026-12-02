@@ -58,15 +58,16 @@ const dismissed = (series: DigestSeries, volume: number) =>
   volume <= (series.seenVolume ?? 0) || series.hiddenVolumes.includes(volume);
 
 // an edition's book they've dismissed: hidden as that book ("vizbig:5", New's
-// Hide or the series page's x), or everything up to its last volume seen.
+// Hide or the series page's x), or seen up to its first volume (as a book
+// was hidden before books had keys: Definitive 4, vols. 10-12, as 10).
 // Never by a single volume hidden with its number: that's another thing
 // (client lib/editionNews.ts forEdition reads it the same way)
 const bookDismissed = (
   series: DigestSeries,
   bookKey: string,
-  lastVolume: number,
+  firstVolume: number,
 ) =>
-  lastVolume <= (series.seenVolume ?? 0) ||
+  firstVolume <= (series.seenVolume ?? 0) ||
   (series.hiddenBooks ?? []).includes(bookKey);
 
 export type ReleaseItem = {
@@ -186,7 +187,7 @@ function editionNews(
     bookDismissed(
       series,
       `${line.key}:${book.number}`,
-      Math.max(...book.volumes),
+      Math.min(...book.volumes),
     )
   )
     return null;
@@ -241,7 +242,7 @@ function pastEditionNews(
     bookDismissed(
       series,
       `${only.book.key}:${only.book.number}`,
-      Math.max(...only.volumes),
+      Math.min(...only.volumes),
     )
   )
     return null;

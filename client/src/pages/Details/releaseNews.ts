@@ -89,6 +89,9 @@ export type Release = {
     number: number;
     upcoming: boolean;
     book?: string;
+    // a single volume past an edition's end: the x hides it on its own
+    // (Manga.hiddenVolumes), as New's Hide does, not everything up to it
+    alone?: boolean;
   };
   // the volume the button sells, so Buy next doesn't offer it twice
   sellsIsbn: string | null;
@@ -155,15 +158,15 @@ const dismissedVolume = (
   (manga.hiddenVolumes ?? []).includes(volume);
 
 // an edition's book they've closed: hidden as that book ("vizbig:5"), or seen
-// up to its last volume. Never by a single volume hidden with a number it
+// up to its first volume (how a book was hidden before books had keys). Never by a single volume hidden with a number it
 // holds (server digest/digestRules.ts bookDismissed, lib/editionNews.ts
 // forEdition)
 const dismissedBook = (
   manga: Pick<Manga, "seenVolume" | "hiddenBooks">,
   bookKey: string,
-  lastVolume: number,
+  firstVolume: number,
 ) =>
-  lastVolume <= (manga.seenVolume ?? 0) ||
+  firstVolume <= (manga.seenVolume ?? 0) ||
   (manga.hiddenBooks ?? []).includes(bookKey);
 
 // The bar for someone collecting an edition: its next book, just out or
@@ -189,7 +192,7 @@ function editionBookNews(asked: Asked): Release | null {
       sellsIsbn: book.isbn13,
     };
   }
-  if (dismissedBook(manga, bookKey, lastVolume)) return null;
+  if (dismissedBook(manga, bookKey, Math.min(...book.volumes))) return null;
   const price = book.knownPriceCents;
   const label = price != null ? `Buy for ${formatCents(price)}` : "See prices";
   return {
@@ -226,14 +229,15 @@ function pastEditionNews(asked: Asked): Release | null {
     .filter((v) => v.volume > endsAt && !owned.has(v.volume))
     .map((v) => ({ volume: v.volume, isbn13: v.isbn13, title: v.title }));
   const toBuy = pastTheEdition(wanted, place.others ?? []);
-  if (!toBuy.some((b) => b.book)) return singleVolumeNews(asked);
+  if (!toBuy.some((b) => b.book)) return singleVolumeNews(asked, true);
   const only = toBuy.length === 1 ? toBuy[0]! : null;
   if (!only?.book) return null;
   const day = fullDayOf(only.published);
   if (!day || day > todayOf() || outLongAgo(day)) return null;
   const lastVolume = Math.max(...only.volumes);
   const bookKey = `${only.book.key}:${only.book.number}`;
-  if (dismissedBook(asked.manga, bookKey, lastVolume)) return null;
+  if (dismissedBook(asked.manga, bookKey, Math.min(...only.volumes)))
+    return null;
   return {
     headline: `${only.name} is out!`,
     link: only.isbn13
@@ -259,7 +263,12 @@ function volumeNews(asked: Asked): Release | null {
 
 // a series collected in single volumes: the newest just out, or the next
 // with a day, for someone caught up
-function singleVolumeNews(asked: Asked): Release | null {
+function singleVolumeNews(
+  asked: Asked,
+  // past the end of their edition: what's out is hidden on its own
+  pastEdition = false,
+): Release | null {
+  const alone = pastEdition ? { alone: true } : {};
   const { manga, buyOptions, releaseStatus } = asked;
   const whole = buyOptions.volumes.filter((v) => Number.isInteger(v.volume));
   const out = onSale(whole).sort(byNumber);
@@ -290,7 +299,7 @@ function singleVolumeNews(asked: Asked): Release | null {
     return {
       headline: `Vol. ${serverLatest} is out!`,
       link: { to: volumePath(book.isbn13, book.title), label: "See prices" },
-      seen: { kind: "volume", number: serverLatest, upcoming: false },
+      seen: { kind: "volume", number: serverLatest, upcoming: false, ...alone },
       sellsIsbn: book.isbn13,
     };
   }
@@ -303,7 +312,12 @@ function singleVolumeNews(asked: Asked): Release | null {
     return {
       headline: `Vol. ${newest.volume} is out!`,
       link: buyLink(newest),
-      seen: { kind: "volume", number: newest.volume, upcoming: false },
+      seen: {
+        kind: "volume",
+        number: newest.volume,
+        upcoming: false,
+        ...alone,
+      },
       sellsIsbn: newest.isbn13,
     };
   }

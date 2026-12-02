@@ -83,7 +83,7 @@ function pastTheirEdition(place: Place, found: ReleaseStatus): ToBuy[] {
 // one thing to get, as the card and its list name it: a book of their
 // edition, another edition's book, or a single volume. `firstVolume` and
 // `lastVolume`: the first and last volumes it holds, when known (which
-// comes next is by its first; Hide on New hides up to its last)
+// comes next is by its first, and so is being seen: see forEdition)
 type NextUp = {
   label: string;
   number: number;
@@ -202,13 +202,15 @@ export function forEdition(
       : (theirNext ?? pastTheirs ?? all[0]!);
   // Hidden or not, by what it is, as Hide saves it and the email and the
   // series page read it: a book by its key ("vizbig:5", Manga.hiddenBooks),
-  // a single volume by its number; either, seen up to its last volume. The
-  // release check judged the next single volume, which can come well before
-  // the book (a reader who has read past what they own)
+  // a single volume by its number; either, seen up to its first volume (a
+  // book hidden before books had keys saved "seen up to" its first volume:
+  // Definitive 4, vols. 10-12, as 10). The release check judged the next
+  // single volume, which can come well before the book (a reader who has
+  // read past what they own)
   const seenUpTo = (volume: number | null) =>
     volume != null && volume <= (m.seenVolume ?? 0);
   const hidden = next.bookKey
-    ? seenUpTo(next.lastVolume) || (m.hiddenBooks ?? []).includes(next.bookKey)
+    ? seenUpTo(next.firstVolume) || (m.hiddenBooks ?? []).includes(next.bookKey)
     : seenUpTo(next.lastVolume) ||
       (next.lastVolume != null &&
         (m.hiddenVolumes ?? []).includes(next.lastVolume));

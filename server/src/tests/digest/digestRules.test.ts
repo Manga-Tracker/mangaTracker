@@ -189,11 +189,17 @@ test("an edition that has run out: what comes after is still told", () => {
   expect(isEmpty({ ...news(collector(missingOne, day(30))), drops: [] })).toBe(
     true,
   );
-  // hidden on New or closed on the series page: both save VIZBIG 4's last
-  // volume, and it's never mailed
-  expect(news({ ...collector(upTo(9), day(30)), seenVolume: 12 }).out).toEqual(
-    [],
-  );
+  // hidden on New or closed on the series page: both save the book itself,
+  // and it's never mailed
+  expect(
+    news({ ...collector(upTo(9), day(30)), hiddenBooks: ["vizbig:4"] }).out,
+  ).toEqual([]);
+  // nor once seen up to its first volume: how a book was hidden before books
+  // had keys (vol. 10 for VIZBIG 4, vols. 10-12)
+  for (const seenVolume of [10, 12])
+    expect(news({ ...collector(upTo(9), day(30)), seenVolume }).out).toEqual(
+      [],
+    );
   // vol. 13 listed only for a month still to come: not out, so VIZBIG 4 is
   // still the one thing to get
   const monthOnly = new Date(now.getTime() + 60 * DAY)
@@ -211,13 +217,14 @@ test("an edition that has run out: what comes after is still told", () => {
     published: day(-700),
   });
   expect(news(withHalf).out.map((i) => i.book)).toEqual(["VIZBIG 4"]);
-  // a single volume hidden long ago (vol. 10) doesn't silence the book that
-  // holds vols. 11 and 12 too
-  expect(
-    news({ ...collector(upTo(9), day(30)), seenVolume: 10 }).out.map(
-      (i) => i.book,
-    ),
-  ).toEqual(["VIZBIG 4"]);
+  // a single volume hidden on its own (vol. 10), or another book, doesn't
+  // silence the book that holds vols. 11 and 12 too
+  for (const hidden of [{ hiddenVolumes: [10] }, { hiddenBooks: ["vizbig:3"] }])
+    expect(
+      news({ ...collector(upTo(9), day(30)), ...hidden }).out.map(
+        (i) => i.book,
+      ),
+    ).toEqual(["VIZBIG 4"]);
 });
 
 // ---------- price drops ----------
