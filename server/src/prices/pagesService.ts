@@ -1,6 +1,7 @@
 // The pages that aren't one volume or one series: the series index, link
 // previews and crawler summaries, the deals page and the price home. Reads
 // only what's stored. Part of the price service (service.ts lists the parts).
+import { asBackground } from "./callLog.js";
 import { genreOf } from "../util/shelf/pickGenre.js";
 import { affiliateOfferUrl, isAffiliateUrl } from "./stores/storeLinks.js";
 import { owns } from "../util/shelf/ownedList.js";
@@ -654,17 +655,20 @@ export function startPageWarmer() {
   // the deals first (the home page's deals row is their top), then the
   // home page's rows, even when the deals failed. One warming at a time: one
   // still going when the next is due (the catalogs slow) lets that one go
+  // It runs as a background job, under its own name (callLog.ts): nobody is
+  // waiting on it, so its catalog lookups go after the ones a person is
+  // waiting on (sources/openLibrary.ts), and its Google Books calls count as
+  // the background's, not visitors' share
   let warming = false;
   const run = () => {
     if (warming) return;
     warming = true;
-    rewarmDeals()
-      .catch(failed)
-      .then(warmHighlights)
-      .catch(failed)
-      .finally(() => {
-        warming = false;
-      });
+    void asBackground(
+      () => rewarmDeals().catch(failed).then(warmHighlights).catch(failed),
+      "page warmer",
+    ).finally(() => {
+      warming = false;
+    });
   };
   setTimeout(run, 30_000).unref();
   setInterval(run, WARM_EVERY_MS).unref();

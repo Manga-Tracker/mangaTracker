@@ -4,7 +4,7 @@ import { isRebind } from "../rebinds.js";
 import { saysMoreThan, titleOfRecord, withEditionOf } from "./editionTitle.js";
 import { editionNameOf } from "../../util/shelf/editionNames.js";
 import { googleRecordOf } from "./googleBooksCatalog.js";
-import { openLibraryFetch } from "./openLibrary.js";
+import { moveUpWaiting, openLibraryFetch } from "./openLibrary.js";
 import { englishSeriesName } from "./anilist.js";
 import { coverPath } from "./covers.js";
 import { publisherOf } from "../publishers.js";
@@ -486,12 +486,15 @@ const editionsCache = new Map<
 >();
 
 function fetchEditions(workKey: string, timeoutMs = TIMEOUT_MS) {
+  const url = `https://openlibrary.org${workKey}/editions.json?limit=${MAX_EDITIONS}`;
   const hit = editionsCache.get(workKey);
-  if (hit && Date.now() - hit.at < EDITIONS_FRESH_MS) return hit.found;
-  const found = openLibraryFetch(
-    `https://openlibrary.org${workKey}/editions.json?limit=${MAX_EDITIONS}`,
-    timeoutMs,
-  ).then(async (res) => {
+  if (hit && Date.now() - hit.at < EDITIONS_FRESH_MS) {
+    // asked for already: if it's still waiting in a slower lane than this
+    // caller's (a job's, and this is a person), it moves up
+    moveUpWaiting(url);
+    return hit.found;
+  }
+  const found = openLibraryFetch(url, timeoutMs).then(async (res) => {
     if (!res.ok) throw new Error(`Open Library responded ${res.status}`);
     const { entries = [] } = (await res.json()) as { entries?: Edition[] };
     return entries;

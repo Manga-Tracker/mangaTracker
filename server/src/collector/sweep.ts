@@ -57,6 +57,7 @@ import {
 import { scanIfNeverScanned } from "../prices/boxSetScan.js";
 import { slugify } from "../prices/stores/match.js";
 import { fillSeries } from "../prices/seriesFiller.js";
+import { withTimeout } from "../util/releases/releaseCache.js";
 import { askUsedAbout } from "./usedFiller.js";
 import {
   DAY_MS,
@@ -375,17 +376,27 @@ async function priceInUs(isbn13: string, now: number) {
     ...(impact && due("better-world-books") ? [betterWorldBooks] : []),
   ];
   await checkAlone(isbn13, async () => {
-    const book = await getOrCreateBook(isbn13);
+    const book = await bookWithin(isbn13);
     if (book)
       await fetchProviders(isbn13, book, providers, { background: true });
   });
 }
 
+// A volume's book, made from the catalog if it has no row yet, given as long
+// as a volume's own check takes at most: the run holds a database
+// transaction (lockedRun), and a catalog that's slow (Open Library's line
+// can hold a job's request for minutes) would outlast it. Not made in time:
+// not priced this run (it was marked tried), and the lookup goes on and saves
+// the book for next time
+const BOOK_MS = 15_000;
+const bookWithin = (isbn13: string) =>
+  withTimeout(getOrCreateBook(isbn13), BOOK_MS, null);
+
 // Canada's check needs the book's own row, which a volume nobody has opened
 // may not have yet: made first, from its series' saved list, as the US
 // check does
 async function priceInCanada(isbn13: string) {
-  if (!(await getOrCreateBook(isbn13))) return;
+  if (!(await bookWithin(isbn13))) return;
   await checkCanada(isbn13, ["ebay"], { background: true });
 }
 
@@ -393,9 +404,8 @@ async function priceInCanada(isbn13: string) {
 
 // how long one run keeps pricing (the gap between volumes is LIMITS.gapMs)
 const RUN_MS = 100_000;
-// the most one volume takes (eBay's own timeout), and building a series' list
+// the most one volume takes (eBay's own timeout)
 const VOLUME_MS = 20_000;
-const LIST_MS = 45_000;
 const PAUSE_MS = 15 * 60_000;
 const EVERY_MS = 2 * 60_000;
 
@@ -404,6 +414,15 @@ export const sweepOn = () =>
 
 let pausedUntil = 0;
 let done = 0;
+// a run that found nothing left to price asks for the next series' list,
+// built after the run, outside its transaction: building one can take a
+// minute or more of catalog lookups (startSweep)
+let listWanted = false;
+export const takeListWanted = () => {
+  const wanted = listWanted;
+  listWanted = false;
+  return wanted;
+};
 const tried = { us: triedLately(), ca: triedLately() };
 const queues: Record<Country, { at: number; isbns: string[] }> = {
   us: { at: 0, isbns: [] },
@@ -414,6 +433,7 @@ const QUEUE_MS = 30 * 60_000;
 export const resetSweep = () => {
   pausedUntil = 0;
   done = 0;
+  listWanted = false;
   tried.us.clear();
   tried.ca.clear();
   queues.us = { at: 0, isbns: [] };
@@ -518,16 +538,16 @@ export async function sweepOnce(
     if (nothingLeft.has(country)) break;
     const isbn = await nextFor(country, runTime());
     if (!isbn) {
-      // nothing left that has a list: build the next series' list, once a
-      // run, when Google Books has calls to spare
+      // nothing left that has a list: the next series' list is built, once
+      // a run, when Google Books has calls to spare (after the run:
+      // takeListWanted)
       if (
         !builtAList &&
-        timeLeft() > LIST_MS &&
         (await gbooksRoom(runTime())) &&
         (await googleBackgroundLeft())
       ) {
         builtAList = true;
-        await fillSeries().catch(() => null);
+        listWanted = true;
       }
       nothingLeft.add(country);
       continue;
@@ -612,7 +632,11 @@ export function startSweep() {
   if (timer || !sweepOn()) return;
   timer = startEvery(
     "Nightly price sweep",
-    async () => sayWhy(await lockedRun()),
+    async () => {
+      sayWhy(await lockedRun());
+      // the list a run asked for, now its transaction is over
+      if (takeListWanted()) await fillSeries().catch(() => null);
+    },
     { everyMs: EVERY_MS, firstAfterMs: 120_000 },
   );
   console.log(

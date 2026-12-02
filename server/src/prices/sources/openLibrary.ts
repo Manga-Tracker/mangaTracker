@@ -119,6 +119,26 @@ async function send({ url, timeoutMs }: Waiting) {
   });
 }
 
+// A request someone else asked for and is still waiting in a slower lane,
+// that a caller in a faster one now waits on too (one shared answer: the
+// catalog's cache of a work's editions): it moves up to the caller's lane,
+// so a person never waits behind a job's line for it. Its wait counts from
+// now, as the caller's would
+export function moveUpWaiting(url: string | URL) {
+  const lane = laneNow();
+  const rank = LANES.indexOf(lane);
+  for (const slower of LANES.slice(rank + 1)) {
+    const at = lines[slower].findIndex(
+      (one) => String(one.url) === String(url),
+    );
+    if (at < 0) continue;
+    const [one] = lines[slower].splice(at, 1);
+    lines[lane].push({ ...one!, lane, queuedAt: Date.now() });
+    startWhatCan();
+    return;
+  }
+}
+
 export function openLibraryFetch(url: string | URL, timeoutMs: number) {
   return new Promise<Response>((answer, fail) => {
     const lane = laneNow();

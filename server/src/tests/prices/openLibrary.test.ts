@@ -229,3 +229,35 @@ test("a job's request behind a steady run of people's is still turned away in ti
   await Promise.all(first);
   expect(seen.order).not.toContain("https://x.test/job");
 });
+
+test("a request a job is waiting on moves up when a person needs it too", async () => {
+  const { openLibraryFetch, moveUpWaiting } = await load({
+    EMAIL_FOR_OPEN_LIB: "me@example.org",
+  });
+  const { asBackground } = await import("../../prices/callLog.js");
+  const { seen, replyOne } = heldOpenLibrary();
+  const first = ["1", "2", "3"].map((u) =>
+    openLibraryFetch(`https://x.test/${u}`, 5000),
+  );
+  await new Promise((r) => setTimeout(r, 900));
+  // a job's request, then another job's, waiting behind the three out
+  const shared = asBackground(() =>
+    openLibraryFetch("https://x.test/editions", 5000),
+  );
+  const other = asBackground(() =>
+    openLibraryFetch("https://x.test/other", 5000),
+  );
+  const shelf = (await import("../../prices/sources/openLibrary.js"))
+    .asShelfCheck;
+  const shelfAsk = shelf(() => openLibraryFetch("https://x.test/shelf", 5000));
+  // a person now needs the job's shared answer: it goes before the shelf's
+  // and the other job's
+  moveUpWaiting("https://x.test/editions");
+  for (let i = 0; i < 6; i++) await replyOne();
+  await Promise.all([...first, shared, other, shelfAsk]);
+  expect(seen.order.slice(3)).toEqual([
+    "https://x.test/editions",
+    "https://x.test/shelf",
+    "https://x.test/other",
+  ]);
+});
