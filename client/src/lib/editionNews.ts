@@ -202,15 +202,19 @@ export function forEdition(
       : (theirNext ?? pastTheirs ?? all[0]!);
   // Hidden or not, by what it is, as Hide saves it and the email and the
   // series page read it: a book by its key ("vizbig:5", Manga.hiddenBooks),
-  // a single volume by its number; either, seen up to its first volume (a
-  // book hidden before books had keys saved "seen up to" its first volume:
-  // Definitive 4, vols. 10-12, as 10). The release check judged the next
-  // single volume, which can come well before the book (a reader who has
-  // read past what they own)
+  // a single volume by its number. A book hidden before books had keys
+  // saved "seen up to" its first volume (Definitive 4, vols. 10-12, as 10),
+  // and older app builds still do: so the book after their furthest is also
+  // hidden once seen up to its first volume. Never a gap behind it (a
+  // reader who fills gaps first): no hide before keys ever named one. The
+  // release check judged the next single volume, which can come well before
+  // the book (a reader who has read past what they own)
   const seenUpTo = (volume: number | null) =>
     volume != null && volume <= (m.seenVolume ?? 0);
+  const afterFurthest = next === theirNext || next === pastTheirs;
   const hidden = next.bookKey
-    ? seenUpTo(next.firstVolume) || (m.hiddenBooks ?? []).includes(next.bookKey)
+    ? (afterFurthest && seenUpTo(next.firstVolume)) ||
+      (m.hiddenBooks ?? []).includes(next.bookKey)
     : seenUpTo(next.lastVolume) ||
       (next.lastVolume != null &&
         (m.hiddenVolumes ?? []).includes(next.lastVolume));

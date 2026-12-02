@@ -24,10 +24,11 @@ const readTried = (): Record<string, number> => {
   }
 };
 
-// a failure worth asking again about soon: no connection (no status), AniList
-// or the server busy (429) or down (5xx). Any other refusal is an answer
+// a failure worth asking again about soon: no connection (no status), signed
+// out (401: the cover is saved once they're back in), AniList or the server
+// busy (429) or down (5xx). Any other refusal is an answer
 const tryAgainLater = (status: number | undefined) =>
-  status === undefined || status === 429 || status >= 500;
+  status === undefined || status === 401 || status === 429 || status >= 500;
 
 const wait = (ms: number, signal: AbortSignal) =>
   new Promise<void>((resolve) => {

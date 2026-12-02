@@ -85,7 +85,7 @@ test("a lasting refusal for one series is an answer: the rest go on", async () =
 });
 
 test("found but the save failed for now: asked about again next visit", async () => {
-  for (const status of [503, 500, 429]) {
+  for (const status of [503, 500, 429, 401]) {
     kept.clear();
     saveStatus = status;
     answers = [found("Vagabond"), found("Berserk"), found("Monster")];

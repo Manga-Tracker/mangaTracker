@@ -81,13 +81,18 @@ function newTab(
     mine = DEFINITIVE,
     nextFor = "after" as "after" | "gap",
     read = null as number | null,
+    seen = null as number | null,
   } = {},
 ) {
   const editionPlace = editionPlaceOf(mine, read, owned, TODAY, {
     others: lines,
     recorded,
   });
-  const answer = forEdition({ editionPlace }, found(owned), nextFor);
+  const answer = forEdition(
+    { editionPlace, seenVolume: seen },
+    found(owned),
+    nextFor,
+  );
   return {
     answer,
     card: editionNews({ editionPlace }, answer),
@@ -300,4 +305,19 @@ test("a half volume past the edition is never one of the things to get", () => {
   expect(
     pastTheEdition(singles([20.5, 34, 35, 36]), others).map((b) => b.name),
   ).toEqual(["VIZBIG 12"]);
+});
+
+test("a hide from before book keys holds for the book after, never a gap", () => {
+  // Definitive 1 and 3 theirs (vols. 1-3, 7-9): Definitive 2 is a gap,
+  // Definitive 4 (vols. 10-12) the book after their furthest. Hide saved
+  // "seen up to" vol. 10 for it, as before books had keys
+  const owned = [...three(1), ...three(3)];
+  const after = newTab(owned, { seen: 10 });
+  expect(after.card?.text).toBe("Definitive 4 next");
+  expect(after.answer?.hasNewVolume).toBe(false);
+  // filling gaps first, the card is Definitive 2, never hidden: it was
+  // never dismissed
+  const gap = newTab(owned, { seen: 10, nextFor: "gap" });
+  expect(gap.card?.text).toBe("Definitive 2 next");
+  expect(gap.answer?.hasNewVolume).toBe(true);
 });
