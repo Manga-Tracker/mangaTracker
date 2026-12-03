@@ -182,7 +182,7 @@ export default function RangePager({
         <ChevronLeftIcon />
       </PageControl>
       <ul
-        className="flex min-w-0 gap-[0.4rem] overflow-x-auto p-0.5 [scrollbar-color:var(--line-soft)_transparent] [scrollbar-width:thin]"
+        className="relative flex min-w-0 gap-[0.4rem] overflow-x-auto p-0.5 [scrollbar-color:var(--line-soft)_transparent] [scrollbar-width:thin]"
         style={fade ? { maskImage: fade, WebkitMaskImage: fade } : undefined}
         ref={chipsRef}
       >

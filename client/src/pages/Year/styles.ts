@@ -59,7 +59,8 @@ export const yearStyles = {
   fullRunStamp:
     "absolute top-1 right-1.5 -rotate-[8deg] rounded-[4px] border-[3px] border-accent bg-[#fbf8f0]/85 px-2 font-brand text-[1.25rem] leading-[1.6] tracking-[0.04em] text-accent uppercase",
   // the display case
-  showcase: "flex snap-x snap-mandatory overflow-x-auto [scrollbar-width:none]",
+  showcase:
+    "relative flex snap-x snap-mandatory overflow-x-auto [scrollbar-width:none]",
   // its own layer, so the spotlight can sit behind everything in it
   showcaseBook:
     "relative isolate flex w-full shrink-0 snap-center flex-col items-center pt-3",

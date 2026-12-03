@@ -10,7 +10,7 @@ import { isOwnPick, isVolumeCover } from "../../lib/coverSizes";
 // (each tagged "yours"), then AniList's matches. Two strips, each with its
 // own heading, took twice the room on a phone for a book or two
 const grid =
-  "grid grid-cols-4 gap-[0.35rem] transition-opacity duration-200 ease-[ease] upto-760:col-start-2 upto-760:row-start-3 upto-760:auto-cols-[58px] upto-760:grid-flow-col upto-760:grid-cols-none upto-760:content-start upto-760:overflow-x-auto upto-760:pb-1 upto-760:[scrollbar-color:var(--line-soft)_transparent] upto-760:[scrollbar-width:thin]";
+  "relative grid grid-cols-4 gap-[0.35rem] transition-opacity duration-200 ease-[ease] upto-760:col-start-2 upto-760:row-start-3 upto-760:auto-cols-[58px] upto-760:grid-flow-col upto-760:grid-cols-none upto-760:content-start upto-760:overflow-x-auto upto-760:pb-1 upto-760:[scrollbar-color:var(--line-soft)_transparent] upto-760:[scrollbar-width:thin]";
 // the tag across the foot of a cover that's from a book they own
 const yoursTag =
   "pointer-events-none absolute inset-x-0 bottom-0 bg-ink py-[1px] text-center font-mono text-[0.6rem] leading-[1.4] tracking-[0.04em] text-paper uppercase";

@@ -39,5 +39,5 @@ export const reportedStyles = {
     "[&>summary]:cursor-pointer [&>summary]:underline-offset-3 [&>summary:hover]:underline",
   // a command on its own line, whole: smaller on a phone so it fits
   command:
-    "block overflow-x-auto font-mono text-[0.8rem] whitespace-nowrap upto-520:text-[0.7rem]",
+    "relative block overflow-x-auto font-mono text-[0.8rem] whitespace-nowrap upto-520:text-[0.7rem]",
 };

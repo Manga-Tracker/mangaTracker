@@ -91,7 +91,7 @@ export const shareStyles = {
   // keeps room under the covers for the name shown on hover, and takes the
   // same room back from the space after it)
   favStrip:
-    "-mx-3 -mb-7 flex gap-3.5 overflow-x-auto px-3 pt-1 pb-9 [scrollbar-width:thin]",
+    "relative -mx-3 -mb-7 flex gap-3.5 overflow-x-auto px-3 pt-1 pb-9 [scrollbar-width:thin]",
   favTile: "flex shrink-0 flex-col items-center gap-1.5",
   favCover:
     "relative aspect-2/3 w-[4.75rem] upto-520:w-[3.6rem] border-[1.5px] border-line bg-paper-2 shadow-ink transition-[translate] duration-200 ease-ink hover:-translate-y-1",

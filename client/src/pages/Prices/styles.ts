@@ -289,7 +289,7 @@ export const pricesStyles = {
   cardWas: "text-[0.75rem] font-normal text-muted",
   cardSkeleton: "aspect-2/3",
   // a horizontal shelf of cards, scrolls sideways when it runs long
-  row: "grid snap-x snap-proximity auto-cols-[132px] grid-flow-col gap-5 overflow-x-auto pb-[0.6rem] [scrollbar-color:var(--line-soft)_transparent] [scrollbar-width:thin] [&>li]:snap-start",
+  row: "relative grid snap-x snap-proximity auto-cols-[132px] grid-flow-col gap-5 overflow-x-auto pb-[0.6rem] [scrollbar-color:var(--line-soft)_transparent] [scrollbar-width:thin] [&>li]:snap-start",
 
   // ---------- empty and error states ----------
   empty:
@@ -503,7 +503,7 @@ export const pricesStyles = {
   setsHead:
     "mb-[0.6rem] flex flex-wrap items-center justify-between gap-x-3 gap-y-1 [&_h2]:mb-0",
   setsList:
-    "flex flex-col gap-2 upto-980:flex-row upto-980:overflow-x-auto upto-980:pb-1 upto-980:[scrollbar-width:none] upto-560:flex-col upto-560:overflow-visible",
+    "relative flex flex-col gap-2 upto-980:flex-row upto-980:overflow-x-auto upto-980:pb-1 upto-980:[scrollbar-width:none] upto-560:flex-col upto-560:overflow-visible",
   setTicket:
     "grid min-h-11 grid-cols-[minmax(0,1fr)_auto] gap-x-2 rounded-ink border-[1.5px] border-dashed border-line bg-paper px-3 py-[0.45rem] text-[0.92rem] font-semibold transition-[background-color,border-color] duration-120 ease-[ease] [a&]:hover:border-accent [a&]:hover:bg-accent-wash upto-980:w-[11rem] upto-980:shrink-0 upto-560:w-auto",
   setTicketFirst:
