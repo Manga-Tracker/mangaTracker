@@ -1,6 +1,8 @@
 // The pages that aren't one volume or one series: the series index, link
 // previews and crawler summaries, the deals page and the price home. Reads
 // only what's stored. Part of the price service (service.ts lists the parts).
+import { pickedPopular } from "./popularPicks.js";
+import { isDealPrice } from "../models/priceLists.js";
 import { asBackground } from "./callLog.js";
 import { genreOf } from "../util/shelf/pickGenre.js";
 import { affiliateOfferUrl, isAffiliateUrl } from "./stores/storeLinks.js";
@@ -508,7 +510,7 @@ async function workOutDeals(): Promise<DealCard[]> {
   const deals = rows
     .flatMap((r) => {
       const price = known.get(r.isbn13.trim());
-      return price && price.priceCents < r.avgCents * 0.9
+      return price && isDealPrice(price.priceCents, r.avgCents)
         ? [{ ...r, priceCents: price.priceCents }]
         : [];
     })
@@ -674,9 +676,25 @@ export function startPageWarmer() {
   setInterval(run, WARM_EVERY_MS).unref();
 }
 
+// the hand-picked series first (popularPicks.ts), then AniList's trending
+// ones to fill the row, each only once
+async function popularRow() {
+  const [picked, trending] = await Promise.all([
+    pickedPopular().catch(() => []),
+    getTrending(),
+  ]);
+  const seen = new Set<string>();
+  const row = [...picked, ...trending].filter((hit) => {
+    if (seen.has(hit.slug)) return false;
+    seen.add(hit.slug);
+    return true;
+  });
+  return withEnglishBooks(row);
+}
+
 async function workOutHighlights() {
   const [trending, latest] = await Promise.all([
-    getTrending().then(withEnglishBooks),
+    popularRow(),
     priceQueries.getRecentBestPrices(40),
   ]);
   // the same believable price the volume's own page shows, so a fake one can't

@@ -1,9 +1,25 @@
 // The lists the price home and the deals page show: recently checked
 // volumes and the ones well under their usual price. Part of the price
 // queries (priceQueries.ts lists the parts).
+import { Prisma } from "../../generated/prisma/client.js";
 import { prisma } from "../config/prisma.js";
 import { type RecentPrice } from "./priceHistory.js";
 import { withoutEbayShipping } from "./priceTables.js";
+
+// A volume's usual new price, for the deals (the deals page and the price
+// home's deals row): the
+// average of its full checks' cheapest new copies, the stores' retail
+// prices. Never eBay's (or the other free sources') alone: one seller's odd
+// listing made a $2 "deal" of a $12 book. A volume with no full check has no
+// usual price, so it's never called a deal
+const retailAverages = Prisma.sql`
+  averages AS (
+    SELECT isbn13,
+           AVG(p) FILTER (WHERE full_check) AS avg_p,
+           COUNT(*) FILTER (WHERE full_check)::int AS n
+    FROM best GROUP BY isbn13
+    HAVING COUNT(*) FILTER (WHERE full_check) > 0
+  )`;
 
 // recently checked volumes with their latest best price and their average,
 // so the price home page can show deals and recent checks for free
@@ -50,7 +66,9 @@ async function queryRecentBestPrices(limit: number): Promise<RecentPrice[]> {
       WHERE ps.condition = 'new' AND ps.format = 'print'
       GROUP BY ps.isbn13
     ),
-    -- the usual price: from the full checks, or eBay's when it's all there is
+    -- an average for every volume, eBay's when it's all there is: this
+    -- list shows no usual price, so a volume only eBay has checked still
+    -- belongs in it (the deals use retailAverages)
     averages AS (
       SELECT isbn13,
              COALESCE(AVG(p) FILTER (WHERE full_check), AVG(p)) AS avg_p,
@@ -85,6 +103,12 @@ async function queryRecentBestPrices(limit: number): Promise<RecentPrice[]> {
 // few minutes like the recent ones, since the page asks on every load
 const DEALS_MS = 5 * 60 * 1000;
 const DEAL_SHARE = 0.9;
+// and not under this share of it: a new book at a third of its usual price
+// is a mislisting (the wrong book, a lot of one), not a sale
+const DEAL_FLOOR = 0.35;
+// the same, for a price checked again after the query (pagesService.ts)
+export const isDealPrice = (priceCents: number, usualCents: number) =>
+  priceCents < usualCents * DEAL_SHARE && priceCents >= usualCents * DEAL_FLOOR;
 const DEALS_FRESH_DAYS = 21;
 let deals: { at: number; rows: Promise<RecentPrice[]> } | null = null;
 
@@ -117,12 +141,7 @@ async function queryDeals(limit: number): Promise<RecentPrice[]> {
       WHERE ps.condition = 'new' AND ps.format = 'print' AND ps.in_stock
       GROUP BY ps.isbn13
     ),
-    averages AS (
-      SELECT isbn13,
-             COALESCE(AVG(p) FILTER (WHERE full_check), AVG(p)) AS avg_p,
-             COALESCE(NULLIF(COUNT(*) FILTER (WHERE full_check), 0), COUNT(*))::int AS n
-      FROM best GROUP BY isbn13
-    )
+    ${retailAverages}
     SELECT b.isbn13, b.title, b.cover_url AS "coverUrl", l.p::int AS "priceCents",
            l.fetched_at AS "fetchedAt", ROUND(a.avg_p)::int AS "avgCents",
            a.n AS "samples"
@@ -134,6 +153,7 @@ async function queryDeals(limit: number): Promise<RecentPrice[]> {
       AND b.title ~* 'vol(ume)?[.]?[[:space:]]*[0-9]'
       AND a.n >= 2
       AND l.p < a.avg_p * ${DEAL_SHARE}
+      AND l.p >= a.avg_p * ${DEAL_FLOOR}
       AND l.fetched_at > now() - make_interval(days => ${DEALS_FRESH_DAYS})
     ORDER BY l.p / a.avg_p ASC
     LIMIT ${limit}
