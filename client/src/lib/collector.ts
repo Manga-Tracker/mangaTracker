@@ -4,7 +4,13 @@
 import { getJson } from "./api";
 import { formatCents, wholeMoney } from "./prices";
 
-export type CheapestCopy = { cents: number; store: string; url: string | null };
+export type CheapestCopy = {
+  cents: number;
+  store: string;
+  url: string | null;
+  // the link pays us (the server's rule)
+  affiliate?: boolean;
+};
 
 export type MissingVolume = {
   volume: number;
@@ -71,6 +77,8 @@ export type Deal = {
   code?: string;
   url: string;
   ends: string;
+  // the link pays us (the server's rule)
+  affiliate?: boolean;
 };
 
 export const getShelfTools = (signal?: AbortSignal) =>

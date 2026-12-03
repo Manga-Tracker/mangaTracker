@@ -5,6 +5,7 @@
 //   volumePageRules.ts    what shows, which stores get a link (pure)
 //   VolumePageStates.tsx  loading and not-found
 //   OfferList, ShelfAction, BoxSetNote, canada/ (the Canadian prices)
+import AffiliateNote from "../../components/affiliateNote/AffiliateNote";
 import OlderPrices from "./OlderPrices";
 import { InfoIcon } from "../../components/icons/Icons";
 import {
@@ -539,17 +540,13 @@ export default function PriceVolume() {
                   </ul>
                 </div>
               )}
-              {/* one note under the links. The Amazon sentence is the
-                  wording the Amazon Associates agreement requires */}
+              {/* one note under the links */}
               {storeLinks.some((s) => s.affiliate) && (
-                <p className={styles.disclosure}>
-                  Some store links are affiliate links, which help keep Manga
-                  Tracker running at no cost to you.
-                  {storeLinks.some(
+                <AffiliateNote
+                  amazon={storeLinks.some(
                     (s) => s.store === "Amazon" && s.affiliate,
-                  ) &&
-                    " As an Amazon Associate I earn from qualifying purchases."}
-                </p>
+                  )}
+                />
               )}
             </section>
           )}

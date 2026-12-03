@@ -5,6 +5,8 @@
 // long run of gaps is one line, never a shopping list of each. Prices are the
 // ones already saved: a volume is priced once someone opens its page; one
 // that isn't yet says "check price", a link to its page.
+import { linkRel } from "../Prices/offerLabels";
+import AffiliateNote from "../../components/affiliateNote/AffiliateNote";
 import { NavLink } from "react-router";
 import {
   money,
@@ -21,9 +23,6 @@ import { volumesStyles as styles } from "./volumesStyles";
 
 // the next ones to buy; the series page has them all
 const FIRST_SHOWN = 2;
-// our affiliate tags, as the price pages mark them: paid links
-const isAffiliate = (url: string) =>
-  /[?&](tag|campid)=|bookshop\.org\/a\//.test(url);
 
 export default function FinishList({
   row,
@@ -44,6 +43,11 @@ export default function FinishList({
     0,
   );
   const rest = row.missing.length - shownCount;
+  // a shown row goes straight to a store that pays us: said under the list
+  const paidLink = shown.some(
+    (l) =>
+      l.kind !== "run" && l.volume.cheapest?.url && l.volume.cheapest.affiliate,
+  );
   // a deluxe or omnibus line is counted in books
   const unit = row.edition ? "book" : "volume";
   const total = totalText(
@@ -120,6 +124,9 @@ export default function FinishList({
           </li>
         )}
       </ul>
+      {paidLink && (
+        <AffiliateNote className="mt-2 text-[0.72rem] leading-snug text-muted italic" />
+      )}
     </div>
   );
 }
@@ -196,7 +203,7 @@ function Where({ volume }: { volume: MissingVolume }) {
     <a
       href={cheapest.url}
       target="_blank"
-      rel={isAffiliate(cheapest.url) ? "sponsored noreferrer" : "noreferrer"}
+      rel={linkRel(cheapest)}
       className={styles.finishLink}
       onClick={noteStoreClick}
       onAuxClick={noteStoreClick}

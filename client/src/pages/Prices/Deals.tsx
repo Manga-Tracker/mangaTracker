@@ -4,6 +4,7 @@
 // every store's price is. Sorted, and narrowed by genre, by manga or light
 // novel, and (signed in) to series on the reader's shelf; the choices live
 // in the address, as on All series. 24 to a page (useUrlPages)
+import AffiliateNote from "../../components/affiliateNote/AffiliateNote";
 import NoDealsPanel from "./NoDealsPanel";
 import { useEffect, useMemo, useState } from "react";
 import { NavLink, useSearchParams } from "react-router";
@@ -319,6 +320,13 @@ export default function Deals() {
             ))}
           </ul>
           <RangePager {...pager} label="Deal pages" />
+          {pageItems.some((d) => storeLinkOf(d)?.affiliate) && (
+            <AffiliateNote
+              amazon={pageItems.some(
+                (d) => storeLinkOf(d)?.affiliate && d.store === "Amazon",
+              )}
+            />
+          )}
         </>
       )}
       {/* a short list isn't a broken one: deals come from prices as they're

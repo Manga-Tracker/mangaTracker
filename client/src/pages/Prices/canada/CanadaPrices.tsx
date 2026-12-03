@@ -4,6 +4,7 @@
 // nothing live to show. The server sends those links, affiliate tags
 // included. The page loads the answer (useCanadaPrices), since its headline
 // and price history read it too
+import AffiliateNote from "../../../components/affiliateNote/AffiliateNote";
 import { readLocal } from "../../../lib/prefs";
 import BoxSetNote from "../BoxSetNote";
 import { formatCents, timeAgo } from "../../../lib/prices";
@@ -171,10 +172,9 @@ export default function CanadaPrices({
         </div>
       )}
       {links.some((s) => s.affiliate) && (
-        <p className={styles.disclosure}>
-          Some store links are affiliate links, which help keep Manga Tracker
-          running at no cost to you.
-        </p>
+        <AffiliateNote
+          amazon={links.some((s) => /amazon/i.test(s.store) && s.affiliate)}
+        />
       )}
     </section>
   );

@@ -7,6 +7,7 @@ import { requireSignIn } from "../middlewares/auth.js";
 import { rateLimit } from "../middlewares/rateLimit.js";
 import { getCalendar, getShelfTools } from "./collector.js";
 import { dealLink, liveDeals } from "./deals.js";
+import { isAffiliateUrl } from "../prices/stores/storeLinks.js";
 
 const perMinute = (max: number) => rateLimit({ max, windowMs: 60_000 });
 const switchedOn: RequestHandler = (_req, res, next) => {
@@ -24,7 +25,11 @@ collectorRouter.use(switchedOn);
 collectorRouter.get("/deals", perMinute(120), (_req, res) => {
   res.set("Cache-Control", "public, max-age=300");
   res.json({
-    deals: liveDeals().map((d) => ({ ...d, url: dealLink(d.url) })),
+    deals: liveDeals().map((d) => {
+      const url = dealLink(d.url);
+      // whether it pays us, by the price pages' rule
+      return { ...d, url, affiliate: isAffiliateUrl(url) };
+    }),
   });
 });
 

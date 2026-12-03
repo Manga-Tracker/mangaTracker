@@ -5,6 +5,7 @@
 // row of tickets to swipe under it. Saved prices only: showing them never
 // asks a store or spends a search. Every link carries our affiliate tag
 // where we have one
+import AffiliateNote from "../../components/affiliateNote/AffiliateNote";
 import { formatCents, shopName } from "../../lib/prices";
 import { noteStoreClick } from "../../lib/support";
 import type { BoxSet, StoreLink } from "../../lib/types";
@@ -44,10 +45,7 @@ export function BoxSetSearch({ links }: { links: StoreLink[] }) {
         ))}
       </ul>
       {links.some((l) => l.affiliate) && (
-        <p className={styles.setDisclosure}>
-          Some store links are affiliate links, which help keep Manga Tracker
-          running at no cost to you.
-        </p>
+        <AffiliateNote className={styles.setDisclosure} />
       )}
     </section>
   );
@@ -122,12 +120,7 @@ export default function BoxSets({
           </li>
         ))}
       </ul>
-      {affiliate && (
-        <p className={styles.setDisclosure}>
-          Some store links are affiliate links, which help keep Manga Tracker
-          running at no cost to you.
-        </p>
-      )}
+      {affiliate && <AffiliateNote className={styles.setDisclosure} />}
     </>
   );
 

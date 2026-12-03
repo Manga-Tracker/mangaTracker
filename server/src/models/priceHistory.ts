@@ -191,6 +191,8 @@ export type CheapestCopy = {
   url: string | null;
   // when its own store was last asked: the date to show beside this price
   checkedAt: Date;
+  // its link pays us: set where the link is made (collector.ts tagged)
+  affiliate?: boolean;
 };
 // `fromStore`: only copies at stores it says yes to (a buy button names a
 // store readers know); every store when it's left out

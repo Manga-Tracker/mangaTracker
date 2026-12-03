@@ -1,6 +1,7 @@
 // "Sales right now": store-wide sales (server/src/collector/deals.ts, kept by
 // hand), on the price pages. Nothing at all when there's no sale on. Closing
 // it hides the sales showing then; a new one brings it back.
+import AffiliateNote from "../affiliateNote/AffiliateNote";
 import { inCanada } from "../../lib/country";
 import { useEffect, useState } from "react";
 import { CloseIcon } from "../icons/Icons";
@@ -21,9 +22,6 @@ const loadDeals = () =>
     asked = null;
     return [];
   }));
-
-const isAffiliate = (url: string) =>
-  /[?&](tag|campid)=|bookshop\.org\/a\//.test(url);
 
 export default function DealsStrip() {
   const [deals, setDeals] = useState<Deal[]>([]);
@@ -80,7 +78,7 @@ export default function DealsStrip() {
             <a
               href={d.url}
               target="_blank"
-              rel={isAffiliate(d.url) ? "sponsored noreferrer" : "noreferrer"}
+              rel={d.affiliate ? "sponsored noreferrer" : "noreferrer"}
               className={styles.link}
               onClick={noteStoreClick}
               onAuxClick={noteStoreClick}
@@ -101,6 +99,9 @@ export default function DealsStrip() {
           </li>
         ))}
       </ul>
+      {deals.some((d) => d.affiliate) && (
+        <AffiliateNote className="mt-2 text-[0.72rem] leading-snug text-muted italic" />
+      )}
     </aside>
   );
 }

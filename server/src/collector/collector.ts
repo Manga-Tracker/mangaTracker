@@ -50,16 +50,17 @@ export type ShelfTools = {
   finishUncosted: number;
 };
 
-// the cheapest copy's link with our affiliate tag, as the price pages give it
+// the cheapest copy's link with our affiliate tag, as the price pages give
+// it, and whether it pays us (the page says so beside it, and marks the link)
 function tagged(missing: MissingVolume, country: Country): MissingVolume {
   const cheapest = missing.cheapest;
   if (!cheapest) return missing;
-  const { url } = linkFor(
+  const { url, affiliate } = linkFor(
     country,
     { ...cheapest, format: "print", condition: "new" },
     missing.isbn13,
   );
-  return { ...missing, cheapest: { ...cheapest, url } };
+  return { ...missing, cheapest: { ...cheapest, url, affiliate } };
 }
 
 const sameVolumes = (a: number[], b: number[]) =>
