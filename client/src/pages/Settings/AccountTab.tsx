@@ -16,6 +16,7 @@ import type { Manga } from "../../lib/types";
 import { useAccount } from "../../store/account";
 import { useAuth } from "../../store/auth";
 import { settingsStyles as styles } from "./styles";
+import PasswordInput from "../../components/passwordInput/PasswordInput";
 import { SignInSection } from "./SignInSection";
 import { BlockedSection } from "./BlockedSection";
 import { orOffline } from "../../lib/offline";
@@ -184,10 +185,10 @@ export function AccountTab({ account }: { account: Account }) {
               <label htmlFor="email-password">
                 Your password, to change it
               </label>
-              <input
+              <PasswordInput
                 id="email-password"
-                type="password"
                 className={styles.input}
+                wrapClassName={styles.passwordWrap}
                 value={emailPassword}
                 autoComplete="current-password"
                 onChange={(e) => setEmailPassword(e.target.value)}
@@ -252,17 +253,31 @@ export function AccountTab({ account }: { account: Account }) {
                 ? "Enter your password to confirm"
                 : `Type your username, ${account.username}, to confirm`}
             </label>
-            <input
-              id="delete-password"
-              type={account.hasPassword ? "password" : "text"}
-              className={styles.input}
-              value={password}
-              autoComplete={account.hasPassword ? "current-password" : "off"}
-              autoFocus
-              aria-invalid={Boolean(deleteError)}
-              aria-describedby={deleteError ? "delete-error" : undefined}
-              onChange={(e) => setPassword(e.target.value)}
-            />
+            {account.hasPassword ? (
+              <PasswordInput
+                id="delete-password"
+                className={styles.input}
+                wrapClassName={styles.passwordWrap}
+                value={password}
+                autoComplete="current-password"
+                autoFocus
+                aria-invalid={Boolean(deleteError)}
+                aria-describedby={deleteError ? "delete-error" : undefined}
+                onChange={(e) => setPassword(e.target.value)}
+              />
+            ) : (
+              <input
+                id="delete-password"
+                type="text"
+                className={styles.input}
+                value={password}
+                autoComplete="off"
+                autoFocus
+                aria-invalid={Boolean(deleteError)}
+                aria-describedby={deleteError ? "delete-error" : undefined}
+                onChange={(e) => setPassword(e.target.value)}
+              />
+            )}
             {deleteError && (
               <p id="delete-error" className={styles.failed} role="alert">
                 {deleteError}

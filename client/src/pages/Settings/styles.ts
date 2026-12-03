@@ -36,6 +36,8 @@ export const settingsStyles = {
   legend: "mb-1 font-semibold",
   row,
   field: "flex flex-col gap-1.5 [&_label]:font-semibold",
+  // a password box's wrapper, as wide as the box (the eye sits inside it)
+  passwordWrap: "max-w-[26rem]",
   input:
     "h-11 w-full max-w-[26rem] rounded-[2px] border-2 border-line bg-card px-3 text-[1rem] placeholder:text-ink-soft focus:border-accent focus:outline-none aria-invalid:border-accent",
   // where a list is picked from (the shelf's SortMenu, boxed)
