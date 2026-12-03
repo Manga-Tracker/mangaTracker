@@ -33,6 +33,7 @@ import { APP_NAME, doneTitle, foundLine, HOW, series } from "./bookImportText";
 
 // ISBN-only rows looked up in one file, at most (the scan allows 60 a minute)
 import { importStyles as styles } from "./styles";
+import { useJumpPill } from "./JumpPill";
 
 // a left-out series' name on the last page, at most
 const LONGEST_NAME_SHOWN = 60;
@@ -41,6 +42,9 @@ const LONGEST_NAME_SHOWN = 60;
 export default function BookImport({ source }: { source: BookSource }) {
   const [fileErrors, setFileErrors] = useState<string[]>([]);
   const [dragging, setDragging] = useState(false);
+  // the list cut to the series AniList didn't find (or couldn't be asked
+  // about), to go through them or tick them all to add as they're named
+  const [onlyNotFound, setOnlyNotFound] = useState(false);
   // the import itself lives in a store, so it carries on while they're away
   const imported = useBookImport();
   // what's on the shelf already (the list loads it): the Add button counts
@@ -164,8 +168,17 @@ export default function BookImport({ source }: { source: BookSource }) {
       }).map((s) => withVolumes(s, edits))
     : null;
   const chosen = (rows ?? []).filter(ticked);
-  // what Select all can tick: anything matched, as a row's own box can be
-  const tickable = (rows ?? []).filter((s) => matchOf(s) !== undefined);
+  // as matching finds them; none left (Edit found them all), the whole list
+  // comes back on its own
+  const notFound = (rows ?? []).filter((s) => {
+    const match = matchOf(s);
+    return match === null || match === "failed";
+  });
+  const cut = onlyNotFound && notFound.length > 0;
+  const shownRows = cut ? notFound : rows;
+  // what Select all can tick: anything matched, as a row's own box can be;
+  // with the list cut, only what's shown
+  const tickable = (shownRows ?? []).filter((s) => matchOf(s) !== undefined);
   const allTicked = tickable.length > 0 && tickable.every(ticked);
   const checked = (found ?? []).filter((s) => matches.has(s.key)).length;
   const lookingUp = Boolean(found) && checked < (found?.length ?? 0);
@@ -193,6 +206,23 @@ export default function BookImport({ source }: { source: BookSource }) {
         ? `${name.slice(0, LONGEST_NAME_SHOWN).trimEnd()}…`
         : name,
     );
+
+  // a long list's floating "↓ Add 412 series" / "↑ Back to top" on a
+  // phone (JumpPill.tsx): to the Add button, or while there's none yet the
+  // foot. None once it's done: the page says what was added
+  const readyToAdd = !lookingUp && progress === null && chosen.length > 0;
+  const {
+    top: listTop,
+    end: listEnd,
+    pill: jumpPill,
+  } = useJumpPill({
+    rows: finished ? 0 : (shownRows?.length ?? 0),
+    downLabel: !readyToAdd
+      ? "To the end"
+      : newOnes
+        ? `Add ${series(newOnes)}`
+        : `Update ${series(chosen.length)}`,
+  });
 
   if (ours && finished && totals) {
     return (
@@ -340,53 +370,81 @@ export default function BookImport({ source }: { source: BookSource }) {
 
             {lookingUp && (
               <div className={styles.matchingLine}>
-                <p className={styles.note} role="status">
-                  {waitingOnAniList ? (
-                    <>
-                      AniList asked us to slow down, so we're waiting a moment
-                      <WaitingDots />
-                    </>
-                  ) : (
-                    `Matching with AniList: ${checked} of ${found.length}, ${timeLeft(found.length - checked)}…`
-                  )}
-                </p>
+                <div>
+                  <p className={styles.note} role="status">
+                    {waitingOnAniList ? (
+                      <>
+                        AniList asked us to slow down, so we're waiting a moment
+                        <WaitingDots />
+                      </>
+                    ) : (
+                      `Matching with AniList: ${checked} of ${found.length}, ${timeLeft(found.length - checked)}…`
+                    )}
+                  </p>
+                  {/* under the count, out of the status so it isn't read out
+                    with every one */}
+                  <p className={styles.matchingHint}>
+                    Feel free to explore. This takes a while.
+                  </p>
+                </div>
                 <StopButton />
               </div>
             )}
 
-            <div
-              className={
-                lookingUp ? styles.listToolsMatching : styles.listTools
-              }
-            >
-              {lookingUp && (
-                <p className={"font-body"}>
-                  Feel free to explore. This takes a while.
-                </p>
-              )}
-              <button
-                type="button"
-                className={styles.selectAll}
-                disabled={importing || !tickable.length}
-                onClick={() =>
-                  imported.chooseAll(
-                    tickable.map((s) => s.key),
-                    !allTicked,
-                  )
-                }
-              >
-                {allTicked ? "Clear all" : "Select all"}
-              </button>
+            <div ref={listTop} className={styles.listTools}>
+              {/* the two side by side, right. Only not found shows from the
+                  first series not found, its count going up as matching
+                  goes on */}
+              <div className={styles.listButtons}>
+                {notFound.length > 0 && (
+                  <button
+                    type="button"
+                    className={styles.notFoundToggle}
+                    aria-pressed={cut}
+                    disabled={importing}
+                    onClick={() => setOnlyNotFound(!cut)}
+                  >
+                    {cut
+                      ? `Show all (${rows!.length})`
+                      : `Not found (${notFound.length})`}
+                  </button>
+                )}
+                <button
+                  type="button"
+                  className={styles.selectAll}
+                  disabled={importing || !tickable.length}
+                  onClick={() =>
+                    imported.chooseAll(
+                      tickable.map((s) => s.key),
+                      !allTicked,
+                    )
+                  }
+                >
+                  {allTicked ? "Clear all" : "Select all"}
+                </button>
+              </div>
             </div>
             <ImportList
               found={found}
-              rows={rows!}
+              rows={shownRows!}
               matchOf={matchOf}
               keptApartFrom={keptApartFrom}
               ticked={ticked}
               importing={importing}
               lookingUp={lookingUp}
             />
+            {/* the list cut to what wasn't found: what's left out, said at
+                its end (its top looks the same either way, the not found
+                coming first), with the way back */}
+            {cut && (
+              <p className={styles.hiddenNote}>
+                {(rows!.length - notFound.length).toLocaleString()} more series
+                hidden ·{" "}
+                <button type="button" onClick={() => setOnlyNotFound(false)}>
+                  Show all
+                </button>
+              </p>
+            )}
 
             {/* one thing a line: what happens to the file */}
             <ul className={styles.noteList}>
@@ -405,43 +463,46 @@ export default function BookImport({ source }: { source: BookSource }) {
               </li>
             </ul>
 
-            {importing ? (
-              <div className="mt-5" role="status">
-                <div className={styles.matchingLine}>
-                  <p className={styles.progressLine}>
-                    {imported.waiting
-                      ? `${progress} of ${imported.adding} added. Pausing a minute, then carrying on…`
-                      : `Adding ${progress} of ${imported.adding}…`}
-                  </p>
-                  <StopButton />
+            <div ref={listEnd}>
+              {importing ? (
+                <div className="mt-5" role="status">
+                  <div className={styles.matchingLine}>
+                    <p className={styles.progressLine}>
+                      {imported.waiting
+                        ? `${progress} of ${imported.adding} added. Pausing a minute, then carrying on…`
+                        : `Adding ${progress} of ${imported.adding}…`}
+                    </p>
+                    <StopButton />
+                  </div>
+                  <div className={styles.bar} aria-hidden>
+                    <div
+                      className={styles.barFill}
+                      style={{
+                        width: `${(progress / Math.max(imported.adding, 1)) * 100}%`,
+                      }}
+                    />
+                  </div>
                 </div>
-                <div className={styles.bar} aria-hidden>
-                  <div
-                    className={styles.barFill}
-                    style={{
-                      width: `${(progress / Math.max(imported.adding, 1)) * 100}%`,
-                    }}
-                  />
+              ) : (
+                <div className={styles.actions}>
+                  <button
+                    type="button"
+                    className="btn btn-primary btn-lg"
+                    disabled={!chosen.length || lookingUp}
+                    onClick={start}
+                  >
+                    {lookingUp
+                      ? "Matching…"
+                      : newOnes
+                        ? `Add ${series(newOnes)} to my shelf`
+                        : `Update ${series(chosen.length)} on my shelf`}
+                  </button>
+                  {/* while matching, Stop import above does this */}
+                  {!lookingUp && <StopButton cancel />}
                 </div>
-              </div>
-            ) : (
-              <div className={styles.actions}>
-                <button
-                  type="button"
-                  className="btn btn-primary btn-lg"
-                  disabled={!chosen.length || lookingUp}
-                  onClick={start}
-                >
-                  {lookingUp
-                    ? "Matching…"
-                    : newOnes
-                      ? `Add ${series(newOnes)} to my shelf`
-                      : `Update ${series(chosen.length)} on my shelf`}
-                </button>
-                {/* while matching, Stop import above does this */}
-                {!lookingUp && <StopButton cancel />}
-              </div>
-            )}
+              )}
+            </div>
+            {jumpPill}
 
             {failed && (
               <p className={styles.error} role="alert">

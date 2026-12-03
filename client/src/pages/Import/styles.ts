@@ -60,9 +60,17 @@ export const importStyles = {
   // under the apps while an import is running
   lockNote: "-mt-1 text-[0.85rem] text-ink-soft",
   // Select all / Clear all, above the list's right edge
-  listTools: "mt-3 flex justify-end",
-  // while matching: the "feel free to explore" line on the left
-  listToolsMatching: "mt-3 flex items-baseline justify-between gap-3",
+  // (scroll-mt: "↑ Back to top" lands it under the header)
+  listTools: "mt-3 flex scroll-mt-24 justify-end",
+  // Not found on the left, Select all on the right
+  listButtons:
+    "flex w-full items-baseline justify-between gap-5 [&>:only-child]:ml-auto",
+  // Not found: a word as Select all is, filled in ink while it cuts the list
+  notFoundToggle:
+    "tap min-h-9 px-2 text-[0.85rem] font-medium text-ink-soft underline decoration-line-soft underline-offset-3 hover:text-ink hover:decoration-current disabled:cursor-default disabled:opacity-50 aria-pressed:bg-ink aria-pressed:text-paper aria-pressed:no-underline aria-pressed:hover:text-paper",
+  // under a cut list: how many it leaves out, and Show all
+  hiddenNote:
+    "border-b border-dashed border-line-soft px-1.5 py-3 text-[0.85rem] text-ink-soft [&_button]:tap [&_button]:font-medium [&_button]:text-ink [&_button]:underline [&_button]:underline-offset-3",
   selectAll:
     "tap min-h-9 text-[0.85rem] font-medium text-ink-soft underline decoration-line-soft underline-offset-3 hover:text-ink hover:decoration-current disabled:cursor-default disabled:opacity-50 disabled:no-underline",
   seriesList:
@@ -96,6 +104,9 @@ export const importStyles = {
   seriesEdit:
     "tap min-h-11 shrink-0 px-1 text-[0.85rem] font-medium text-ink-soft underline decoration-line-soft underline-offset-3 hover:text-ink hover:decoration-current disabled:cursor-default disabled:no-underline disabled:hover:text-ink-soft",
   edited: "text-ink",
+  // under a group drawn a part at a time: the next part
+  showMoreRows:
+    "tap flex min-h-11 w-full items-center justify-center border-b border-dashed border-line-soft text-[0.85rem] font-medium text-ink-soft underline decoration-line-soft underline-offset-3 hover:text-ink hover:decoration-current",
   // "Did you mean One Piece?" under a row AniList didn't find: opens Edit
   nearName:
     "tap self-start text-left text-[0.85rem] font-medium text-accent underline decoration-current/40 underline-offset-3 hover:decoration-current disabled:cursor-default disabled:no-underline",
@@ -144,12 +155,16 @@ export const importStyles = {
   // the import's notes, one a line
   noteList:
     "mt-3 grid list-disc gap-1 pl-5 text-[0.9rem] leading-[1.45] text-ink-soft marker:text-line-soft",
-  actions: "mt-5 flex flex-wrap items-center gap-3",
+  // on a phone one above the other, each the full width and as tall: a long
+  // "Add 412 series to my shelf" and Cancel lined up whatever the text size
+  actions:
+    "mt-5 flex flex-wrap items-center gap-3 upto-720:flex-col upto-720:items-stretch upto-720:gap-2.5 upto-720:[&_.btn]:min-h-12 upto-720:[&_.btn]:w-full upto-720:[&_.btn]:justify-center",
 
   progressLine: "font-medium",
   // how far it's got, with Stop import beside it (under it on phones)
   matchingLine:
     "mt-3 flex flex-wrap items-center justify-between gap-x-4 gap-y-2 [&>p]:mt-0",
+  matchingHint: "mt-0.5 text-[0.85rem] text-muted",
   stop: "btn btn-secondary btn-sm",
   // beside Add, as tall as it and quieter
   cancel: "btn btn-ghost btn-lg",

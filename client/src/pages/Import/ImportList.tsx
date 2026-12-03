@@ -12,6 +12,11 @@ import MatchModal from "./MatchModal";
 import { importStyles as styles } from "./styles";
 import { shelfKey } from "../../lib/titleKey";
 import { useNearNames } from "./useNearNames";
+import {
+  moreLabel,
+  ROWS_AT_A_TIME,
+  startsClosed,
+} from "../../lib/imports/importFolds";
 
 export default function ImportList({
   found,
@@ -176,7 +181,11 @@ export default function ImportList({
     for: BookSeries[] | null;
     ids: Set<string>;
   }>({ for: null, ids: new Set() });
-  const closedIds = closed.for === found ? closed.ids : new Set<string>();
+  // the groups they've opened or closed themselves, each the other way from
+  // how it starts (lib/imports/importFolds.ts: a long "Found" starts closed)
+  const flipped = closed.for === found ? closed.ids : new Set<string>();
+  const isClosed = (g: { id: string; rows: BookSeries[] }) =>
+    startsClosed(g.id, g.rows.length, lookingUp) !== flipped.has(g.id);
   // from the latest state, so quick clicks on several headings all count
   const toggleGroup = (id: string) =>
     setClosed((was) => {
@@ -192,12 +201,40 @@ export default function ImportList({
       g.rows.some((r) => (r.members ?? [r.key]).includes(followed)),
     );
     setFollowed(null);
-    if (into && closedIds.has(into.id)) {
-      const ids = new Set(closedIds);
-      ids.delete(into.id);
-      setClosed({ for: found, ids });
-    }
+    if (into && isClosed(into)) toggleGroup(into.id);
   }
+
+  // how many rows each group draws so far: a big library a part at a time
+  const [drawn, setDrawn] = useState<{
+    for: BookSeries[] | null;
+    counts: Map<string, number>;
+  }>({ for: null, counts: new Map() });
+  const drawnOf = (id: string) =>
+    (drawn.for === found ? drawn.counts.get(id) : undefined) ?? ROWS_AT_A_TIME;
+  const drawMore = (id: string) =>
+    setDrawn((was) => {
+      const counts = new Map(was.for === found ? was.counts : []);
+      counts.set(id, drawnOf(id) + ROWS_AT_A_TIME);
+      return { for: found, counts };
+    });
+  const groupRows = (g: { id: string; rows: BookSeries[] }) => {
+    const shown = drawnOf(g.id);
+    const left = g.rows.length - shown;
+    return (
+      <>
+        {g.rows.slice(0, shown).map(seriesRow)}
+        {left > 0 && (
+          <button
+            type="button"
+            className={styles.showMoreRows}
+            onClick={() => drawMore(g.id)}
+          >
+            {moreLabel(left)}
+          </button>
+        )}
+      </>
+    );
+  };
 
   // the omnibus group's ⓘ: what an omnibus is
   const [omnibusInfo, setOmnibusInfo] = useState(false);
@@ -220,7 +257,7 @@ export default function ImportList({
                 <button
                   type="button"
                   className={styles.groupToggle}
-                  aria-expanded={!closedIds.has(g.id)}
+                  aria-expanded={!isClosed(g)}
                   aria-controls={`import-rows-${g.id}`}
                   onClick={() => toggleGroup(g.id)}
                 >
@@ -243,7 +280,7 @@ export default function ImportList({
                   so the arrow only shows which way it is */}
                 <ChevronDownIcon
                   className={styles.groupArrow}
-                  data-closed={closedIds.has(g.id) || undefined}
+                  data-closed={isClosed(g) || undefined}
                   aria-hidden
                 />
               </h3>
@@ -255,12 +292,12 @@ export default function ImportList({
                 </p>
               )}
               {/* closed only hides them: their ticks still count */}
-              <div id={`import-rows-${g.id}`} hidden={closedIds.has(g.id)}>
-                {g.rows.map(seriesRow)}
+              <div id={`import-rows-${g.id}`} hidden={isClosed(g)}>
+                {groupRows(g)}
               </div>
             </div>
           ) : (
-            g.rows.map(seriesRow)
+            <div key={g.id}>{groupRows(g)}</div>
           ),
         )}
       </div>
