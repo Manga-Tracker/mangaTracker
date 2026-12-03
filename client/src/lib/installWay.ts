@@ -3,8 +3,8 @@
 //
 //   "prompt"  Chrome, Edge, Samsung Internet: the browser has its own
 //             install box, which a button can open
-//   "ios"     an iPhone or iPad: the app is on the App Store, so the
-//             button opens its listing (APP_STORE_URL)
+//   "ios"     an iPhone or iPad: no install box, so the Get the app
+//             sheet shows the Share, Add to Home Screen steps
 //   null      already installed, running as the app, or a browser that
 //             can't install sites at all (Firefox on a laptop)
 export type InstallWay = "prompt" | "ios" | null;

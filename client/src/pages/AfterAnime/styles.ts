@@ -158,6 +158,9 @@ export const afterAnimeStyles = {
   barTitle:
     "font-brand text-[1.3rem] leading-none font-normal tracking-[0.03em] uppercase upto-520:text-[1.15rem]",
   barText: "text-[0.98rem] text-ink-soft upto-520:hidden",
+  // at the page's foot the sentence stays on a phone, under the question:
+  // the chapter they start from is the point of it
+  readOnText: "text-[0.98rem] text-ink-soft upto-520:w-full",
 
   // ---------- the add form's "watched the anime?" row ----------
   watched: "flex flex-wrap items-center gap-2 text-[0.88rem] text-ink-soft",

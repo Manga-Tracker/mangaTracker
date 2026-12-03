@@ -21,8 +21,9 @@ export const installStyles = {
   panel:
     "group relative flex min-h-[8.25rem] flex-col justify-end gap-0.5 overflow-hidden border-[2.5px] border-line bg-[color-mix(in_srgb,var(--paper-2)_70%,var(--ink)_8%)] px-3.5 pt-10 pb-3 text-left text-ink no-underline transition-[translate,box-shadow] duration-150 hover:-translate-0.5 hover:shadow-ink focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent focus-visible:outline-dashed motion-reduce:transition-none",
   big: "getapp-lines row-span-2 min-h-[15.5rem] upto-720:col-span-2 upto-720:row-span-1 upto-720:min-h-[12.5rem]",
-  // a small panel next to only one other: the whole height
-  tall: "row-span-2 upto-720:row-span-1",
+  // a small panel next to only one other: the whole height, or on a phone
+  // the whole width, so no gap sits beside it
+  tall: "row-span-2 upto-720:col-span-2 upto-720:row-span-1",
   tone: "screentone",
   name: "relative font-brand text-[1.6rem] leading-none tracking-[0.02em] uppercase upto-720:text-[1.15rem]",
   bigName: "text-[2.2rem]! upto-720:text-[1.9rem]!",

@@ -48,7 +48,7 @@ export default function ReadOnBar({
         <h2 id="read-on-title" className={styles.barTitle}>
           Reading on?
         </h2>
-        <p className={styles.barText}>
+        <p className={styles.readOnText}>
           {signedOut
             ? `Start a free shelf ${from}.`
             : `Add it to your shelf ${from}.`}
