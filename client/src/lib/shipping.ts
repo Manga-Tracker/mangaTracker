@@ -5,7 +5,8 @@
 //
 //   0      free shipping
 //   cents  the shipping eBay gives for the listing
-//   null   worked out at checkout, or never said: listed, never "cheapest"
+//   null   worked out at checkout, or never said: compared by its own price
+//          on the volume page, left out of deals, alerts and totals
 // (Pure: the app's src/core copies it)
 
 type Priced = {
@@ -24,17 +25,24 @@ export function paidCents(offer: Priced): number | null {
   return offer.priceCents + offer.shippingCents;
 }
 
-// its real cost is known, so it can be called the cheapest
+// its real cost is known: it can be a deal, an alert or a total
 export const costKnown = (offer: Priced) => paidCents(offer) !== null;
 
-// the line beside an eBay price: "Free shipping", "+ $4.50 shipping",
-// "Shipping at checkout". None at other stores
+// what a store row is compared by (stamps, the headline): what a reader
+// pays, or for an eBay copy whose shipping isn't known, its own price, the
+// one the row shows (the server sorts the list the same way)
+export const paidOrOwn = (offer: Priced) =>
+  paidCents(offer) ?? offer.priceCents;
+
+// the line beside an eBay price: "Free shipping", "+ $4.50 shipping", or
+// "+ shipping" when the amount isn't known. None at other stores
 export function shippingNote(
   offer: Pick<Priced, "store" | "shippingCents">,
   formatPrice: (cents: number) => string,
 ): string | null {
   if (!isEbayStore(offer.store)) return null;
-  if (offer.shippingCents == null) return "Shipping at checkout";
+  // not known: eBay works it out at checkout
+  if (offer.shippingCents == null) return "+ shipping";
   if (offer.shippingCents === 0) return "Free shipping";
   return `+ ${formatPrice(offer.shippingCents)} shipping`;
 }

@@ -12,7 +12,6 @@ import type { BoxSet, StoreLink } from "../../lib/types";
 import { linkRel } from "./offerLabels";
 import { setsTitle, shownSets } from "./boxSetRules";
 import { pricesStyles as styles } from "./styles";
-import { costKnown } from "../../lib/shipping";
 
 const KIND: Record<string, string> = {
   set: "Box set",
@@ -135,9 +134,7 @@ export default function BoxSets({
           first ? styles.setTicketFirst : styles.setTicket,
           <>
             <span className={first ? styles.setKindFirst : styles.setKind}>
-              {first && costKnown(s)
-                ? `Cheapest · ${condition}`
-                : `${kind} · ${condition}`}
+              {first ? `Cheapest · ${condition}` : `${kind} · ${condition}`}
             </span>
             <span className={styles.setStore}>{store}</span>
             <span className={styles.setPrice}>{price}</span>
@@ -157,7 +154,7 @@ export default function BoxSets({
           styles.editionsBoxTicket,
           <>
             <span className={styles.setKindFirst}>
-              {costKnown(cheapest!) ? "Cheapest" : lead.kind} · {lead.condition}
+              Cheapest · {lead.condition}
             </span>
             <span className={styles.setStore}>{lead.store}</span>
             <span className={styles.setPrice}>{lead.price}</span>

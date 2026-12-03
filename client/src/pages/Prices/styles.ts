@@ -411,6 +411,10 @@ export const pricesStyles = {
   offerStore: "flex flex-col gap-[0.15rem] font-semibold",
   offerTags: "font-mono text-[0.75rem] font-normal text-ink-soft",
   offerPrice: "font-mono text-[1.05rem] font-medium tabular-nums",
+  // the price, and eBay's shipping under it ("+ $1.50 shipping")
+  offerPriceBox: "flex flex-col items-end gap-[0.1rem]",
+  offerShipping:
+    "font-mono text-[0.75rem] font-normal whitespace-nowrap text-ink-soft",
   // "Show N more": one centered button across the row
   moreRow: "grid justify-center py-1",
   // the price list's filters: big stores only, new only

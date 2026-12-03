@@ -1,7 +1,6 @@
 // What kind of copy a price is for, and how store links are marked: shared by
 // the price list and the price history
 import { isCollection, type Offer } from "../../lib/types";
-import { costKnown } from "../../lib/shipping";
 import { pricesStyles as styles } from "./styles";
 
 export const TYPE_LABEL = {
@@ -18,11 +17,8 @@ export const linkRel = (link: { affiliate?: boolean }) =>
 // the cheapest copies you can buy now, which get the stamps; offers come
 // cheapest first (by what a reader pays), so each is the first match
 export const awardsOf = (offers: Offer[]) => {
-  // a box set or omnibus is listed, but never this volume's cheapest copy;
-  // nor is an eBay copy whose shipping isn't known (lib/shipping.ts)
-  const inStock = offers.filter(
-    (o) => o.inStock && !isCollection(o) && costKnown(o),
-  );
+  // a box set or omnibus is listed, but never this volume's cheapest copy
+  const inStock = offers.filter((o) => o.inStock && !isCollection(o));
   const lowest = inStock[0];
   const newLow = inStock.find(
     (o) => o.format === "print" && o.condition === "new",

@@ -10,7 +10,7 @@ import { noteStoreClick } from "../../lib/support";
 import { isCollection, type Offer } from "../../lib/types";
 import { pricesStyles as styles } from "./styles";
 import { awardsOf, linkRel } from "./offerLabels";
-import { paidCents, shippingNote } from "../../lib/shipping";
+import { paidOrOwn, shippingNote } from "../../lib/shipping";
 
 const VISIBLE_OFFERS = 5;
 
@@ -103,7 +103,7 @@ export default function OfferList({
           ...(o === knownLow ? [AWARDS.knownLow] : []),
           ...(o === marketLow
             ? [
-                newLow && paidCents(newLow)! <= (paidCents(o) ?? Infinity)
+                newLow && paidOrOwn(newLow) <= paidOrOwn(o)
                   ? AWARDS.market
                   : AWARDS.marketLow,
               ]
@@ -166,11 +166,16 @@ export default function OfferList({
                       ? ` · Vol. ${volume} + more`
                       : " · This vol. + more")}
                   {!o.inStock && " · out of stock"}
-                  {shipping && ` · ${shipping}`}
                 </span>
               </span>
-              <span className={styles.offerPrice}>
-                {formatPrice(o.priceCents)}
+              {/* the store's own price; eBay's shipping on a line under it */}
+              <span className={styles.offerPriceBox}>
+                <span className={styles.offerPrice}>
+                  {formatPrice(o.priceCents)}
+                </span>
+                {shipping && (
+                  <span className={styles.offerShipping}>{shipping}</span>
+                )}
               </span>
             </>
           );
