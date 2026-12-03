@@ -128,7 +128,18 @@ export function ImportPage() {
           ← back to the shelf
         </NavLink>
         <h1 className={styles.title}>Import your list</h1>
-        <p className={styles.stepBody}>{EXPORT_PROMISE}</p>
+        {/* a quiet dashed note, the whole of it a way to the download
+            itself (Settings, Account) */}
+        <NavLink
+          to="/settings/account#export"
+          className="tap mt-3 flex items-center gap-3 border border-dashed border-line px-3.5 py-3 leading-[1.5] text-ink-soft hover:bg-accent-wash"
+          viewTransition
+        >
+          <span className="min-w-0 flex-1">{EXPORT_PROMISE}</span>
+          <span aria-hidden className="text-[1.2rem] leading-none">
+            ›
+          </span>
+        </NavLink>
       </div>
 
       <div

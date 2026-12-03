@@ -3,8 +3,8 @@
 // deleting the account (which asks for the password, or for an account made
 // with Google and no password, the username).
 import type { OwnedBook } from "../../lib/books";
-import { useState, type FormEvent } from "react";
-import { useNavigate } from "react-router";
+import { useEffect, useRef, useState, type FormEvent } from "react";
+import { useLocation, useNavigate } from "react-router";
 import {
   deleteAccount,
   resendConfirmLink,
@@ -28,6 +28,14 @@ export function AccountTab({ account }: { account: Account }) {
   const logOut = useAuth((s) => s.logOut);
   const saveAccount = useAccount((s) => s.save);
   const navigate = useNavigate();
+  const exportSection = useRef<HTMLElement>(null);
+  const { hash } = useLocation();
+
+  // from the Import page's "Your list is yours" note
+  useEffect(() => {
+    if (hash === "#export")
+      exportSection.current?.scrollIntoView({ block: "start" });
+  }, [hash]);
   const [email, setEmail] = useState(account.recoveryEmail ?? "");
   // changing or removing the address they have: their password too (it's
   // how a password is reset), for an account that has one
@@ -210,6 +218,7 @@ export function AccountTab({ account }: { account: Account }) {
       </section>
 
       <section
+        ref={exportSection}
         className={styles.section}
         aria-labelledby="set-export"
         data-tour="export"
@@ -218,7 +227,7 @@ export function AccountTab({ account }: { account: Account }) {
           Export my list
         </h3>
         <p className={styles.body}>
-          A spreadsheet file of everything on your shelf, notes included.
+          A CSV file of everything on your shelf, notes included.
         </p>
         <div className={styles.actions}>
           <button
