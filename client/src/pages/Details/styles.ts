@@ -123,21 +123,24 @@ export const detailsStyles = {
   bookMain: "min-w-0 flex-1",
   bookName: "min-w-0 font-medium text-ink",
   bookIsbn: "ml-2 font-mono text-[0.74rem] font-normal text-ink-soft",
-  bookFields: "mt-2 flex flex-wrap items-center gap-2.5",
+  // paid and the day side by side, the day narrowing to fit a phone with
+  // larger text rather than dropping under it
+  bookFields: "mt-2 flex items-center gap-2.5",
   bookPaid:
-    "inline-flex h-9 items-center gap-1 rounded-[2px] border-[1.5px] border-line-soft bg-paper px-2 font-mono text-[0.85rem] upto-720:h-11 text-ink-soft focus-within:border-line has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-2 has-[:focus-visible]:outline-accent has-[:focus-visible]:outline-dashed",
+    "inline-flex h-9 shrink-0 items-center gap-1 rounded-[2px] border-[1.5px] border-line-soft bg-paper px-2 font-mono text-[0.85rem] upto-720:h-11 text-ink-soft focus-within:border-line has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-2 has-[:focus-visible]:outline-accent has-[:focus-visible]:outline-dashed",
   bookPaidInput:
     "h-full w-[4.2rem] cursor-text bg-transparent text-ink tabular-nums placeholder:text-muted focus:outline-none",
   bookDate:
-    "h-9 rounded-[2px] border-[1.5px] border-line-soft bg-paper px-2 font-mono text-[0.8rem] text-ink upto-720:h-11 focus:border-line focus:outline-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent focus-visible:outline-dashed",
+    "h-9 w-full min-w-0 rounded-[2px] border-[1.5px] border-line-soft bg-paper px-2 font-mono text-[0.8rem] text-ink upto-720:h-11 focus:border-line focus:outline-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent focus-visible:outline-dashed",
   // the day bought, unset: "Bought on" in the box until a day is picked, so it
   // never reads as a blank field. The box's own date text is hidden behind it
   // (and comes back while typing one on a keyboard)
-  bookDateWrap: "relative inline-flex",
+  // no narrower than its "Bought on"
+  bookDateWrap: "relative inline-flex min-w-[6.25rem]",
   bookDateBlank:
     "peer text-transparent focus:text-ink [&:not(:focus)::-webkit-datetime-edit]:opacity-0",
   bookDateEmpty:
-    "pointer-events-none absolute inset-y-0 left-2 flex items-center font-mono text-[0.8rem] text-muted peer-focus:hidden",
+    "pointer-events-none absolute inset-y-0 right-2 left-2 flex items-center overflow-hidden font-mono text-[0.8rem] whitespace-nowrap text-muted peer-focus:hidden",
   // "● Lent to Sam · since Nov 3", under the name; a tap offers it back
   lentChip:
     "tap mt-1.5 inline-flex items-center gap-1.5 rounded-full border-[1.5px] border-[color-mix(in_srgb,var(--accent)_45%,transparent)] px-2.5 py-0.5 text-[0.78rem] font-semibold text-accent-ink hover:border-accent",

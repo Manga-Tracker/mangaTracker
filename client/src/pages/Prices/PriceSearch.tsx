@@ -392,7 +392,7 @@ function Highlights() {
     <>
       {data.trending.length > 0 && (
         <section aria-labelledby="trending-title">
-          <div className={styles.sectionHeadRow}>
+          <div className={styles.linkHeadRow}>
             <h2 id="trending-title" className={styles.sectionTitle}>
               Popular this season
             </h2>
@@ -421,7 +421,7 @@ function Highlights() {
 
       {!canada && data.deals.length > 0 && (
         <section aria-labelledby="deals-title">
-          <div className={styles.sectionHeadRow}>
+          <div className={styles.linkHeadRow}>
             <h2 id="deals-title" className={styles.sectionTitle}>
               Latest deals
             </h2>

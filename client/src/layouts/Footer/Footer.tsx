@@ -1,5 +1,6 @@
 // The last page of a manga volume: a sign-off, a parting line (one quote a
 // day), and the colophon. Inked black with screentone dots.
+import { useEffect, useRef, type RefObject } from "react";
 import { NavLink } from "react-router";
 import { QUOTES, type Quote } from "../../lib/content/quotes";
 
@@ -15,11 +16,45 @@ const quoteOfTheDay = (date = new Date()): Quote => {
 const footerLink =
   "tap underline decoration-[rgba(127,127,127,0.6)] underline-offset-3 hover:decoration-current";
 
+// A "·" left at the end of a line, the next link wrapped onto the line under
+// it (a phone with its text set larger), separates nothing. It becomes the
+// line's break instead: unseen and the row's whole width, so the line ends
+// flush with the one under it and nothing is pulled back up. Checked again
+// whenever the footer's size changes
+const BREAK = "basis-full h-0 overflow-hidden invisible";
+
+function useLineEndDots(box: RefObject<HTMLElement | null>) {
+  useEffect(() => {
+    const footer = box.current;
+    if (!footer) return;
+    const check = () => {
+      const dots = [...footer.querySelectorAll<HTMLElement>("[data-dot]")];
+      for (const dot of dots) dot.classList.remove(...BREAK.split(" "));
+      for (const dot of dots) {
+        const after = dot.nextElementSibling;
+        if (!after) continue;
+        const wrapped =
+          after.getBoundingClientRect().top >=
+          dot.getBoundingClientRect().bottom - 2;
+        if (wrapped) dot.classList.add(...BREAK.split(" "));
+      }
+    };
+    const watch = new ResizeObserver(check);
+    watch.observe(footer);
+    // the fonts change the words' widths once they're in
+    void document.fonts.ready.then(check);
+    return () => watch.disconnect();
+  }, [box]);
+}
+
 export default function Footer() {
   const quote = quoteOfTheDay();
+  const footer = useRef<HTMLElement>(null);
+  useLineEndDots(footer);
 
   return (
     <footer
+      ref={footer}
       // room for the phones' bottom bar. Ink and paper swap in dark mode,
       // so there it's inked near-black on purpose rather than a cream slab
       className="screentone mt-auto bg-ink text-paper upto-720:pb-[calc(3.75rem+env(safe-area-inset-bottom))] dark:border-t-[1.5px] dark:border-line dark:bg-[#0b0a07] dark:text-ink"
@@ -55,17 +90,21 @@ export default function Footer() {
             <NavLink to="/updates" className={footerLink}>
               What's new
             </NavLink>
-            <span aria-hidden>·</span>
+            <span aria-hidden data-dot>
+              ·
+            </span>
             <NavLink to="/faq" className={footerLink}>
               FAQ
             </NavLink>
-            <span aria-hidden>·</span>
+            <span aria-hidden data-dot>
+              ·
+            </span>
             <NavLink to="/about" className={footerLink}>
               About
             </NavLink>
             {/* phones have it on the line under the quote: this one sits
                 beside the heading, with no room for it */}
-            <span aria-hidden className="upto-760:hidden">
+            <span aria-hidden data-dot className="upto-760:hidden">
               ·
             </span>
             <NavLink to="/privacy" className={`${footerLink} upto-760:hidden`}>
@@ -74,9 +113,11 @@ export default function Footer() {
           </p>
           <p className="flex gap-[0.6rem] opacity-80 upto-760:col-span-full upto-760:row-start-3 upto-760:flex-wrap upto-760:justify-end upto-760:gap-x-[0.45rem] upto-760:gap-y-0 upto-760:justify-self-end">
             <span>Vol. 2, {new Date().getFullYear()}</span>
-            <span aria-hidden>·</span>
+            <span aria-hidden data-dot>
+              ·
+            </span>
             <span>© {new Date().getFullYear()} Manga Tracker</span>
-            <span aria-hidden className="hidden upto-760:inline">
+            <span aria-hidden data-dot className="hidden upto-760:inline">
               ·
             </span>
             <NavLink

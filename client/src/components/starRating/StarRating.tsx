@@ -64,7 +64,9 @@ export default function StarRating({
 
   return (
     <div
-      className="inline-flex items-center gap-0.5"
+      // a star narrows a little when the row is short on room (larger
+      // phone text in the rating ticket) rather than the fifth running out
+      className="inline-flex max-w-full items-center gap-0.5"
       role="radiogroup"
       aria-label="Rating"
       onPointerLeave={() => setHovered(0)}
@@ -78,7 +80,7 @@ export default function StarRating({
           aria-label={`${n} star${n > 1 ? "s" : ""}`}
           tabIndex={n === (current || 1) ? 0 : -1}
           onKeyDown={(e) => moveWithArrows(e, n)}
-          className="grid min-h-11 min-w-11 place-items-center rounded-md transition-transform duration-150 ease-ink hover:scale-115 active:scale-92"
+          className="grid min-h-11 w-11 min-w-0 shrink place-items-center rounded-md transition-transform duration-150 ease-ink hover:scale-115 active:scale-92"
           // Only a mouse previews a rating. A star filled on keyboard focus
           // would look like one already given; and a finger has no hover
           // to end, so the preview would stay on after the tap and hide

@@ -78,8 +78,13 @@ export const pricesStyles = {
     "font-brand text-[clamp(2.4rem,6vw,3.6rem)] leading-[0.95] font-normal tracking-[0.02em] uppercase",
   sub: "text-[1.05rem] text-ink-soft",
   // on phones the dropdown spans the whole search row, not just the input
-  searchForm: "mt-2 flex gap-3 upto-720:relative upto-720:[&>.btn]:px-[1.1rem]",
-  comboWrap: "relative min-w-0 flex-1 upto-720:static",
+  // the box and Search side by side; with a phone's text set larger the box
+  // would shrink to "Title or", so Search takes a full row under it instead
+  // (the box takes nearly all of any room spare, Search only what's left)
+  searchForm:
+    "mt-2 flex flex-wrap gap-3 upto-720:relative upto-720:[&>.btn]:grow upto-720:[&>.btn]:px-[1.1rem]",
+  comboWrap:
+    "relative min-w-0 flex-1 basis-[12rem] grow-[1000] upto-720:static",
   suggestions:
     "absolute inset-x-0 top-[calc(100%+6px)] z-15 border-[2.5px] border-line bg-card p-[0.35rem] shadow-[0_12px_28px_-12px_rgba(0,0,0,0.45)]",
   suggestion: `${suggestionRow} px-[0.55rem] py-[0.45rem]`,
@@ -97,8 +102,10 @@ export const pricesStyles = {
   searchBox:
     "flex h-[50px] w-full min-w-0 items-center gap-[0.6rem] border-[2.5px] border-line bg-paper px-4 text-muted focus-within:border-accent focus-within:shadow-[0_0_0_3px_var(--accent-wash)] [&_input]:min-w-0 [&_input]:flex-1 [&_input]:border-none [&_input]:bg-transparent [&_input]:text-[1.05rem] [&_input]:text-ink [&_input]:outline-none [&_input]:placeholder:text-muted [&_svg]:size-[19px] [&_svg]:shrink-0",
   // "Try: One Piece, Jujutsu Kaisen, ..."
+  // (a phone: three to a row, or two with its text set larger, so a name
+  // never has to wrap inside its chip)
   quick:
-    "flex flex-wrap items-center gap-2 text-[0.85rem] text-muted upto-720:grid upto-720:grid-cols-3 upto-720:[&_span]:col-span-full upto-720:[&_a]:min-h-11 upto-720:[&_a]:place-items-center upto-720:[&_a]:px-1 upto-720:[&_a]:text-center [&_a]:tap [&_a]:rounded-[2px] [&_a]:border-[1.5px] [&_a]:border-line-soft [&_a]:bg-paper [&_a]:px-[0.65rem] [&_a]:py-[0.2rem] [&_a]:text-[0.85rem] [&_a]:text-ink-soft [&_a]:transition-[border-color] [&_a]:duration-120 [&_a]:ease-[ease] [&_a]:hover:border-line [&_a]:hover:text-ink",
+    "flex flex-wrap items-center gap-2 text-[0.85rem] text-muted upto-720:grid upto-720:grid-cols-[repeat(auto-fill,minmax(6rem,1fr))] upto-720:[&_span]:col-span-full upto-720:[&_a]:min-h-11 upto-720:[&_a]:place-items-center upto-720:[&_a]:px-1 upto-720:[&_a]:text-center [&_a]:tap [&_a]:rounded-[2px] [&_a]:border-[1.5px] [&_a]:border-line-soft [&_a]:bg-paper [&_a]:px-[0.65rem] [&_a]:py-[0.2rem] [&_a]:text-[0.85rem] [&_a]:text-ink-soft [&_a]:transition-[border-color] [&_a]:duration-120 [&_a]:ease-[ease] [&_a]:hover:border-line [&_a]:hover:text-ink",
   // the way in for someone coming from the anime: a caption strip under the
   // two panels, inked in like a manga caption box, the question on a tilted
   // accent label. The whole strip is the link
@@ -333,9 +340,12 @@ export const pricesStyles = {
     "-mb-3 flex scroll-mt-20 items-end gap-1 border-b-[1.5px] border-ink",
   folderTab:
     "tap -mb-[1.5px] min-h-11 cursor-pointer rounded-t-[3px] border-[1.5px] border-b-0 border-dashed border-line px-5 pt-2 pb-1.5 font-brand text-[1.2rem] tracking-[0.03em] text-muted uppercase transition-colors duration-120 ease-[ease] hover:text-ink aria-selected:border-solid aria-selected:border-ink aria-selected:border-b-[1.5px] aria-selected:border-b-paper aria-selected:bg-paper aria-selected:text-ink",
-  // the link stays beside the heading: a phone with its text set larger
-  // wraps the heading onto two lines rather than dropping the link under it
   sectionHeadRow:
+    "mb-3 flex flex-wrap items-baseline justify-between gap-x-4 [&_h2]:mb-0",
+  // a heading with one short link across from it ("All series →"): the link
+  // stays beside it, and a phone with its text set larger wraps the heading
+  // onto two lines instead of dropping the link under it
+  linkHeadRow:
     "mb-3 flex items-baseline justify-between gap-x-4 [&_h2]:mb-0 [&_h2]:min-w-0 [&>h2~*]:shrink-0 [&>h2~*]:whitespace-nowrap",
   sectionNote:
     "-mt-[0.2rem] mb-3 max-w-[48ch] text-[0.95rem] leading-[1.35] text-ink-soft",
@@ -443,9 +453,10 @@ export const pricesStyles = {
   // line, and three stacked pushed the prices down: there, to-read takes
   // the column's width and the other two share the row under it, all a
   // full finger tall. (Lines of words, and a To buy button with no "I own"
-  // beside it, take a whole row.)
+  // beside it, take a whole row.) A label too long for its half, with the
+  // phone's text set larger, takes a second line rather than being cut
   shelfChoices:
-    "flex flex-wrap items-center gap-3 upto-720:grid upto-720:w-full upto-720:grid-cols-2 upto-720:gap-2 upto-720:[&_.btn]:h-11 upto-720:[&_.btn]:w-full upto-720:[&_.btn]:px-2 upto-720:[&>p]:col-span-2 upto-720:[&>button:nth-child(2)]:col-span-2",
+    "flex flex-wrap items-center gap-3 upto-720:grid upto-720:w-full upto-720:grid-cols-2 upto-720:gap-2 upto-720:[&_.btn]:h-auto upto-720:[&_.btn]:min-h-11 upto-720:[&_.btn]:py-1.5 upto-720:[&_.btn]:leading-tight upto-720:[&_.btn]:whitespace-normal upto-720:[&_.btn]:w-full upto-720:[&_.btn]:px-3 upto-720:[&>p]:col-span-2 upto-720:[&>button:nth-child(2)]:col-span-2",
   // the one button of a series on the shelf, full size like "+ To buy"
   // beside it: on a phone it shares its row with that, or fills the row
   // when it's alone
