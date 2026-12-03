@@ -39,9 +39,11 @@ export function useUrlPages<T>(
   useEffect(() => {
     if (!toListTop.current) return;
     toListTop.current = false;
-    document
-      .getElementById(listId)
-      ?.scrollIntoView({ behavior: "smooth", block: "start" });
+    // only when the list's top is off the screen (a page picked on the pager
+    // under it): picked on the one at the top, nothing moves
+    const top = document.getElementById(listId);
+    if (top && top.getBoundingClientRect().top < 0)
+      top.scrollIntoView({ behavior: "smooth", block: "start" });
   }, [page, listId]);
 
   return {
@@ -52,7 +54,11 @@ export function useUrlPages<T>(
       page,
       onChange: (index: number) => {
         toListTop.current = true;
-        setParams(paramsFor(index), { replace: true });
+        // (the router would put the page back at the top)
+        setParams(paramsFor(index), {
+          replace: true,
+          preventScrollReset: true,
+        });
       },
       hrefFor: (index: number) => {
         const query = paramsFor(index).toString();

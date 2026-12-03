@@ -122,7 +122,9 @@ export default function SeriesIndex() {
     if (value) next.set(key, value);
     else next.delete(key);
     if (key !== "page") next.delete("page");
-    setParams(next, { replace: true });
+    // the page stays where it is (the router would put it back at the top):
+    // a new page scrolls where goToPage says, if anywhere
+    setParams(next, { replace: true, preventScrollReset: true });
   };
 
   // 24 at a time, the page in the URL so it can be shared
@@ -131,8 +133,9 @@ export default function SeriesIndex() {
     Math.min(Math.max(Number(params.get("page")) || 1, 1), pages) - 1;
   const pageItems = shown.slice(page * PAGE_SIZE, (page + 1) * PAGE_SIZE);
   const scrollTo = useRef<string | null>(null);
-  const goToPage = (index: number, then?: string) => {
-    scrollTo.current = then ?? "series-list";
+  // (null: stay put, as a page picked on the top pager is already in view)
+  const goToPage = (index: number, then: string | null = "series-list") => {
+    scrollTo.current = then;
     setChoice("page", index ? String(index + 1) : "");
   };
   // once the new page has drawn: to a letter on it, or to the top of the list
@@ -150,7 +153,11 @@ export default function SeriesIndex() {
       total={shown.length}
       pageSize={PAGE_SIZE}
       page={page}
-      onChange={(index) => goToPage(index)}
+      // the top one is where the list starts: the page changes under it,
+      // nothing moves. From the bottom one, back up to the top of the list
+      onChange={(index) =>
+        goToPage(index, where === "top" ? null : "series-list")
+      }
       // real links, so search engines reach every series, not just page 1's
       hrefFor={(index) => {
         const next = new URLSearchParams(params);
