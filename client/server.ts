@@ -27,7 +27,13 @@ import {
   editionPageTitle,
   editionsDescription,
 } from "./src/lib/editionsWords.ts";
-import { FAQ, FAQ_DESCRIPTION, faqJsonLd } from "./src/lib/content/faq.ts";
+import {
+  answerLines,
+  FAQ,
+  FAQ_DESCRIPTION,
+  faqJsonLd,
+} from "./src/lib/content/faq.ts";
+import { UPDATES, UPDATES_DESCRIPTION } from "./src/lib/content/updates.ts";
 import {
   NEW_RELEASES_DESCRIPTION,
   NEW_RELEASES_TITLE,
@@ -909,19 +915,42 @@ function afterAnimeTags(
 // descriptions as the pages set them (usePageMeta), and a line of what each is
 const STATIC_PAGES: Record<
   string,
-  { title: string; description: string; heading: string }
+  {
+    title: string;
+    description: string;
+    heading: string;
+    // what the page says, for a crawler: plain paragraphs, or titled ones
+    body?: { name?: string; text: string }[];
+  }
 > = {
   "/about": {
     title: "About",
     heading: "About Manga Tracker",
     description:
       "Why Manga Tracker exists: compare what US and Canadian stores charge for each manga volume, keep your place in every series, and see which ones have new volumes out.",
+    // the About page's own words (src/pages/About/About.tsx)
+    body: [
+      {
+        text: "Manga Tracker is made by one developer who collects physical manga. Keeping your place when you read several series at once is hard, and so is knowing when a new volume of each one comes out. Your shelf keeps track of both.",
+      },
+      {
+        text: "Collecting is expensive, too. Price check finds the cheapest copies of each volume across US and Canadian stores.",
+      },
+      {
+        name: "Your shelf",
+        text: "Save the last chapter you read, rate what you finish, and track the volumes you own. The New tab and the release calendar say when the next ones are out.",
+      },
+      {
+        name: "Price check",
+        text: "See what US and Canadian stores charge for any volume, and its price history.",
+      },
+    ],
   },
   "/updates": {
     title: "What's new",
     heading: "What's new",
-    description:
-      "New on Manga Tracker: see new English volumes and chapters and next chapter dates. Email alerts are coming soon.",
+    description: UPDATES_DESCRIPTION,
+    body: UPDATES.map((update) => ({ name: update.name, text: update.body })),
   },
   "/new-releases": {
     title: NEW_RELEASES_TITLE,
@@ -954,6 +983,12 @@ const staticTags = (path: string): Tags | null => {
       ${crumbs([["/", SITE_NAME]])}
       <h1>${escapeHtml(page.heading)}</h1>
       <p>${escapeHtml(page.description)}</p>
+      ${(page.body ?? [])
+        .map(
+          ({ name, text }) =>
+            `${name ? `<h2>${escapeHtml(name)}</h2>` : ""}<p>${escapeHtml(text)}</p>`,
+        )
+        .join("")}
       ${linkList(SITE_LINKS.filter(([href]) => href !== path))}
     </main>`,
   };
@@ -974,7 +1009,10 @@ const faqTags = (): Tags => ({
         (group) =>
           `<h2>${escapeHtml(group.name)}</h2>${group.questions
             .map(
-              ({ q, a }) => `<h3>${escapeHtml(q)}</h3><p>${escapeHtml(a)}</p>`,
+              ({ q, a }) =>
+                `<h3>${escapeHtml(q)}</h3>${answerLines(a)
+                  .map((line) => `<p>${escapeHtml(line)}</p>`)
+                  .join("")}`,
             )
             .join("")}`,
       ).join("")}

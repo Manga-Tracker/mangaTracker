@@ -1,7 +1,12 @@
 // Questions and answers. The words live in lib/content/faq.ts, which the
 // site's server reads too, so a search engine sees the same page.
 import { NavLink } from "react-router";
-import { FAQ, FAQ_DESCRIPTION, faqJsonLd } from "../../lib/content/faq";
+import {
+  answerLines,
+  FAQ,
+  FAQ_DESCRIPTION,
+  faqJsonLd,
+} from "../../lib/content/faq";
 import { usePageMeta } from "../../lib/seo";
 import { faqStyles as styles } from "./styles";
 import ContactSection from "../About/ContactSection";
@@ -37,7 +42,11 @@ export function FaqPage() {
                   {q}
                   <span className={styles.mark} aria-hidden />
                 </summary>
-                <p className={styles.answer}>{a}</p>
+                <div className={`${styles.answer} flex flex-col gap-2`}>
+                  {answerLines(a).map((line) => (
+                    <p key={line}>{line}</p>
+                  ))}
+                </div>
               </details>
             ))}
           </div>

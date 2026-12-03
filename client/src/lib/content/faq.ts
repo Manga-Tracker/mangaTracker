@@ -1,12 +1,16 @@
 // The questions people ask, and short answers. One list for the FAQ page
 // (pages/Faq) and for the site's server (server.ts), which writes the same
 // words into the page a search engine reads and into its FAQ markup. Plain
-// text only: no links or markup in an answer. Keep each true to the app.
+// text only: no links or markup in an answer. A line break ("\n") starts a
+// new paragraph (answerLines). Keep each true to the app.
 
 type FaqGroup = {
   name: string;
   questions: { q: string; a: string }[];
 };
+
+// an answer's paragraphs, one per line
+export const answerLines = (answer: string) => answer.split("\n");
 
 export const FAQ: FaqGroup[] = [
   {
@@ -14,11 +18,11 @@ export const FAQ: FaqGroup[] = [
     questions: [
       {
         q: "What is Manga Tracker?",
-        a: "A free app for manga readers and collectors, on the web and on Android. Compare what US and Canadian stores charge for each volume, keep track of what you own and how far you've read, and see when new volumes come out.",
+        a: "An app for manga readers and collectors, free to use, on the web and on Android. Compare what US and Canadian stores charge for each volume, keep track of what you own and how far you've read, and see when new volumes come out.",
       },
       {
         q: "Is it free?",
-        a: "Yes, all of it. Some links to stores are affiliate links: if you buy through one, the store pays us a small cut at no cost to you. That's what keeps Manga Tracker running.",
+        a: "Yes. Price checks, your shelf, imports, the New tab and the weekly email are all free.\nIn the iPhone and Android apps, a free account holds up to 100 series, 80 barcode scans and price alerts on 3 To buy books.\nManga Tracker Premium lifts those limits. It also adds alerts for upcoming releases and preorders, the full release calendar, and In Japan.\nYour shelf is never locked: a limit only stops you adding more.\nSome store links are affiliate links: buy through one and the store pays us a small cut, at no cost to you.",
       },
       {
         q: "Do I need an account?",
@@ -130,7 +134,7 @@ export const faqJsonLd = () => ({
   mainEntity: FAQ_QUESTIONS.map(({ q, a }) => ({
     "@type": "Question",
     name: q,
-    acceptedAnswer: { "@type": "Answer", text: a },
+    acceptedAnswer: { "@type": "Answer", text: answerLines(a).join(" ") },
   })),
 });
 
