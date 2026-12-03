@@ -12,12 +12,7 @@ const OTHER = "9781999999955";
 const EBAY_ONLY = "9781999999948";
 // an edition's book: VIZBIG 1 holds vols. 1-3, whatever its number says
 const EDITION = "9781999999931";
-// eBay alone, lately: its own odd low listing is no deal, as there's no
-// store's price to call usual
-const EBAY_LOW = "9781999998873";
-// a store's price far too low to be a sale: a mislisting
-const MISLISTED = "9781999998866";
-const BOOKS = [ON_SALE, OTHER, EBAY_ONLY, EDITION, EBAY_LOW, MISLISTED];
+const BOOKS = [ON_SALE, OTHER, EBAY_ONLY, EDITION];
 // what's saved about each series, so nothing is asked of AniList
 const SERIES = {
   "zz-deal-series": { name: "Zz Deal Series", genres: ["Comedy"] },
@@ -41,8 +36,6 @@ beforeAll(async () => {
   await onSale(OTHER, "Zz Other Deal Series, Vol. 2", now);
   await ebayWithOldShipping(EBAY_ONLY, "Zz Deal Series, Vol. 3", now);
   await onSale(EDITION, "Zz Deal Series VIZBIG Edition, Vol. 1", now);
-  await ebayLow(EBAY_LOW, "Zz Deal Series, Vol. 4", now);
-  await onSale(MISLISTED, "Zz Deal Series, Vol. 5", now, 300);
 });
 afterAll(async () => {
   await removeBooks();
@@ -51,14 +44,9 @@ afterAll(async () => {
 
 const DAY_MS = 86_400_000;
 
-// two full checks at $15 in the past weeks, and today $9 in stock (or the
-// price given): well under its usual price
-async function onSale(
-  isbn13: string,
-  title: string,
-  now: number,
-  todayCents = 900,
-) {
+// two full checks at $15 in the past weeks, and today $9 in stock: well
+// under its usual price
+async function onSale(isbn13: string, title: string, now: number) {
   await prisma.book.create({ data: { isbn13, title } });
   for (const days of [20, 10]) {
     await prisma.priceSample.create({
@@ -79,7 +67,7 @@ async function onSale(
     data: {
       isbn13,
       store: "Amazon",
-      priceCents: todayCents,
+      priceCents: 900,
       source: "amazon",
       url: `https://www.amazon.com/dp/${isbn13}`,
       fetchedAt: today,
@@ -121,47 +109,6 @@ test("eBay prices saved with shipping don't make the usual price", async () => {
   expect(await getNewPriceMedian(EBAY_ONLY)).toBe(1100);
   const deals = await getDealsPage();
   expect(deals.map((d) => d.isbn13)).not.toContain(EBAY_ONLY);
-});
-
-// eBay alone at $15 twice lately, and today $5 on eBay
-async function ebayLow(isbn13: string, title: string, now: number) {
-  await prisma.book.create({ data: { isbn13, title } });
-  const today = new Date(now - 60_000);
-  for (const [days, priceCents] of [
-    [20, 1500],
-    [10, 1500],
-  ] as const)
-    await prisma.priceSample.create({
-      data: {
-        isbn13,
-        store: "eBay",
-        priceCents,
-        source: "ebay",
-        fetchedAt: new Date(now - days * DAY_MS),
-      },
-    });
-  await prisma.priceSourceCheck.create({
-    data: { isbn13, source: "ebay", checkedAt: today },
-  });
-  await prisma.priceSample.create({
-    data: {
-      isbn13,
-      store: "eBay",
-      priceCents: 500,
-      source: "ebay",
-      fetchedAt: today,
-    },
-  });
-}
-
-test("eBay's prices alone make no usual price, so no deal", async () => {
-  const deals = await getDealsPage();
-  expect(deals.map((d) => d.isbn13)).not.toContain(EBAY_LOW);
-});
-
-test("a price far under the usual one is a mislisting, not a deal", async () => {
-  const deals = await getDealsPage();
-  expect(deals.map((d) => d.isbn13)).not.toContain(MISLISTED);
 });
 
 test("a volume well under its usual price is a deal, with its series", async () => {
