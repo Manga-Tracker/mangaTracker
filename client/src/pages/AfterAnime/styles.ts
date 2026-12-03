@@ -3,6 +3,12 @@
 // (SeasonPanel) and its correction form (FixForm). Cards, crumbs and empty
 // states are the price pages' own (pages/Prices/styles.ts). Phones are
 // upto-720.
+
+// a dashed bar with a question and a button: "Watched the anime?" on a
+// series' price page, "Reading on?" at the foot of this one
+const dashedBar =
+  "flex flex-wrap items-center justify-between gap-x-8 gap-y-3 border-2 border-dashed border-line bg-paper-2 px-5 py-3 upto-520:flex-nowrap upto-520:gap-x-3 upto-520:px-3 upto-520:py-2 upto-520:[&>.btn]:h-9 upto-520:[&>.btn]:shrink-0 upto-520:[&>.btn]:px-3 upto-520:[&>.btn]:text-[0.875rem]";
+
 export const afterAnimeStyles = {
   page: "prices-page flex flex-col gap-8",
   // The page's opening. On a laptop: what the page is, the answer and where
@@ -144,8 +150,11 @@ export const afterAnimeStyles = {
   // quieter than the cost slip under it: dashed, no shadow, and close to it.
   // On a phone it's one short row: the question and a small button, with
   // the sentence left out (the button says where it leads)
-  bar: "-mb-4 flex flex-wrap items-center justify-between gap-x-8 gap-y-3 border-2 border-dashed border-line bg-paper-2 px-5 py-3 upto-520:flex-nowrap upto-520:gap-x-3 upto-520:px-3 upto-520:py-2 upto-520:[&>.btn]:h-9 upto-520:[&>.btn]:shrink-0 upto-520:[&>.btn]:px-3 upto-520:[&>.btn]:text-[0.875rem]",
+  bar: `-mb-4 ${dashedBar}`,
   barWords: "flex min-w-0 flex-wrap items-baseline gap-x-3 gap-y-1",
+  // the same bar at the foot of the after-the-anime page: no pull into a
+  // slip under it, room above it instead
+  readOn: `mt-10 ${dashedBar}`,
   barTitle:
     "font-brand text-[1.3rem] leading-none font-normal tracking-[0.03em] uppercase upto-520:text-[1.15rem]",
   barText: "text-[0.98rem] text-ink-soft upto-520:hidden",

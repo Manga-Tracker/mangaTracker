@@ -47,6 +47,7 @@ import { pricesStyles as priceStyles } from "../Prices/styles";
 import { useSeriesLoad } from "../Prices/useSeriesData";
 import FixForm from "./FixForm";
 import MoreShows from "./MoreShows";
+import ReadOnBar from "./ReadOnBar";
 import { bookFor, bookWords, listStateOf, noBook } from "./bookFor";
 import SeasonBuy from "./SeasonBuy";
 import SeasonNotes from "./SeasonNotes";
@@ -493,6 +494,13 @@ export default function AfterAnimeShow() {
             </section>
           )}
           <MoreShows notThis={show.slug} />
+          {latest && !latest.coversAll && (
+            <ReadOnBar
+              seriesName={name}
+              nextChapter={latest.nextChapter}
+              trackPath={trackPath}
+            />
+          )}
           <ul className={styles.credit}>
             <li>
               {show.sourceUrl ? (
