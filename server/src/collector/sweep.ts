@@ -10,8 +10,11 @@
 // What, in order (each night):
 //   1. To buy and shelf volumes whose eBay prices are over a week old
 //      (readers see these)
-//   2. the popular series' volumes whose prices are over 30 days old
-//   3. new series, most popular first, every volume of one before the next
+//   2. each after-the-anime page's first volumes (vol. 1, and the volume
+//      to read next), never priced or over 30 days old: the ones its page
+//      tells a reader to buy
+//   3. the popular series' volumes whose prices are over 30 days old
+//   4. new series, most popular first, every volume of one before the next
 //      (its box sets scanned once first)
 // Each volume asks eBay (2 searches), Books-A-Million and Better World Books.
 // One eBay search in five goes to Canada (eBay.ca), the same order.
@@ -57,6 +60,8 @@ import {
 import { scanIfNeverScanned } from "../prices/boxSetScan.js";
 import { slugify } from "../prices/stores/match.js";
 import { fillSeries } from "../prices/seriesFiller.js";
+import { readAnimeStops } from "../prices/afterAnime/animeLines.js";
+import { afterAnimeNumbers } from "../prices/afterAnime/nextVolume.js";
 import { withTimeout } from "../util/releases/releaseCache.js";
 import { askUsedAbout } from "./usedFiller.js";
 import {
@@ -290,6 +295,25 @@ async function seriesInOrder(now: Date) {
     .filter((s) => s.volumes.length > 0);
 }
 
+// those volumes for every series with an answer, as the site prices them
+async function afterAnimeVolumes(
+  ordered: { name: string; volumes: PricedVolume[] }[],
+) {
+  const answers = await prisma.animeStops.findMany({
+    where: { endLine: { not: null } },
+    select: { slug: true, startLine: true, endLine: true },
+  });
+  const bySlug = new Map(ordered.map((s) => [slugify(s.name), s.volumes]));
+  return answers.flatMap((answer) => {
+    const numbers = afterAnimeNumbers(
+      readAnimeStops(answer.startLine, answer.endLine),
+    );
+    return (bySlug.get(answer.slug) ?? [])
+      .filter((v) => numbers.has(v.volume))
+      .map((v) => v.isbn13);
+  });
+}
+
 // The next series to explore: the first, in popularity order, with a volume
 // never looked at that's due, and those volumes in order. A series whose only
 // unpriced volumes failed lately is passed over until they're due again
@@ -305,8 +329,9 @@ export function nextSeries<
 }
 
 // What to price next in a country, in the night's order: stale To buy and
-// shelf volumes, stale popular ones, then the next new series whole. `series` is
-// the one being explored, so its box sets can be scanned first. `isDue`
+// shelf volumes, after-the-anime ones, stale popular ones, then the next new
+// series whole. `series` is the one being explored, so its box sets can be
+// scanned first. `isDue`
 // leaves out volumes that failed lately (triedLately): a series whose only
 // unpriced volumes failed steps aside, and the next one gets its turn
 export async function sweepQueue(
@@ -315,9 +340,10 @@ export async function sweepQueue(
   isDue: (isbn: string) => boolean = () => true,
 ) {
   const ordered = await seriesInOrder(now);
-  const [wanted, { owned, missing }] = await Promise.all([
+  const [wanted, { owned, missing }, anime] = await Promise.all([
     toBuyVolumes(now),
     shelfVolumes(now),
+    afterAnimeVolumes(ordered),
   ]);
   const shelf = [...wanted, ...owned, ...missing].filter(isEnglishIsbn);
   // the most popular, kept fresh: ranked series only
@@ -325,11 +351,15 @@ export async function sweepQueue(
     .filter((s) => s.ranked)
     .slice(0, POPULAR_SERIES)
     .flatMap((s) => s.volumes.map((v) => v.isbn13));
-  const [staleShelf, stalePopular] = await Promise.all([
+  const [staleShelf, animeNever, staleAnime, stalePopular] = await Promise.all([
     olderThan(shelf, 7 * DAY_MS, country),
+    neverLooked(anime, "ebay", country),
+    olderThan(anime, 30 * DAY_MS, country),
     olderThan(popular, 30 * DAY_MS, country),
   ]);
-  const refresh = [...new Set([...staleShelf, ...stalePopular])]
+  const refresh = [
+    ...new Set([...staleShelf, ...animeNever, ...staleAnime, ...stalePopular]),
+  ]
     .filter(isDue)
     .slice(0, MOST_IN_A_QUEUE);
   // the next new series: the first in order with a volume never looked at

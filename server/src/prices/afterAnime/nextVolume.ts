@@ -11,6 +11,7 @@
 import { volumeOfChapter } from "../../util/releases/volumeStarts.js";
 import type { VolumeStart } from "../../util/releases/volumeStarts.js";
 import type { ShownStop } from "./animeFixes.js";
+import type { AnimeStop } from "./animeLines.js";
 
 export function withNextVolumes<S extends ShownStop>(
   stops: S[],
@@ -52,4 +53,20 @@ export function buyChaptersOf(
   const mustHold = stop.nextVolume != null ? stop.nextChapter : stop.endChapter;
   if (mustHold == null || mustHold < from || mustHold > to) return null;
   return { from, to };
+}
+
+// The volumes an after-the-anime page asks a reader to buy first: vol. 1,
+// and for each season the volume to read next. That's the one its start
+// line names, or else the volume the season ends in or the one after (the
+// page picks between those two from data this doesn't read), so both
+export function afterAnimeNumbers(stops: AnimeStop[]) {
+  const numbers = new Set([1]);
+  for (const stop of stops) {
+    if (stop.nextVolume != null) numbers.add(stop.nextVolume);
+    else if (stop.endVolume != null) {
+      numbers.add(stop.endVolume);
+      numbers.add(stop.endVolume + 1);
+    }
+  }
+  return numbers;
 }
