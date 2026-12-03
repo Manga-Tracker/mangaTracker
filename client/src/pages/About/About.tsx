@@ -177,7 +177,7 @@ export function AboutPage() {
         </NavLink>
         <TakeTourButton large>Try the demo first →</TakeTourButton>
       </div>
-      {/* on a phone or a laptop that can install it; nothing elsewhere */}
+      {/* the stores, and installing the site where the browser can */}
       <p className={styles.installLine}>
         <InstallAppButton className={styles.installButton}>
           Install Manga Tracker as an app →

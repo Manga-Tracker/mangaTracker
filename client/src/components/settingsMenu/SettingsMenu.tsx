@@ -34,8 +34,8 @@ import type { Background } from "../../lib/types";
 import clsx from "clsx";
 import Avatar from "../avatar/Avatar";
 import { useAccount } from "../../store/account";
-import { openInstallBox, useInstallWay } from "../../lib/install";
-import InstallSheet from "../installApp/InstallSheet";
+import { useInstallWay } from "../../lib/install";
+import GetAppSheet from "../installApp/GetAppSheet";
 import { offlineLink, useIsOffline } from "../../lib/offline";
 import { useHasYear } from "../../lib/year";
 
@@ -110,11 +110,10 @@ export default function SettingsMenu({ isSignedIn, onLogOut }: Props) {
   if (openOn && openOn !== pathname) setOpenOn(null);
   const open = openOn === pathname;
   const close = () => setOpenOn(null);
-  // putting the site on this device as an app: the browser's own box, or on
-  // an iPhone the steps, in a sheet kept outside the menu (which closes as
-  // the row is tapped)
+  // "Get the app": the stores, and installing the site where the browser
+  // can, in a sheet kept outside the menu (which closes as the row is tapped)
   const installWay = useInstallWay();
-  const [showInstallSteps, setShowInstallSteps] = useState(false);
+  const [showGetApp, setShowGetApp] = useState(false);
 
   // the account's preferences can arrive after sign in, so re-read on open
   const toggle = () => {
@@ -354,25 +353,24 @@ export default function SettingsMenu({ isSignedIn, onLogOut }: Props) {
               </li>
             </>
           )}
-          {/* only above something: in the Play app both below are hidden */}
-          {(installWay || !inPlayApp()) && divider}
-          {installWay && (
+          {/* not inside the Google Play app (lib/playApp.ts), which is the
+              app already */}
+          {!inPlayApp() && divider}
+          {!inPlayApp() && (
             <li>
               <button
                 type="button"
                 className={item}
-                onClick={() =>
-                  installWay === "prompt"
-                    ? void openInstallBox()
-                    : setShowInstallSteps(true)
-                }
+                onClick={() => {
+                  close();
+                  setShowGetApp(true);
+                }}
               >
                 <InstallIcon />
                 Install the app
               </button>
             </li>
           )}
-          {/* not inside the Google Play app (lib/playApp.ts) */}
           {!inPlayApp() && (
             <li>
               <a
@@ -400,8 +398,8 @@ export default function SettingsMenu({ isSignedIn, onLogOut }: Props) {
           )}
         </ul>
       )}
-      {showInstallSteps && (
-        <InstallSheet onClose={() => setShowInstallSteps(false)} />
+      {showGetApp && (
+        <GetAppSheet way={installWay} onClose={() => setShowGetApp(false)} />
       )}
     </div>
   );

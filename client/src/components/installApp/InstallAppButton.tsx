@@ -1,29 +1,24 @@
-// "Install the app": opens the browser's own install box, or on an iPhone
-// the steps to put it on the home screen. Nothing at all where the site
-// can't be installed, or already is. The account menu has its own row for
-// it (it closes as it's tapped, so the sheet can't live inside it).
+// "Install the app": opens the "Get the app" sheet, with the App Store, the
+// Google Play beta and, where the browser can, installing the site. Shown
+// everywhere but inside the Google Play app (lib/playApp.ts), which is the
+// app already. The account menu has its own row for it.
 import { useState, type ReactNode } from "react";
-import { openInstallBox, useInstallWay } from "../../lib/install";
-import InstallSheet from "./InstallSheet";
+import { useInstallWay } from "../../lib/install";
+import { inPlayApp } from "../../lib/playApp";
+import GetAppSheet from "./GetAppSheet";
 
 type Props = { className: string; children: ReactNode };
 
 export default function InstallAppButton({ className, children }: Props) {
   const way = useInstallWay();
-  const [showSteps, setShowSteps] = useState(false);
-  if (!way) return null;
+  const [open, setOpen] = useState(false);
+  if (inPlayApp()) return null;
   return (
     <>
-      <button
-        type="button"
-        className={className}
-        onClick={() =>
-          way === "prompt" ? void openInstallBox() : setShowSteps(true)
-        }
-      >
+      <button type="button" className={className} onClick={() => setOpen(true)}>
         {children}
       </button>
-      {showSteps && <InstallSheet onClose={() => setShowSteps(false)} />}
+      {open && <GetAppSheet way={way} onClose={() => setOpen(false)} />}
     </>
   );
 }

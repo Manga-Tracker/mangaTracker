@@ -3,11 +3,23 @@
 //
 //   "prompt"  Chrome, Edge, Samsung Internet: the browser has its own
 //             install box, which a button can open
-//   "ios"     an iPhone or iPad: no install box, but Share, then Add to
-//             Home Screen does it, so we show those steps
+//   "ios"     an iPhone or iPad: the app is on the App Store, so the
+//             button opens its listing (APP_STORE_URL)
 //   null      already installed, running as the app, or a browser that
 //             can't install sites at all (Firefox on a laptop)
 export type InstallWay = "prompt" | "ios" | null;
+
+// the iPhone and iPad app's App Store listing
+export const APP_STORE_URL =
+  "https://apps.apple.com/us/app/manga-tracker-for-collectors/id6838203887";
+
+// the Android app is a closed beta on Google Play: joining this group is
+// what lets someone install it. Swap in the Play listing once it's public
+export const GOOGLE_PLAY_BETA_URL =
+  "https://groups.google.com/g/manga-tracker-beta-testers";
+
+// an Android phone or tablet
+export const isAndroid = (userAgent: string) => /Android/i.test(userAgent);
 
 export function installWayOf({
   runsAsApp,
