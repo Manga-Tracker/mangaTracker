@@ -18,11 +18,11 @@ export const FAQ: FaqGroup[] = [
     questions: [
       {
         q: "What is Manga Tracker?",
-        a: "An app for manga readers and collectors, free to use, on the web and on Android. Compare what US and Canadian stores charge for each volume, keep track of what you own and how far you've read, and see when new volumes come out.",
+        a: "An app for manga readers and collectors, on the web, iPhone, iPad and Android. Compare what US and Canadian stores charge for each volume, keep track of what you own and how far you've read, and see when new volumes come out.",
       },
       {
         q: "Is it free?",
-        a: "Yes. Price checks, your shelf, imports, the New tab and the weekly email are all free.\nIn the iPhone and Android apps, a free account holds up to 100 series, 80 barcode scans and price alerts on 3 To buy books.\nManga Tracker Premium lifts those limits. It also adds alerts for upcoming releases and preorders, the full release calendar, and In Japan.\nYour shelf is never locked: a limit only stops you adding more.\nSome store links are affiliate links: buy through one and the store pays us a small cut, at no cost to you.",
+        a: "Yes. Price checks, your shelf, imports, the New tab and the weekly email are all free.\nIn the iPhone and Android apps, a free account holds up to 100 series, 80 barcode scans and price alerts on 3 To buy books.\nManga Tracker Premium lifts those limits. It also adds alerts for upcoming releases and preorders, the full release calendar, and In Japan.\nYour shelf is never locked: a limit only stops you adding more.",
       },
       {
         q: "Do I need an account?",
