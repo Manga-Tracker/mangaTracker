@@ -60,9 +60,11 @@ export const pricesStyles = {
     "absolute top-3 right-3 block aspect-square w-16 overflow-hidden rounded-full border-2 border-line bg-card px-1.5 pt-1.5 upto-520:w-11 upto-520:px-1 upto-520:pt-1",
   halfTitle:
     "pr-12 font-brand text-[clamp(1.6rem,4vw,2.6rem)] leading-[1] font-normal tracking-[0.02em] uppercase",
-  // one row: all three on wider screens, the two that show on phones
+  // one row: all three on wider screens, the two that show on phones. A
+  // phone with its text set larger puts the demo under Start instead of
+  // past the card's edge
   halfActions:
-    "half-actions flex flex-nowrap items-center gap-2 pt-2 upto-720:gap-2 upto-720:pt-0.5",
+    "half-actions flex flex-nowrap items-center gap-2 pt-2 upto-720:flex-wrap upto-720:gap-2 upto-720:pt-0.5",
 
   // what the shelf does, at the card's foot: only side by side (stacked,
   // the card has no empty space to fill)
@@ -331,8 +333,10 @@ export const pricesStyles = {
     "-mb-3 flex scroll-mt-20 items-end gap-1 border-b-[1.5px] border-ink",
   folderTab:
     "tap -mb-[1.5px] min-h-11 cursor-pointer rounded-t-[3px] border-[1.5px] border-b-0 border-dashed border-line px-5 pt-2 pb-1.5 font-brand text-[1.2rem] tracking-[0.03em] text-muted uppercase transition-colors duration-120 ease-[ease] hover:text-ink aria-selected:border-solid aria-selected:border-ink aria-selected:border-b-[1.5px] aria-selected:border-b-paper aria-selected:bg-paper aria-selected:text-ink",
+  // the link stays beside the heading: a phone with its text set larger
+  // wraps the heading onto two lines rather than dropping the link under it
   sectionHeadRow:
-    "mb-3 flex flex-wrap items-baseline justify-between gap-x-4 [&_h2]:mb-0",
+    "mb-3 flex items-baseline justify-between gap-x-4 [&_h2]:mb-0 [&_h2]:min-w-0 [&>h2~*]:shrink-0 [&>h2~*]:whitespace-nowrap",
   sectionNote:
     "-mt-[0.2rem] mb-3 max-w-[48ch] text-[0.95rem] leading-[1.35] text-ink-soft",
   checked: "text-[0.8rem] text-muted",

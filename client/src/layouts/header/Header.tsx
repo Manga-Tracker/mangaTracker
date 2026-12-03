@@ -201,14 +201,16 @@ export default function Header() {
           <NavLink
             to="/shelf"
             viewTransition
-            className="tap group mr-auto flex items-center gap-[0.55rem] font-brand text-[1.6rem] leading-none tracking-[1px]"
+            // in px, as a logo: a phone with its text set larger would grow
+            // it into the bag and menu beside it
+            className="tap group mr-auto flex items-center gap-[9px] font-brand text-[26px] leading-none tracking-[1px]"
           >
             <img
               src={logo}
               alt=""
               className="size-[30px] transition-transform duration-250 ease-ink group-hover:-rotate-10"
             />
-            {/* one line, even at a phone's largest font size */}
+            {/* one line, whatever the phone's text size */}
             <span className="whitespace-nowrap">Manga Tracker</span>
           </NavLink>
         )}
