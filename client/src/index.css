@@ -1985,6 +1985,7 @@ html.in-app .app-sheet {
   z-index: 60;
   width: auto;
   min-width: 0;
+  max-width: none;
   /* tall enough that a menu fits without a scroll; only a long list scrolls */
   max-height: 90dvh;
   overflow-y: auto;
@@ -1995,6 +1996,11 @@ html.in-app .app-sheet {
   box-shadow: 0 0 0 100vmax rgba(20, 14, 8, 0.45);
   transform-origin: bottom center;
   animation: sheet-up 260ms cubic-bezier(0.2, 0, 0, 1);
+}
+/* a menu open on the website: the + button out of its way, rather than
+   drawn over its rows */
+body:has(.app-sheet) [aria-label="Add manga"] {
+  visibility: hidden;
 }
 /* over the bottom bar and the + button, as Android's sheets are */
 html.in-app body:has(.app-sheet) :is(.bottom-bar, [aria-label="Add manga"]) {

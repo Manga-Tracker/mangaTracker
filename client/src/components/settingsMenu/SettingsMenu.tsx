@@ -196,7 +196,10 @@ export default function SettingsMenu({ isSignedIn, onLogOut }: Props) {
               close();
             }
           }}
-          className="app-sheet absolute top-[calc(100%+12px)] right-0 z-30 w-[236px] origin-top-right rounded-ink border-[2.5px] border-line bg-card p-[0.4rem] shadow-[0_14px_30px_-14px_rgba(20,14,8,0.45)] animate-drop motion-reduce:animate-none"
+          // in rem, so a phone with larger text widens it rather than wrapping
+          // its rows; never taller than the screen above the bottom bar, the
+          // rest scrolling inside it
+          className="app-sheet absolute top-[calc(100%+12px)] right-0 z-30 max-h-[calc(100dvh-8rem)] w-[14.75rem] max-w-[calc(100vw-1.5rem)] origin-top-right overflow-y-auto overscroll-contain upto-720:max-h-[calc(100dvh-8rem-4.25rem-env(safe-area-inset-bottom))] rounded-ink border-[2.5px] border-line bg-card p-[0.4rem] shadow-[0_14px_30px_-14px_rgba(20,14,8,0.45)] animate-drop motion-reduce:animate-none"
         >
           {/* signed in, this lives on the settings page with everything else */}
           {!isSignedIn && (
