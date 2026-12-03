@@ -15,10 +15,6 @@ const SIBLINGS_SHOWN = 12;
 // one; the other stores are links under them. Better World Books has a
 // button: generous with the prices it lets us ask it for
 const PREORDER_STORES = ["Amazon", "Better World Books", "eBay"];
-// a usual price needs this many priced volumes to go by
-const ENOUGH_FOR_USUAL = 3;
-// the headline is "well above usual" from this many times the usual price
-const WELL_ABOVE = 1.4;
 
 // ---------- dates ----------
 
@@ -143,23 +139,4 @@ export function storeLinksToShow(
     (s) => s.store !== "eBay" && !hasOffer(s.store) && !isButton(s.store),
   );
   return { buttons, others: [...ebay, ...rest] };
-}
-
-// the series' usual new price, from its other volumes (the middle one), when
-// the headline price is well above it: said beside the price, since it's a
-// store's odd price and not what the book costs. Null otherwise
-export function usualWhenWellBelow(
-  siblings: SeriesVolume[],
-  thisIsbn: string,
-  headlineCents: number | undefined,
-) {
-  const others = siblings
-    .filter((v) => v.isbn13 !== thisIsbn && v.knownPriceCents != null)
-    .map((v) => v.knownPriceCents!)
-    .sort((a, b) => a - b);
-  if (others.length < ENOUGH_FOR_USUAL) return null;
-  const usual = others[Math.floor(others.length / 2)]!;
-  const isWellAbove =
-    headlineCents !== undefined && headlineCents >= usual * WELL_ABOVE;
-  return isWellAbove ? usual : null;
 }

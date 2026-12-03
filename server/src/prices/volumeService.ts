@@ -49,6 +49,7 @@ import { editionVolumes } from "../util/shelf/editions.js";
 import { answeredVolumes } from "../util/shelf/bookVolumeAnswers.js";
 import { isSetOfBooks, normalize } from "./stores/match.js";
 import { scanIfNeverScanned } from "./boxSetScan.js";
+import { deliveredCents } from "./shipping.js";
 
 // prices are re-fetched at most this often per volume; in between, people
 // see the stored ones. 20 days: volume prices move slowly, every page offers
@@ -631,18 +632,29 @@ export async function getVolumePrices(
   const heldByWord = itsEdition
     ? (inLine?.book.volumes ?? heldByItsOwnWord(ownName, ownTitle, itsEdition))
     : null;
-  const [history, about, siblings, answered, sightings] = await Promise.all([
-    priceQueries.getPriceHistory(isbn13, usual),
-    volumeAbout(book.isbn13.trim()).catch(() => null),
-    inLine
-      ? restOfLine(series.info?.name ?? series.name, inLine, country)
-      : otherBooksOf(series.volumes, book.isbn13),
-    itsEdition && !heldByWord
-      ? answeredVolumes(isbn13).catch(() => null)
-      : null,
-    // when a store last had it new, and who looked: "Hard to find new"
-    priceQueries.getNewSightings([isbn13], country).catch(() => new Map()),
-  ]);
+  const [history, about, siblings, answered, sightings, cardNew, cardUsed] =
+    await Promise.all([
+      priceQueries.getPriceHistory(isbn13, usual),
+      volumeAbout(book.isbn13.trim()).catch(() => null),
+      inLine
+        ? restOfLine(series.info?.name ?? series.name, inLine, country)
+        : otherBooksOf(series.volumes, book.isbn13),
+      itsEdition && !heldByWord
+        ? answeredVolumes(isbn13).catch(() => null)
+        : null,
+      // when a store last had it new, and who looked: "Hard to find new"
+      priceQueries.getNewSightings([isbn13], country).catch(() => new Map()),
+      // the price its series card shows, by the series page's own lookups
+      // (seriesService.ts): the cheapest new copy, else the cheapest used one
+      priceQueries
+        .getKnownOffers([isbn13], country)
+        .then((known) => known.get(isbn13.trim()) ?? null)
+        .catch(() => null),
+      priceQueries
+        .getCheapestCopies([isbn13], undefined, country)
+        .then((copies) => copies.get(isbn13.trim())?.used ?? null)
+        .catch(() => null),
+    ]);
   // checks saved before a rule changed still get held to it
   const offers = dropUnlikelyNew(stored, usual);
   // nothing from the last 90 days, and a live check about to run: its last
@@ -678,6 +690,23 @@ export async function getVolumePrices(
         knownStore: isWellKnown(o.store),
       };
     }),
+    // the one price its series card shows ("$8.99 new"), said above the
+    // buttons: what a reader pays (eBay's shipping counted), with its store
+    cardPrice: cardNew
+      ? {
+          kind: "new" as const,
+          cents: deliveredCents(cardNew)!,
+          store: cardNew.store,
+          checkedAt: cardNew.fetchedAt,
+        }
+      : cardUsed
+        ? {
+            kind: "used" as const,
+            cents: cardUsed.cents,
+            store: cardUsed.store,
+            checkedAt: cardUsed.checkedAt,
+          }
+        : null,
     heading: volumeHeading(ownTitle, series.info?.name ?? series.name, listed),
     series: { name: series.name, slug: series.slug, info: series.info },
     volume: inBook ? null : titleVolume(book.title),

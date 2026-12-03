@@ -16,8 +16,6 @@ import {
 import { bookName } from "../../lib/bookName";
 import Cover from "../../components/cover/Cover";
 import LightNovelBand from "../../components/cover/LightNovelBand";
-import { isCollection } from "../../lib/types";
-import { paidOrOwn } from "../../lib/shipping";
 import CanadaPrices from "./canada/CanadaPrices";
 import { useCanadaPrices } from "./canada/useCanadaPrices";
 import CountrySwitch from "./canada/CountrySwitch";
@@ -47,7 +45,6 @@ import PriceAges from "./PriceAges";
 import HumanCheck from "../../components/humanCheck/HumanCheck";
 import { pricesStyles as styles } from "./styles";
 import OfferList from "./OfferList";
-import { knownStoreLow } from "./offerLabels";
 import { TYPE_LABEL, linkRel } from "./offerLabels";
 import { stayInTrip, useFromShelf } from "../../lib/fromShelf";
 import { readLocal } from "../../lib/prefs";
@@ -68,7 +65,6 @@ import {
   shownHistory,
   shownOffers,
   storeLinksToShow,
-  usualWhenWellBelow,
 } from "./volumePageRules";
 
 // the Impact script that turns Walmart links into affiliate links: out of
@@ -171,10 +167,7 @@ export default function PriceVolume() {
     page.refreshing && !offers.length
       ? shownOffers(olderOffers ?? [], hideEbooks).shown
       : [];
-  // what the headline and the history are about: the country's own prices
-  const { shown: countryOffers } = inCanada
-    ? shownOffers(canada?.offers ?? [], hideEbooks)
-    : { shown: offers };
+  // the history: the country's own prices
   const { history, lowestCents: lowestInHistory } = shownHistory(
     inCanada ? (canada?.history ?? null) : allHistory,
     hideEbooks,
@@ -188,29 +181,9 @@ export default function PriceVolume() {
     offers,
     Boolean(preorder),
   );
-  // the headline price is the cheapest new print copy, what most people buy
-  // (offers come cheapest first by what a reader pays: lib/shipping.ts)
-  const best = countryOffers.find(
-    (o) => o.condition === "new" && o.format === "print",
-  );
-  // a used or resold copy that's cheaper than any new one: said beside the
-  // headline, so it agrees with the list's "Lowest overall" (offers come
-  // cheapest first)
-  const cheapestSecondHand = countryOffers.find(
-    (o) => o.format === "print" && o.condition !== "new" && !isCollection(o),
-  );
-  const secondHandIsCheaper =
-    best && cheapestSecondHand
-      ? paidOrOwn(cheapestSecondHand) < paidOrOwn(best)
-      : false;
-  // a seller nobody has heard of: the cheapest at a store people know too
-  const knownBest = knownStoreLow(countryOffers);
-  // the series' usual new price, when the headline is well above it
-  const aboveUsual = usualWhenWellBelow(
-    siblings,
-    book.isbn13,
-    best ? paidOrOwn(best) : undefined,
-  );
+  // the headline: the one price its series card shows, from the server, so
+  // the two never disagree (volumeService.ts cardPrice)
+  const cardPrice = page.data.cardPrice ?? null;
   // above the other stores' links: what they're for
   let otherStoresTitle = "Check price at:";
   if (preorder) otherStoresTitle = "Or preorder at:";
@@ -219,8 +192,8 @@ export default function PriceVolume() {
   // an old price (past the site's fresh week), said beside it: that price's
   // own age, not the page's
   const stale =
-    best && olderThanDays(best.fetchedAt, PRICE_FRESH_DAYS)
-      ? timeAgo(best.fetchedAt)
+    cardPrice && olderThanDays(cardPrice.checkedAt, PRICE_FRESH_DAYS)
+      ? timeAgo(cardPrice.checkedAt)
       : null;
 
   return (
@@ -329,33 +302,15 @@ export default function PriceVolume() {
             </NavLink>
           </p>
           {/* the country's own numbers: Canadian ones with Canada picked */}
-          {best && (
+          {cardPrice && (
             <p className={styles.bestLine}>
-              {preorder ? "Preorder from" : "New from"}{" "}
-              <strong>{formatCents(paidOrOwn(best))}</strong> at{" "}
-              {shopName(best.store)}
-              {knownBest && (
-                <>
-                  , or <strong>{formatCents(paidOrOwn(knownBest))}</strong> at{" "}
-                  {shopName(knownBest.store)}
-                </>
-              )}
-              {secondHandIsCheaper && cheapestSecondHand && (
-                <span className={styles.bestAside}>
-                  {" "}
-                  ·{" "}
-                  {cheapestSecondHand.condition === "used"
-                    ? "used"
-                    : "resold"}{" "}
-                  from {formatCents(paidOrOwn(cheapestSecondHand))}
-                </span>
-              )}
-              {aboveUsual != null && (
-                <span className={styles.bestAside}>
-                  {" "}
-                  · most volumes are about {formatCents(aboveUsual)}
-                </span>
-              )}
+              {cardPrice.kind === "used"
+                ? "Used from"
+                : preorder
+                  ? "Preorder from"
+                  : "New from"}{" "}
+              <strong>{formatCents(cardPrice.cents)}</strong> at{" "}
+              {shopName(cardPrice.store)}
               {stale && (
                 // this price's own age: the list's "checked" is the newest
                 // look at any store, which reads as a second answer

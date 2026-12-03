@@ -477,6 +477,15 @@ export type VolumePrices = {
   // ones from up to a year ago, shown faded while today's come in
   // (OlderPrices); missing from an older server
   olderOffers?: Offer[];
+  // the one price its series card shows ("$8.99 new"): the cheapest new copy,
+  // else the cheapest used one, as what a reader pays (eBay's shipping
+  // counted); null when the card has none. Missing from an older server
+  cardPrice?: {
+    kind: "new" | "used";
+    cents: number;
+    store: string;
+    checkedAt: string;
+  } | null;
   // no store we check has had it new for a while: when one last did (null,
   // never seen new); null when it isn't hard to find (prices/hardToFind.ts)
   hardToFindNew?: { lastNewAt: string | null } | null;

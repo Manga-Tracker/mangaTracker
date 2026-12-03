@@ -34,7 +34,3 @@ export const awardsOf = (offers: Offer[]) => {
       : undefined;
   return { lowest, newLow, marketLow, knownLow };
 };
-
-// the cheapest new copy at a store people know, when the cheapest new copy
-// overall is from a seller they may not trust (the headline names both)
-export const knownStoreLow = (offers: Offer[]) => awardsOf(offers).knownLow;
