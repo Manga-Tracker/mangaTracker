@@ -99,7 +99,10 @@ export default function MatchModal({
           )
           .catch((e: unknown) => {
             if (controller.signal.aborted) return;
-            if (e instanceof AniListBusy && e.unreachable)
+            // no answer at all, though online: AniList's one-minute block
+            // (lib/anilist.ts), waited out like any "slow down". Only
+            // offline is it the connection
+            if (e instanceof AniListBusy && e.unreachable && !navigator.onLine)
               setFound({ state: "unreachable" });
             else if (e instanceof AniListBusy) {
               setFound({ state: "waiting", seconds: e.waitSeconds });
