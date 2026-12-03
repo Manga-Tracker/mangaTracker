@@ -5,7 +5,9 @@ import { getJson } from "./api";
 import { formatCents, wholeMoney } from "./prices";
 
 export type CheapestCopy = {
+  // what a reader pays: eBay's shipping counted (lib/shipping.ts)
   cents: number;
+  shippingCents?: number;
   store: string;
   url: string | null;
   // the link pays us (the server's rule)

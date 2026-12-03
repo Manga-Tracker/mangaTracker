@@ -23,7 +23,11 @@ const TIMEOUT_MS = 12_000;
 const setsKey = (name: string, country: Country = "us") =>
   volumesKey(name) + (country === "ca" ? ":boxsets:ca" : ":boxsets");
 
-type ScannedSet = Pick<Offer, "store" | "priceCents" | "url" | "condition"> & {
+// (an eBay set's shipping beside its price; sets saved before it have none)
+type ScannedSet = Pick<
+  Offer,
+  "store" | "priceCents" | "url" | "condition" | "shippingCents"
+> & {
   format: "set";
 };
 
@@ -96,6 +100,7 @@ async function runScan(
       priceCents: offer.priceCents,
       url: offer.url,
       condition: offer.condition,
+      shippingCents: offer.shippingCents ?? null,
       format: "set" as const,
     }));
   // a source that failed keeps what it said last time

@@ -15,6 +15,7 @@ import {
 } from "../stores/retailers.js";
 import type { Offer } from "../types.js";
 import { DIGITAL, USED, cheapestOfEach, toCents } from "../offerHelpers.js";
+import { isEbayStore, shippingFromText } from "../shipping.js";
 
 export type CaShoppingResult = {
   title?: string;
@@ -23,6 +24,8 @@ export type CaShoppingResult = {
   extensions?: string[];
   extracted_price?: number;
   product_link?: string;
+  // "Free delivery", "C$3.99 delivery": kept for an eBay seller's listing
+  delivery?: string;
 };
 
 export type CaEbayResult = {
@@ -31,6 +34,8 @@ export type CaEbayResult = {
   product_id?: string;
   condition?: string;
   price?: { extracted?: number; from?: unknown };
+  // "+C $5.00 shipping", "Free shipping" (prices/shipping.ts)
+  shipping?: string;
 };
 
 // Google Shopping, Canada: Amazon.ca, Indigo, World of Books and the rest
@@ -62,12 +67,16 @@ export function shoppingOffers(
       currency: "CAD",
       inStock: true,
       url: item.product_link ?? null,
+      ...(isEbayStore(item.source) && {
+        shippingCents: shippingFromText(item.delivery),
+      }),
     });
   }
   return cheapestOfEach(offers);
 }
 
-// eBay.ca by ISBN: anything that ships to Canada, at the book's own price
+// eBay.ca by ISBN: anything that ships to Canada, at the book's own price,
+// with its shipping beside it
 export function ebayCaOffers(results: CaEbayResult[], title: string): Offer[] {
   const offers: Offer[] = [];
   for (const item of results) {
@@ -89,6 +98,7 @@ export function ebayCaOffers(results: CaEbayResult[], title: string): Offer[] {
       currency: "CAD",
       inStock: true,
       url,
+      shippingCents: shippingFromText(item.shipping),
     });
   }
   return cheapestOfEach(offers);

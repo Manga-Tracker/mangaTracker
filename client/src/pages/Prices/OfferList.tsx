@@ -10,6 +10,7 @@ import { noteStoreClick } from "../../lib/support";
 import { isCollection, type Offer } from "../../lib/types";
 import { pricesStyles as styles } from "./styles";
 import { awardsOf, linkRel } from "./offerLabels";
+import { paidCents, shippingNote } from "../../lib/shipping";
 
 const VISIBLE_OFFERS = 5;
 
@@ -102,7 +103,7 @@ export default function OfferList({
           ...(o === knownLow ? [AWARDS.knownLow] : []),
           ...(o === marketLow
             ? [
-                newLow && newLow.priceCents <= o.priceCents
+                newLow && paidCents(newLow)! <= (paidCents(o) ?? Infinity)
                   ? AWARDS.market
                   : AWARDS.marketLow,
               ]
@@ -144,6 +145,8 @@ export default function OfferList({
             o.format === "ebook"
               ? "Ebook"
               : (CONDITION[o.condition] ?? o.condition);
+          // eBay's shipping beside its price (lib/shipping.ts)
+          const shipping = shippingNote(o, formatPrice);
           const row = (
             <>
               <span className={styles.offerStore}>
@@ -163,6 +166,7 @@ export default function OfferList({
                       ? ` · Vol. ${volume} + more`
                       : " · This vol. + more")}
                   {!o.inStock && " · out of stock"}
+                  {shipping && ` · ${shipping}`}
                 </span>
               </span>
               <span className={styles.offerPrice}>
@@ -184,7 +188,7 @@ export default function OfferList({
                   rel={linkRel(o)}
                   onClick={noteStoreClick}
                   onAuxClick={noteStoreClick}
-                  aria-label={`${shopName(o.store)}, ${formatPrice(o.priceCents)}, ${condition}. Opens the store in a new tab`}
+                  aria-label={`${shopName(o.store)}, ${formatPrice(o.priceCents)}${shipping ? `, ${shipping}` : ""}, ${condition}. Opens the store in a new tab`}
                 >
                   {row}
                   <span className={styles.offerGo} aria-hidden>

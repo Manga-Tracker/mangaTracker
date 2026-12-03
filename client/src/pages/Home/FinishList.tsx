@@ -20,6 +20,7 @@ import { toGetLines } from "../../lib/toGetLines";
 import { seriesPath, volumePath, shopName } from "../../lib/prices";
 import { noteStoreClick } from "../../lib/support";
 import { volumesStyles as styles } from "./volumesStyles";
+import { withShipping } from "../../lib/shipping";
 
 // the next ones to buy; the series page has them all
 const FIRST_SHOWN = 2;
@@ -186,6 +187,7 @@ function Where({ volume }: { volume: MissingVolume }) {
     <>
       <span className={styles.finishPrice}>{money(cheapest.cents)}</span> at{" "}
       {shopName(cheapest.store)}
+      {withShipping(cheapest)}
     </>
   );
   // no store link saved: its own page has the prices
@@ -207,7 +209,7 @@ function Where({ volume }: { volume: MissingVolume }) {
       className={styles.finishLink}
       onClick={noteStoreClick}
       onAuxClick={noteStoreClick}
-      aria-label={`${volume.label ?? `Volume ${volume.volume}`}: ${money(cheapest.cents)} new at ${shopName(cheapest.store)}. Opens the store in a new tab`}
+      aria-label={`${volume.label ?? `Volume ${volume.volume}`}: ${money(cheapest.cents)} new at ${shopName(cheapest.store)}${withShipping(cheapest)}. Opens the store in a new tab`}
     >
       {label}
     </a>

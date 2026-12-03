@@ -24,7 +24,10 @@ afterAll(async () => {
   await closeDb();
 });
 
+// (an eBay copy ships free unless a test says otherwise, so its price is what
+// a reader pays: prices/shipping.ts)
 const offer = (over: Partial<Offer>): Offer => ({
+  ...(over.store?.startsWith("eBay") && { shippingCents: 0 }),
   store: "Kinokuniya",
   format: "print",
   condition: "new",
@@ -493,4 +496,52 @@ test("a cover only Google Books has still counts as a cover", async () => {
   // never looked up: not known to have none
   expect(hasNoCover(undefined)).toBe(false);
   await prisma.editionCover.deleteMany({ where: { isbn13: { in: isbns } } });
+});
+
+test("the cheapest copy counts eBay's shipping, and passes over unknown shipping", async () => {
+  const check = async (shippingCents: number | null) => {
+    await removeBook();
+    await prisma.book.create({
+      data: { isbn13: ISBN, title: "Test Series, Vol. 1" },
+    });
+    await priceQueries.saveCheck(
+      ISBN,
+      ["serpapi", "ebay"],
+      new Map([
+        ["shopping", [offer({ store: "Barnes & Noble", priceCents: 1000 })]],
+        [
+          "ebay",
+          [
+            offer({
+              store: "eBay",
+              priceCents: 700,
+              shippingCents,
+              url: "https://www.ebay.com/itm/9",
+            }),
+          ],
+        ],
+      ]),
+    );
+    const copies = await priceQueries.getCheapestCopies([ISBN]);
+    const known = await priceQueries.getKnownPrices([ISBN]);
+    return {
+      cheapest: copies.get(ISBN)?.new,
+      known: known.get(ISBN)?.priceCents,
+    };
+  };
+  // $7 shipped free: eBay's the cheapest, at what a reader pays
+  expect(await check(0)).toMatchObject({
+    cheapest: { store: "eBay", cents: 700, shippingCents: 0 },
+    known: 700,
+  });
+  // $7 + $5 shipping: Barnes & Noble's $10 is cheaper
+  expect(await check(500)).toMatchObject({
+    cheapest: { store: "Barnes & Noble", cents: 1000 },
+    known: 1000,
+  });
+  // shipping at checkout: never the cheapest
+  expect(await check(null)).toMatchObject({
+    cheapest: { store: "Barnes & Noble", cents: 1000 },
+    known: 1000,
+  });
 });

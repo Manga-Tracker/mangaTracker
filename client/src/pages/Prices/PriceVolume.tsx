@@ -17,6 +17,7 @@ import { bookName } from "../../lib/bookName";
 import Cover from "../../components/cover/Cover";
 import LightNovelBand from "../../components/cover/LightNovelBand";
 import { isCollection } from "../../lib/types";
+import { costKnown, paidCents } from "../../lib/shipping";
 import CanadaPrices from "./canada/CanadaPrices";
 import { useCanadaPrices } from "./canada/useCanadaPrices";
 import CountrySwitch from "./canada/CountrySwitch";
@@ -188,18 +189,24 @@ export default function PriceVolume() {
     Boolean(preorder),
   );
   // the headline price is the cheapest new print copy, what most people buy
+  // (by what a reader pays: an eBay copy whose shipping isn't known is
+  // listed, never the headline; lib/shipping.ts)
   const best = countryOffers.find(
-    (o) => o.condition === "new" && o.format === "print",
+    (o) => o.condition === "new" && o.format === "print" && costKnown(o),
   );
   // a used or resold copy that's cheaper than any new one: said beside the
   // headline, so it agrees with the list's "Lowest overall" (offers come
   // cheapest first)
   const cheapestSecondHand = countryOffers.find(
-    (o) => o.format === "print" && o.condition !== "new" && !isCollection(o),
+    (o) =>
+      o.format === "print" &&
+      o.condition !== "new" &&
+      !isCollection(o) &&
+      costKnown(o),
   );
   const secondHandIsCheaper =
     best && cheapestSecondHand
-      ? cheapestSecondHand.priceCents < best.priceCents
+      ? paidCents(cheapestSecondHand)! < paidCents(best)!
       : false;
   // a seller nobody has heard of: the cheapest at a store people know too
   const knownBest = knownStoreLow(countryOffers);
@@ -207,7 +214,7 @@ export default function PriceVolume() {
   const aboveUsual = usualWhenWellBelow(
     siblings,
     book.isbn13,
-    best?.priceCents,
+    best ? paidCents(best)! : undefined,
   );
   // above the other stores' links: what they're for
   let otherStoresTitle = "Check price at:";
@@ -330,11 +337,11 @@ export default function PriceVolume() {
           {best && (
             <p className={styles.bestLine}>
               {preorder ? "Preorder from" : "New from"}{" "}
-              <strong>{formatCents(best.priceCents)}</strong> at{" "}
+              <strong>{formatCents(paidCents(best)!)}</strong> at{" "}
               {shopName(best.store)}
               {knownBest && (
                 <>
-                  , or <strong>{formatCents(knownBest.priceCents)}</strong> at{" "}
+                  , or <strong>{formatCents(paidCents(knownBest)!)}</strong> at{" "}
                   {shopName(knownBest.store)}
                 </>
               )}
@@ -345,7 +352,7 @@ export default function PriceVolume() {
                   {cheapestSecondHand.condition === "used"
                     ? "used"
                     : "resold"}{" "}
-                  from {formatCents(cheapestSecondHand.priceCents)}
+                  from {formatCents(paidCents(cheapestSecondHand)!)}
                 </span>
               )}
               {aboveUsual != null && (

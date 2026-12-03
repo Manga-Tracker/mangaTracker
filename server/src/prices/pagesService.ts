@@ -3,6 +3,7 @@
 // only what's stored. Part of the price service (service.ts lists the parts).
 import { pickedPopular } from "./popularPicks.js";
 import { isDealPrice } from "../models/priceLists.js";
+import { deliveredCents, isEbayStore } from "./shipping.js";
 import { asBackground } from "./callLog.js";
 import { genreOf } from "../util/shelf/pickGenre.js";
 import { affiliateOfferUrl, isAffiliateUrl } from "./stores/storeLinks.js";
@@ -473,7 +474,10 @@ export type DealCard = {
   genres: string[];
   coverUrl: string | null;
   seriesCoverUrl: string | null;
+  // what a reader pays: the price, plus eBay's shipping (prices/shipping.ts)
   priceCents: number;
+  // the eBay shipping in that (0: free); null at other stores
+  shippingCents: number | null;
   avgCents: number;
   checkedAt: Date;
   // the store with that price and its link (our affiliate one where we
@@ -554,15 +558,21 @@ function dealLink(
         format: string;
         condition: string;
         priceCents: number;
+        shippingCents?: number | null;
       }
     | undefined,
   isbn13: string,
   priceCents: number,
 ) {
-  if (!offer || offer.priceCents !== priceCents)
-    return { store: null, url: null, affiliate: false };
+  if (!offer || deliveredCents(offer) !== priceCents)
+    return { store: null, url: null, affiliate: false, shippingCents: null };
   const url = affiliateOfferUrl(offer, isbn13);
-  return { store: offer.store, url, affiliate: isAffiliateUrl(url) };
+  return {
+    store: offer.store,
+    url,
+    affiliate: isAffiliateUrl(url),
+    shippingCents: isEbayStore(offer.store) ? offer.shippingCents! : null,
+  };
 }
 
 function lookUpLater(names: string[]) {

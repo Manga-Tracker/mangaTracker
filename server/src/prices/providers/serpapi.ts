@@ -18,7 +18,8 @@ import {
 } from "../stores/retailers.js";
 import type { Offer, Provider } from "../types.js";
 import { searchSerpApi, serpApiEnabled } from "./serpapiClient.js";
-import { DIGITAL, USED } from "../offerHelpers.js";
+import { DIGITAL, USED, cheapestOfEach } from "../offerHelpers.js";
+import { isEbayStore, shippingFromText } from "../shipping.js";
 
 // a single paperback volume sits in a narrow band; listings far outside it
 // are case packs, collector lots or mislabeled sets. Bulk listings can
@@ -44,6 +45,8 @@ type ShoppingResult = {
   extensions?: string[];
   extracted_price?: number;
   product_link?: string;
+  // "Free delivery", "$3.99 delivery": kept for an eBay seller's listing
+  delivery?: string;
 };
 
 type SearchResults = { error?: string; shopping_results?: ShoppingResult[] };
@@ -67,7 +70,7 @@ const serpapi: Provider = {
     );
 
     // the cheapest matching listing from each store, new and used separately
-    const best = new Map<string, Offer>();
+    const offers: Offer[] = [];
     for (const item of data.shopping_results ?? []) {
       if (!item.source || !(item.extracted_price && item.extracted_price > 0)) {
         continue;
@@ -86,23 +89,22 @@ const serpapi: Provider = {
           : "new";
       const format = DIGITAL.test(item.source) ? "ebook" : "print";
       const priceCents = Math.round(item.extracted_price * 100);
-      const key = `${item.source}|${condition}`;
-      const current = best.get(key);
-      if (!current || priceCents < current.priceCents) {
-        best.set(key, {
-          store: item.source.slice(0, 60),
-          format,
-          condition,
-          priceCents,
-          currency: "USD",
-          inStock: true,
-          url: item.product_link ?? null,
-        });
-      }
+      offers.push({
+        store: item.source.slice(0, 60),
+        format,
+        condition,
+        priceCents,
+        currency: "USD",
+        inStock: true,
+        url: item.product_link ?? null,
+        ...(isEbayStore(item.source) && {
+          shippingCents: shippingFromText(item.delivery),
+        }),
+      });
     }
     // unbelievable "new" copies go before the typical range is worked out,
     // so they can't drag it down
-    return withinTypicalRange(dropUnlikelyNew([...best.values()]));
+    return withinTypicalRange(dropUnlikelyNew(cheapestOfEach(offers)));
   },
 };
 

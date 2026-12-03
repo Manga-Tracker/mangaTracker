@@ -31,7 +31,14 @@ import { shopName, titleVolume } from "../prices/volumeNames.js";
 export const MOST_TO_BUY = 200;
 
 // a price on the list: how much, and where
-type Price = { cents: number; store: string; url: string | null } | null;
+// `cents`: what a reader pays; `shippingCents`: the eBay shipping in it
+// (prices/shipping.ts), missing at other stores
+type Price = {
+  cents: number;
+  store: string;
+  url: string | null;
+  shippingCents?: number;
+} | null;
 
 export type ToBuyItem = {
   isbn13: string;
@@ -185,7 +192,14 @@ const priceOf = (
     { ...copy, format: "print", condition },
     isbn13,
   );
-  return { cents: copy.cents, store: shopName(copy.store), url: url ?? null };
+  return {
+    cents: copy.cents,
+    store: shopName(copy.store),
+    url: url ?? null,
+    ...(copy.shippingCents !== undefined && {
+      shippingCents: copy.shippingCents,
+    }),
+  };
 };
 
 // the list, newest first, with its totals

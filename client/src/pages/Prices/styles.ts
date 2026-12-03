@@ -155,6 +155,13 @@ export const pricesStyles = {
     "relative mb-14 flex-1 rounded-[22px] border-[2.5px] border-line bg-paper px-[18px] py-3.5 font-letter text-[1.3rem] leading-[1.3] text-ink before:absolute before:bottom-[18px] before:-left-3 before:size-5 before:rotate-45 before:border-b-[2.5px] before:border-l-[2.5px] before:border-line before:bg-paper before:content-[''] upto-520:mb-3 upto-520:self-stretch upto-520:before:top-auto upto-520:before:-bottom-[11px] upto-520:before:left-12 upto-520:before:rotate-[-45deg]",
   noDealsButton: "relative mx-auto mt-5 flex w-fit",
   markNext: `${coverMark} border-line bg-accent! text-on-accent`,
+  // a deal shipped free by eBay (lib/shipping.ts): the "Yours" stamp's look,
+  // low on the cover. Its height is set beside it: at the foot, above a
+  // novel's band, or above "Yours" (which sits clear of the band)
+  freeShipping: `${coverMark} border-line text-ink top-auto! right-auto! left-1.5! -rotate-3!`,
+  freeShippingFoot: "bottom-2!",
+  freeShippingOverBand: "bottom-7!",
+  freeShippingOverMark: "bottom-[3.6rem]!",
   // "Not on your shelf": as wide as what's in it: the tour's ring goes round just that
   toGetRow:
     "mb-3 flex w-fit max-w-full flex-wrap items-center gap-x-3 gap-y-1.5",

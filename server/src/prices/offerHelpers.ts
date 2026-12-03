@@ -1,5 +1,6 @@
 // What the US and Canadian price searches share for reading SerpApi results,
 // kept in one place so a fix reaches both
+import { deliveredCents } from "./shipping.js";
 import type { Offer } from "./types.js";
 
 export const USED = /\b(used|pre-?owned|refurbished|second-?hand)\b/i;
@@ -10,13 +11,23 @@ export const DIGITAL =
 
 export const toCents = (dollars: number) => Math.round(dollars * 100);
 
-// the cheapest offer for each store + format + condition
+// the cheapest offer for each store + format + condition, by what a reader
+// pays: an eBay listing with its shipping known beats one without, and among
+// those the lowest price plus shipping wins
 export const cheapestOfEach = (offers: Offer[]) => {
   const best = new Map<string, Offer>();
   for (const o of offers) {
     const key = `${o.store}|${o.format}|${o.condition}`;
     const current = best.get(key);
-    if (!current || o.priceCents < current.priceCents) best.set(key, o);
+    if (!current || cheaper(o, current)) best.set(key, o);
   }
   return [...best.values()];
+};
+
+const cheaper = (a: Offer, b: Offer) => {
+  const paidA = deliveredCents(a);
+  const paidB = deliveredCents(b);
+  if (paidA != null && paidB != null) return paidA < paidB;
+  if (paidA != null || paidB != null) return paidA != null;
+  return a.priceCents < b.priceCents;
 };

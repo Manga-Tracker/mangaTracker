@@ -14,7 +14,10 @@ import { isWellKnown, shopName } from "../volumeNames.js";
 // a copy to buy: new, or used (the cheaper way in under the new one, or the
 // only one when no new copy is priced)
 export type BuyOffer = {
+  // what a reader pays, eBay's shipping counted (prices/shipping.ts)
   cents: number;
+  // that shipping, on an eBay copy (0: free)
+  shippingCents?: number;
   // the store's own name: a seller on eBay is "eBay", not "eBay - their-name"
   store: string;
   url: string;
@@ -46,6 +49,7 @@ export async function buyOffers(isbns: string[], country: Country = "us") {
 
 type SavedCopy = {
   cents: number;
+  shippingCents?: number;
   store: string;
   url: string | null;
   checkedAt: Date;
@@ -68,6 +72,9 @@ function linked(
   if (!url) return null;
   return {
     cents: copy.cents,
+    ...(copy.shippingCents !== undefined && {
+      shippingCents: copy.shippingCents,
+    }),
     store: shopName(copy.store),
     url,
     affiliate,

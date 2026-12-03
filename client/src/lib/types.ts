@@ -415,6 +415,8 @@ export type VolumeAbout = {
 export type BoxSet = {
   store: string;
   priceCents: number;
+  // eBay's shipping beside its price: 0 free, null at checkout (lib/shipping.ts)
+  shippingCents?: number | null;
   format: string;
   condition: string;
   url: string | null;
@@ -431,6 +433,8 @@ export type Offer = {
   url: string | null;
   affiliate: boolean;
   fetchedAt: string;
+  // eBay's shipping beside its price: 0 free, null at checkout (lib/shipping.ts)
+  shippingCents?: number | null;
   // a store readers know by name (Walmart, eBay, Books-A-Million), not some
   // Google Shopping seller. Missing from an older API and Canada's prices
   knownStore?: boolean;
@@ -530,6 +534,9 @@ export type DealCard = PriceCard & {
   store?: string | null;
   url?: string | null;
   affiliate?: boolean;
+  // the eBay shipping counted in its price (0: free); null at other stores,
+  // missing from an older server (lib/shipping.ts)
+  shippingCents?: number | null;
 };
 
 // a card that opens a store's listing in place of the volume's page

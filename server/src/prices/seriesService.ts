@@ -55,6 +55,7 @@ import {
   forgetKnownVolumes,
   seriesVolumesCache,
 } from "./seriesCache.js";
+import { deliveredCents, isEbayStore } from "./shipping.js";
 
 export { FINAL, finalKey } from "./seriesCache.js";
 
@@ -933,12 +934,16 @@ type CollectionOffer = Awaited<
   ReturnType<typeof priceQueries.getCollectionOffers>
 >[number];
 
-// a series' box sets and omnibuses, cheapest first, each with our affiliate
+// a series' box sets and omnibuses, cheapest first by what a reader pays
+// (eBay's shipping counted; one whose shipping isn't known by its own price,
+// prices/shipping.ts), each with our affiliate
 // tag where we have one. The same set at the same price from the same store,
 // listed more than once (eBay sellers often post several), shows as one row.
 // Canadian ones link the Canadian way (canadaLinks.ts)
 function boxSetRows(offers: CollectionOffer[], country: Country) {
-  const cheapestFirst = [...offers].sort((a, b) => a.priceCents - b.priceCents);
+  const paid = (offer: CollectionOffer) =>
+    deliveredCents(offer) ?? offer.priceCents;
+  const cheapestFirst = [...offers].sort((a, b) => paid(a) - paid(b));
   const seen = new Set<string>();
   const oneOfEach = cheapestFirst.filter((offer) => {
     const key = [
@@ -971,6 +976,8 @@ function boxSetRows(offers: CollectionOffer[], country: Country) {
     return {
       store: storeName(storeOfSeller(offer.store)),
       priceCents: offer.priceCents,
+      // eBay's shipping beside the price (0: free, null: at checkout)
+      ...(isEbayStore(offer.store) && { shippingCents: offer.shippingCents }),
       format: offer.format,
       condition: offer.condition,
       ...link,
@@ -1107,6 +1114,7 @@ export async function getSeriesWithVolumes(
   const scanShown = scanned ? stillShown(new Date(scanned.at)) : false;
   const scannedSets = (scanShown ? (scanned?.sets ?? []) : []).map((set) => ({
     ...set,
+    shippingCents: set.shippingCents ?? null,
     isbn13: volumes[0]?.isbn13 ?? "",
   }));
 

@@ -102,9 +102,13 @@ export default function VolumeCard({
   bookNumber = null,
   lightNovel = false,
   storeLink = null,
+  shippingCents = null,
 }: {
   // a deal: the card opens that store's listing, in a new tab
   storeLink?: CardStoreLink | null;
+  // the eBay shipping counted in priceCents (lib/shipping.ts): free shipping
+  // gets a stamp on the cover; a cost isn't said, the price includes it
+  shippingCents?: number | null;
   // none for a book no catalog lists yet: it's drawn, but opens nothing
   isbn13: string | null;
   title: string;
@@ -203,6 +207,13 @@ export default function VolumeCard({
                     : mark === "in"
                       ? `Yours · ${markAs}`
                       : "Yours"}
+              </span>
+            )}
+            {shippingCents === 0 && (
+              <span
+                className={`${styles.freeShipping} ${mark ? styles.freeShippingOverMark : lightNovel || shown.lightNovel ? styles.freeShippingOverBand : styles.freeShippingFoot}`}
+              >
+                Free shipping
               </span>
             )}
             {rating != null && (

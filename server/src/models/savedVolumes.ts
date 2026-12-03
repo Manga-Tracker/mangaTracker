@@ -122,11 +122,12 @@ export async function getCollectionOffers(
       url: string | null;
       format: string;
       condition: string;
+      shippingCents: number | null;
     }[]
   >`
     SELECT DISTINCT ON (COALESCE(ps.url, ps.store || ps.price_cents))
            ps.isbn13, ps.store, ps.price_cents AS "priceCents", ps.url,
-           ps.format, ps.condition
+           ps.format, ps.condition, ps.shipping_cents AS "shippingCents"
     FROM ${samples} ps
     JOIN ${checks} sc
       ON sc.isbn13 = ps.isbn13 AND sc.source = ps.source

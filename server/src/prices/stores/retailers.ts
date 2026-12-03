@@ -15,6 +15,7 @@
 // far above the big stores, or failing that, the other copies in the same check. With
 // nothing to compare it to, only a price over a normal volume's range goes.
 import type { Offer } from "../types.js";
+import { deliveredCents } from "../shipping.js";
 
 // a store name reduced to lowercase words: "Books-A-Million" -> "books a million"
 const key = (store: string) =>
@@ -160,9 +161,12 @@ export function lowestBelievableNew<T extends Offer>(
   offers: T[],
   usualCents?: number | null,
 ) {
+  // what a reader pays: eBay's shipping counted, and an eBay copy whose
+  // shipping isn't known left out (prices/shipping.ts)
   const prices = dropUnlikelyNew(offers, usualCents)
     .filter(isNewPrint)
-    .map((o) => o.priceCents);
+    .map(deliveredCents)
+    .filter((cents) => cents !== null);
   return prices.length ? Math.min(...prices) : null;
 }
 

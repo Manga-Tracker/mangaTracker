@@ -11,7 +11,10 @@ import { closeDb, prisma } from "./testDb.js";
 const SERIES = "Zzafter Anime Series";
 const ISBN = (n: number) => `978199999600${n}`;
 
+// (an eBay copy ships free, so its price is what a reader pays:
+// prices/shipping.ts)
 const offer = (condition: string, priceCents: number, store: string) => ({
+  ...(store === "eBay" && { shippingCents: 0 }),
   store,
   format: "print",
   condition,

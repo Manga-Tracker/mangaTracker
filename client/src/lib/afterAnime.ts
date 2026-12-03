@@ -80,7 +80,9 @@ export const afterAnimeCanonicalPath = (name: string) =>
 // a volume's cheapest saved new copy at a store readers know, and the
 // store's link (ours, where we have an affiliate tag). The server's BuyOffer
 export type BuyOffer = {
+  // what a reader pays: eBay's shipping counted (lib/shipping.ts)
   cents: number;
+  shippingCents?: number;
   store: string;
   url: string;
   affiliate: boolean;

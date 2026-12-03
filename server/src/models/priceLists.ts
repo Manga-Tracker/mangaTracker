@@ -3,7 +3,7 @@
 // queries (priceQueries.ts lists the parts).
 import { prisma } from "../config/prisma.js";
 import { type RecentPrice } from "./priceHistory.js";
-import { withoutEbayShipping } from "./priceTables.js";
+import { deliveredSql, withoutEbayShipping } from "./priceTables.js";
 
 // recently checked volumes with their latest best price and their average,
 // so the price home page can show deals and recent checks for free
@@ -101,8 +101,10 @@ export function getDeals(limit = 60): Promise<RecentPrice[]> {
 
 async function queryDeals(limit: number): Promise<RecentPrice[]> {
   return prisma.$queryRaw<RecentPrice[]>`
+    -- by what a reader pays: eBay's shipping counted, an eBay copy whose
+    -- shipping isn't known passed over (prices/shipping.ts)
     WITH best AS (
-      SELECT isbn13, fetched_at, MIN(price_cents) AS p,
+      SELECT isbn13, fetched_at, MIN(${deliveredSql()}) AS p,
              bool_or(source IS NULL OR source NOT IN ('ebay', 'books-a-million', 'better-world-books')) AS full_check
       FROM price_samples
       WHERE condition = 'new' AND format = 'print' AND ${withoutEbayShipping}
@@ -112,7 +114,7 @@ async function queryDeals(limit: number): Promise<RecentPrice[]> {
       SELECT ps.isbn13,
              (SELECT MIN(s2.checked_at) FROM price_source_checks s2
                WHERE s2.isbn13 = ps.isbn13) AS fetched_at,
-             MIN(ps.price_cents) AS p
+             MIN(${deliveredSql("ps")}) AS p
       FROM price_source_checks sc
       JOIN price_samples ps
         ON ps.isbn13 = sc.isbn13 AND ps.source = sc.source
@@ -124,7 +126,7 @@ async function queryDeals(limit: number): Promise<RecentPrice[]> {
     averages AS (
       SELECT isbn13,
              COALESCE(AVG(p) FILTER (WHERE full_check), AVG(p)) AS avg_p,
-             COALESCE(NULLIF(COUNT(*) FILTER (WHERE full_check), 0), COUNT(*))::int AS n
+             COALESCE(NULLIF(COUNT(p) FILTER (WHERE full_check), 0), COUNT(p))::int AS n
       FROM best GROUP BY isbn13
     )
     SELECT b.isbn13, b.title, b.cover_url AS "coverUrl", l.p::int AS "priceCents",

@@ -22,6 +22,7 @@ import {
 import { tablesOf, withoutEbayShipping, type Country } from "./priceTables.js";
 import { SHOWN_FOR_MS, stillShown } from "./priceAge.js";
 import { NO_NEW_FOR_DAYS, type NewSightings } from "../prices/hardToFind.js";
+import { deliveredCents, isEbayStore } from "../prices/shipping.js";
 
 // samples saved before a rule changed, that it would have kept out: each is judged
 // against the other copies in its own check, the same way a new check is
@@ -186,7 +187,10 @@ export async function getRecordedMedians(
 // (collector/). The same believable-price rule as getKnownPrices; database
 // only, never a lookup
 export type CheapestCopy = {
+  // what a reader pays: the price, plus eBay's shipping (prices/shipping.ts)
   cents: number;
+  // the shipping in that, on an eBay copy (0: free); absent at other stores
+  shippingCents?: number;
   store: string;
   url: string | null;
   // when its own store was last asked: the date to show beside this price
@@ -213,19 +217,23 @@ export async function getCheapestCopies(
     lookedAt(isbns, country),
     newMedians(isbns, country),
   ]);
+  // by what a reader pays; an eBay copy whose shipping isn't known can't be
+  // the cheapest, since its real cost isn't known
   const cheapest = (offers: CurrentRow[]): CheapestCopy | null => {
-    const best = offers.reduce<CurrentRow | null>(
-      (a, b) => (!a || b.priceCents < a.priceCents ? b : a),
-      null,
-    );
-    return (
-      best && {
-        cents: best.priceCents,
-        store: best.store,
-        url: best.url,
-        checkedAt: new Date(best.fetchedAt),
-      }
-    );
+    let best: CurrentRow | null = null;
+    let bestPaid = Infinity;
+    for (const offer of offers) {
+      const paid = deliveredCents(offer);
+      if (paid !== null && paid < bestPaid) [best, bestPaid] = [offer, paid];
+    }
+    if (!best) return null;
+    return {
+      cents: bestPaid,
+      ...(isEbayStore(best.store) && { shippingCents: best.shippingCents! }),
+      store: best.store,
+      url: best.url,
+      checkedAt: new Date(best.fetchedAt),
+    };
   };
   for (const [isbn, group] of groupBy(rows, (row) => row.isbn13.trim())) {
     const copies = dropUnlikelyNew(
@@ -304,9 +312,11 @@ export async function getKnownOffers(
     const shown = currentOf(group, looked.get(isbn)).filter((o) =>
       stillShown(o.fetchedAt),
     );
+    // by what a reader pays, as getKnownPrices picks
     const cheapest = dropUnlikelyNew(shown, usual.get(isbn))
       .filter((o) => o.condition === "new" && o.format === "print")
-      .sort((x, y) => x.priceCents - y.priceCents)[0];
+      .filter((o) => deliveredCents(o) !== null)
+      .sort((x, y) => deliveredCents(x)! - deliveredCents(y)!)[0];
     if (cheapest) offers.set(isbn, cheapest);
   }
   return offers;

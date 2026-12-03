@@ -54,6 +54,7 @@ import { volumesStyles } from "../Home/volumesStyles";
 import { CoverFallback } from "../Prices/VolumeCard";
 import { releaseDay } from "../Prices/volumePageRules";
 import { orOffline } from "../../lib/offline";
+import { withShipping } from "../../lib/shipping";
 
 const styles = {
   // the sort, close above the list it orders
@@ -158,6 +159,7 @@ function Price({ label, price }: { label: string; price: ToBuyPrice }) {
   return (
     <span>
       {label} <b>{formatCents(price.cents)}</b> at {price.store}
+      {withShipping(price)}
     </span>
   );
 }

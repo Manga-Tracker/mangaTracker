@@ -6,6 +6,7 @@
 import { noteCall } from "../callLog.js";
 import config from "../../config/config.js";
 import { cheapestOfEach, toCents } from "../offerHelpers.js";
+import { shippingFromOptions, type ShippingOption } from "../shipping.js";
 import { ebayAffiliateUrl, ebayCampaignId } from "../stores/affiliates.js";
 import {
   JAPANESE_EDITION,
@@ -205,6 +206,8 @@ export type ItemSummary = {
   price?: { value: string; currency: string };
   itemWebUrl?: string;
   itemAffiliateWebUrl?: string;
+  // the listing's shipping to this market (prices/shipping.ts)
+  shippingOptions?: ShippingOption[];
 };
 
 const MARKETS = {
@@ -222,8 +225,8 @@ type EbayMarket = keyof typeof MARKETS;
 //   format too: a light novel's listing says it's a novel, a manga's doesn't
 // Either way, a box set (or a run of volumes) holding this volume is kept as
 // format "set": shown and labelled, never counted as this volume's price.
-// A price is the book's own: shipping is never added, and a listing whose
-// shipping is worked out at checkout is kept like any other
+// A price is the book's own: shipping is kept beside it (shippingCents), and
+// a listing whose shipping is worked out at checkout is kept like any other
 // what a search was for, as its listings are judged
 type Asked = {
   // the volume's title, as its page has it
@@ -401,6 +404,7 @@ export function browseOffers(
       currency,
       inStock: true,
       url,
+      shippingCents: shippingFromOptions(item.shippingOptions, currency),
     });
   }
   return cheapestOfEach(offers);

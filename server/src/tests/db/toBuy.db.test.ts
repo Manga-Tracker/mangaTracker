@@ -14,7 +14,10 @@ const PASSWORD = "a good password";
 const SERIES = "Zztobuy Test Series";
 const ISBN = (n: number) => `978199999700${n}`;
 
+// (an eBay copy ships free, so its price is what a reader pays:
+// prices/shipping.ts)
 const offer = (condition: string, priceCents: number, store: string) => ({
+  ...(store === "eBay" && { shippingCents: 0 }),
   store,
   format: "print",
   condition,

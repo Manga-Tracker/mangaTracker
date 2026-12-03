@@ -32,5 +32,16 @@ export const countryOf = (asked: unknown): Country =>
 // eBay price would look a few dollars under it (a deal, an alert) for no
 // reason. Their history stays, and is still shown
 export const EBAY_OWN_PRICES_SINCE = new Date("2026-11-25T22:50:00Z");
+// what a reader pays for a saved price (prices/shipping.ts deliveredCents):
+// the price, plus eBay's shipping; null for an eBay price whose shipping
+// isn't known, so MIN and AVG pass over it. `table`: the samples' alias in
+// a join ("ps"), or nothing
+export const deliveredSql = (table = "") => {
+  const col = (name: string) => Prisma.raw(table ? `${table}.${name}` : name);
+  return Prisma.sql`(CASE WHEN ${col("store")} ~* '^ebay([^a-z]|$)'
+    THEN ${col("price_cents")} + ${col("shipping_cents")}
+    ELSE ${col("price_cents")} END)`;
+};
+
 export const withoutEbayShipping = Prisma.sql`
   NOT (store IN ('eBay', 'eBay.ca') AND fetched_at < ${EBAY_OWN_PRICES_SINCE})`;

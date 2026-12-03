@@ -18,6 +18,9 @@ export type Offer = {
   currency: string;
   inStock: boolean;
   url: string | null;
+  // eBay's shipping on top of the price (prices/shipping.ts): 0 when free,
+  // null or absent when unknown or another store
+  shippingCents?: number | null;
 };
 
 // what providers get to know about the volume being priced

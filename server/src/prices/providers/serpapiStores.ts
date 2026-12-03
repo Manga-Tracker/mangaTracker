@@ -16,6 +16,7 @@ import ebayApi from "./ebay.js";
 import keepa from "./keepa.js";
 import { searchSerpApi, serpApiEnabled } from "./serpapiClient.js";
 import { cheapestOfEach, toCents } from "../offerHelpers.js";
+import { shippingFromText } from "../shipping.js";
 
 // ---------- eBay ----------
 
@@ -27,6 +28,8 @@ type EbayResult = {
   location?: string;
   // a range ({ from, to }) means several variants, so no one price to show
   price?: { extracted?: number; from?: unknown };
+  // "+$4.99 shipping", "Free shipping" (prices/shipping.ts)
+  shipping?: string;
 };
 
 // the listing without eBay's tracking, ready for our own
@@ -66,6 +69,7 @@ export function ebayOffers(results: EbayResult[], title: string): Offer[] {
       currency: "USD",
       inStock: true,
       url: ebayAffiliateUrl(url, "listing"),
+      shippingCents: shippingFromText(item.shipping),
     });
   }
   return cheapestOfEach(offers);

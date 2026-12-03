@@ -7,7 +7,9 @@ import { orOffline } from "./offline";
 // `url`: the way to that copy at its store; null when there's no link (and
 // missing from a server that doesn't send it yet)
 export type ToBuyPrice = {
+  // what a reader pays: eBay's shipping counted (lib/shipping.ts)
   cents: number;
+  shippingCents?: number;
   store: string;
   url?: string | null;
 } | null;

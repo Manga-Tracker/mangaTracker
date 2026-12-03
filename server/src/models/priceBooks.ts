@@ -15,6 +15,7 @@ import { notShownYet } from "../prices/stores/affiliates.js";
 import type { Offer } from "../prices/types.js";
 import { tablesOf, type Country } from "./priceTables.js";
 import { olderButKept, shownOnItsPage } from "./priceAge.js";
+import { deliveredCents } from "../prices/shipping.js";
 
 export type { Book };
 
@@ -143,7 +144,15 @@ async function saveCanadaCheck(
     prisma.caPriceSample.createMany({
       data: [...groups].flatMap(([source, offers]) =>
         offers.map(
-          ({ store, format, condition, priceCents, inStock, url }) => ({
+          ({
+            store,
+            format,
+            condition,
+            priceCents,
+            inStock,
+            url,
+            shippingCents,
+          }) => ({
             isbn13,
             store,
             format,
@@ -152,6 +161,7 @@ async function saveCanadaCheck(
             currency: "CAD",
             inStock,
             url,
+            shippingCents,
             source,
             fetchedAt: at,
           }),
@@ -212,17 +222,24 @@ export const currentOf = (
     const sameLook =
       kept &&
       new Date(row.fetchedAt).getTime() === new Date(kept.fetchedAt).getTime();
-    if (!kept || newer || (sameLook && row.priceCents < kept.priceCents))
+    if (!kept || newer || (sameLook && cheaperToBuy(row, kept)))
       latest.set(key, row);
   }
-  return [...latest.values()].sort((a, b) => a.priceCents - b.priceCents);
+  return [...latest.values()].sort(byPricePaid);
 };
+
+// cheapest first by what a reader pays (prices/shipping.ts); an eBay copy
+// whose shipping isn't known goes by its own price
+const paidOrOwn = (o: Offer) => deliveredCents(o) ?? o.priceCents;
+const byPricePaid = (a: Offer, b: Offer) => paidOrOwn(a) - paidOrOwn(b);
+const cheaperToBuy = (a: Offer, b: Offer) => paidOrOwn(a) < paidOrOwn(b);
 
 export const currentRows = (isbns: string[], country: Country = "us") =>
   prisma.$queryRaw<CurrentRow[]>`
     SELECT ps.isbn13, ps.source, ps.store, ps.format, ps.condition,
            ps.price_cents AS "priceCents", ps.currency, ps.in_stock AS "inStock",
-           ps.url, ps.fetched_at AS "fetchedAt"
+           ps.url, ps.fetched_at AS "fetchedAt",
+           ps.shipping_cents AS "shippingCents"
     FROM ${tablesOf(country).checks} sc
     JOIN ${tablesOf(country).samples} ps
       ON ps.isbn13 = sc.isbn13 AND ps.source = sc.source

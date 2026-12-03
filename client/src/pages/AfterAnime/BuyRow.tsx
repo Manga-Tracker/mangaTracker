@@ -18,6 +18,7 @@ import { linkRel } from "../Prices/offerLabels";
 import { CoverFallback } from "../Prices/VolumeCard";
 import { bookShort, bookWords } from "./bookFor";
 import { afterAnimeStyles as styles } from "./styles";
+import { withShipping } from "../../lib/shipping";
 
 export default function BuyRow({
   volume,
@@ -85,6 +86,7 @@ export default function BuyRow({
           <p className={clsx(styles.buyPrice, lead && styles.buyPriceLead)}>
             <strong>{formatCents(main.cents)}</strong>
             {offer ? "new" : "used"} at {main.store}
+            {withShipping(main)}
           </p>
         )}
         <div className={styles.buyActions}>
