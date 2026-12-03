@@ -31,6 +31,12 @@ export function VolumeCover({
       <Cover url={volume.coverUrl} sizes={slot} />
       {(novelParts(volume.title).lightNovel ||
         novelParts(volume.name).lightNovel) && <LightNovelBand />}
+      {volume.volume !== null && (
+        <span className={styles.volStamp}>
+          <small>Vol.</small>
+          {volume.volume}
+        </span>
+      )}
     </span>
   );
 }
@@ -118,6 +124,11 @@ function ReleaseRow({
       >
         <VolumeCover volume={v} big={roomy} />
         <span className={styles.text}>
+          {when && (
+            <span className={styles.phoneDay} aria-hidden>
+              {when}
+            </span>
+          )}
           <span className={roomy ? styles.nameRoomy : styles.name}>
             {v.name}
           </span>
