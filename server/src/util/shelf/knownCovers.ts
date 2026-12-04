@@ -15,8 +15,6 @@ import { titleKey } from "./titleKey.js";
 
 // the known titles are read from the database at most this often
 const KNOWN_FRESH_MS = 6 * 60 * 60 * 1000;
-// a reader's shelf is looked at at most this often
-const PER_READER_MS = 10 * 60 * 1000;
 
 type Known = { anilistId: number; cover: string };
 // one title key: its one series and cover, or null when two series share it
@@ -78,15 +76,13 @@ async function knownCovers(): Promise<KnownCovers> {
   return loading;
 }
 
-const lastLook = new Map<number, number>();
-
 // Fills this reader's coverless series it's sure of, saves them, and puts
-// each cover on the shelf it was given. Never stops the shelf from opening
+// each cover on the shelf it was given. Every time the shelf is sent: the
+// known titles are in memory, so a look costs one lookup a series, and a
+// shelf just imported gets its covers on the very first load after it.
+// Never stops the shelf from opening
 export async function fillKnownCovers(userId: number, shelf: Series[]) {
   if (!shelf.some((m) => !m.image && !m.lightNovel)) return;
-  const now = Date.now();
-  if (now - (lastLook.get(userId) ?? 0) < PER_READER_MS) return;
-  lastLook.set(userId, now);
   try {
     const found = coversFor(shelf, await knownCovers());
     if (found.size === 0) return;
