@@ -21,7 +21,8 @@ import {
 import { inCanada } from "../../lib/country";
 import { usePageMeta } from "../../lib/seo";
 import { storeLinkOf, type DealCard } from "../../lib/types";
-import { useAuth } from "../../store/auth";
+import { notOwned } from "../../lib/dealsShown";
+import { probablySignedIn, useAuth } from "../../store/auth";
 import { SortMenu } from "../Home/ShelfBar";
 import VolumeCard from "./VolumeCard";
 import { pricesStyles as styles } from "./styles";
@@ -42,6 +43,13 @@ const ORDER: Record<Sort, (a: DealCard, b: DealCard) => number> = {
     sortName(a.series).localeCompare(sortName(b.series)) ||
     (a.volume ?? 0) - (b.volume ?? 0),
 };
+// whose series, signed in. Deals on volumes they own are hidden unless they
+// ask for them, as the last choice (lib/dealsShown.ts)
+const SHELF = [
+  { value: "", label: "Every series" },
+  { value: "mine", label: "On my shelf" },
+  { value: "owned", label: "Include ones I own" },
+];
 const KINDS = [
   { value: "", label: "All books" },
   { value: "manga", label: "Manga" },
@@ -59,6 +67,7 @@ export default function Deals() {
   const kind = params.get("kind") ?? "";
   const isSignedIn = useAuth((s) => s.isSignedIn);
   const mine = Boolean(isSignedIn) && params.get("shelf") === "mine";
+  const showOwned = Boolean(isSignedIn) && params.get("shelf") === "owned";
   const [state, setState] = useState<{
     deals: DealCard[] | null;
     error: boolean;
@@ -120,8 +129,15 @@ export default function Deals() {
     () => (all ?? []).some((d) => novelParts(d.title).lightNovel),
     [all],
   );
-  const shown = useMemo(() => {
-    if (!all) return null;
+  // signed in (or probably, while that's being checked): the ones they own
+  // aren't known yet, so none shows until they are (none then vanishes).
+  // Unread, nothing is left out
+  const owned = shelf && !shelf.failed ? shelf.owned : null;
+  const waitingForShelf =
+    (isSignedIn && !shelf) || (isSignedIn === null && probablySignedIn());
+  // the deals their choices pick, owned or not
+  const matching = useMemo(() => {
+    if (!all || waitingForShelf) return null;
     if (mine && !onShelf) return null;
     return all
       .filter((d) => !genre || d.genres.includes(genre))
@@ -131,8 +147,16 @@ export default function Deals() {
       })
       .filter((d) => !mine || onShelf?.has(d.isbn13))
       .sort(ORDER[sort]);
-  }, [all, genre, kind, mine, onShelf, sort]);
+  }, [all, waitingForShelf, genre, kind, mine, onShelf, sort]);
+  // less the ones they own, unless they asked for those (lib/dealsShown.ts)
+  const shown = useMemo(
+    () => matching && notOwned(matching, showOwned ? null : owned),
+    [matching, showOwned, owned],
+  );
   const filtered = Boolean(genre || kind || mine);
+  // every deal their choices pick is on a volume they own: said, with the
+  // way to see them
+  const allOwned = Boolean(matching?.length) && shown?.length === 0;
 
   // a new choice starts again from the first page
   const setChoice = (key: string, value: string) => {
@@ -222,11 +246,8 @@ export default function Deals() {
                   box
                   id="deals-shelf"
                   menuLabel="Series"
-                  options={[
-                    { value: "", label: "Every series" },
-                    { value: "mine", label: "On my shelf" },
-                  ]}
-                  sortBy={mine ? "mine" : ""}
+                  options={SHELF}
+                  sortBy={mine ? "mine" : showOwned ? "owned" : ""}
                   onSort={(value) => setChoice("shelf", value)}
                 />
               </div>
@@ -282,19 +303,33 @@ export default function Deals() {
           <p className={styles.emptyTitle}>
             {mine && shelf?.failed
               ? "Your shelf couldn't load. Try again in a moment."
-              : mine && !genre && !kind
-                ? "No deals on your series right now."
-                : "No deals match those choices."}
+              : allOwned
+                ? "You already own all of these."
+                : mine && !genre && !kind
+                  ? "No deals on your series right now."
+                  : "No deals match those choices."}
           </p>
           <p>Deals change through the day as prices are checked.</p>
-          {filtered && (
+          {/* their owned ones are what's left: shown, keeping the genre and
+              books picked */}
+          {allOwned ? (
             <button
               type="button"
               className="btn btn-secondary"
-              onClick={clearFilters}
+              onClick={() => setChoice("shelf", "owned")}
             >
-              Show every deal
+              Show ones I own
             </button>
+          ) : (
+            filtered && (
+              <button
+                type="button"
+                className="btn btn-secondary"
+                onClick={clearFilters}
+              >
+                Show every deal
+              </button>
+            )
           )}
         </div>
       )}
@@ -311,7 +346,7 @@ export default function Deals() {
                   wasCents={d.avgCents}
                   // how much off, as a sticker on the cover, not a line of text
                   offPercent={percentOff(d)}
-                  // a deal on a volume they have already: said, not hidden
+                  // a volume they have already, shown with "Include ones I own"
                   mark={shelf?.owned.has(d.isbn13) ? "yours" : undefined}
                   // straight to the store with that price
                   storeLink={storeLinkOf(d)}

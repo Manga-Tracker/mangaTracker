@@ -565,6 +565,9 @@ export type Highlights = {
   trending: SeriesHit[];
   // the top of the deals page, each with its store and link
   deals: DealCard[];
+  // the next deals down, to fill the places of ones a reader owns
+  // (lib/dealsShown.ts); missing from an older server
+  moreDeals?: DealCard[];
   recent: PriceCard[];
 };
 

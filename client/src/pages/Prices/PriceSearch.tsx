@@ -34,6 +34,8 @@ import WhatsNew from "../../components/whatsNew/WhatsNew";
 import ReleaseTip from "../../components/whatsNew/ReleaseTip";
 import TakeTourButton from "../../components/tour/TakeTourButton";
 import DealsStrip from "../../components/deals/DealsStrip";
+import { homeDeals } from "../../lib/dealsShown";
+import { useOwnedDeals } from "./useOwnedDeals";
 import WhyCollectors from "./WhyCollectors";
 import RangePager from "../../components/rangePager/RangePager";
 import { useUrlPages } from "../../components/rangePager/useUrlPages";
@@ -362,6 +364,8 @@ export default function PriceSearch() {
 // recent checks (from prices already saved). None of it spends a search
 function Highlights() {
   const [data, setData] = useState<HighlightsData | null>(null);
+  // deals on volumes they own already are left out of the deals row
+  const ownedDeals = useOwnedDeals();
 
   useEffect(() => {
     const controller = new AbortController();
@@ -384,9 +388,16 @@ function Highlights() {
       </div>
     );
   }
-  // just checked, less what the deals row above already shows
-  const inDeals = new Set(data.deals.map((d) => d.isbn13));
-  const recent = data.recent.filter((r) => !inDeals.has(r.isbn13));
+  // the top deals they don't own (lib/dealsShown.ts); none while their
+  // shelf is being asked, so an owned cover never shows and then vanishes
+  const deals = ownedDeals === undefined ? [] : homeDeals(data, ownedDeals);
+  // just checked, less what the deals row above already shows; held back
+  // with it while their shelf is asked, so no card shows and then vanishes
+  const inDeals = new Set(deals.map((d) => d.isbn13));
+  const recent =
+    ownedDeals === undefined
+      ? []
+      : data.recent.filter((r) => !inDeals.has(r.isbn13));
 
   return (
     <>
@@ -410,7 +421,7 @@ function Highlights() {
         </section>
       )}
 
-      {canada && data.deals.length > 0 && (
+      {canada && deals.length > 0 && (
         <section aria-labelledby="deals-title">
           <h2 id="deals-title" className={styles.sectionTitle}>
             Latest deals
@@ -419,7 +430,7 @@ function Highlights() {
         </section>
       )}
 
-      {!canada && data.deals.length > 0 && (
+      {!canada && deals.length > 0 && (
         <section aria-labelledby="deals-title">
           <div className={styles.linkHeadRow}>
             <h2 id="deals-title" className={styles.sectionTitle}>
@@ -430,7 +441,7 @@ function Highlights() {
             </NavLink>
           </div>
           <ul className={styles.row}>
-            {data.deals.map((d) => (
+            {deals.map((d) => (
               <li key={d.isbn13}>
                 <VolumeCard
                   {...d}

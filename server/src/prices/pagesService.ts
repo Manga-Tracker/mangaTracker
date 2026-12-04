@@ -630,6 +630,10 @@ export async function dealsOnShelf(
 }
 
 const HOME_DEALS = 8;
+// the next ones after them, for a signed-in reader's row: deals on volumes
+// they own are left out there, and these fill their places (client
+// lib/dealsShown.ts). Apart from `deals`, so older app builds show 8 as before
+const HOME_DEALS_SPARE = 16;
 
 // the home page's rows, kept 5 minutes like the deals (and worked out again
 // in the background before then: startPageWarmer)
@@ -717,7 +721,12 @@ async function workOutHighlights() {
     return price ? [{ ...r, priceCents: price.priceCents }] : [];
   });
   // the deals row is the top of the deals page, so the two always agree
-  const dealRows = (await getDealsPage().catch(() => [])).slice(0, HOME_DEALS);
+  const topDeals = await getDealsPage().catch(() => []);
+  const dealRows = topDeals.slice(0, HOME_DEALS);
+  const moreDealRows = topDeals.slice(
+    HOME_DEALS,
+    HOME_DEALS + HOME_DEALS_SPARE,
+  );
   const recentRows = recent.slice(0, 12);
 
   // each series' AniList cover, shown when a volume has no US cover of its
@@ -743,6 +752,7 @@ async function workOutHighlights() {
   return {
     trending,
     deals: dealRows,
+    moreDeals: moreDealRows,
     recent: recentRows.map(toCard),
   };
 }
