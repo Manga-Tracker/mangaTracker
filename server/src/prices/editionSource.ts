@@ -45,6 +45,29 @@ export { editionsKey };
 // answer comes
 export const halfAnswerKey = (name: string) => editionsKey(name) + ":half";
 
+// Books-A-Million's edition books for a series, kept from the last time its
+// shelf was asked (only the background job asks it). Every build that
+// doesn't ask the store (a page's, or the job's when CJ fails) uses these,
+// so a rebuild never drops the store's books. Kept wrapped in one object:
+// queries that read every saved list as volumes (models/savedVolumes.ts)
+// look for top-level ISBNs, and must not take these for a series' volumes
+export const storeBooksKey = (name: string) => editionsKey(name) + ":store";
+async function keptStoreBooks(name: string): Promise<EditionDoc[]> {
+  const row = await priceQueries
+    .getSeriesVolumes(storeBooksKey(name))
+    .catch(() => null);
+  const kept = (
+    row?.volumes as unknown as { storeBooks?: EditionDoc[] }[]
+  )?.[0];
+  return kept?.storeBooks ?? [];
+}
+const keepStoreBooks = (name: string, books: EditionDoc[]) =>
+  priceQueries
+    .saveSeriesVolumes(storeBooksKey(name), [
+      { storeBooks: books },
+    ] as unknown as CatalogBook[])
+    .catch(() => {});
+
 // whether lines saved at `savedAt` can still be used as they are: built by
 // today's rules, and not a week old; and if they're a half answer (saved at
 // `halfAt`), not an hour old. The background job asks about the rest
@@ -162,14 +185,19 @@ export async function findEditionLines(
   // also ask Books-A-Million's shelf, one of the day's CJ calls: the
   // background job does, a page never (bamEditionBooks says why)
   askTheStore = false,
+  // the store's books from its last answer: used when it isn't asked, or
+  // its answer didn't come
+  keptFromStore: EditionDoc[] = [],
 ) {
   const [fromOpenLibrary, fromGoogle, fromStore] = await Promise.allSettled([
     searchEditions(name),
     googleEditionBooks(name, authors),
     askTheStore ? bamEditionBooks(name) : Promise.resolve([]),
   ]);
-  const store: EditionDoc[] =
-    fromStore.status === "fulfilled" ? fromStore.value : [];
+  const storeAnswered = askTheStore && fromStore.status === "fulfilled";
+  const store: EditionDoc[] = storeAnswered
+    ? (fromStore as PromiseFulfilledResult<EditionDoc[]>).value
+    : keptFromStore;
   if (fromOpenLibrary.status === "rejected" && fromGoogle.status === "rejected")
     throw fromOpenLibrary.reason;
   const docs =
@@ -187,6 +215,9 @@ export async function findEditionLines(
     // (the store's with Google's: both are kept for the rebuild that
     // follows the books filed under Japanese titles)
     google: [...google, ...store],
+    // the store's own answer, to keep for the builds that don't ask it;
+    // null when it wasn't asked or didn't answer
+    storeAnswer: storeAnswered ? store : null,
     // which catalogs answered: an edition can't be called missing on the
     // word of one that didn't
     answered: {
@@ -269,18 +300,24 @@ async function savedOrBuiltLines(
         docs,
         google,
         answered,
+        storeAnswer,
       } = await findEditionLines(
         name,
         volumes,
         await savedAuthorsOf(name),
         askTheStore,
+        await keptStoreBooks(name),
       );
+      if (storeAnswer) await keepStoreBooks(name, storeAnswer);
       // A catalog that didn't answer (Google's day used up, Open Library
       // slow) leaves lines with holes in them. They're saved, so the shelf
       // and the series' page show the same, with a marker to ask again in
       // an hour. A whole answer saved before is better than a half one: it
       // stays, and is asked about again in an hour too
-      const everyoneAnswered = answered.openLibrary && answered.google;
+      // (the store counts only when it was asked: a failed CJ search is a
+      // half answer like a catalog's, though its kept books were used)
+      const everyoneAnswered =
+        answered.openLibrary && answered.google && answered.store;
       // the lines saved are a whole answer: none marked, or the marker says
       // a whole one was kept
       const hadWhole =
