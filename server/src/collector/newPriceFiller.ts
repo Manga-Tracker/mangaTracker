@@ -37,6 +37,7 @@ import {
   startEvery,
   toBuyVolumes,
   triedLately,
+  paced,
 } from "./fillShared.js";
 
 // Books-A-Million's group in price_source_checks
@@ -94,7 +95,7 @@ export async function fillNewPrices(
     const day = cjDay();
     const claimed = await priceQueries.claimApiCall(
       newFillLabel(day),
-      config.BAM_FILL_DAILY,
+      paced(config.BAM_FILL_DAILY),
       monthOf(day),
     );
     if (!claimed) {
@@ -121,6 +122,6 @@ export function startNewPriceFiller() {
     firstAfterMs: 120_000,
   });
   console.log(
-    `New prices on: Books-A-Million, up to ${config.BAM_FILL_DAILY} volumes a day`,
+    `New prices on: Books-A-Million, up to ${paced(config.BAM_FILL_DAILY)} volumes a day (pace ${config.BACKGROUND_PACE})`,
   );
 }

@@ -47,6 +47,7 @@ import {
   startEvery,
   toBuyVolumes,
   triedLately,
+  paced,
 } from "./fillShared.js";
 
 const EVERY_MS = 5 * 60_000;
@@ -239,7 +240,7 @@ export async function fillOne(
           const day = ebayDay();
           const claimed = await priceQueries.claimApiCall(
             fillLabel(day),
-            config.PRICE_FILL_DAILY,
+            paced(config.PRICE_FILL_DAILY),
             monthOf(day),
           );
           if (!claimed) throw new ShareUsed();
@@ -291,7 +292,7 @@ export async function fillCanadaOne(
   const day = ebayDay();
   const claimed = await priceQueries.claimApiCall(
     fillCanadaLabel(day),
-    config.CANADA_FILL_DAILY,
+    paced(config.CANADA_FILL_DAILY),
     monthOf(day),
   );
   if (!claimed) {
@@ -316,6 +317,6 @@ export function startFiller() {
     { everyMs: EVERY_MS, firstAfterMs: 60_000 },
   );
   console.log(
-    `Background pricing on: up to ${config.PRICE_FILL_DAILY} US and ${config.CANADA_FILL_DAILY} Canadian volumes a day`,
+    `Background pricing on: up to ${paced(config.PRICE_FILL_DAILY)} US and ${paced(config.CANADA_FILL_DAILY)} Canadian volumes a day (pace ${config.BACKGROUND_PACE})`,
   );
 }

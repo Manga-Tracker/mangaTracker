@@ -58,6 +58,14 @@ const schema = z.object({
     blankToUndefined,
     z.coerce.number().int().nonnegative().default(200),
   ),
+  // how hard the background jobs press the stores we're affiliates of (eBay,
+  // Books-A-Million through CJ, Better World Books through Impact): "slow"
+  // is about a quarter of the calls, "off" none (collector/fillShared.ts
+  // storePace). The free catalogs and visitors' own lookups aren't paced
+  BACKGROUND_PACE: z.preprocess(
+    blankToUndefined,
+    z.enum(["normal", "slow", "off"]).default("normal"),
+  ),
   // the nightly sweep (collector/sweep.ts): "off" stops it. It runs where
   // the background jobs run (production, or PRICE_FILL=on)
   PRICE_SWEEP: z.preprocess(blankToUndefined, z.enum(["on", "off"]).optional()),

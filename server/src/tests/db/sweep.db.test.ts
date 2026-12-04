@@ -99,6 +99,38 @@ describe("eBay's room tonight", () => {
     expect(await ebayRoom(NIGHT)).toBe("spent");
   });
 
+  test("slow: a quarter of tonight's room, counted from where it started", async () => {
+    config.BACKGROUND_PACE = "slow";
+    try {
+      await setEbayUsed(1500);
+      expect(await ebayRoom(NIGHT)).toBe("ok");
+      // the room was 1,500 to 3,600: a quarter of it is 525
+      await setEbayUsed(2024);
+      expect(await ebayRoom(NIGHT)).toBe("ok");
+      await setEbayUsed(2025);
+      expect(await ebayRoom(NIGHT)).toBe("spent");
+    } finally {
+      config.BACKGROUND_PACE = "normal";
+    }
+  });
+
+  test("a ceiling kept before the start was (a deploy mid-night) counts from now", async () => {
+    await prisma.$executeRaw`
+      INSERT INTO api_usage (provider, month, calls)
+      VALUES (${`sweep-ceiling:${DAY}`}, ${monthOf(DAY)}::date, 3600)
+    `;
+    await setEbayUsed(2000);
+    config.BACKGROUND_PACE = "slow";
+    try {
+      // a quarter of 2,000 to 3,600: 400 more
+      expect(await ebayRoom(NIGHT)).toBe("ok");
+      await setEbayUsed(2400);
+      expect(await ebayRoom(NIGHT)).toBe("spent");
+    } finally {
+      config.BACKGROUND_PACE = "normal";
+    }
+  });
+
   test("it stands aside when visitors would need what's kept for them", async () => {
     await setEbayUsed(1500);
     expect(await ebayRoom(NIGHT)).toBe("ok");

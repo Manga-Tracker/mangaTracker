@@ -42,6 +42,28 @@ export const fillSwitchOn = () =>
   config.PRICE_FILL !== "off" &&
   (config.PRICE_FILL === "on" || config.ENV === "PROD");
 
+// How hard the background jobs press the stores we're affiliates of: eBay,
+// Books-A-Million (through CJ) and Better World Books (through Impact).
+// BACKGROUND_PACE "normal" (as always), "slow" (about a quarter of the
+// calls) or "off" (none). A network may wonder at thousands of lookups a
+// day from a site that sends few buyers yet; this turns them down without
+// stopping the jobs. Only those stores' calls are paced: the free catalogs
+// (Open Library, Google Books, AniList, Hardcover) keep their pace, and a
+// visitor's own lookups are never paced
+export const PACE_SHARE = { normal: 1, slow: 0.25, off: 0 } as const;
+export const storePace = () => PACE_SHARE[config.BACKGROUND_PACE];
+// a daily share, a run's size or a room, at today's pace. Never rounded
+// down to nothing while the pace allows some: "slow" on a share of 3 is 1,
+// not "off"
+export const paced = (count: number) => {
+  const share = Math.floor(count * storePace());
+  return storePace() > 0 && count > 0 ? Math.max(1, share) : share;
+};
+// whether this run of a job may go ahead: every run at "normal", about one
+// in four at "slow", none at "off". For a job whose answer needs the store:
+// it sits a run out rather than saving an answer without the store
+export const storeTurn = (roll = Math.random()) => roll < storePace();
+
 // The timers' runs share one copy of the big lists they all read (every
 // shelf, every known series) for ten minutes: five jobs asking every few
 // minutes would otherwise each read every reader's shelf again, which is

@@ -74,6 +74,8 @@ import {
   startEvery,
   toBuyVolumes,
   triedLately,
+  paced,
+  storePace,
 } from "./fillShared.js";
 import {
   gbooksRoom,
@@ -152,20 +154,42 @@ const usedToday = async (label: string, month: string) => {
 };
 
 // tonight's eBay ceiling, worked out once when the sweep starts and kept in
-// api_usage, so a restart doesn't move it
+// api_usage with the count it started from, so a restart doesn't move it.
+// Then at today's pace (fillShared.ts): a share of the room between the
+// two, so a change of pace counts tonight, not tomorrow
 async function ebayCeiling(day: string) {
-  const label = `sweep-ceiling:${day}`;
-  const saved = await usedToday(label, monthOf(day));
-  if (saved) return saved;
-  const used = await usedToday(budgetLabel(day), monthOf(day));
-  const ceiling = sweepCeiling(config.EBAY_DAILY_LIMIT, used);
+  const month = monthOf(day);
+  const used = await usedToday(budgetLabel(day), month);
+  // each kept on its own: a ceiling saved before the start was kept (a
+  // deploy mid-night) gets its start now, and the pace counts from there
+  const ceiling = await keptOnce(
+    `sweep-ceiling:${day}`,
+    month,
+    sweepCeiling(config.EBAY_DAILY_LIMIT, used),
+  );
+  const start = await keptOnce(`sweep-start:${day}`, month, used);
+  return pacedCeiling(start, ceiling);
+}
+
+// a number kept in api_usage the first time it's asked for that day, and
+// read back every time after: a restart doesn't move it
+async function keptOnce(label: string, month: string, value: number) {
+  const row = await prisma.apiUsage.findUnique({
+    where: { provider_month: { provider: label, month: new Date(month) } },
+  });
+  if (row) return row.calls;
   await prisma.$executeRaw`
     INSERT INTO api_usage (provider, month, calls)
-    VALUES (${label}, ${monthOf(day)}::date, ${ceiling})
+    VALUES (${label}, ${month}::date, ${value})
     ON CONFLICT (provider, month) DO NOTHING
   `;
-  return usedToday(label, monthOf(day));
+  return usedToday(label, month);
 }
+
+// a ceiling at today's pace: what was used at the start, plus the pace's
+// share of the room above it
+export const pacedCeiling = (start: number, ceiling: number) =>
+  start + paced(Math.max(0, ceiling - start));
 
 // Whether eBay has room for the sweep now: under tonight's ceiling, and
 // visitors not about to need what's kept for them
@@ -195,8 +219,12 @@ async function bamRoom(now: number) {
   if (!booksAMillion.enabled()) return false;
   const day = cjDay(new Date(now));
   const used = await usedToday(cjBudgetLabel(day), monthOf(day));
-  const left = config.CJ_DAILY_LIMIT - used;
-  if (left <= LIMITS.bamKept) return false;
+  // the day's count may reach what isn't kept for visitors; at a slower
+  // pace, a share of the room above where it stood when the sweep first
+  // asked (kept, as eBay's is)
+  const start = await keptOnce(`sweep-bam-start:${day}`, monthOf(day), used);
+  const top = config.CJ_DAILY_LIMIT - LIMITS.bamKept;
+  if (used >= pacedCeiling(start, top)) return false;
   const pace = await usersPace("cj", now);
   return !shouldBackOff(
     usersWillNeed(pace.lastHour, pace.last15, hoursUntilReset(now)),
@@ -214,7 +242,7 @@ async function impactRoom(now: number) {
     callsSince("impact", "user", hourAgo, now),
   ]);
   return (
-    ours < LIMITS.impactHourly - LIMITS.impactKept &&
+    ours < paced(LIMITS.impactHourly - LIMITS.impactKept) &&
     theirs <= LIMITS.impactKept
   );
 }
@@ -530,6 +558,7 @@ export async function sweepOnce(
   | "refused"
   | "waiting"
   | "spent"
+  | "pacedOff"
   | "nothing"
   | { priced: number }
 > {
@@ -547,6 +576,8 @@ export async function sweepOnce(
   const runTime = () => now + (Date.now() - started);
   await usedPart(now).catch(() => 0);
   if (!isSweepTime(now)) return "waiting";
+  // BACKGROUND_PACE=off: none of the stores is asked (fillShared.ts)
+  if (storePace() === 0) return "pacedOff";
 
   let priced = 0;
   let builtAList = false;
@@ -632,6 +663,7 @@ let timer: ReturnType<typeof setInterval> | null = null;
 // says why. Before 8pm it's simply waiting, and says nothing
 const WHY_NOT: Partial<Record<string, string>> = {
   spent: "stopped, tonight's share of eBay's day is used up",
+  pacedOff: "paused, BACKGROUND_PACE is off",
   busy: "paused 15 minutes, visitors are busy",
   refused: "paused 15 minutes, eBay said too many calls",
   locked: "skipped, another server is sweeping",

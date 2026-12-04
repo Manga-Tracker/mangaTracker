@@ -31,6 +31,7 @@ import {
   knownSeries,
   startEvery,
   triedLately,
+  storeTurn,
 } from "./fillShared.js";
 
 const EVERY_MS = 20 * 60_000;
@@ -76,8 +77,14 @@ export async function editionQueue(now = Date.now()): Promise<SeriesInfo[]> {
 // about, for the logs and the tests
 export async function fillOneEdition(
   now = Date.now(),
-): Promise<"off" | "nothing" | { asked: string }> {
+): Promise<"off" | "paced" | "nothing" | { asked: string }> {
   if (!fillSwitchOn()) return "off";
+  // Books-A-Million is asked on every build: lines built without it are
+  // saved as a whole answer for a week, missing the store's newest books.
+  // So a slower pace builds fewer series, never thinner ones: the run sits
+  // out, nothing marked (fillShared.ts storeTurn). "off": none are built
+  // here; a page still builds its own lines, as it always has
+  if (!storeTurn()) return "paced";
   // its lines are mostly Google's: with the background's share of the day
   // used, the next series waits for tomorrow (not marked as tried)
   if (!(await googleBackgroundLeft())) return "nothing";

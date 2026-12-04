@@ -63,6 +63,7 @@ const saved = {
   PRICE_FILL: config.PRICE_FILL,
   COLLECTOR_TOOLS: config.COLLECTOR_TOOLS,
   BAM_FILL_DAILY: config.BAM_FILL_DAILY,
+  BACKGROUND_PACE: config.BACKGROUND_PACE,
   CJ_API_TOKEN: config.CJ_API_TOKEN,
   CJ_COMPANY_ID: config.CJ_COMPANY_ID,
   CJ_BAM_ID: config.CJ_BAM_ID,
@@ -84,6 +85,7 @@ beforeEach(async () => {
     PRICE_FILL: "on",
     COLLECTOR_TOOLS: "on",
     BAM_FILL_DAILY: 400,
+    BACKGROUND_PACE: "normal",
     CJ_API_TOKEN: "token",
     CJ_COMPANY_ID: "company",
     CJ_BAM_ID: "bam",
@@ -144,6 +146,20 @@ test("the day's share stops it", async () => {
   const [row] = await prisma.$queryRaw<{ calls: number }[]>`
     SELECT calls FROM api_usage WHERE provider = ${newFillLabel()}`;
   expect(row?.calls).toBe(2);
+});
+
+test("the background pace shrinks the day's share, and off asks nothing", async () => {
+  // slow: a quarter of the share
+  Object.assign(config, { BAM_FILL_DAILY: 8, BACKGROUND_PACE: "slow" });
+  expect(await fillNewPrices()).toEqual({ asked: 2 });
+  expect(await fillNewPrices()).toEqual({ asked: 0 });
+  expect(lookups).toHaveLength(2);
+  // off: none at all, the job itself still on
+  resetNewPriceFiller();
+  await prisma.apiUsage.deleteMany({ where: { provider: newFillLabel() } });
+  config.BACKGROUND_PACE = "off";
+  expect(await fillNewPrices()).toEqual({ asked: 0 });
+  expect(lookups).toHaveLength(2);
 });
 
 test("when Books-A-Million can't be asked, the same volumes aren't asked again all day", async () => {

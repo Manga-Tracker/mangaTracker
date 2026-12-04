@@ -55,7 +55,10 @@ const fakeCatalogs = () => {
   }) as typeof fetch;
 };
 
-const saved = { PRICE_FILL: config.PRICE_FILL };
+const saved = {
+  PRICE_FILL: config.PRICE_FILL,
+  BACKGROUND_PACE: config.BACKGROUND_PACE,
+};
 const keys = all.map((name) => editionsKey(name));
 const clean = async () => {
   await prisma.seriesVolumes.deleteMany({ where: { key: { in: keys } } });
@@ -76,7 +79,7 @@ beforeEach(async () => {
   await emptyDb();
   await clean();
   resetEditionFiller();
-  Object.assign(config, { PRICE_FILL: "on" });
+  Object.assign(config, { PRICE_FILL: "on", BACKGROUND_PACE: "normal" });
   await prisma.seriesInfo.createMany({
     data: [
       { slug: slugify(OTHER), info: info(OTHER, 990101, 900002) },
@@ -138,6 +141,16 @@ test("a run looks one series up and saves its lines", async () => {
       where: { key: { in: others.map((s) => editionsKey(s.name)) } },
     });
   }
+});
+
+test("paced off, it builds nothing and marks nothing, so no lines without the store", async () => {
+  config.BACKGROUND_PACE = "off";
+  expect(await fillOneEdition()).toBe("paced");
+  expect(asked).toEqual([]);
+  expect(await linesOf(POPULAR)).toBeUndefined();
+  // back to normal, the same series is next: it wasn't marked as tried
+  config.BACKGROUND_PACE = "normal";
+  expect(await fillOneEdition()).toEqual({ asked: POPULAR });
 });
 
 test("switched off, it does nothing", async () => {
