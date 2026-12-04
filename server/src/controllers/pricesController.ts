@@ -77,6 +77,7 @@ import {
   isSkipped,
 } from "../prices/sources/hostBreaker.js";
 import { hardcoverCoverSoon } from "../prices/sources/hardcoverBatch.js";
+import { hasHardcover } from "../prices/sources/hardcover.js";
 
 // ---------- shared rules ----------
 
@@ -460,6 +461,7 @@ async function sendCover(
   id: number | null,
   fallback: string | null,
   width: CoverWidth | null,
+  timeoutMs = COVER_FETCH_MS,
 ): Promise<"sent" | "none" | "rejected"> {
   const hardcover = Boolean(!id && fallback && isHardcoverCover(fallback));
   try {
@@ -467,7 +469,7 @@ async function sendCover(
       res,
       coverSource(id, fallback, width),
       width ?? (hardcover ? HARDCOVER_PLAIN_WIDTH : null),
-      { mustNotBeBlank: true, mustBeCoverShaped: hardcover },
+      { mustNotBeBlank: true, mustBeCoverShaped: hardcover, timeoutMs },
     );
     if (sent) return "sent";
     return hardcover ? "rejected" : "none";
@@ -511,7 +513,39 @@ const cover = [
       // the image itself, from this site: no chain of redirects for search
       // engines to give up on, and the covers count as this site's in image
       // search. Cloudflare keeps it (a Cache Rule on /api/prices/cover/)
-      let sent = await sendCover(res, id, fallback ?? null, width);
+      // Open Library's cover server not answering (skipped, or no answer in
+      // 3 seconds): the same edition's cover from Hardcover instead
+      const fromOpenLibrary = Boolean(id && !fallback);
+      const backupReady = fromOpenLibrary && hasHardcover();
+      if (fromOpenLibrary && isSkipped(coverImageUrl(id!))) {
+        if (backupReady && (await sendHardcoverInstead(res, isbn, width)))
+          return;
+        // nothing else to send: no wait on a host that isn't answering, the
+        // browser is sent to Open Library's image itself, as when its API
+        // is out of reach (below)
+        res.set("Cache-Control", "no-store");
+        res.redirect(302, isbnCoverImageUrl(isbn, width ? "L" : "M"));
+        return;
+      }
+      let sent: Awaited<ReturnType<typeof sendCover>>;
+      try {
+        sent = await sendCover(
+          res,
+          id,
+          fallback ?? null,
+          width,
+          backupReady ? FALLBACK_FETCH_MS : COVER_FETCH_MS,
+        );
+      } catch (e) {
+        const gone = /answered 404/.test((e as Error).message);
+        if (
+          backupReady &&
+          !gone &&
+          (await sendHardcoverInstead(res, isbn, width))
+        )
+          return;
+        throw e;
+      }
       // a Hardcover picture that's gone or isn't a cover (a photo of the
       // book): forgotten, and Google asked now instead of "no cover"
       if (sent === "rejected") {
@@ -546,6 +580,26 @@ const cover = [
     }
   },
 ];
+
+// An edition's cover from Hardcover, sent while Open Library's can't be had.
+// Kept a day, so Open Library's (the saved one) takes its place once it's
+// back. False when Hardcover has none to give (or not a cover-shaped one)
+async function sendHardcoverInstead(
+  res: Response,
+  isbn: string,
+  width: CoverWidth | null,
+) {
+  const cover = await hardcoverCoverSoon(isbn);
+  if (!cover || isSmall(cover) || isSkipped(cover.url)) return false;
+  try {
+    return await sendImage(res, cover.url, width ?? HARDCOVER_PLAIN_WIDTH, {
+      kept: KEPT_A_DAY,
+      mustBeCoverShaped: true,
+    });
+  } catch {
+    return false;
+  }
+}
 
 // Where an edition's cover is fetched from. To be resized: the largest the
 // source has (Open Library's large; Google's at the widest we make). With
@@ -625,13 +679,14 @@ const seriesCover = async (req: Request, res: Response) => {
   for (let i = 0; i < tries.length; i++) {
     const { url, kept, mustBeCoverShaped, english: isEnglish } = tries[i]!;
     // a host that has stopped answering is passed over while there's
-    // another picture to send (prices/sources/hostBreaker.ts)
-    if (i < tries.length - 1 && isSkipped(url)) {
+    // another picture to send (prices/sources/hostBreaker.ts); for the
+    // English cover, Hardcover's is put next first
+    if (isSkipped(url)) {
       if (isEnglish) {
         englishMissed = true;
         await tryHardcoverNext(i);
       }
-      continue;
+      if (i < tries.length - 1) continue;
     }
     const fallsBack = i < tries.length - 1;
     try {
@@ -789,13 +844,22 @@ async function fetchImage(url: string, timeoutMs = COVER_FETCH_MS) {
     throw e;
   }
   if (upstream.status >= 500) hostFailed(url);
-  else hostAnswered(url);
   const type = upstream.headers.get("content-type") ?? "";
   // pictures only, never an SVG (it can carry script, and this is our own
   // address), and nothing huge
-  if (!upstream.ok || !upstream.body || !COVER_TYPES.test(type))
+  if (!upstream.ok || !upstream.body || !COVER_TYPES.test(type)) {
+    if (upstream.status < 500) hostAnswered(url);
     throw new Error(`cover image answered ${upstream.status} ${type}`);
-  const image = Buffer.from(await upstream.arrayBuffer());
+  }
+  let image: Buffer;
+  try {
+    image = Buffer.from(await upstream.arrayBuffer());
+  } catch (e) {
+    // it started answering, then stalled
+    hostFailed(url);
+    throw e;
+  }
+  hostAnswered(url);
   if (image.length > COVER_MAX_BYTES)
     throw new Error(`cover image is ${image.length} bytes`);
   return { image, type };
