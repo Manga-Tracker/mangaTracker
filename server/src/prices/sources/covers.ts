@@ -272,7 +272,7 @@ const hardcoverPending = new Map<string, Promise<HardcoverAnswer>>();
 // a picture narrower than this is a thumbnail: blurry at a card's size, so
 // Google's (which it makes at any width its scan has) is preferred
 const SMALL_WIDTH = 200;
-const isSmall = (cover: HardcoverCover) =>
+export const isSmall = (cover: HardcoverCover) =>
   cover.width != null && cover.width < SMALL_WIDTH;
 
 // Hardcover thumbnails a series page found and didn't save (the cover route

@@ -34,6 +34,7 @@ import {
   isHardcoverCover,
   forgetFallbackCover,
   isbnCoverImageUrl,
+  isSmall,
 } from "../prices/sources/covers.js";
 import {
   COVER_WIDTHS,
@@ -70,6 +71,12 @@ import {
 import mangaQueries from "../models/mangaQueries.js";
 import { savedCoversByIds } from "../prices/sources/anilist.js";
 import { clientIp } from "../util/clientIp.js";
+import {
+  answered as hostAnswered,
+  failed as hostFailed,
+  isSkipped,
+} from "../prices/sources/hostBreaker.js";
+import { hardcoverCoverSoon } from "../prices/sources/hardcoverBatch.js";
 
 // ---------- shared rules ----------
 
@@ -593,29 +600,52 @@ const seriesCover = async (req: Request, res: Response) => {
         return null;
       })
     : null;
-  // the Japanese cover is only a stand-in when the English one was wanted
-  // first and isn't there
-  const standsIn = named && first !== "japan" && !english;
+  const englishFirst = first !== "japan";
   const englishTry: CoverTry[] = english
-    ? [{ url: english, mustBeCoverShaped: true }]
+    ? [{ url: english.url, mustBeCoverShaped: true, english: true }]
     : [];
-  const japaneseTries: CoverTry[] = japanese.map((url) => ({
-    url,
-    kept: standsIn ? KEPT_A_DAY : undefined,
-  }));
-  const tries =
-    first === "japan"
-      ? [...japaneseTries, ...englishTry]
-      : [...englishTry, ...japaneseTries];
+  const japaneseTries: CoverTry[] = japanese.map((url) => ({ url }));
+  const tries = englishFirst
+    ? [...englishTry, ...japaneseTries]
+    : [...japaneseTries, ...englishTry];
+  // the Japanese cover is only a stand-in when the English one was wanted
+  // first and isn't there, or couldn't be had just now (its host down): then
+  // it's kept a day, so the English one takes its place once it can
+  let englishMissed = named && englishFirst && !english;
+  // when the English cover's host (Open Library, most days) can't give it,
+  // the same volume 1 from Hardcover is tried next, once
+  let hardcoverAsked = false;
+  const tryHardcoverNext = async (i: number) => {
+    if (hardcoverAsked || !english) return;
+    hardcoverAsked = true;
+    const backup = await hardcoverInstead(english);
+    if (backup) tries.splice(i + 1, 0, backup);
+  };
 
-  for (const { url, kept, mustBeCoverShaped } of tries) {
+  for (let i = 0; i < tries.length; i++) {
+    const { url, kept, mustBeCoverShaped, english: isEnglish } = tries[i]!;
+    // a host that has stopped answering is passed over while there's
+    // another picture to send (prices/sources/hostBreaker.ts)
+    if (i < tries.length - 1 && isSkipped(url)) {
+      if (isEnglish) {
+        englishMissed = true;
+        await tryHardcoverNext(i);
+      }
+      continue;
+    }
+    const fallsBack = i < tries.length - 1;
     try {
       const sent = await sendImage(res, url, width, {
-        kept,
+        kept: kept ?? (!isEnglish && englishMissed ? KEPT_A_DAY : undefined),
         mustBeCoverShaped,
+        timeoutMs: fallsBack ? FALLBACK_FETCH_MS : COVER_FETCH_MS,
       });
       if (sent) return;
     } catch (e) {
+      if (isEnglish) {
+        englishMissed = true;
+        await tryHardcoverNext(i);
+      }
       // a picture its host no longer has is expected, and the next one is
       // tried: only other failures are worth a line
       if (!/answered 404/.test((e as Error).message))
@@ -659,7 +689,13 @@ const animeBanner = async (req: Request, res: Response) => {
 
 // one picture to try: where it is, how long it may be kept (30 days unless
 // said), and whether to pass over a store's "no image" picture
-type CoverTry = { url: string; kept?: string; mustBeCoverShaped?: boolean };
+type CoverTry = {
+  url: string;
+  kept?: string;
+  mustBeCoverShaped?: boolean;
+  // the series' English cover, whose stand-in is kept only a day
+  english?: boolean;
+};
 
 // Where the series' English cover is, or null when we don't have one.
 // Only what's already found: Google Books is never asked from here
@@ -668,7 +704,21 @@ async function englishCoverSource(name: string, width: CoverWidth) {
   if (!isbn) return null;
   const id = await editionCoverId(isbn);
   const google = id ? null : await fallbackCover(isbn, { ask: false });
-  return id || google ? coverSource(id, google, width) : null;
+  return id || google ? { url: coverSource(id, google, width), isbn } : null;
+}
+
+// The English cover from Hardcover, when its first source couldn't send it
+// (Open Library down): the same edition, by ISBN, asked together with the
+// other covers wanted at that moment (sources/hardcoverBatch.ts). Never a
+// thumbnail, and never when Hardcover's was the one that failed
+async function hardcoverInstead(english: {
+  url: string;
+  isbn: string;
+}): Promise<CoverTry | null> {
+  if (isHardcoverCover(english.url)) return null;
+  const cover = await hardcoverCoverSoon(english.isbn);
+  if (!cover || isSmall(cover) || isSkipped(cover.url)) return null;
+  return { url: cover.url, mustBeCoverShaped: true, english: true };
 }
 
 // GET /cover/shelf/:code  the picture a shared shelf's link shows when it's
@@ -726,10 +776,20 @@ const COVER_FETCH_MS = 10_000;
 const COVER_TYPES = /^image\/(jpeg|png|webp|gif|avif)\b/i;
 const COVER_MAX_BYTES = 8 * 1024 * 1024;
 // a picture fetched from its host: its bytes and what kind it is
-async function fetchImage(url: string) {
-  const upstream = await fetch(url, {
-    signal: AbortSignal.timeout(COVER_FETCH_MS),
-  });
+// a picture with another to fall back on isn't waited on as long: a host
+// that hangs (Open Library's covers, some days) costs 3 seconds, not 10
+const FALLBACK_FETCH_MS = 3_000;
+async function fetchImage(url: string, timeoutMs = COVER_FETCH_MS) {
+  let upstream: globalThis.Response;
+  try {
+    upstream = await fetch(url, { signal: AbortSignal.timeout(timeoutMs) });
+  } catch (e) {
+    // no answer in time, or no connection
+    hostFailed(url);
+    throw e;
+  }
+  if (upstream.status >= 500) hostFailed(url);
+  else hostAnswered(url);
   const type = upstream.headers.get("content-type") ?? "";
   // pictures only, never an SVG (it can carry script, and this is our own
   // address), and nothing huge
@@ -752,13 +812,15 @@ async function sendImage(
     kept = "public, max-age=2592000",
     mustBeCoverShaped = false,
     mustNotBeBlank = false,
+    timeoutMs = COVER_FETCH_MS,
   }: {
     kept?: string;
     mustBeCoverShaped?: boolean;
     mustNotBeBlank?: boolean;
+    timeoutMs?: number;
   } = {},
 ) {
-  const { image, type } = await fetchImage(url);
+  const { image, type } = await fetchImage(url, timeoutMs);
   if (mustBeCoverShaped && !(await isCoverShaped(image))) return false;
   // a blank page isn't a cover (a picture sharp can't read is let through)
   if (mustNotBeBlank && (await isBlankPage(image).catch(() => false)))
