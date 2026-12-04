@@ -11,7 +11,7 @@ import { seriesOf } from "./stores/match.js";
 export const VOLUMES_KEY_VERSION = "v10:";
 
 // The column holds 200 letters, and the longest key is a name plus
-// ":editions:half". A light novel's name can run past that ("My Party Tried
+// ":editions:store" (199 at most: no longer suffix fits). A light novel's name can run past that ("My Party Tried
 // to Kill Me, But Thanks to an Infinite Gacha I Got LVL 9999 Friends and Am
 // Out For Revenge…"), and its list could never be saved, so it was looked
 // up afresh on every visit. Such a name is cut short and ended with a hash of

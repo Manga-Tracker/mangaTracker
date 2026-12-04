@@ -20,6 +20,9 @@ import priceQueries from "../models/priceQueries.js";
 import {
   editionLinesFresh,
   halfAnswerKey,
+  storeAskable,
+  storeBooksDue,
+  storeBooksKey,
   editionLinesOf,
   editionsKey,
 } from "../prices/editionSource.js";
@@ -51,10 +54,12 @@ export async function editionQueue(now = Date.now()): Promise<SeriesInfo[]> {
   const manga = (await knownSeries()).filter(
     (series) => !isNovelName(series.name),
   );
-  // each series' lines, and the marker of a half answer beside them
+  // each series' lines, the marker of a half answer, and the store's kept
+  // books beside them
   const keys = manga.flatMap((series) => [
     editionsKey(series.name),
     halfAnswerKey(series.name),
+    storeBooksKey(series.name),
   ]);
   const saved = await prisma.seriesVolumes.findMany({
     where: { key: { in: keys } },
@@ -63,10 +68,18 @@ export async function editionQueue(now = Date.now()): Promise<SeriesInfo[]> {
   const savedAt = new Map(
     saved.map((row) => [row.key, row.fetchedAt.getTime()]),
   );
+  // due when its lines are old, or the store's kept books are (a page
+  // rebuilds lines without the store: editionSource.ts storeBooksDue)
+  const askable = storeAskable();
   const isFresh = (series: SeriesInfo) => {
     const at = savedAt.get(editionsKey(series.name));
     const halfAt = savedAt.get(halfAnswerKey(series.name)) ?? null;
-    return at != null && editionLinesFresh(at, now, halfAt);
+    const storeAt = savedAt.get(storeBooksKey(series.name)) ?? null;
+    return (
+      at != null &&
+      editionLinesFresh(at, now, halfAt) &&
+      !(askable && storeBooksDue(storeAt, now))
+    );
   };
   return manga
     .filter((series) => !isFresh(series))

@@ -8,7 +8,7 @@ import {
   fillOneEdition,
   resetEditionFiller,
 } from "../../collector/editionFiller.js";
-import { editionsKey } from "../../prices/editionSource.js";
+import { editionsKey, storeBooksKey } from "../../prices/editionSource.js";
 import { slugify } from "../../prices/stores/match.js";
 import { closeDb, emptyDb, prisma } from "./testDb.js";
 
@@ -113,6 +113,38 @@ test("a series with fresh lines is left alone; old ones are asked about again", 
     data: { fetchedAt: new Date(Date.now() - 8 * 24 * 60 * 60 * 1000) },
   });
   expect(await ours()).toEqual([POPULAR, OTHER]);
+});
+
+test("with the store askable, fresh lines are asked about again once its kept books are a month old", async () => {
+  const realToken = config.CJ_API_TOKEN;
+  Object.assign(config, {
+    CJ_API_TOKEN: "token",
+    CJ_COMPANY_ID: config.CJ_COMPANY_ID ?? "company",
+    CJ_BAM_ID: config.CJ_BAM_ID ?? "bam",
+    CJ_WEBSITE_ID: config.CJ_WEBSITE_ID ?? "1",
+  });
+  try {
+    await prisma.seriesVolumes.create({
+      data: { key: editionsKey(POPULAR), volumes: [] },
+    });
+    // fresh lines but nothing kept from the store yet: due
+    expect(await ours()).toEqual([POPULAR, OTHER]);
+    await prisma.seriesVolumes.create({
+      data: { key: storeBooksKey(POPULAR), volumes: [{ storeBooks: [] }] },
+    });
+    expect(await ours()).toEqual([OTHER]);
+    // kept a month ago: due again
+    await prisma.seriesVolumes.update({
+      where: { key: storeBooksKey(POPULAR) },
+      data: { fetchedAt: new Date(Date.now() - 31 * 24 * 60 * 60 * 1000) },
+    });
+    expect(await ours()).toEqual([POPULAR, OTHER]);
+  } finally {
+    config.CJ_API_TOKEN = realToken;
+    await prisma.seriesVolumes.deleteMany({
+      where: { key: storeBooksKey(POPULAR) },
+    });
+  }
 });
 
 test("a run looks one series up and saves its lines", async () => {

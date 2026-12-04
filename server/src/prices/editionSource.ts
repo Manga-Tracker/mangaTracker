@@ -8,7 +8,7 @@ import { prisma } from "../config/prisma.js";
 import priceQueries from "../models/priceQueries.js";
 import { slugify } from "./stores/match.js";
 import { openLibraryFetch } from "./sources/openLibrary.js";
-import { bamEditionBooks } from "./providers/booksAMillion.js";
+import booksAMillion, { bamEditionBooks } from "./providers/booksAMillion.js";
 import {
   googleEditionBooks,
   googleLookupsPaused,
@@ -52,13 +52,24 @@ export const halfAnswerKey = (name: string) => editionsKey(name) + ":half";
 // queries that read every saved list as volumes (models/savedVolumes.ts)
 // look for top-level ISBNs, and must not take these for a series' volumes
 export const storeBooksKey = (name: string) => editionsKey(name) + ":store";
+// The store is asked again once its kept books are this old: the edition
+// job takes the series even when its lines are fresh (a page rebuilds a
+// popular series' lines before the job comes round, so lines alone would
+// never send it back to the store). Past STORE_KEPT_MS they're no longer
+// used at all: a book the store stopped listing doesn't stay for good
+const STORE_DUE_MS = 30 * 24 * 60 * 60 * 1000;
+const STORE_KEPT_MS = 60 * 24 * 60 * 60 * 1000;
+export const storeBooksDue = (keptAt: number | null, now = Date.now()) =>
+  keptAt == null || now - keptAt >= STORE_DUE_MS;
+// whether Books-A-Million can be asked at all (its CJ keys set): without
+// them it counts as not asked, never as "the store has none"
+export const storeAskable = () => booksAMillion.enabled();
 async function keptStoreBooks(name: string): Promise<EditionDoc[]> {
   const row = await priceQueries
     .getSeriesVolumes(storeBooksKey(name))
     .catch(() => null);
-  const kept = (
-    row?.volumes as unknown as { storeBooks?: EditionDoc[] }[]
-  )?.[0];
+  if (!row || Date.now() - row.at >= STORE_KEPT_MS) return [];
+  const kept = (row.volumes as unknown as { storeBooks?: EditionDoc[] }[])?.[0];
   return kept?.storeBooks ?? [];
 }
 const keepStoreBooks = (name: string, books: EditionDoc[]) =>
@@ -189,12 +200,14 @@ export async function findEditionLines(
   // its answer didn't come
   keptFromStore: EditionDoc[] = [],
 ) {
+  // without its keys the store isn't asked: its kept books stand
+  const asked = askTheStore && storeAskable();
   const [fromOpenLibrary, fromGoogle, fromStore] = await Promise.allSettled([
     searchEditions(name),
     googleEditionBooks(name, authors),
-    askTheStore ? bamEditionBooks(name) : Promise.resolve([]),
+    asked ? bamEditionBooks(name) : Promise.resolve([]),
   ]);
-  const storeAnswered = askTheStore && fromStore.status === "fulfilled";
+  const storeAnswered = asked && fromStore.status === "fulfilled";
   const store: EditionDoc[] = storeAnswered
     ? (fromStore as PromiseFulfilledResult<EditionDoc[]>).value
     : keptFromStore;
@@ -228,7 +241,7 @@ export async function findEditionLines(
         fromGoogle.status === "fulfilled" &&
         fromGoogle.value.whole &&
         !googleLookupsPaused(),
-      store: !askTheStore || fromStore.status === "fulfilled",
+      store: !asked || fromStore.status === "fulfilled",
     },
   };
 }
@@ -265,10 +278,17 @@ async function savedOrBuiltLines(
 ): Promise<EditionLine[]> {
   const key = editionsKey(name);
   const halfKey = halfAnswerKey(name);
-  const [saved, half] = await Promise.all([
+  const [saved, half, storeRow] = await Promise.all([
     priceQueries.getSeriesVolumes(key).catch(() => null),
     priceQueries.getSeriesVolumes(halfKey).catch(() => null),
+    askTheStore
+      ? priceQueries.getSeriesVolumes(storeBooksKey(name)).catch(() => null)
+      : null,
   ]);
+  // the job's look when the store's kept books are due: built again, the
+  // store asked, however fresh the lines are
+  const storeDue =
+    askTheStore && storeAskable() && storeBooksDue(storeRow?.at ?? null);
   const lines = (saved?.volumes ?? null) as unknown as
     EditionLine[] | { failed: true }[] | null;
   const failed = Boolean(lines?.length && "failed" in lines[0]!);
@@ -287,6 +307,7 @@ async function savedOrBuiltLines(
       saved.at >= RULES_FROM &&
       Date.now() - saved.at < RETRY_MS
     : saved !== null &&
+      !storeDue &&
       (wholeWaiting || editionLinesFresh(saved.at, Date.now(), half?.at));
   if (fresh) return failed ? [] : (lines as EditionLine[]);
   // old or missing, and not to be looked up: what's saved, however old

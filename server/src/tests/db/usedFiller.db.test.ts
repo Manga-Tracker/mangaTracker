@@ -64,6 +64,7 @@ const saved = {
   COLLECTOR_TOOLS: config.COLLECTOR_TOOLS,
   IMPACT_ACCOUNT_SID: config.IMPACT_ACCOUNT_SID,
   IMPACT_AUTH_TOKEN: config.IMPACT_AUTH_TOKEN,
+  BACKGROUND_PACE: config.BACKGROUND_PACE,
 };
 const clean = async () => {
   await prisma.seriesVolumes.deleteMany({ where: { key: volumesKey(SERIES) } });
@@ -82,6 +83,7 @@ beforeEach(async () => {
     COLLECTOR_TOOLS: "on",
     IMPACT_ACCOUNT_SID: "IRtest",
     IMPACT_AUTH_TOKEN: "token",
+    BACKGROUND_PACE: "normal",
   });
   await priceQueries.saveSeriesVolumes(volumesKey(SERIES), [
     book(1),
@@ -109,6 +111,15 @@ afterAll(async () => {
 
 test("the queue: every numbered shelf volume not asked about yet, owned first", async () => {
   expect(await usedQueue()).toEqual([ISBN(2), ISBN(1), ISBN(3)]);
+});
+
+test("paced off, a run asks nothing and marks nothing", async () => {
+  config.BACKGROUND_PACE = "off";
+  expect(await fillUsedOnce()).toEqual({ asked: 0, found: 0 });
+  expect(requests).toEqual([]);
+  // back to normal, every volume is still waiting
+  config.BACKGROUND_PACE = "normal";
+  expect(await fillUsedOnce()).toEqual({ asked: 3, found: 2 });
 });
 
 test("one run asks about the whole shelf in one request, and keeps the answers", async () => {

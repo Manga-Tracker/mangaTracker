@@ -29,7 +29,7 @@ import {
   startEvery,
   toBuyVolumes,
   triedLately,
-  paced,
+  storeTurn,
 } from "./fillShared.js";
 
 // Better World Books' group in price_source_checks
@@ -114,10 +114,14 @@ export async function fillUsedOnce(
   now = new Date(),
 ): Promise<"off" | { asked: number; found: number }> {
   if (!usedFillerOn()) return "off";
+  // at a slower pace, about one run in four (fillShared.ts storeTurn): a
+  // run asks 50 volumes a request, so a smaller run would still be one
+  // request every five minutes
+  if (!storeTurn()) return { asked: 0, found: 0 };
   const at = now.getTime();
   const waiting = (await usedQueue(now))
     .filter((isbn13) => unsaved.isDue(isbn13, at))
-    .slice(0, paced(A_RUN));
+    .slice(0, A_RUN);
   if (!waiting.length) return { asked: 0, found: 0 };
   const offers = await bwbOffers(
     waiting,
