@@ -3399,3 +3399,56 @@ body:has([data-tour] [aria-haspopup][aria-expanded="true"])
     font-size: 17px;
   }
 }
+
+/* a deal's cover: how much off, a manga sound effect's burst hanging over
+   its corner (VolumeCard, lib/prices.ts offStamp and DEAL_BURST). Yellow
+   for a real steal, quiet in the card's color from 15% off. On phones only
+   the biggest (50% off and more) keeps the full size */
+.deal-burst {
+  position: absolute;
+  top: -1rem;
+  right: -1.1rem;
+  z-index: 3;
+  display: grid;
+  place-items: center;
+  width: 4.6rem;
+  height: 4.6rem;
+  rotate: -8deg;
+  font: 400 1.05rem/1 var(--font-brand);
+  letter-spacing: 0.02em;
+  color: var(--stamp-ink);
+  pointer-events: none;
+}
+.deal-burst svg {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+  filter: drop-shadow(2px 2px 0 var(--hard-shadow));
+}
+.deal-burst polygon {
+  fill: #f4c430;
+  stroke: var(--stamp-ink);
+  stroke-width: 6;
+  stroke-linejoin: round;
+}
+.deal-burst > span[aria-hidden] {
+  position: relative;
+}
+.deal-burst-some {
+  color: var(--ink);
+}
+.deal-burst-some polygon {
+  fill: var(--card);
+  stroke: var(--line);
+}
+@media (max-width: 520px) {
+  .deal-burst:not(.deal-burst-huge) {
+    top: -0.8rem;
+    right: -0.9rem;
+    width: 3.7rem;
+    height: 3.7rem;
+    font-size: 0.85rem;
+  }
+}

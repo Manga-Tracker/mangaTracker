@@ -295,7 +295,24 @@ const PLACES: Record<string, string> = {
 export const originPlace = (origin: string | null | undefined) =>
   PLACES[origin ?? ""] ?? "Japan";
 
-// how far under its usual price a deal is, in whole percent: the sticker on
+// how loud a deal's "−N%" burst is, so the real steals stand out in a grid
+// of deals: yellow from 30% off (full size on phones only from 50%), a quiet
+// one from 15%, none below (the crossed-out usual price under the cover
+// says it)
+export const offStamp = (percent: number | null | undefined) => {
+  if (percent == null) return null;
+  if (percent >= 50) return "huge" as const;
+  if (percent >= 30) return "big" as const;
+  if (percent >= 15) return "some" as const;
+  return null;
+};
+
+// the burst's outline, a manga sound effect's, in a 100 by 100 box (the
+// website and the app draw the same one)
+export const DEAL_BURST =
+  "50,0 58,22 79,6 72,30 98,26 79,45 100,62 74,66 84,92 60,78 50,100 40,78 16,92 26,66 0,62 21,45 2,26 28,30 21,6 42,22";
+
+// how far under its usual price a deal is, in whole percent: the burst on
 // a deal's cover, on the Deals page and the Prices page alike
 export const percentOff = (d: {
   priceCents: number;

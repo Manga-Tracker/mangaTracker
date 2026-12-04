@@ -7,7 +7,13 @@ import { scoreText } from "./reviews/reviewText";
 import { NavLink } from "react-router";
 import Cover from "../../components/cover/Cover";
 import LightNovelBand from "../../components/cover/LightNovelBand";
-import { formatCents, novelParts, volumePath } from "../../lib/prices";
+import {
+  formatCents,
+  novelParts,
+  offStamp,
+  DEAL_BURST,
+  volumePath,
+} from "../../lib/prices";
 import { stayInTrip, useFromShelf } from "../../lib/fromShelf";
 import { pricesStyles as styles } from "./styles";
 
@@ -158,6 +164,8 @@ export default function VolumeCard({
   lightNovel?: boolean;
 }) {
   const fromShelf = useFromShelf();
+  // a deal's burst: yellow when it's a real steal, quiet, or none (offStamp)
+  const stamp = offStamp(offPercent);
   const shown = novelParts(title);
   // no new price, but a used copy is priced: said in its place (a series
   // page's cards, `labelled`, or a volume hard to find new)
@@ -182,7 +190,7 @@ export default function VolumeCard({
           ))}
         {/* a deal's sticker hangs over the cover's corner, outside its
             clipped edge, so all of it shows */}
-        <span className={offPercent != null ? styles.stickered : "contents"}>
+        <span className={stamp ? styles.stickered : "contents"}>
           <span className={styles.cover}>
             <CoverFallback
               number={volume ?? bookNumber}
@@ -198,7 +206,7 @@ export default function VolumeCard({
             )}
             {mark && (
               <span
-                className={`card-mark ${mark === "next" ? styles.markNext : mark === "as" ? styles.markAs : styles.markYours} ${offPercent != null ? styles.markLow : ""}`}
+                className={`card-mark ${mark === "next" ? styles.markNext : mark === "as" ? styles.markAs : styles.markYours} ${stamp ? styles.markLow : ""}`}
               >
                 {mark === "next"
                   ? "Next"
@@ -211,7 +219,7 @@ export default function VolumeCard({
             )}
             {shippingCents === 0 && (
               <span
-                className={`${styles.freeShipping} ${mark ? styles.freeShippingOverMark : lightNovel || shown.lightNovel ? styles.freeShippingOverBand : styles.freeShippingFoot}`}
+                className={`${styles.freeShipping} ${mark && stamp ? styles.freeShippingOverMark : lightNovel || shown.lightNovel ? styles.freeShippingOverBand : styles.freeShippingFoot} ${mark && !stamp ? styles.freeShippingOverPhoneMark : ""}`}
               >
                 Free shipping
               </span>
@@ -241,11 +249,18 @@ export default function VolumeCard({
               )
             )}
           </span>
-          {offPercent != null && (
-            <span className={styles.offSticker}>
+          {stamp && (
+            <span className={`deal-burst deal-burst-${stamp}`}>
+              <svg viewBox="0 0 100 100" aria-hidden>
+                <polygon points={DEAL_BURST} />
+              </svg>
               <span className="sr-only">{offPercent}% off</span>
               <span aria-hidden>−{offPercent}%</span>
             </span>
+          )}
+          {/* too small a discount for a sticker: still said to screen readers */}
+          {offPercent != null && !stamp && (
+            <span className="sr-only">{offPercent}% off</span>
           )}
         </span>
       </span>

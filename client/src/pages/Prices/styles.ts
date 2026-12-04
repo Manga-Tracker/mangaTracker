@@ -136,9 +136,8 @@ export const pricesStyles = {
   // edge, and the cover's mark low, clear of it (where a phone has it)
   stickered: "relative block",
   markLow: "top-auto! right-auto! bottom-8! left-1.5! -rotate-3!",
-  // a deal's cover: how much off, a round red sticker on its corner
-  offSticker:
-    "absolute -top-2 -right-2 z-3 grid size-[3.35rem] rotate-12 place-items-center rounded-full border-[2.5px] border-line bg-accent font-brand text-[1.1rem] text-on-accent shadow-[2px_2px_0_var(--hard-shadow)] upto-520:size-[2.7rem] upto-520:text-[0.9rem]",
+  // (a deal's cover: how much off, a burst on its corner: .deal-burst in
+  // index.css)
   // nothing on sale (NoDealsPanel): a tilted manga panel on speed lines,
   // Kenji and a speech bubble, in the middle of what's left of the page
   noDealsSpot: "grid min-h-[60svh] place-items-center py-6",
@@ -162,6 +161,9 @@ export const pricesStyles = {
   freeShippingFoot: "bottom-2!",
   freeShippingOverBand: "bottom-7!",
   freeShippingOverMark: "bottom-[3.6rem]!",
+  // with no sticker the mark sits at the cover's top on wider screens, and
+  // low only on phones: there the stamp goes above it
+  freeShippingOverPhoneMark: "upto-720:bottom-[3.6rem]!",
   // "Not on your shelf": as wide as what's in it: the tour's ring goes round just that
   toGetRow:
     "mb-3 flex w-fit max-w-full flex-wrap items-center gap-x-3 gap-y-1.5",
@@ -305,7 +307,9 @@ export const pricesStyles = {
   cardWas: "text-[0.75rem] font-normal text-muted",
   cardSkeleton: "aspect-2/3",
   // a horizontal shelf of cards, scrolls sideways when it runs long
-  row: "relative grid snap-x snap-proximity auto-cols-[132px] grid-flow-col gap-5 overflow-x-auto pb-[0.6rem] [scrollbar-color:var(--line-soft)_transparent] [scrollbar-width:thin] [&>li]:snap-start",
+  // a scrolling row clips what hangs outside it: room above and at its end
+  // for a deal's burst (.deal-burst)
+  row: "relative grid snap-x snap-proximity auto-cols-[132px] grid-flow-col gap-5 overflow-x-auto pt-4 pr-5 pb-[0.6rem] [scrollbar-color:var(--line-soft)_transparent] [scrollbar-width:thin] [&>li]:snap-start",
 
   // ---------- empty and error states ----------
   empty:
