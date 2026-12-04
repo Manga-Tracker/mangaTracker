@@ -90,43 +90,20 @@ export const countNew = (
       Boolean(releases[m.id]?.hasNewVolume || releases[m.id]?.hasNewChapter),
   ).length;
 
-// one series' news, as one word: which volume and chapter it's about. Once
-// the New tab has shown it, it's seen (lib/newsSeen.ts); a later book makes
-// a new word, and the bar's badge counts the series again
-export const newsKey = (m: Manga, found: ReleaseStatus) =>
-  `${m.id}:${found.hasNewVolume ? found.nextVolume : "-"}:${found.hasNewChapter ? found.nextChapter : "-"}`;
-
-// the news of every series New counts (countNew), one word each
-export const newsKeys = (
-  manga: Manga[],
-  releases: Record<number, ReleaseStatus | null>,
-) =>
-  manga
-    .filter(
-      (m) =>
-        !m.planned &&
-        Boolean(releases[m.id]?.hasNewVolume || releases[m.id]?.hasNewChapter),
-    )
-    .map((m) => newsKey(m, releases[m.id]!));
-
 // the count New shows, wherever it shows (the shelf's tab, the phones' bar):
 // this visit's once every series is checked, until then what the last full
-// check found, and nothing at all when every check failed. Given what's
-// been seen, only the series whose news hasn't been (the bar's badge)
+// check found, and nothing at all when every check failed
 export function shownNewCount(
   manga: Manga[],
   releases: Record<number, ReleaseStatus | null>,
   outcomes: Record<number, ReleaseOutcome>,
   lastNewCount: number | null,
-  seen?: ReadonlySet<string>,
 ): number | null {
   const checked = manga.filter((m) => m.id in releases).length;
   const allChecked = checked > 0 && checked >= manga.length;
   if (allChecked && manga.every((m) => outcomes[m.id] === "failed"))
     return null;
-  const live = seen
-    ? newsKeys(manga, releases).filter((k) => !seen.has(k)).length
-    : countNew(manga, releases);
+  const live = countNew(manga, releases);
   return allChecked ? live : (lastNewCount ?? (checked ? live : null));
 }
 

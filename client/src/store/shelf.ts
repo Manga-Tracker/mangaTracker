@@ -1,7 +1,6 @@
 // The signed-in shelf and what's new for it. Kept here rather than in the page
 // so coming back to the shelf shows it straight away, with no loading screen,
 // and the release check carries on while they're on other pages.
-import { forgetLastUnseen } from "../lib/newsSeen";
 import { restorable, restorePieces } from "../lib/restorePieces";
 import { create } from "zustand";
 import { apiFetch } from "../lib/api";
@@ -592,7 +591,6 @@ export const useShelf = create<ShelfState>()((set, get) => ({
     // another account's answers never show here
     clearAnswers();
     writeLocal(LAST_NEW_COUNT_KEY, "");
-    forgetLastUnseen();
     set({
       manga: null,
       loadFailed: false,
