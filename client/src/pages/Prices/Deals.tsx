@@ -46,8 +46,8 @@ const ORDER: Record<Sort, (a: DealCard, b: DealCard) => number> = {
 // whose series, signed in. Deals on volumes they own are hidden unless they
 // ask for them, as the last choice (lib/dealsShown.ts)
 const SHELF = [
-  { value: "", label: "Every series" },
-  { value: "mine", label: "On my shelf" },
+  { value: "", label: "All Deals" },
+  { value: "mine", label: "For my shelf" },
   { value: "owned", label: "Include ones I own" },
 ];
 const KINDS = [
@@ -304,12 +304,14 @@ export default function Deals() {
             {mine && shelf?.failed
               ? "Your shelf couldn't load. Try again in a moment."
               : allOwned
-                ? "You already own all of these."
+                ? mine
+                  ? "You already own every deal on your shelf."
+                  : "You already own every matching deal."
                 : mine && !genre && !kind
                   ? "No deals on your series right now."
                   : "No deals match those choices."}
           </p>
-          <p>Deals change through the day as prices are checked.</p>
+          <p>Deals update through the day as prices are checked.</p>
           {/* their owned ones are what's left: shown, keeping the genre and
               books picked */}
           {allOwned ? (
