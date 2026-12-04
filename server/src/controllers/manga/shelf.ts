@@ -38,6 +38,7 @@ import {
   onShelfAlready,
   toInput,
 } from "./fields.js";
+import { fillKnownCovers } from "../../util/shelf/knownCovers.js";
 
 // each series with what the shelf's cards need beyond its own row:
 //   editionStamp  the edition they own most of it in ("Definitive +2")
@@ -70,6 +71,9 @@ export const list = async (req: Request, res: Response) => {
     bookQueries.shelfBooksBySeries(userId),
     trackByOf(userId),
   ]);
+  // covers the server already knows, for series that came in without one
+  // (util/shelf/knownCovers.ts); quick, and never stops the shelf opening
+  await fillKnownCovers(userId, shelf);
   // (never the reason the shelf doesn't open: without it cards say volumes)
   const editions = await shelfEditions(shelf).catch(
     () => new Map() as Awaited<ReturnType<typeof shelfEditions>>,
