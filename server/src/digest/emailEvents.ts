@@ -47,13 +47,17 @@ type ResendEvent = {
   data?: { to?: string[] | string; bounce?: { type?: string } };
 };
 
-// The addresses whose weekly email stops for this event: a bounce for good
-// (not "Transient": a full inbox, a server down for a while) or a complaint
+// The addresses whose weekly email stops for this event: a complaint, or a
+// bounce for good ("Permanent": no such address). "Transient" (a full inbox,
+// a server down for a while) and "Undetermined" (Resend couldn't tell) leave
+// it on: a working address is never cut off on a guess. A bounce with no
+// type at all (or one that isn't words) is taken as for good
 export function addressesToStop(event: ResendEvent): string[] {
+  const type: unknown = event.data?.bounce?.type;
+  const bounce = typeof type === "string" ? type.toLowerCase() : undefined;
   const stops =
     event.type === "email.complained" ||
-    (event.type === "email.bounced" &&
-      event.data?.bounce?.type?.toLowerCase() !== "transient");
+    (event.type === "email.bounced" && (!bounce || bounce === "permanent"));
   if (!stops) return [];
   const to = event.data?.to;
   return (Array.isArray(to) ? to : to ? [to] : [])

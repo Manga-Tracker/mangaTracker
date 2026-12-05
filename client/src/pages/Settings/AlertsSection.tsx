@@ -18,7 +18,7 @@ import { markChoseAlertsOff } from "../../lib/alertsAsk";
 import type { AlertsWay } from "../../lib/alertsWay";
 import { settingsStyles as styles } from "./styles";
 import { orOffline } from "../../lib/offline";
-import { alertChoices, savePrefs } from "../../lib/prefs";
+import { useAlertChoices, savePrefs } from "../../lib/prefs";
 import { useAuth } from "../../store/auth";
 
 // the phone or browser lets this site notify now
@@ -39,9 +39,8 @@ export function AlertsSection() {
   );
   const isSignedIn = useAuth((s) => s.isSignedIn);
   // which kinds they get (on unless chosen off), as last synced
-  const [kinds, setKinds] = useState(alertChoices);
+  const kinds = useAlertChoices();
   const choose = (kind: "releases" | "prices", on: boolean) => {
-    setKinds((was) => ({ ...was, [kind]: on }));
     savePrefs(
       kind === "releases"
         ? { alertReleases: on ? "on" : "off" }
@@ -220,8 +219,8 @@ export function AlertsSection() {
                 Price drops
               </label>
               <p className={styles.body}>
-                One alert a day at most, between 9am and 8pm your time. A price
-                you named comes right away.
+                We'll never nag you. Just good news for your shelf, once a day
+                at most.
               </p>
             </>
           )}

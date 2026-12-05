@@ -312,9 +312,9 @@ export async function fetchProviders(
   );
   // anyone who named a price for it hears now, if it's there (not awaited:
   // a page visit never waits on alerts)
-  void import("../push/pushSender.js").then((m) =>
-    m.alertNamedPrices(isbn13, "us"),
-  );
+  void import("../push/pushSender.js")
+    .then((m) => m.alertNamedPrices(isbn13, "us"))
+    .catch((e) => console.error("named-price alerts failed:", e));
 }
 
 // a live check: only the providers that are due look again. Answers with the

@@ -22,7 +22,7 @@
 //
 // What it shares with the other two jobs is in fillShared.ts.
 import config from "../config/config.js";
-import { checkCanada } from "../prices/canada/canadaPrices.js";
+import { checkCanada, dueGroups } from "../prices/canada/canadaPrices.js";
 import { prisma } from "../config/prisma.js";
 import priceQueries, {
   tablesOf,
@@ -80,7 +80,20 @@ export const fillerOn = () => fillSwitchOn() && ebayApiEnabled();
 // queue, and gets another go a day later
 const tried = triedLately();
 let queue: { at: number; isbns: string[] } = { at: 0, isbns: [] };
-// the watched ones (WATCHED_MS) have their own, shorter wait
+// the watched ones (WATCHED_MS) have their own, shorter wait, and at most
+// this much of the day's share: past it they wait in the queue like any
+// volume, so a long list of named prices never stops the rest being priced
+const WATCHED_SHARE = 0.5;
+export const watchedLabel = (country: Country, day = ebayDay()) =>
+  `price-fill-watched-${country}:${day}`;
+// watched books' part of the day's share: half, and never nothing while
+// the share allows any (a share of 1 still has its one look)
+const watchedPart = (country: Country) => {
+  const share = paced(
+    country === "ca" ? config.CANADA_FILL_DAILY : config.PRICE_FILL_DAILY,
+  );
+  return share > 0 ? Math.max(1, Math.floor(share * WATCHED_SHARE)) : 0;
+};
 const triedWatched = triedLately(WATCHED_MS);
 const triedWatchedInCanada = triedLately(WATCHED_MS);
 let watched: Record<Country, { at: number; isbns: string[] }> = {
@@ -96,12 +109,22 @@ export const resetFiller = () => {
   watched = { us: { at: 0, isbns: [] }, ca: { at: 0, isbns: [] } };
 };
 
-// a watched book due a look, if any: the list is read again every half hour
+// a watched book due a look, if any: the list is read again every half hour.
+// None once watched books have had their part of today's share
 async function watchedDue(
   country: Country,
   wait: ReturnType<typeof triedLately>,
   now: number,
 ) {
+  const day = ebayDay();
+  const left = await priceQueries
+    .anyCallsLeft(
+      [watchedLabel(country, day)],
+      watchedPart(country),
+      monthOf(day),
+    )
+    .catch(() => false);
+  if (!left) return undefined;
   if (now - watched[country].at > 30 * 60_000)
     watched[country] = {
       at: now,
@@ -274,14 +297,33 @@ export async function fillOne(
             watchedIsbn ? WATCHED_MS : undefined,
           );
           if (!due.length) return;
-          // today's share of volumes, taken before looking
+          // today's share of volumes, taken before looking. A watched
+          // book takes its own part first: gone meanwhile (another
+          // server), it waits in the queue like any volume
           const day = ebayDay();
+          if (
+            watchedIsbn &&
+            !(await priceQueries.claimApiCall(
+              watchedLabel("us", day),
+              watchedPart("us"),
+              monthOf(day),
+            ))
+          )
+            throw new ShareUsed();
           const claimed = await priceQueries.claimApiCall(
             fillLabel(day),
             paced(config.PRICE_FILL_DAILY),
             monthOf(day),
           );
-          if (!claimed) throw new ShareUsed();
+          if (!claimed) {
+            // (the watched part it took goes back, unspent)
+            if (watchedIsbn)
+              await priceQueries.releaseApiCall(
+                watchedLabel("us", day),
+                monthOf(day),
+              );
+            throw new ShareUsed();
+          }
           await fetchProviders(isbn13, book, due, { background: true });
         },
         // the lock lasts the check: eBay's three searches, a few seconds
@@ -330,19 +372,36 @@ export async function fillCanadaOne(
   // runCheck): made first, as the sweep does, and no share spent on one no
   // catalog knows
   if (!(await getOrCreateBook(isbn13).catch(() => null))) return { isbn13 };
+  // looked at lately (a page visit): no share spent on it
+  const freshFor = watchedIsbn ? WATCHED_MS : undefined;
+  if (!(await dueGroups(isbn13, ["ebay"], freshFor)).length) return { isbn13 };
   const day = ebayDay();
+  // a watched book's own part first (as fillOne)
+  if (
+    watchedIsbn &&
+    !(await priceQueries.claimApiCall(
+      watchedLabel("ca", day),
+      watchedPart("ca"),
+      monthOf(day),
+    ))
+  ) {
+    wait.unmark(isbn13);
+    return "done";
+  }
   const claimed = await priceQueries.claimApiCall(
     fillCanadaLabel(day),
     paced(config.CANADA_FILL_DAILY),
     monthOf(day),
   );
   if (!claimed) {
+    if (watchedIsbn)
+      await priceQueries.releaseApiCall(watchedLabel("ca", day), monthOf(day));
     wait.unmark(isbn13);
     return "done";
   }
   await checkCanada(isbn13, ["ebay"], {
     background: true,
-    watchedFor: watchedIsbn ? WATCHED_MS : undefined,
+    watchedFor: freshFor,
   });
   return { isbn13 };
 }

@@ -21,7 +21,7 @@ export function isTimeZone(value: unknown): value is string {
   }
 }
 
-type Clock = { day: string; hour: number; weekday: number };
+type Clock = { day: string; hour: number; minute: number; weekday: number };
 
 // the day ("2026-12-05"), hour (0-23) and weekday (0 Sunday) in a time zone
 export function clockIn(timeZone: string, now: Date): Clock {
@@ -32,6 +32,7 @@ export function clockIn(timeZone: string, now: Date): Clock {
       month: "2-digit",
       day: "2-digit",
       hour: "2-digit",
+      minute: "2-digit",
       hourCycle: "h23",
       weekday: "short",
     })
@@ -42,6 +43,7 @@ export function clockIn(timeZone: string, now: Date): Clock {
   return {
     day: `${parts.year}-${parts.month}-${parts.day}`,
     hour: Number(parts.hour),
+    minute: Number(parts.minute),
     weekday: weekdays.indexOf(parts.weekday ?? ""),
   };
 }
@@ -50,6 +52,21 @@ export function clockIn(timeZone: string, now: Date): Clock {
 // (the last to wake, so the day and weekday are never early)
 export const readerClock = (timeZone: string | null | undefined, now: Date) =>
   clockIn(isTimeZone(timeZone) ? timeZone : UNKNOWN_START, now);
+
+// how long an alert sent now may wait for a phone that's off: until 8pm
+// their time (New York's when unknown), so one that comes on at night
+// never rings then. At least a minute
+export function secondsUntilEvening(
+  timeZone: string | null | undefined,
+  now: Date,
+) {
+  const { hour, minute } = clockIn(
+    isTimeZone(timeZone) ? timeZone : UNKNOWN_END,
+    now,
+  );
+  const left = (LAST_HOUR * 60 - (hour * 60 + minute)) * 60 - now.getSeconds();
+  return Math.max(60, left);
+}
 
 // whether it's a fair hour to reach them: 9am to 8pm their time. Unknown,
 // 9am in California to 8pm in New York

@@ -83,6 +83,7 @@ const countryListeners = new Set<() => void>();
 const trackListeners = new Set<() => void>();
 const nextForListeners = new Set<() => void>();
 const shelfViewListeners = new Set<() => void>();
+const alertListeners = new Set<() => void>();
 
 // puts preferences on the page and remembers them in this browser
 const applyPrefs = ({
@@ -101,8 +102,14 @@ const applyPrefs = ({
   alertPrices,
 }: Prefs = {}) => {
   if (offerAdd) writeLocal("offerAdd", offerAdd);
+  const alertsWere = [readLocal("alertReleases"), readLocal("alertPrices")];
   if (alertReleases) writeLocal("alertReleases", alertReleases);
   if (alertPrices) writeLocal("alertPrices", alertPrices);
+  if (
+    alertsWere[0] !== readLocal("alertReleases") ||
+    alertsWere[1] !== readLocal("alertPrices")
+  )
+    alertListeners.forEach((listener) => listener());
   if (nextFor && nextFor !== readLocal("nextFor")) {
     writeLocal("nextFor", nextFor);
     nextForListeners.forEach((listener) => listener());
@@ -225,10 +232,21 @@ export const deviceTimeZone = () => {
   }
 };
 
-// which alerts they get, as last known in this browser: on unless chosen off
-export const alertChoices = () => ({
-  releases: readLocal("alertReleases") !== "off",
-  prices: readLocal("alertPrices") !== "off",
+// which alerts they get, as last known in this browser: on unless chosen
+// off. Settings follows a change at once (the account's own, read at sign-in)
+const onAlertChoices = (listener: () => void) => {
+  alertListeners.add(listener);
+  return () => alertListeners.delete(listener);
+};
+export const useAlertChoices = () => ({
+  releases: useSyncExternalStore(
+    onAlertChoices,
+    () => readLocal("alertReleases") !== "off",
+  ),
+  prices: useSyncExternalStore(
+    onAlertChoices,
+    () => readLocal("alertPrices") !== "off",
+  ),
 });
 
 // on sign in, the account's preferences win; anything the account hasn't
@@ -245,6 +263,9 @@ export const syncPrefs = async () => {
       trackBy: "series",
       nextFor: "after",
       offerAdd: "on",
+      // which alerts: the account's, never the last reader's of this browser
+      alertReleases: "on",
+      alertPrices: "on",
       ...stored,
     });
     const missing: Prefs = {};

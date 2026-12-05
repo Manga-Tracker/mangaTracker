@@ -32,6 +32,10 @@ export const OUT_WITHIN_DAYS = 2;
 // a price is only an alert if its store was asked this lately: a phone alert
 // reads as "now", so a price from days ago may be gone when they tap it
 export const ALERT_PRICE_FRESH_MS = DAY_MS;
+// the oldest check a price alert may come from: one rule, for every place
+// that looks (digestData's To buy prices, the named-price look, below)
+export const alertFreshSince = (now: Date) =>
+  new Date(now.getTime() - ALERT_PRICE_FRESH_MS);
 
 // what an alert is about: the reader chooses each (prefs alertReleases,
 // alertPrices), and the phone app has a channel for each
@@ -127,7 +131,7 @@ export function arrivedBooks(books: ToBuyBook[], today: string): ArrivedItem[] {
 // its store was asked lately. The key carries the price named, so naming a
 // new one can be told again
 export function targetHits(books: ToBuyBook[], now: Date): TargetItem[] {
-  const freshSince = now.getTime() - ALERT_PRICE_FRESH_MS;
+  const freshSince = alertFreshSince(now).getTime();
   return books.flatMap((book) => {
     const target = book.alertCents;
     if (target == null) return [];
@@ -175,8 +179,14 @@ export function withoutTold(
   // a price they named is told again only after a while, as a plain drop
   // is: the same sale isn't news twice, but next season's is
   const againAfter = now.getTime() - DROP_AGAIN_DAYS * DAY_MS;
+  // a book whose named price is met is told by that alert, never as a plain
+  // drop: judged before what's told is taken away, so it holds while that
+  // alert is still on its way (claimed, not yet marked told)
+  const named = new Set(news.targets.map((item) => item.isbn13));
+  const left = withoutSent(news, told, now);
   return {
-    ...withoutSent(news, told, now),
+    ...left,
+    drops: left.drops.filter((item) => !named.has(item.isbn13)),
     ahead: news.ahead.filter((item) => !sentAt.has(preorderKey(item))),
     arrived: news.arrived.filter((item) => !sentAt.has(item.key)),
     targets: news.targets.filter(
@@ -341,10 +351,10 @@ export function alertsFrom(
   });
   const outIsbns = new Set(out.map((item) => item.isbn13));
   const arrived = news.arrived.filter((item) => !outIsbns.has(item.isbn13));
-  // a book they named a price for is told by that alert, not as a drop too;
-  // and a drop only from a price asked lately
+  // a book they named a price for is told by that alert, not as a drop too
+  // (withoutTold); and a drop only from a price asked lately
   const named = new Set(news.targets.map((item) => item.isbn13));
-  const freshSince = now.getTime() - ALERT_PRICE_FRESH_MS;
+  const freshSince = alertFreshSince(now).getTime();
   const drops = news.drops.filter(
     (item) =>
       !named.has(item.isbn13) && (item.checkedAt?.getTime() ?? 0) >= freshSince,

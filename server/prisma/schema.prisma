@@ -124,6 +124,9 @@ model PushSubscription {
   auth      String   @db.VarChar(100)
   // a phone whose app has the "Price drops" channel (push/expoPush.ts)
   priceChannel Boolean @default(false) @map("price_channel")
+  // kinds muted in Android's settings on this phone (its channels)
+  mutedReleases Boolean @default(false) @map("muted_releases")
+  mutedPrices   Boolean @default(false) @map("muted_prices")
   createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
   user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
 
@@ -440,6 +443,9 @@ model ToBuy {
   user       User     @relation(fields: [userId], references: [id], onDelete: Cascade)
 
   @@id([userId, isbn13])
+  // who named a price for a book, asked after each of its price checks
+  // (push/pushSender.ts alertNamedPrices)
+  @@index([isbn13])
   @@map("to_buy")
 }
 

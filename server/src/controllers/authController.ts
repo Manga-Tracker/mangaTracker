@@ -292,8 +292,10 @@ const logout = (req: Request, res: Response) => {
   });
 };
 
+// signed in, and as whom: the phone app keeps its alerts per account
+// (MangaTrackerNative lib/phoneAlerts.ts)
 const me = (req: Request, res: Response) => {
-  if (req.session.userId) res.sendStatus(200);
+  if (req.session.userId) res.json({ id: req.session.userId });
   else sendError(res, 401, "Not signed in.");
 };
 

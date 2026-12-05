@@ -187,7 +187,12 @@ async function askShopping(title: string): Promise<Asked> {
 // which groups can look now: due by their schedule, and able to (Google
 // Shopping needs SerpApi; eBay.ca needs eBay's API or SerpApi)
 // `watchedFor`: a watched To buy book's shorter wait (collector/filler.ts)
-async function dueGroups(isbn13: string, wanted: Group[], watchedFor?: number) {
+// the groups due a look (a watched book: on its shorter wait)
+export async function dueGroups(
+  isbn13: string,
+  wanted: Group[],
+  watchedFor?: number,
+) {
   const checks = await priceQueries.getSourceChecks(isbn13, "ca");
   const now = Date.now();
   return wanted.filter((group) => {
@@ -283,9 +288,9 @@ async function runCheck(
     "ca",
   );
   // anyone who named a price for it hears now, if it's there (not awaited)
-  void import("../../push/pushSender.js").then((m) =>
-    m.alertNamedPrices(isbn13, "ca"),
-  );
+  void import("../../push/pushSender.js")
+    .then((m) => m.alertNamedPrices(isbn13, "ca"))
+    .catch((e) => console.error("named-price alerts failed:", e));
   return "ok";
 }
 

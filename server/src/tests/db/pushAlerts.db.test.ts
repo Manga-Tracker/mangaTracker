@@ -39,6 +39,21 @@ const savedConfig = {
   VAPID_PRIVATE_KEY: config.VAPID_PRIVATE_KEY,
 };
 
+// the To buy book whose price a reader names
+const NAMED = "9790000001009";
+// a store's prices for it, as found at a time by the tests' clock (saving
+// stamps the real clock, which can be hours from `now`)
+async function checkedAt(source: string, at: Date) {
+  await prisma.priceSample.updateMany({
+    where: { isbn13: NAMED, source },
+    data: { fetchedAt: at },
+  });
+  await prisma.priceSourceCheck.updateMany({
+    where: { isbn13: NAMED, source },
+    data: { checkedAt: at },
+  });
+}
+
 // what the fake push service was asked to deliver, and what it answers
 type Sent = { endpoint: string; payload: string };
 let delivered: Sent[] = [];
@@ -59,6 +74,9 @@ beforeEach(async () => {
   delivered = [];
   answer = () => 201;
   forgetLookedForAlerts();
+  // no store's copy of the named book left from another test
+  await prisma.priceSample.deleteMany({ where: { isbn13: NAMED } });
+  await prisma.priceSourceCheck.deleteMany({ where: { isbn13: NAMED } });
   // a real key pair, made for the tests
   Object.assign(config, {
     VAPID_PUBLIC_KEY: pair.publicKey,
@@ -95,8 +113,17 @@ async function reader(name = "reader") {
   });
   return { agent, id };
 }
+// each device switched on from its own address, as readers' are: the
+// route's limit is per address, and the tests together pass it
+let visitor = 0;
 const on = (agent: ReturnType<typeof request.agent>, endpoint = ENDPOINT) =>
-  agent.post("/api/push/subscribe").send({ endpoint, keys });
+  agent
+    .post("/api/push/subscribe")
+    .set(
+      "CF-Connecting-IP",
+      `10.9.${Math.floor(++visitor / 250)}.${visitor % 250}`,
+    )
+    .send({ endpoint, keys });
 
 test("the key is given only when alerts are set up", async () => {
   expect((await request(app).get("/api/push/key")).body).toEqual({
@@ -254,17 +281,24 @@ test("a phone whose app is gone is forgotten", async () => {
   expect(await prisma.pushSubscription.count()).toBe(0);
 });
 
-test("only a real phone token is taken, and only its reader forgets it", async () => {
+test("only a real phone token is taken, and the phone holding it forgets it", async () => {
   const { agent } = await reader();
   for (const token of ["hello", "ExponentPushToken[]", "https://example.com"])
     expect((await agent.post("/api/push/device").send({ token })).status).toBe(
       400,
     );
   await agent.post("/api/push/device").send({ token: PHONE });
-  const other = await reader("other");
-  await other.agent.post("/api/push/device/forget").send({ token: PHONE });
+  // another phone's token forgets nothing of this one
+  await request(app)
+    .post("/api/push/device/forget")
+    .send({ token: "ExponentPushToken[someone-elses-phone]" });
   expect(await prisma.pushSubscription.count()).toBe(1);
-  await agent.post("/api/push/device/forget").send({ token: PHONE });
+  // the session lapsed (or the next person is signing in): the phone,
+  // holding its token, still stops the last account's alerts
+  const signedOut = await request(app)
+    .post("/api/push/device/forget")
+    .send({ token: PHONE });
+  expect(signedOut.status).toBe(204);
   expect(await prisma.pushSubscription.count()).toBe(0);
 });
 
@@ -411,7 +445,6 @@ test("alerts switched on in the phone app take the place of the same reader's Ch
 });
 
 // ---------- prices they named: at once ----------
-const NAMED = "9790000001009";
 // a reader who named a price for a To buy book, and a store's copy of it
 async function watching(alertCents: number, prefs: object = {}) {
   const { agent, id } = await reader();
@@ -428,8 +461,8 @@ async function watching(alertCents: number, prefs: object = {}) {
   });
   return { agent, id };
 }
-const storeHas = (priceCents: number) =>
-  priceQueries.saveCheck(
+const storeHas = async (priceCents: number) => {
+  await priceQueries.saveCheck(
     NAMED,
     ["ebay"],
     new Map([
@@ -450,6 +483,9 @@ const storeHas = (priceCents: number) =>
       ],
     ]),
   );
+  // found an hour before now
+  await checkedAt("ebay", new Date(now.getTime() - 60 * 60 * 1000));
+};
 const withAlertsOn = async <T>(run: () => Promise<T>) => {
   const saved = config.PUSH_ALERTS;
   Object.assign(config, { PUSH_ALERTS: "on" });
@@ -531,4 +567,437 @@ test("the phone app gives its time zone, and says if it has the price channel", 
   );
   expect(sentCount).toBe(1);
   expect(asked).toEqual([{ kind: "prices", priceChannel: true }]);
+});
+
+// ---------- what reaches them, and only once ----------
+test("two servers finding the same price at once: told once", async () => {
+  await watching(1000);
+  await storeHas(900);
+  const both = await Promise.all([named(), named()]);
+  expect(both[0] + both[1]).toBe(1);
+  expect(delivered).toHaveLength(1);
+});
+
+test("a price told is told again only after about a month", async () => {
+  const { id } = await watching(1000);
+  await storeHas(900);
+  expect(await named()).toBe(1);
+  expect(await named()).toBe(0);
+  // not before: four weeks on is still the same news
+  await prisma.digestItem.updateMany({
+    where: { userId: id },
+    data: { sentAt: new Date(now.getTime() - 27 * DAY) },
+  });
+  expect(await named()).toBe(0);
+  // a month on (the same price still under theirs): told again, once
+  await prisma.digestItem.updateMany({
+    where: { userId: id },
+    data: { sentAt: new Date(now.getTime() - 29 * DAY) },
+  });
+  expect(await named()).toBe(1);
+  expect(await named()).toBe(0);
+});
+
+test("a price alert that reaches nobody leaves the drop told before as it was", async () => {
+  const { id } = await watching(1000);
+  const toldThen = new Date(now.getTime() - 3 * DAY);
+  await prisma.digestItem.create({
+    data: { userId: id, item: `push:drop:${NAMED}`, sentAt: toldThen },
+  });
+  await storeHas(900);
+  answer = () => 500;
+  expect(await named()).toBe(0);
+  const drop = await prisma.digestItem.findUnique({
+    where: { userId_item: { userId: id, item: `push:drop:${NAMED}` } },
+  });
+  expect(drop?.sentAt).toEqual(toldThen);
+});
+
+test("the day's batch is marked told before it's sent", async () => {
+  const { agent, id } = await reader();
+  await on(agent);
+  let markedFirst = false;
+  const watchingSend = (async (
+    subscription: { endpoint: string },
+    payload?: string,
+  ) => {
+    markedFirst =
+      (await prisma.digestItem.count({
+        where: { userId: id, item: { startsWith: "push:batch:" } },
+      })) === 1;
+    return (fakeSend as (s: { endpoint: string }, p?: string) => unknown)(
+      subscription,
+      payload,
+    );
+  }) as never;
+  expect(await sendDueAlerts(now, 50, watchingSend)).toMatchObject({ sent: 1 });
+  expect(markedFirst).toBe(true);
+});
+
+test("a price found in the US isn't news to a reader in Canada", async () => {
+  await watching(1000, { country: "ca" });
+  await storeHas(900);
+  expect(await named()).toBe(0);
+  expect(delivered).toEqual([]);
+});
+
+// a cheaper copy at another store, asked about `daysAgo`: still shown on
+// the site, too old for an alert
+async function amazonHadDaysAgo(priceCents: number, daysAgo: number) {
+  await priceQueries.saveCheck(
+    NAMED,
+    ["amazon"],
+    new Map([
+      [
+        "amazon",
+        [
+          {
+            store: "Amazon",
+            format: "print",
+            condition: "new",
+            priceCents,
+            currency: "USD",
+            inStock: true,
+            url: "https://www.amazon.com/dp/1",
+          },
+        ],
+      ],
+    ]),
+  );
+  await checkedAt("amazon", new Date(now.getTime() - daysAgo * DAY));
+}
+
+test("an older, cheaper copy doesn't hide a fresh one under their price", async () => {
+  await watching(1000);
+  await amazonHadDaysAgo(850, 3);
+  await storeHas(900);
+  expect(await named()).toBe(1);
+  expect(delivered.map((d) => JSON.parse(d.payload).title)).toEqual([
+    "Zzpush Other, Vol. 9: $9.00",
+  ]);
+});
+
+test("a price found at night their time goes in their morning, from the hourly run", async () => {
+  // 7pm UTC is 4am in Tokyo; six hours on, 10am there
+  await watching(1000, { timeZone: "Asia/Tokyo" });
+  await amazonHadDaysAgo(850, 3);
+  await storeHas(900);
+  expect(await named()).toBe(0);
+  const morning = new Date(now.getTime() + 6 * 60 * 60 * 1000);
+  await withAlertsOn(() => sendDueAlerts(morning, 50, fakeSend));
+  const said = delivered.map((d) => d.payload).join(" ");
+  expect(said).toContain("$9.00");
+  expect(said).not.toContain("$8.50");
+});
+
+test("a price found in Canada isn't news to a reader in the US", async () => {
+  await watching(1000);
+  await prisma.caPriceSample.deleteMany({ where: { isbn13: NAMED } });
+  await prisma.caPriceSourceCheck.deleteMany({ where: { isbn13: NAMED } });
+  await priceQueries.saveCheck(
+    NAMED,
+    ["ebay"],
+    new Map([
+      [
+        "ebay",
+        [
+          {
+            store: "eBay",
+            format: "print",
+            condition: "new",
+            priceCents: 900,
+            shippingCents: 0,
+            currency: "CAD",
+            inStock: true,
+            url: "https://www.ebay.ca/itm/1",
+          },
+        ],
+      ],
+    ]),
+    "ca",
+  );
+  try {
+    expect(
+      await withAlertsOn(() => alertNamedPrices(NAMED, "ca", now, fakeSend)),
+    ).toBe(0);
+    expect(delivered).toEqual([]);
+    // the same copy, for a reader in Canada: told
+    await prisma.user.updateMany({ data: { prefs: { country: "ca" } } });
+    expect(
+      await withAlertsOn(() => alertNamedPrices(NAMED, "ca", now, fakeSend)),
+    ).toBe(1);
+  } finally {
+    await prisma.caPriceSample.deleteMany({ where: { isbn13: NAMED } });
+    await prisma.caPriceSourceCheck.deleteMany({ where: { isbn13: NAMED } });
+  }
+});
+
+test("release alerts switched off: their price alerts still go", async () => {
+  await watching(1000, { alertReleases: "off" });
+  await storeHas(900);
+  // today's volume isn't sent, the price they named is
+  await withAlertsOn(() => sendDueAlerts(now, 50, fakeSend));
+  const said = delivered.map((d) => d.payload).join(" ");
+  expect(delivered).toHaveLength(1);
+  expect(said).toContain("$9.00");
+  expect(said).not.toContain(`${SERIES}, Vol. 3`);
+});
+
+// ---------- a kind muted on the phone ----------
+const phoneSends: { kind: string; ttl?: number }[] = [];
+const fakeExpo = async (
+  _token: string,
+  alert: { kind: string },
+  _channel?: boolean,
+  ttl?: number,
+) => {
+  phoneSends.push({ kind: alert.kind, ttl });
+  return "sent" as const;
+};
+// their only device: the app's phone, with these kinds muted
+async function phoneOnly(
+  id: number,
+  muted: { mutedReleases?: boolean; mutedPrices?: boolean },
+) {
+  await prisma.pushSubscription.deleteMany();
+  await prisma.pushSubscription.create({
+    data: {
+      userId: id,
+      endpoint: PHONE,
+      p256dh: "",
+      auth: "",
+      priceChannel: true,
+      ...muted,
+    },
+  });
+}
+
+test("price drops muted on their phone: kept for when they're unmuted", async () => {
+  phoneSends.length = 0;
+  const { id } = await watching(1000);
+  await phoneOnly(id, { mutedPrices: true });
+  await storeHas(900);
+  const instantly = () =>
+    withAlertsOn(() => alertNamedPrices(NAMED, "us", now, fakeSend, fakeExpo));
+  expect(await instantly()).toBe(0);
+  expect(phoneSends).toEqual([]);
+  // unmuted: the price was never used up, and goes now
+  await prisma.pushSubscription.updateMany({ data: { mutedPrices: false } });
+  expect(await instantly()).toBe(1);
+  expect(phoneSends.map((s) => s.kind)).toEqual(["prices"]);
+});
+
+test("new volumes muted on their phone: their prices still go, the volume waits", async () => {
+  phoneSends.length = 0;
+  const { id } = await watching(1000);
+  await phoneOnly(id, { mutedReleases: true });
+  await storeHas(900);
+  const hourly = (at: Date) =>
+    withAlertsOn(() =>
+      sendDueAlerts(at, 50, fakeSend, fakeExpo, async () => []),
+    );
+  expect(await hourly(now)).toMatchObject({ sent: 1 });
+  expect(phoneSends.map((s) => s.kind)).toEqual(["prices"]);
+  // unmuted, the next day: today's volume was never used up
+  await prisma.pushSubscription.updateMany({ data: { mutedReleases: false } });
+  forgetLookedForAlerts();
+  phoneSends.length = 0;
+  expect(await hourly(new Date(now.getTime() + DAY))).toMatchObject({
+    sent: 1,
+  });
+  expect(phoneSends.map((s) => s.kind)).toEqual(["releases"]);
+});
+
+test("an alert waits for a phone that's off only until 8pm their time", async () => {
+  phoneSends.length = 0;
+  const { id } = await watching(1000, { timeZone: "America/New_York" });
+  await phoneOnly(id, {});
+  await storeHas(900);
+  await withAlertsOn(() =>
+    alertNamedPrices(NAMED, "us", now, fakeSend, fakeExpo),
+  );
+  // 7pm UTC is 2pm in New York in winter, 3pm in summer: until 8pm there
+  const hourThere = Number(
+    now.toLocaleString("en-US", {
+      timeZone: "America/New_York",
+      hour: "numeric",
+      hourCycle: "h23",
+    }),
+  );
+  expect(phoneSends[0]?.ttl).toBe((20 - hourThere) * 60 * 60);
+});
+
+// what was told apart from the drop and the day's markers (the batch, and
+// the first look at preorders): today's volume, if it was used up
+// a plain price drop on their To buy book (no price named that it meets):
+// the usual price is the median of what's been seen, $20, and now it's $10
+async function plainDropFor(id: number) {
+  // (other tests' prices for it aren't cleared between tests)
+  await prisma.priceSample.deleteMany({ where: { isbn13: NAMED } });
+  await prisma.priceSourceCheck.deleteMany({ where: { isbn13: NAMED } });
+  await prisma.book.upsert({
+    where: { isbn13: NAMED },
+    update: {},
+    create: { isbn13: NAMED, title: "Zzpush Other, Vol. 9" },
+  });
+  await prisma.toBuy.create({ data: { userId: id, isbn13: NAMED } });
+  for (const cents of [2000, 2000, 2000]) await storeHas(cents);
+  await storeHas(1000);
+}
+
+test("a mixed day's news on a phone with new volumes muted: the drop goes, the volume isn't used up", async () => {
+  phoneSends.length = 0;
+  const { id } = await reader();
+  await plainDropFor(id);
+  await phoneOnly(id, { mutedReleases: true });
+  const hourly = () =>
+    withAlertsOn(() =>
+      sendDueAlerts(now, 50, fakeSend, fakeExpo, async () => []),
+    );
+  expect(await hourly()).toMatchObject({ sent: 1 });
+  expect(phoneSends.map((s) => s.kind)).toEqual(["prices"]);
+  // told: the drop and today's batch, never today's volume
+  const told = (
+    await prisma.digestItem.findMany({ where: { userId: id } })
+  ).map((t) => t.item);
+  expect(told.some((item) => item.includes("drop:"))).toBe(true);
+  expect(
+    told.filter(
+      (item) =>
+        !item.includes("drop:") &&
+        !item.includes("batch:") &&
+        !item.includes("preorder:seen"),
+    ),
+  ).toEqual([]);
+  // the day's batch waits for 8pm their time (New York's, unknown zone)
+  const hourThere = Number(
+    now.toLocaleString("en-US", {
+      timeZone: "America/New_York",
+      hour: "numeric",
+      hourCycle: "h23",
+    }),
+  );
+  expect(phoneSends[0]?.ttl).toBe((20 - hourThere) * 60 * 60);
+});
+
+test("muted on the phone but shown in their browser: told, once", async () => {
+  phoneSends.length = 0;
+  const { agent, id } = await reader();
+  await plainDropFor(id);
+  await phoneOnly(id, { mutedReleases: true });
+  await on(agent);
+  await withAlertsOn(() =>
+    sendDueAlerts(now, 50, fakeSend, fakeExpo, async () => []),
+  );
+  // the browser had the whole batch: nothing is kept back for the phone
+  const told = (
+    await prisma.digestItem.findMany({ where: { userId: id } })
+  ).map((t) => t.item);
+  expect(
+    told.filter(
+      (item) =>
+        !item.includes("drop:") &&
+        !item.includes("batch:") &&
+        !item.includes("preorder:seen"),
+    ).length,
+  ).toBeGreaterThan(0);
+});
+
+test("an older app with new volumes muted gets no price alert: its prices come on that channel", async () => {
+  phoneSends.length = 0;
+  const { id } = await watching(1000);
+  await phoneOnly(id, { mutedReleases: true });
+  await prisma.pushSubscription.updateMany({ data: { priceChannel: false } });
+  await storeHas(900);
+  expect(
+    await withAlertsOn(() =>
+      alertNamedPrices(NAMED, "us", now, fakeSend, fakeExpo),
+    ),
+  ).toBe(0);
+  expect(phoneSends).toEqual([]);
+});
+
+test("the phone app says which kinds are muted in Android's settings", async () => {
+  const { agent, id } = await reader();
+  await agent
+    .post("/api/push/device")
+    .send({ token: PHONE, mutedReleases: true, mutedPrices: false });
+  expect(
+    await prisma.pushSubscription.findFirstOrThrow({ where: { userId: id } }),
+  ).toMatchObject({ mutedReleases: true, mutedPrices: false });
+  // unmuted: said on the next registration
+  await agent
+    .post("/api/push/device")
+    .send({ token: PHONE, mutedReleases: false, mutedPrices: true });
+  expect(
+    await prisma.pushSubscription.findFirstOrThrow({ where: { userId: id } }),
+  ).toMatchObject({ mutedReleases: false, mutedPrices: true });
+  // a yes or no as words isn't one: refused, not quietly read as no
+  const words = await agent
+    .post("/api/push/device")
+    .send({ token: PHONE, mutedPrices: "true" });
+  expect(words.status).toBe(400);
+});
+
+test("a named price that reached nobody is tried again at the next look", async () => {
+  await watching(1000);
+  await storeHas(900);
+  answer = () => 500;
+  expect(await named()).toBe(0);
+  answer = () => 201;
+  expect(await named()).toBe(1);
+});
+
+// eBay's usual price for the named book: $20.00, three weeks back
+async function usuallyTwenty() {
+  const old = new Date(now.getTime() - 20 * DAY);
+  await prisma.priceSample.createMany({
+    data: [0, 1, 2].map((i) => ({
+      isbn13: NAMED,
+      store: "eBay",
+      source: "ebay",
+      priceCents: 2000,
+      fetchedAt: new Date(old.getTime() + i * DAY),
+    })),
+  });
+}
+
+test("a drop told a month ago and told again is stamped now, not sent every day", async () => {
+  const { id } = await watching(5000);
+  await prisma.toBuy.updateMany({ data: { alertCents: null } });
+  // usually $20.00 there, $9.00 now: a plain drop
+  await usuallyTwenty();
+  await storeHas(900);
+  const monthAgo = new Date(now.getTime() - 40 * DAY);
+  await prisma.digestItem.create({
+    data: { userId: id, item: `push:drop:${NAMED}`, sentAt: monthAgo },
+  });
+  await withAlertsOn(() => sendDueAlerts(now, 50, fakeSend));
+  const row = await prisma.digestItem.findFirst({
+    where: { userId: id, item: `push:drop:${NAMED}` },
+  });
+  expect(row?.sentAt.getTime()).toBe(now.getTime());
+});
+
+test("a book whose named price is met is never a plain drop, even while that alert is on its way", async () => {
+  const { id } = await watching(1000);
+  // usually $20.00: a plain drop too, were it not named
+  await usuallyTwenty();
+  await storeHas(900);
+  // another server has claimed the named price and is still sending it
+  await prisma.digestItem.create({
+    data: { userId: id, item: `push:target:${NAMED}:1000`, sentAt: now },
+  });
+  await withAlertsOn(() => sendDueAlerts(now, 50, fakeSend));
+  expect(delivered.map((d) => d.payload).join(" ")).not.toContain("$9.00");
+});
+
+test("a named price that reached them also counts that book's plain drop as told", async () => {
+  const { id } = await watching(1000);
+  await storeHas(900);
+  expect(await named()).toBe(1);
+  const drop = await prisma.digestItem.findFirst({
+    where: { userId: id, item: `push:drop:${NAMED}` },
+  });
+  expect(drop?.sentAt.getTime()).toBe(now.getTime());
 });

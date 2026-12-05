@@ -109,6 +109,7 @@ export async function sendDueDigests(
       recoveryEmail: true,
       emailCode: true,
       prefs: true,
+      digestSentAt: true,
     },
   });
   let sent = 0;
@@ -126,6 +127,8 @@ export async function sendDueDigests(
     const month = `${day.slice(0, 7)}-01`;
     // a place taken in the share, not yet spent on a mail that went
     let unspent = false;
+    // their week marked as sent before the mail goes, put back if it fails
+    let marked = false;
     try {
       const digest = await digestFor(user, now);
       if (isEmpty(digest)) {
@@ -137,6 +140,19 @@ export async function sendDueDigests(
       // or next weekend first in line)
       if (!(await claimApiCall(share, config.DIGEST_PER_DAY, month))) break;
       unspent = true;
+      // Marked sent first: a mail that went is never sent again (Sunday's
+      // catch-up) because a later write failed. Only if no other server
+      // marked it in the meantime
+      const { count: mine } = await prisma.user.updateMany({
+        where: { id: user.id, digestSentAt: user.digestSentAt },
+        data: { digestSentAt: now },
+      });
+      if (!mine) {
+        await releaseApiCall(share, month);
+        unspent = false;
+        continue;
+      }
+      marked = true;
       if (sent > 0) await pause(PAUSE_MS);
       await send(
         user.recoveryEmail!,
@@ -151,27 +167,37 @@ export async function sendDueDigests(
         ),
       );
       unspent = false;
-      // told: none of it is mailed again, and their week starts over
-      await prisma.$transaction([
-        prisma.digestItem.deleteMany({
-          where: { userId: user.id, item: { in: keysOf(digest) } },
-        }),
-        prisma.digestItem.createMany({
-          data: keysOf(digest).map((item) => ({
-            userId: user.id,
-            item,
-            sentAt: now,
-          })),
-        }),
-        prisma.user.update({
-          where: { id: user.id },
-          data: { digestSentAt: now },
-        }),
-      ]);
+      marked = false;
       sent++;
+      // told: none of it is mailed again (a failure here is only logged: the
+      // mail went, and their week is already marked)
+      await prisma
+        .$transaction([
+          prisma.digestItem.deleteMany({
+            where: { userId: user.id, item: { in: keysOf(digest) } },
+          }),
+          prisma.digestItem.createMany({
+            data: keysOf(digest).map((item) => ({
+              userId: user.id,
+              item,
+              sentAt: now,
+            })),
+          }),
+        ])
+        .catch((e) =>
+          console.error(`weekly email for user ${user.id}: not noted:`, e),
+        );
     } catch (e) {
-      // a mail that didn't go gives its place back
+      // a mail that didn't go gives its place back, and their week is as it was
       if (unspent) await releaseApiCall(share, month).catch(() => {});
+      // (only if it's still this run's mark: never another server's)
+      if (marked)
+        await prisma.user
+          .updateMany({
+            where: { id: user.id, digestSentAt: now },
+            data: { digestSentAt: user.digestSentAt },
+          })
+          .catch(() => {});
       looked.mark(key, now.getTime());
       failed++;
       console.error(`weekly email for user ${user.id} failed:`, e);

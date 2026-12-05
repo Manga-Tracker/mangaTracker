@@ -6,8 +6,6 @@
 import type { Alert } from "./pushRules.js";
 
 const EXPO_SEND = "https://exp.host/--/api/v2/push/send";
-// an alert the phone hasn't picked up in a day isn't news any more
-const KEEP_FOR_SECONDS = 24 * 60 * 60;
 
 // "ExponentPushToken[xxxxxxxxxxxxxxxxxxxxxx]", as the app gets it from Expo
 export const isExpoToken = (token: string) =>
@@ -16,12 +14,19 @@ export const isExpoToken = (token: string) =>
 // "gone": the app was removed or its alerts switched off, so the token is
 // no good and goes. Anything else that isn't "sent" throws
 // `priceChannel`: the phone's app has the "Price drops" channel; older
-// builds get every alert on "releases"
+// builds get every alert on "releases". `keepForSeconds`: how long Expo
+// holds it for a phone that's off (until 8pm their time: pushSender.ts)
 export type ExpoSend = (
   token: string,
   alert: Alert,
-  priceChannel?: boolean,
+  priceChannel: boolean,
+  keepForSeconds: number,
 ) => Promise<"sent" | "gone">;
+
+// the Android channel an alert goes on: "prices" only on a phone whose app
+// made that channel, or an older build would drop it
+export const channelFor = (alert: Alert, priceChannel?: boolean) =>
+  priceChannel && alert.kind === "prices" ? "prices" : "releases";
 
 type Ticket = {
   status?: string;
@@ -79,7 +84,12 @@ export const expoTokensGone: ExpoGone = async (now = new Date()) => {
   return [...new Set(gone)];
 };
 
-export const sendToExpo: ExpoSend = async (token, alert, priceChannel) => {
+export const sendToExpo: ExpoSend = async (
+  token,
+  alert,
+  priceChannel,
+  keepForSeconds,
+) => {
   const res = await fetch(EXPO_SEND, {
     method: "POST",
     headers: { "Content-Type": "application/json", Accept: "application/json" },
@@ -91,9 +101,8 @@ export const sendToExpo: ExpoSend = async (token, alert, priceChannel) => {
       data: { url: alert.url },
       // the app's Android channels (its lib/phoneAlerts.ts): each can be
       // muted in the phone's own settings
-      channelId:
-        priceChannel && alert.kind === "prices" ? "prices" : "releases",
-      ttl: KEEP_FOR_SECONDS,
+      channelId: channelFor(alert, priceChannel),
+      ttl: keepForSeconds,
       priority: "normal",
     }),
     signal: AbortSignal.timeout(10_000),

@@ -211,11 +211,14 @@ export type CheapestCopy = {
   affiliate?: boolean;
 };
 // `fromStore`: only copies at stores it says yes to (a buy button names a
-// store readers know); every store when it's left out
+// store readers know); every store when it's left out. `checkedSince`: only
+// copies asked about since then (an alert tells only a price asked lately,
+// so an older, cheaper copy mustn't hide a fresh one)
 export async function getCheapestCopies(
   isbns: string[],
   fromStore: (store: string) => boolean = () => true,
   country: Country = "us",
+  checkedSince: Date | null = null,
 ): Promise<
   Map<string, { new: CheapestCopy | null; used: CheapestCopy | null }>
 > {
@@ -258,7 +261,8 @@ export async function getCheapestCopies(
         o.format === "print" &&
         fromStore(o.store) &&
         // too old to show (priceAge.ts)
-        stillShown(o.fetchedAt),
+        stillShown(o.fetchedAt) &&
+        (!checkedSince || new Date(o.fetchedAt) >= checkedSince),
     );
     out.set(isbn, {
       new: cheapest(copies.filter((o) => o.condition === "new")),

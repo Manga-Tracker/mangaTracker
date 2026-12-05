@@ -11,6 +11,7 @@ import type { Prefs } from "../models/userQueries.js";
 import { placeFor } from "../util/releases/releaseStatus.js";
 import { shopName } from "../prices/volumeNames.js";
 import {
+  alertFreshSince,
   arrivedBooks,
   targetHits,
   type PushNews,
@@ -69,13 +70,17 @@ async function publishedOf(isbn13: string, today: string) {
 }
 
 // their To buy list, each volume with its cheapest copies on file and the
-// price they named. `withDays`: with each one's release day too, which only
-// the phone alerts need (a volume they were waiting on, out now)
+// price they named. `forAlerts`: the phone alerts' list, with each one's
+// release day (a volume they were waiting on, out now), and only copies
+// asked about lately (an alert tells only a fresh price: an older, cheaper
+// copy mustn't hide one)
 async function toBuyBooksOf(
   userId: number,
   country: "us" | "ca",
-  withDays: string | null,
+  forAlerts: { today: string; now: Date } | null,
 ): Promise<ToBuyBook[]> {
+  const withDays = forAlerts?.today ?? null;
+  const checkedSince = forAlerts ? alertFreshSince(forAlerts.now) : null;
   const rows = await prisma.toBuy.findMany({
     where: { userId },
     select: { isbn13: true, addedAt: true, alertCents: true },
@@ -87,7 +92,7 @@ async function toBuyBooksOf(
       where: { isbn13: { in: isbns } },
       select: { isbn13: true, title: true },
     }),
-    getCheapestCopies(isbns, undefined, country),
+    getCheapestCopies(isbns, undefined, country, checkedSince),
   ]);
   const titleOf = new Map(books.map((b) => [b.isbn13.trim(), b.title]));
   const copyOf = (
@@ -160,7 +165,7 @@ export async function newsFor(
   const wantsReleases = prefs.releaseChecks !== "off";
   const [shelf, toBuy, told] = await Promise.all([
     wantsReleases ? shelfOf(user.id, prefs.trackBy) : [],
-    toBuyBooksOf(user.id, country, forAlerts ? today : null),
+    toBuyBooksOf(user.id, country, forAlerts ? { today, now } : null),
     prisma.digestItem.findMany({
       where: { userId: user.id },
       select: { item: true, sentAt: true },

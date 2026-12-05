@@ -62,6 +62,24 @@ test("a bounce for good or a complaint stops it; a passing bounce doesn't", () =
       data: { to, bounce: { type: "Transient" } },
     }),
   ).toEqual([]);
+  // Resend couldn't tell: a working address isn't cut off on a guess
+  expect(
+    addressesToStop({
+      type: "email.bounced",
+      data: { to, bounce: { type: "Undetermined" } },
+    }),
+  ).toEqual([]);
+  // a bounce that says nothing of its kind: taken as for good
+  expect(addressesToStop({ type: "email.bounced", data: { to } })).toEqual([
+    "reader@example.com",
+  ]);
+  // nor one whose kind isn't words: read as no kind, never a crash
+  expect(
+    addressesToStop({
+      type: "email.bounced",
+      data: { to, bounce: { type: 5 as unknown as string } },
+    }),
+  ).toEqual(["reader@example.com"]);
   expect(addressesToStop({ type: "email.delivered", data: { to } })).toEqual(
     [],
   );

@@ -95,11 +95,15 @@ pushRouter.post(
   requireSignIn,
   rateLimit({ max: 30, windowMs: 60 * 60_000 }),
   ...phone,
-  body("replaceChrome").optional().isBoolean(),
+  body("replaceChrome").optional().isBoolean({ strict: true }),
   // the app has a "Price drops" channel of its own (builds since 2026-12)
-  body("priceChannel").optional().isBoolean(),
+  body("priceChannel").optional().isBoolean({ strict: true }),
   // the phone's time zone, for when alerts may reach them (readerTime.ts)
   body("timeZone").optional().isString(),
+  // the kinds muted in Android's settings on this phone (its channels): sent
+  // elsewhere, or kept for when they're unmuted (pushSender.ts)
+  body("mutedReleases").optional().isBoolean({ strict: true }),
+  body("mutedPrices").optional().isBoolean({ strict: true }),
   rejectInvalid,
   async (req: Request, res: Response) => {
     const { token } = matchedData(req) as { token: string };
@@ -108,6 +112,8 @@ pushRouter.post(
       p256dh: "",
       auth: "",
       priceChannel: req.body.priceChannel === true,
+      mutedReleases: req.body.mutedReleases === true,
+      mutedPrices: req.body.mutedPrices === true,
     };
     if (isTimeZone(req.body.timeZone))
       await userQueries.updatePrefs(req.session.userId!, {
@@ -135,17 +141,18 @@ pushRouter.post(
   },
 );
 
-// this phone, off (the switch, or signing out): only ever their own
+// this phone, off (the switch, or signing out). Whoever's it was, and signed
+// in or not: the token is the phone's own secret, so only the phone holding
+// it asks. A session that lapsed, or the next person signing in on the
+// phone, can't otherwise stop the last account's alerts reaching it
 pushRouter.post(
   "/device/forget",
-  requireSignIn,
+  rateLimit({ max: 30, windowMs: 60 * 60_000 }),
   ...phone,
   rejectInvalid,
   async (req: Request, res: Response) => {
     const { token } = matchedData(req) as { token: string };
-    await prisma.pushSubscription.deleteMany({
-      where: { endpoint: token, userId: req.session.userId! },
-    });
+    await prisma.pushSubscription.deleteMany({ where: { endpoint: token } });
     res.sendStatus(204);
   },
 );

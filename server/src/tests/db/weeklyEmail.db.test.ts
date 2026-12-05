@@ -404,19 +404,134 @@ test("Resend's signed bounce notice stops the weekly email to that address", asy
   }
 });
 
+// confirmed readers with news, as many as named
+async function confirmedReaders(names: string[]) {
+  const ids: number[] = [];
+  for (const name of names) {
+    const id = (await userQueries.addUser(name, "a long password"))!;
+    await userQueries.updateAccount(id, {
+      recoveryEmail: `${name}@example.com`,
+    });
+    await userQueries.setWeeklyEmail(id, true);
+    await prisma.user.update({ where: { id }, data: { emailConfirmed: true } });
+    await prisma.manga.create({
+      data: { userId: id, name: SERIES, volumesOwned: 2 },
+    });
+    ids.push(id);
+  }
+  return ids;
+}
+const dailyShareUsed = async () =>
+  (
+    await prisma.apiUsage.findFirst({
+      where: { provider: { startsWith: "weekly-email:" } },
+    })
+  )?.calls ?? 0;
+
 test("never more in a day than Resend's free plan leaves room for", async () => {
   const saved = config.DIGEST_PER_DAY;
-  Object.assign(config, { DIGEST_PER_DAY: 0 });
+  Object.assign(config, { DIGEST_PER_DAY: 2 });
   try {
-    const { agent } = await signedIn();
-    await switchOn(agent);
-    await request(app).post(`/api/email/confirm/${codeIn("confirm")}`);
-    sent.length = 0;
-    expect(await sendDueDigests(now)).toMatchObject({ sent: 0 });
-    expect(sent).toEqual([]);
-    Object.assign(config, { DIGEST_PER_DAY: 1 });
-    expect(await sendDueDigests(now)).toMatchObject({ sent: 1 });
+    await confirmedReaders(["first", "second", "third"]);
+    // three due, two places today, each run and later runs alike
+    expect(await sendDueDigests(now, 10)).toMatchObject({ due: 3, sent: 2 });
+    forgetLooked();
+    expect(await sendDueDigests(now, 10)).toMatchObject({ sent: 0 });
+    expect(sent).toHaveLength(2);
+    expect(await dailyShareUsed()).toBe(2);
+    // the next day (Sunday's catch-up) has places of its own
+    forgetLooked();
+    expect(
+      await sendDueDigests(new Date(now.getTime() + DAY), 10),
+    ).toMatchObject({ sent: 1 });
   } finally {
     Object.assign(config, { DIGEST_PER_DAY: saved });
   }
+});
+
+test("a mail that fails gives its place back, and is tried again", async () => {
+  const [id] = await confirmedReaders(["first"]);
+  const realSend = (transporter as { sendMail: unknown }).sendMail;
+  (transporter as { sendMail: unknown }).sendMail = async () => {
+    throw new Error("Resend is down");
+  };
+  try {
+    expect(await sendDueDigests(now, 10)).toMatchObject({ sent: 0, failed: 1 });
+  } finally {
+    (transporter as { sendMail: unknown }).sendMail = realSend;
+  }
+  expect(await dailyShareUsed()).toBe(0);
+  // their week isn't marked sent: the next look (Sunday) mails it
+  expect(
+    (await prisma.user.findUniqueOrThrow({ where: { id } })).digestSentAt,
+  ).toBeNull();
+  forgetLooked();
+  expect(await sendDueDigests(now, 10)).toMatchObject({ sent: 1 });
+});
+
+test("a failed mail undoes only its own mark: never another server's", async () => {
+  const [id] = await confirmedReaders(["first"]);
+  // while this mail fails, another server sends theirs and marks them
+  const theirs = new Date(now.getTime() + 1000);
+  const realSend = (transporter as { sendMail: unknown }).sendMail;
+  (transporter as { sendMail: unknown }).sendMail = async () => {
+    await prisma.user.update({
+      where: { id },
+      data: { digestSentAt: theirs },
+    });
+    throw new Error("Resend is down");
+  };
+  try {
+    expect(await sendDueDigests(now, 10)).toMatchObject({ failed: 1 });
+  } finally {
+    (transporter as { sendMail: unknown }).sendMail = realSend;
+  }
+  expect(
+    (await prisma.user.findUniqueOrThrow({ where: { id } })).digestSentAt,
+  ).toEqual(theirs);
+});
+
+test("a mail that went is never sent again, even if noting it fails", async () => {
+  await confirmedReaders(["first"]);
+  const realNote = prisma.$transaction;
+  (prisma as { $transaction: unknown }).$transaction = async () => {
+    throw new Error("the database hiccuped");
+  };
+  try {
+    expect(await sendDueDigests(now, 10)).toMatchObject({ sent: 1, failed: 0 });
+  } finally {
+    (prisma as { $transaction: unknown }).$transaction = realNote;
+  }
+  // Sunday's catch-up: their week is already marked, nothing goes twice
+  forgetLooked();
+  expect(await sendDueDigests(new Date(now.getTime() + DAY), 10)).toMatchObject(
+    { due: 0 },
+  );
+  expect(sent).toHaveLength(1);
+});
+
+test("another server marking the same reader first: this one sends nothing", async () => {
+  const [id] = await confirmedReaders(["first"]);
+  // between this run's read and its mark, another server marks them
+  const realMark = prisma.user.updateMany;
+  let first = true;
+  (prisma.user as { updateMany: unknown }).updateMany = async (
+    ...args: Parameters<typeof realMark>
+  ) => {
+    if (first) {
+      first = false;
+      await prisma.user.update({
+        where: { id },
+        data: { digestSentAt: new Date(now.getTime() - 1000) },
+      });
+    }
+    return realMark(...args);
+  };
+  try {
+    expect(await sendDueDigests(now, 10)).toMatchObject({ sent: 0 });
+  } finally {
+    (prisma.user as { updateMany: unknown }).updateMany = realMark;
+  }
+  expect(sent).toEqual([]);
+  expect(await dailyShareUsed()).toBe(0);
 });

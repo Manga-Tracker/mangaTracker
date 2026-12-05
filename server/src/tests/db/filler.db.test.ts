@@ -4,18 +4,27 @@
 // called: fetch is replaced.
 import config from "../../config/config.js";
 import {
+  fillCanadaLabel,
   fillLabel,
+  watchedLabel,
   fillOne,
+  fillCanadaOne,
   fillQueue,
   popularQueue,
   resetFiller,
   staleQueue,
 } from "../../collector/filler.js";
 import { finalKey } from "../../prices/seriesCache.js";
+import { watchedVolumes } from "../../collector/fillShared.js";
 import { forgetKnownVolumes } from "../../prices/service.js";
 import priceQueries from "../../models/priceQueries.js";
 import userQueries from "../../models/userQueries.js";
-import { budgetLabel, resetEbaySync } from "../../prices/providers/ebay.js";
+import {
+  budgetLabel,
+  ebayDay,
+  resetEbaySync,
+} from "../../prices/providers/ebay.js";
+import { monthOf } from "../../models/apiAllowance.js";
 import { editionsKey, volumesKey } from "../../prices/volumesKey.js";
 import { closeDb, emptyDb, prisma } from "./testDb.js";
 
@@ -84,9 +93,12 @@ const clean = async () => {
       },
     },
   });
-  await prisma.book.deleteMany({
-    where: { isbn13: { in: [1, 2, 3, 4, 5, 6, 7, 9].map(ISBN) } },
-  });
+  const isbns = { isbn13: { in: [1, 2, 3, 4, 5, 6, 7, 9].map(ISBN) } };
+  // Canada's looks and prices aren't tied to the book: gone by hand
+  await prisma.caPriceSample.deleteMany({ where: isbns });
+  await prisma.caPriceSourceCheck.deleteMany({ where: isbns });
+  await prisma.caPriceCheck.deleteMany({ where: isbns });
+  await prisma.book.deleteMany({ where: isbns });
 };
 
 beforeEach(async () => {
@@ -203,6 +215,307 @@ test("the daily share stops it", async () => {
   const [row] = await prisma.$queryRaw<{ calls: number }[]>`
     SELECT calls FROM api_usage WHERE provider = ${fillLabel()}`;
   expect(row?.calls).toBe(1);
+});
+
+test("a book with a named price goes first, up to half the day's share", async () => {
+  // half of 4 a day: two looks at watched books, then the queue as usual
+  config.PRICE_FILL_DAILY = 4;
+  const watcher = await userQueries.addUser("watcher", "a good password");
+  await prisma.pushSubscription.create({
+    data: {
+      userId: watcher!,
+      endpoint: "ExponentPushToken[filler-test]",
+      p256dh: "",
+      auth: "",
+    },
+  });
+  await prisma.toBuy.create({
+    data: { userId: watcher!, isbn13: ISBN(3), alertCents: 500 },
+  });
+  const start = Date.now();
+  const later = (hours: number) => start + hours * 60 * 60_000;
+  // its stores' last look, made 7 hours old: due again on its shorter wait
+  const ageItsCheck = () =>
+    prisma.priceSourceCheck.updateMany({
+      where: { isbn13: ISBN(3) },
+      data: { checkedAt: new Date(Date.now() - 7 * 60 * 60_000) },
+    });
+  const watchedLooks = async () =>
+    (
+      await prisma.apiUsage.findFirst({
+        where: { provider: watchedLabel("us") },
+      })
+    )?.calls ?? 0;
+  // watched first, though vol 2 is owned and would lead the queue
+  expect(await fillOne(start)).toEqual({ isbn13: ISBN(3) });
+  expect(await watchedLooks()).toBe(1);
+  // looked at again once its 6 hours are up
+  await ageItsCheck();
+  expect(await fillOne(later(7))).toEqual({ isbn13: ISBN(3) });
+  expect(await watchedLooks()).toBe(2);
+  // watched books have had their half of the day (2 of 4): the queue goes
+  // on, the watched book waits
+  await ageItsCheck();
+  expect(await fillOne(later(14))).toEqual({ isbn13: ISBN(2) });
+  expect(await watchedLooks()).toBe(2);
+});
+
+test("watched: only books whose reader would see the alert", async () => {
+  // a reader with a price named on book n, their prefs, and their device
+  const reader = async (
+    n: number,
+    prefs: object,
+    device: {
+      priceChannel?: boolean;
+      mutedReleases?: boolean;
+      mutedPrices?: boolean;
+    } | null,
+  ) => {
+    const id = (await userQueries.addUser(`watcher${n}`, "a good password"))!;
+    await prisma.user.update({ where: { id }, data: { prefs } });
+    if (device)
+      await prisma.pushSubscription.create({
+        data: {
+          userId: id,
+          endpoint: `ExponentPushToken[watched-${n}]`,
+          p256dh: "",
+          auth: "",
+          ...device,
+        },
+      });
+    await prisma.toBuy.create({
+      data: { userId: id, isbn13: ISBN(n), alertCents: 500 },
+    });
+  };
+  await reader(1, {}, { priceChannel: true });
+  await reader(2, { alertPrices: "off" }, { priceChannel: true });
+  await reader(3, {}, null);
+  await reader(4, { country: "ca" }, { priceChannel: true });
+  await reader(5, {}, { priceChannel: true, mutedPrices: true });
+  // an older build shows prices on its releases channel
+  await reader(6, {}, { mutedReleases: true });
+  await reader(7, {}, { mutedPrices: true });
+  expect((await watchedVolumes("us")).sort()).toEqual([ISBN(1), ISBN(7)]);
+  expect(await watchedVolumes("ca")).toEqual([ISBN(4)]);
+});
+
+test("a share of one a day: a book with a named price still has its look", async () => {
+  config.PRICE_FILL_DAILY = 1;
+  const watcher = await userQueries.addUser("watcher", "a good password");
+  await prisma.pushSubscription.create({
+    data: {
+      userId: watcher!,
+      endpoint: "ExponentPushToken[filler-test]",
+      p256dh: "",
+      auth: "",
+    },
+  });
+  await prisma.toBuy.create({
+    data: { userId: watcher!, isbn13: ISBN(3), alertCents: 500 },
+  });
+  expect(await fillOne()).toEqual({ isbn13: ISBN(3) });
+  // looked at as a watched book, not as the next in the queue
+  expect(
+    (
+      await prisma.apiUsage.findFirst({
+        where: { provider: watchedLabel("us") },
+      })
+    )?.calls,
+  ).toBe(1);
+});
+
+// a reader with a phone and a named price on vol. 3 (Canada: `ca`)
+async function watchingVol3(ca = false) {
+  const watcher = await userQueries.addUser("watcher", "a good password");
+  if (ca)
+    await prisma.user.update({
+      where: { id: watcher! },
+      data: { prefs: { country: "ca" } },
+    });
+  await prisma.pushSubscription.create({
+    data: {
+      userId: watcher!,
+      endpoint: `ExponentPushToken[filler-give-back${ca ? "-ca" : ""}]`,
+      p256dh: "",
+      auth: "",
+    },
+  });
+  await prisma.toBuy.create({
+    data: { userId: watcher!, isbn13: ISBN(3), alertCents: 500 },
+  });
+}
+const watchedSpent = async (country: "us" | "ca") =>
+  (
+    await prisma.apiUsage.findFirst({
+      where: { provider: watchedLabel(country) },
+    })
+  )?.calls ?? 0;
+
+// the day's share of looks all used, by the ordinary queue (`label`):
+// the watched part is still free
+async function dayUsedUp(label: string) {
+  const day = ebayDay();
+  await prisma.apiUsage.create({
+    data: { provider: label, month: new Date(monthOf(day)), calls: 1000 },
+  });
+}
+
+test("the day's share used up: a watched book's own part is given back, unspent", async () => {
+  config.PRICE_FILL_DAILY = 4;
+  await watchingVol3();
+  await dayUsedUp(fillLabel());
+  expect(await fillOne()).toBe("done");
+  expect(await watchedSpent("us")).toBe(0);
+});
+
+test("in Canada too, a watched book's part is given back when the day is used up", async () => {
+  const savedCa = {
+    CANADA_PRICES: config.CANADA_PRICES,
+    CANADA_FILL_DAILY: config.CANADA_FILL_DAILY,
+  };
+  Object.assign(config, { CANADA_PRICES: "on", CANADA_FILL_DAILY: 4 });
+  try {
+    await watchingVol3(true);
+    await dayUsedUp(fillCanadaLabel());
+    expect(await fillCanadaOne()).toBe("done");
+    expect(await watchedSpent("ca")).toBe(0);
+  } finally {
+    Object.assign(config, savedCa);
+  }
+});
+
+test("in Canada too: a named price first, up to half the day's share", async () => {
+  const savedCa = {
+    CANADA_PRICES: config.CANADA_PRICES,
+    CANADA_FILL_DAILY: config.CANADA_FILL_DAILY,
+  };
+  Object.assign(config, { CANADA_PRICES: "on", CANADA_FILL_DAILY: 4 });
+  try {
+    const watcher = await userQueries.addUser("watcher", "a good password");
+    await prisma.user.update({
+      where: { id: watcher! },
+      data: { prefs: { country: "ca" } },
+    });
+    await prisma.pushSubscription.create({
+      data: {
+        userId: watcher!,
+        endpoint: "ExponentPushToken[filler-test-ca]",
+        p256dh: "",
+        auth: "",
+      },
+    });
+    await prisma.toBuy.create({
+      data: { userId: watcher!, isbn13: ISBN(3), alertCents: 500 },
+    });
+    const start = Date.now();
+    const later = (hours: number) => start + hours * 60 * 60_000;
+    // (Canada's looks are kept apart from the US ones)
+    const ageItsCheck = () =>
+      prisma.caPriceSourceCheck.updateMany({
+        where: { isbn13: ISBN(3) },
+        data: { checkedAt: new Date(Date.now() - 7 * 60 * 60_000) },
+      });
+    const watchedLooks = async () =>
+      (
+        await prisma.apiUsage.findFirst({
+          where: { provider: watchedLabel("ca") },
+        })
+      )?.calls ?? 0;
+    expect(await fillCanadaOne(start)).toEqual({ isbn13: ISBN(3) });
+    expect(await watchedLooks()).toBe(1);
+    // not due yet (its look was just now): nothing spent on it
+    expect(await fillCanadaOne(later(7))).toEqual({ isbn13: ISBN(3) });
+    expect(await watchedLooks()).toBe(1);
+    await ageItsCheck();
+    expect(await fillCanadaOne(later(14))).toEqual({ isbn13: ISBN(3) });
+    expect(await watchedLooks()).toBe(2);
+    // its half used: the queue goes on
+    await ageItsCheck();
+    expect(await fillCanadaOne(later(21))).toEqual({ isbn13: ISBN(2) });
+    expect(await watchedLooks()).toBe(2);
+  } finally {
+    Object.assign(config, savedCa);
+  }
+});
+
+// A background look that finds a price someone named: the alert goes from
+// the look itself (prices/volumeService.ts, canada/canadaPrices.ts), not
+// only when something else asks. The reader's phone is fake (Expo's
+// address), eBay's copy ships free, and it's midday where the reader is
+async function alertFromALook(country: "us" | "ca") {
+  const ebay = globalThis.fetch;
+  const phone: { title: string }[] = [];
+  globalThis.fetch = (async (url: string | URL, init?: RequestInit) => {
+    const u = String(url);
+    if (u.startsWith("https://exp.host/")) {
+      if (u.includes("/push/send"))
+        phone.push(JSON.parse(String(init?.body)) as { title: string });
+      return new Response(JSON.stringify({ data: { status: "ok", id: "t" } }));
+    }
+    const res = await ebay(url, init);
+    if (!u.includes("item_summary")) return res;
+    const body = (await res.json()) as {
+      itemSummaries: { price: { currency: string } }[];
+    };
+    for (const item of body.itemSummaries) {
+      item.price.currency = country === "ca" ? "CAD" : "USD";
+      Object.assign(item, {
+        shippingOptions: [
+          { shippingCost: { value: "0.00", currency: item.price.currency } },
+        ],
+      });
+    }
+    return new Response(JSON.stringify(body));
+  }) as typeof fetch;
+  // the zone where it's noon now (Etc/GMT-5 is five hours ahead of UTC)
+  const ahead = 12 - new Date().getUTCHours();
+  const timeZone =
+    ahead === 0 ? "UTC" : `Etc/GMT${ahead > 0 ? "-" : "+"}${Math.abs(ahead)}`;
+  const watcher = (await userQueries.addUser("watcher", "a good password"))!;
+  await prisma.user.update({
+    where: { id: watcher },
+    data: { prefs: { country, timeZone } },
+  });
+  await prisma.pushSubscription.create({
+    data: {
+      userId: watcher,
+      endpoint: "ExponentPushToken[filler-alert]",
+      p256dh: "",
+      auth: "",
+      priceChannel: true,
+    },
+  });
+  await prisma.toBuy.create({
+    data: { userId: watcher, isbn13: ISBN(3), alertCents: 1000 },
+  });
+  const savedPush = config.PUSH_ALERTS;
+  Object.assign(config, { PUSH_ALERTS: "on" });
+  try {
+    expect(await (country === "ca" ? fillCanadaOne() : fillOne())).toEqual({
+      isbn13: ISBN(3),
+    });
+    // (the look doesn't wait on alerts: they follow it)
+    for (let i = 0; i < 50 && !phone.length; i++)
+      await new Promise((done) => setTimeout(done, 100));
+    return phone.map((p) => p.title);
+  } finally {
+    Object.assign(config, { PUSH_ALERTS: savedPush });
+    globalThis.fetch = ebay;
+  }
+}
+
+test("a background look that finds a named price alerts the reader", async () => {
+  expect(await alertFromALook("us")).toEqual([`${SERIES}, Vol. 3: $6.00`]);
+});
+
+test("in Canada too, a look that finds a named price alerts the reader", async () => {
+  const savedCa = config.CANADA_PRICES;
+  Object.assign(config, { CANADA_PRICES: "on" });
+  try {
+    expect(await alertFromALook("ca")).toEqual([`${SERIES}, Vol. 3: CA$6.00`]);
+  } finally {
+    Object.assign(config, { CANADA_PRICES: savedCa });
+  }
 });
 
 test("with eBay's calls used up for today, it waits", async () => {

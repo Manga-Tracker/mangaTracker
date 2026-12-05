@@ -28,8 +28,11 @@ const signedUp = async (username = "reader") => {
 
 test("signing up signs you in", async () => {
   const agent = await signedUp();
-  expect((await agent.get("/api/auth/me")).status).toBe(200);
+  const me = await agent.get("/api/auth/me");
+  expect(me.status).toBe(200);
   const user = await prisma.user.findUnique({ where: { username: "reader" } });
+  // and says as whom (the phone app keeps its alerts per account)
+  expect(me.body).toEqual({ id: user?.id });
   // the password is stored hashed, never as typed
   expect(user?.password).not.toContain(PASSWORD);
 });

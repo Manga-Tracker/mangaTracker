@@ -23,6 +23,7 @@ import {
 } from "./expoPush.js";
 import {
   alertedToday,
+  alertFreshSince,
   alertsFrom,
   batchKey,
   batchOf,
@@ -39,12 +40,10 @@ import {
 import { DROP_AGAIN_DAYS } from "../digest/digestRules.js";
 import { getCheapestCopies } from "../models/priceHistory.js";
 import { shopName } from "../prices/volumeNames.js";
-import { isAwake, readerClock } from "./readerTime.js";
+import { isAwake, readerClock, secondsUntilEvening } from "./readerTime.js";
 
 const HOUR_MS = 60 * 60_000;
 const DAY_MS = 24 * HOUR_MS;
-// an alert the phone hasn't picked up in a day isn't news any more
-const KEEP_FOR_SECONDS = 24 * 60 * 60;
 
 // The key pair, given to the push library: false when there's none, or
 // it's wrong (the library checks it; a wrong one is said once in the log,
@@ -89,21 +88,47 @@ type Device = {
   p256dh: string;
   auth: string;
   priceChannel: boolean;
+  mutedReleases: boolean;
+  mutedPrices: boolean;
 };
 type Senders = { send: Send; sendExpo: ExpoSend };
 
-// One alert to every device of theirs. Whether any took it, and how many
-// devices turned out to be gone (forgotten, and taken out of `devices`)
+// whether this device shows alerts of this kind: a kind muted in Android's
+// settings on a phone isn't sent there (an older build, with no "prices"
+// channel, shows prices on "releases"). Known as of the phone's last
+// registration (the app tells the server each time it comes to the
+// front): a kind muted from the notification shade with the app never
+// opened since can still be sent one alert, counted as told
+export const deviceShows = (
+  device: Pick<Device, "priceChannel" | "mutedReleases" | "mutedPrices">,
+  kind: Alert["kind"],
+) =>
+  kind === "prices" && device.priceChannel
+    ? !device.mutedPrices
+    : !device.mutedReleases;
+
+// What each device is sent: the alert, or (for the day's batch) the alerts
+// it shows made into one. Null: nothing for it
+type ForDevice = (device: Device) => Alert | null;
+
+// To every device of theirs, what's for it. The alerts that reached at least
+// one device, and how many devices turned out to be gone (forgotten, and
+// taken out of `devices`). Kept by a phone that's off until 8pm their time
 async function deliver(
   userId: number,
   devices: Device[],
-  alert: Alert,
+  forDevice: ForDevice,
   { send, sendExpo }: Senders,
+  keepForSeconds: number,
 ) {
-  let reached = false;
+  // the items that reached a device that shows them
+  const reachedKeys = new Set<string>();
+  const took = (alert: Alert) => alert.keys.forEach((k) => reachedKeys.add(k));
   let gone = 0;
   let failed = 0;
   for (const device of [...devices]) {
+    const alert = forDevice(device);
+    if (!alert) continue;
     // gone: the address is no good, and the device is forgotten
     const forget = async () => {
       await prisma.pushSubscription
@@ -118,9 +143,10 @@ async function deliver(
           device.endpoint,
           alert,
           device.priceChannel,
+          keepForSeconds,
         );
         if (answer === "gone") await forget();
-        else reached = true;
+        else took(alert);
         continue;
       }
       await send(
@@ -129,9 +155,9 @@ async function deliver(
           keys: { p256dh: device.p256dh, auth: device.auth },
         },
         payloadOf(alert),
-        { TTL: KEEP_FOR_SECONDS, urgency: "normal", timeout: 10_000 },
+        { TTL: keepForSeconds, urgency: "normal", timeout: 10_000 },
       );
-      reached = true;
+      took(alert);
     } catch (e) {
       const status = (e as { statusCode?: number }).statusCode;
       // the device switched alerts off, or the app was removed: its
@@ -143,34 +169,45 @@ async function deliver(
       }
     }
   }
-  return { reached, gone, failed };
+  return {
+    reached: reachedKeys.size > 0,
+    keys: [...reachedKeys],
+    gone,
+    failed,
+  };
 }
 
-// Takes an alert's items as told, before it's sent, so two servers (or the
-// hourly run and a price check) never send the same one. A price is told
-// again after a month, as the email's. False when it was told already
-async function claim(userId: number, keys: string[], now: Date) {
+// Takes one item as told, before it's sent, so two servers (or the hourly
+// run and a price check) never send the same thing: an alert's first key,
+// or the day's batch. A price is told again after a month, as the email's.
+// False when it was told already. (A server stopped between the claim and
+// the send, a redeploy mid-send, leaves the claim: that price waits for the
+// next month, the day's batch for tomorrow. Rare, and never sent twice)
+async function claim(userId: number, item: string, now: Date) {
   const againAfter = new Date(now.getTime() - DROP_AGAIN_DAYS * DAY_MS);
-  const [first, ...rest] = keys;
-  if (!first) return false;
   const won = await prisma.$executeRaw`
     INSERT INTO digest_items (user_id, item, sent_at)
-    VALUES (${userId}, ${first}, ${now})
+    VALUES (${userId}, ${item}, ${now})
     ON CONFLICT (user_id, item) DO UPDATE SET sent_at = ${now}
     WHERE digest_items.sent_at < ${againAfter}`;
-  if (!won) return false;
-  await told(userId, rest, now);
-  return true;
+  return won > 0;
 }
 
-// its items as told now (the rest of an alert's keys, the day's batch mark)
-const told = (userId: number, keys: string[], now: Date) =>
-  prisma.$transaction([
-    prisma.digestItem.deleteMany({ where: { userId, item: { in: keys } } }),
-    prisma.digestItem.createMany({
-      data: keys.map((item) => ({ userId, item, sentAt: now })),
-    }),
-  ]);
+// a claim given back: it reached nobody, so the next look tries again
+// (only this claim: its own time, never one made since)
+const unclaim = (userId: number, item: string, now: Date) =>
+  prisma.digestItem.deleteMany({ where: { userId, item, sentAt: now } });
+
+// items as told now, once an alert has reached a device (one told already,
+// by another alert or another server, just gets the new time)
+const told = (userId: number, items: string[], now: Date) =>
+  items.length
+    ? prisma.$executeRaw`
+        INSERT INTO digest_items (user_id, item, sent_at)
+        SELECT ${userId}, item, ${now}
+        FROM (SELECT DISTINCT unnest(${items}::text[]) AS item) AS items
+        ON CONFLICT (user_id, item) DO UPDATE SET sent_at = EXCLUDED.sent_at`
+    : Promise.resolve(0);
 
 // The prices they named that a check has found: each its own alert, at
 // once, outside the day's one batch (they asked to hear it). Never at night
@@ -184,8 +221,15 @@ async function sendNamedPrices(
   senders: Senders,
 ) {
   const prefs = (user.prefs ?? {}) as Prefs;
-  if (!wantedKinds(prefs).has("prices")) return { sent: 0, gone: 0, failed: 0 };
-  if (!isAwake(prefs.timeZone, now)) return { sent: 0, gone: 0, failed: 0 };
+  // nothing now: price alerts switched off, night where they are, or no
+  // device that shows them (muted on every phone; delivering would skip
+  // each one anyway, this only saves a claim and its undo)
+  const quiet =
+    !wantedKinds(prefs).has("prices") ||
+    !isAwake(prefs.timeZone, now) ||
+    !devices.some((d) => deviceShows(d, "prices"));
+  if (quiet) return { sent: 0, gone: 0, failed: 0 };
+  const keep = secondsUntilEvening(prefs.timeZone, now);
   const country = prefs.country === "ca" ? "ca" : "us";
   let sent = 0;
   let gone = 0;
@@ -193,16 +237,26 @@ async function sendNamedPrices(
   for (const item of targets) {
     if (!devices.length) break;
     const alert = targetAlert(item, country);
-    if (!(await claim(user.id, alert.keys, now))) continue;
-    const result = await deliver(user.id, devices, alert, senders);
+    // its own key claimed first; the rest (the same book's plain drop) only
+    // once it's reached a device, so a failed send leaves them as they were
+    const [first, ...rest] = alert.keys;
+    if (!first || !(await claim(user.id, first, now))) continue;
+    const result = await deliver(
+      user.id,
+      devices,
+      (device) => (deviceShows(device, "prices") ? alert : null),
+      senders,
+      keep,
+    );
     gone += result.gone;
     failed += result.failed;
-    if (result.reached) sent++;
     // reached nobody: not told, so the next look tries again
-    else
-      await prisma.digestItem.deleteMany({
-        where: { userId: user.id, item: { in: alert.keys } },
-      });
+    if (!result.reached) {
+      await unclaim(user.id, first, now);
+      continue;
+    }
+    sent++;
+    await told(user.id, rest, now);
   }
   return { sent, gone, failed };
 }
@@ -294,22 +348,43 @@ export async function sendDueAlerts(
         news = { ...news, ahead: [] };
       }
       const country = prefs.country === "ca" ? "ca" : "us";
-      const batch = batchOf(
-        alertsFrom(news, today, country, now, wantedKinds(prefs)),
+      const alerts = alertsFrom(news, today, country, now, wantedKinds(prefs));
+      if (!alerts.length || !devices.length) continue;
+      // no device shows any of it (every kind muted where it's on): nothing
+      // to claim, it waits for an unmute
+      const shown = devices.some((device) =>
+        alerts.some((alert) => deviceShows(device, alert.kind)),
       );
-      if (!batch || !devices.length) continue;
-      const result = await deliver(user.id, devices, batch, senders);
+      if (!shown) continue;
+      // today's batch marked before it's sent, as the weekly email is: two
+      // servers never both send it, and a note that fails after sending
+      // can't send it again
+      const batchItem = `${PUSH_PREFIX}${batchKey(today)}`;
+      if (!(await claim(user.id, batchItem, now))) continue;
+      // each device its own one alert, of the kinds it shows: a kind muted
+      // on a phone isn't told there, and isn't used up unless another
+      // device showed it
+      const result = await deliver(
+        user.id,
+        devices,
+        (device) => batchOf(alerts.filter((a) => deviceShows(device, a.kind))),
+        senders,
+        secondsUntilEvening(prefs.timeZone, now),
+        // (deliver catches each device's trouble; this is for the database
+        // failing while it forgets a gone device)
+      ).catch(async (e: unknown) => {
+        await unclaim(user.id, batchItem, now);
+        throw e;
+      });
       gone += result.gone;
       failed += result.failed;
-      if (!result.reached) continue;
+      if (!result.reached) {
+        await unclaim(user.id, batchItem, now);
+        continue;
+      }
       sent++;
-      // told: not sent again (a price again after a month, as the email),
-      // and today's batch is done
-      await told(
-        user.id,
-        [...batch.keys, `${PUSH_PREFIX}${batchKey(today)}`],
-        now,
-      );
+      // told: not sent again (a price again after a month, as the email)
+      await told(user.id, result.keys, now);
     } catch (e) {
       failed++;
       console.error(`alerts for user ${user.id} failed:`, e);
@@ -371,7 +446,8 @@ export async function alertNamedPrices(
     if (!readers.length) return 0;
     const [book, copies] = await Promise.all([
       prisma.book.findUnique({ where: { isbn13 }, select: { title: true } }),
-      getCheapestCopies([isbn13], undefined, country),
+      // only copies asked about lately: the ones an alert can tell
+      getCheapestCopies([isbn13], undefined, country, alertFreshSince(now)),
     ]);
     if (!book) return 0;
     const found = copies.get(isbn13);

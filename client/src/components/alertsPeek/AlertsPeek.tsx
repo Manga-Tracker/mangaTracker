@@ -16,6 +16,8 @@ import {
   markAlertsAsked,
 } from "../../lib/alertsAsk";
 import { isDemo } from "../../lib/demo";
+import { savePrefs } from "../../lib/prefs";
+import { useAuth } from "../../store/auth";
 import { claimNote, noteFree } from "../../lib/notes";
 import { appCan, askApp, inPlayApp } from "../../lib/playApp";
 import { useSwipeAway } from "../../lib/useSwipeAway";
@@ -34,6 +36,37 @@ type Props = {
 
 type Note = "ask" | "on" | "blocked" | "failed";
 
+// A yes to what Kenji offers, once alerts are really on: new volumes and
+// price drops, either one switched off before (Settings, on any device) is
+// on again. Always saved: this browser may not know what the account chose
+// elsewhere. (Whether they're signed in is read now: at the tap it may not
+// be known yet)
+const bothKindsOn = () =>
+  savePrefs(
+    { alertReleases: "on", alertPrices: "on" },
+    useAuth.getState().isSignedIn,
+  );
+// Kenji's own yes sent to Android's question (Settings' switch asks the
+// same way, and isn't a yes to both kinds): kept for the tab's return
+const PEEK_ASKED = "alertsPeekAsked";
+const peekAskedApp = () => {
+  try {
+    const asked = sessionStorage.getItem(PEEK_ASKED) === "yes";
+    sessionStorage.removeItem(PEEK_ASKED);
+    return asked;
+  } catch {
+    return false;
+  }
+};
+const askAppForPeek = () => {
+  try {
+    sessionStorage.setItem(PEEK_ASKED, "yes");
+  } catch {
+    // (private mode: alerts still come on, the kinds stay as they were)
+  }
+  askApp("notifications");
+};
+
 export default function AlertsPeek({ hasSeries, blocked }: Props) {
   const [note, setNote] = useState<Note | null>(null);
   const [leaving, setLeaving] = useState(false);
@@ -46,7 +79,10 @@ export default function AlertsPeek({ hasSeries, blocked }: Props) {
   // alerts on, and Kenji says so
   useEffect(() => {
     void finishTurningOn().then((done) => {
-      if (done === "on") setNote("on");
+      const oursAsked = peekAskedApp();
+      if (done !== "on") return;
+      if (oursAsked) bothKindsOn();
+      setNote("on");
     });
   }, []);
 
@@ -108,7 +144,9 @@ export default function AlertsPeek({ hasSeries, blocked }: Props) {
     if (note !== "blocked") return;
     const check = async () => {
       if (document.hidden || Notification.permission !== "granted") return;
-      if ((await switchAlertsOn()) === "on") setNote("on");
+      if ((await switchAlertsOn()) !== "on") return;
+      bothKindsOn();
+      setNote("on");
     };
     document.addEventListener("visibilitychange", check);
     window.addEventListener("focus", check);
@@ -125,12 +163,14 @@ export default function AlertsPeek({ hasSeries, blocked }: Props) {
     // in the app, through the app: Android's own question, then the shelf
     // again with alerts on (finishTurningOn above)
     if (appCan("notifications")) {
-      askApp("notifications");
+      askAppForPeek();
       return;
     }
     const now = await switchAlertsOn();
-    if (now === "on") setNote("on");
-    else if (now === "blocked") setNote("blocked");
+    if (now === "on") {
+      bothKindsOn();
+      setNote("on");
+    } else if (now === "blocked") setNote("blocked");
     else if (now === "failed") setNote("failed");
     // Android's question closed without an answer: nothing to say
     else leave();
@@ -162,7 +202,7 @@ export default function AlertsPeek({ hasSeries, blocked }: Props) {
         <p>Notifications are off for Manga Tracker.</p>
         {appCan("notifications") ? (
           // the app shows Android's question, or its notification switch
-          <button type="button" onClick={() => askApp("notifications")}>
+          <button type="button" onClick={askAppForPeek}>
             Turn on notifications
           </button>
         ) : (

@@ -134,7 +134,10 @@ async function readShelfVolumes(now: Date) {
 const sharedToBuy = sharedByJobs(() => readToBuyVolumes(new Date()));
 // To buy volumes someone named a price for and gets alerts on, in a country:
 // looked at every few hours, so the alert comes soon after the price does
-// (collector/filler.ts WATCHED_MS, push/pushSender.ts alertNamedPrices)
+// (collector/filler.ts WATCHED_MS, push/pushSender.ts alertNamedPrices).
+// Only for a reader with a device that shows price alerts: the same rule as
+// push/pushSender.ts deviceShows (a phone with the price channel shows them
+// unless prices are muted; an older build shows them on its releases one)
 export async function watchedVolumes(country: "us" | "ca") {
   const rows = await prisma.$queryRaw<{ isbn13: string }[]>`
     SELECT DISTINCT t.isbn13 FROM to_buy t
@@ -142,7 +145,11 @@ export async function watchedVolumes(country: "us" | "ca") {
     WHERE t.alert_cents IS NOT NULL
       AND COALESCE(u.prefs->>'country', 'us') = ${country}
       AND COALESCE(u.prefs->>'alertPrices', 'on') <> 'off'
-      AND EXISTS (SELECT 1 FROM push_subscriptions p WHERE p.user_id = t.user_id)`;
+      AND EXISTS (
+        SELECT 1 FROM push_subscriptions p
+        WHERE p.user_id = t.user_id
+          AND CASE WHEN p.price_channel THEN NOT p.muted_prices
+                   ELSE NOT p.muted_releases END)`;
   return rows.map((r) => r.isbn13.trim());
 }
 
