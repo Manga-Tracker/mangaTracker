@@ -12,6 +12,7 @@
 import config from "../../config/config.js";
 
 export const amazonTag = () => config.AMAZON_ASSOCIATE_TAG ?? null;
+export const amazonCaTag = () => config.CANADA_AMAZON_AFFILIATE ?? null;
 export const bookshopId = () => config.BOOKSHOP_AFFILIATE_ID ?? null;
 export const ebayCampaignId = () => config.EBAY_CAMPAIGN_ID ?? null;
 export const walmartAffiliate = () => config.WALMART_AFFILIATE === "on";

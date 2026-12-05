@@ -26,10 +26,12 @@ const fetched = async () =>
 
 test("the To Love Ru results: junk and Google-only shops go", async () => {
   results = [
+    // with their own links, so it's the title and the shop that drop them
     row("Solaris Japan", 15.17, {
       title: "Motto To Love Ru Vol. 2 Blu-ray CD Limited Edition",
+      link: "https://solarisjapan.com/products/x",
     }),
-    row("Mercari Japan", 6.7),
+    row("Mercari Japan", 6.7, { link: "https://jp.mercari.com/item/x" }),
     row("BookWalker", 9.99),
     row("Google Play Books", 9.99, {
       product_link: "https://play.google.com/store/books/details?id=x",
@@ -48,12 +50,15 @@ test("a known store's copy keeps Google's row, sent to the store later", async (
   ]);
 });
 
-test("with a known store in the results, other shops' print copies go", async () => {
+test("every shop is kept here: known stores first comes once the usual price has judged them", async () => {
   results = [
     row("Amazon.com", 10.99),
     row("Some Comic Shop", 9.5, { link: "https://comicshop.example/tlr2" }),
   ];
-  expect(await fetched()).toEqual(["Amazon.com print new"]);
+  expect(await fetched()).toEqual([
+    "Amazon.com print new",
+    "Some Comic Shop print new",
+  ]);
 });
 
 test("a rare volume: another shop with its own link is kept", async () => {

@@ -4,6 +4,8 @@ import {
   ebayCaOffers,
   shoppingOffers,
 } from "../../prices/canada/canadaOffers.js";
+import { isKnownCanadaShop } from "../../prices/canada/canadaLinks.js";
+import { buyableNow, knownShopsFirst } from "../../prices/stores/storeLinks.js";
 
 const TITLE = "Chainsaw Man, Vol. 1";
 
@@ -49,7 +51,27 @@ describe("Google Shopping, Canada", () => {
   });
 
   test("with Amazon.ca and Indigo there, a shop nobody knows goes", () => {
-    expect(stores.some((s) => s.startsWith("Bookbot"))).toBe(false);
+    const withBookbot = [
+      ...offers,
+      ...shoppingOffers(
+        [
+          {
+            source: "Bookbot",
+            title: TITLE,
+            extracted_price: 9,
+            link: "https://bookbot.example/x",
+          },
+        ] as never,
+        TITLE,
+      ),
+    ];
+    // kept when found, pushed out once Canada's stores are first
+    expect(withBookbot.some((o) => o.store === "Bookbot")).toBe(true);
+    expect(
+      knownShopsFirst(withBookbot, isKnownCanadaShop, buyableNow).some(
+        (o) => o.store === "Bookbot",
+      ),
+    ).toBe(false);
   });
 
   test("drops sets and Japanese editions", () => {
@@ -138,13 +160,13 @@ describe("Google Shopping, Canada: straight to the store", () => {
           source: "Solaris Japan",
           title: "Chainsaw Man Vol. 1 Blu-ray Limited Edition",
           extracted_price: 40,
-          product_link: GOOGLE,
+          link: "https://solarisjapan.com/products/x",
         },
         {
           source: "Mercari Japan",
           title: "Chainsaw Man, Vol. 1",
           extracted_price: 9,
-          product_link: GOOGLE,
+          link: "https://jp.mercari.com/item/x",
         },
       ]),
     ).toEqual([]);
@@ -172,14 +194,14 @@ describe("Google Shopping, Canada: straight to the store", () => {
 
 describe("Google Shopping, Canada: stores and formats", () => {
   const GOOGLE = "https://www.google.ca/search?ibp=oshop&q=x";
-  test("Walmart.ca, not shown yet, never pushes another shop out", () => {
+  test("Walmart.ca, not shown yet, is never kept, even with its own link", () => {
     const kept = shoppingOffers(
       [
         {
           source: "Walmart.ca",
           title: TITLE,
           extracted_price: 12,
-          product_link: GOOGLE,
+          link: "https://www.walmart.ca/en/ip/x",
         },
         {
           source: "Some Shop",

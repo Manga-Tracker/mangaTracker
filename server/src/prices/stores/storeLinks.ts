@@ -7,6 +7,7 @@
 // affiliate links.
 import {
   amazonTag,
+  amazonCaTag,
   bamAffiliateUrl,
   betterWorldBooksLink,
   bookshopId,
@@ -20,6 +21,7 @@ import {
   notShownYet,
 } from "./affiliates.js";
 import { isRetailer } from "./retailers.js";
+import { deliveredCents } from "../shipping.js";
 import type { Offer } from "../types.js";
 
 export type StoreLink = { store: string; url: string; affiliate: boolean };
@@ -113,13 +115,18 @@ export function affiliateOfferUrl(
   isbn13: string,
 ): string | null {
   const { store, url } = offer;
-  // a store we earn from but can't tag a listing of: its search, with our
-  // link, rather than the listing untagged
+  // a store we earn from but can't tag a listing of: its search, through
+  // our link, rather than the listing untagged. A link already ours (from
+  // the store's own feed) is kept, and so is the listing when the search
+  // wouldn't pay either
   if (
     offer.format === "print" &&
+    !isAffiliateUrl(url) &&
     OUR_SEARCH_PAYS.some((p) => p.test(storeName(store).trim()))
-  )
-    return storeSearchUrl(store, isbn13);
+  ) {
+    const search = storeSearchUrl(store, isbn13);
+    if (isAffiliateUrl(search) || !url || isGoogleLink(url)) return search;
+  }
   // its own link to the store; no link at all is like Google's page
   if (url && !isGoogleLink(url)) return ourTags(url);
   if (offer.format !== "print") return null;
@@ -208,6 +215,10 @@ export const directStoreLink = (link: string | undefined) => {
 // store's used copy never pushes out the only new one. Only when none has
 // it (a rare or older volume) are they, linked straight to their own
 // listing (owner's call, 2026-12-04). Ebooks are left as they are
+// a copy just found that a reader could buy now: in stock, and what they'd
+// pay known (an eBay copy with its shipping unknown isn't)
+export const buyableNow = (o: Offer) => o.inStock && deliveredCents(o) !== null;
+
 export const knownShopsFirst = <
   T extends Pick<Offer, "store" | "format" | "condition">,
 >(
@@ -307,6 +318,15 @@ export function isAffiliateUrl(url: string | null): boolean {
     );
   if (isSite(host, "amazon.com"))
     return Boolean(amazonTag()) && link.searchParams.get("tag") === amazonTag();
+  if (isSite(host, "amazon.ca"))
+    return (
+      Boolean(amazonCaTag()) && link.searchParams.get("tag") === amazonCaTag()
+    );
+  if (isSite(host, "ebay.ca"))
+    return (
+      Boolean(ebayCampaignId()) &&
+      link.searchParams.get("campid") === ebayCampaignId()
+    );
   if (isSite(host, "bookshop.org")) return link.pathname.startsWith("/a/");
   if (isSite(host, "walmart.com")) return walmartAffiliate();
   // an Impact link for Better World Books that pays our account: our own

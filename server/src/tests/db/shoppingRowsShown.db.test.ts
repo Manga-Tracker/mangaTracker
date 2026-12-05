@@ -1,7 +1,11 @@
 // Google Shopping rows saved before they had to link straight to the store
 // (models/priceBooks.ts currentOf): one that can't is never shown, so no
 // price is one a reader can't click through to
-import { currentOf, type CurrentRow } from "../../models/priceBooks.js";
+import {
+  currentOf,
+  shownCopies,
+  type CurrentRow,
+} from "../../models/priceBooks.js";
 import { shownSamples, tablesOf } from "../../models/priceTables.js";
 import { isHiddenRow } from "../../prices/canada/canadaLinks.js";
 import type { Country } from "../../models/priceTables.js";
@@ -155,8 +159,13 @@ test("price history keeps rows from other sources with no link", async () => {
   expect(history.kinds.find((k) => k.kind === "new")?.listings).toBe(1);
 });
 
+// what a US page shows of these rows: every display path goes through
+// shownCopies after currentOf
+const shownUs = (rows: CurrentRow[], usual: number | null = null) =>
+  shownCopies(currentOf(rows), usual, "us");
+
 test("known stores first across sources: eBay's copy pushes out an unknown shop's", () => {
-  const shown = currentOf([
+  const shown = shownUs([
     row("eBay", {
       source: "ebay",
       url: "https://www.ebay.com/itm/1",
@@ -172,7 +181,7 @@ test("known stores first across sources: eBay's copy pushes out an unknown shop'
 test("a known copy a reader can't buy never pushes another shop out", () => {
   const old = new Date(Date.now() - 400 * 24 * 60 * 60 * 1000);
   const shown = (known: Partial<CurrentRow>) =>
-    currentOf([
+    shownUs([
       row("Books-A-Million", {
         source: "books-a-million",
         url: "https://www.booksamillion.com/p/x",
@@ -195,7 +204,7 @@ test("a known copy a reader can't buy never pushes another shop out", () => {
 
 test("a known copy that won't be shown (shipping unknown, unbelievable) never pushes another out", () => {
   const shown = (known: Partial<CurrentRow>) =>
-    currentOf([
+    shownUs([
       row("eBay", {
         source: "ebay",
         url: "https://www.ebay.com/itm/1",
@@ -208,6 +217,24 @@ test("a known copy that won't be shown (shipping unknown, unbelievable) never pu
       .sort();
   expect(shown({ shippingCents: null })).toEqual(["Indie Comics", "eBay"]);
   expect(shown({ shippingCents: 0 })).toEqual(["eBay"]);
+});
+
+test("a known copy the usual price rules out never pushes another out", () => {
+  // an Amazon seller's "new" copy at half the usual price isn't believed
+  const shown = shownUs(
+    [
+      row("Amazon.com - Bookseller", {
+        url: "https://www.amazon.com/dp/x",
+        priceCents: 700,
+      }),
+      row("Corner Comics", {
+        url: "https://corner.example/x",
+        priceCents: 1300,
+      }),
+    ],
+    1400,
+  ).map((r) => r.store);
+  expect(shown).toEqual(["Corner Comics"]);
 });
 
 // the code's rule and the database's, on the same rows, in both countries

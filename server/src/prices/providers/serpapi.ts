@@ -119,9 +119,9 @@ const serpapi: Provider = {
     }
     // unbelievable "new" copies go before the typical range is worked out,
     // so they can't drag it down
-    return knownShopsFirst(
-      withinTypicalRange(dropUnlikelyNew(cheapestOfEach(offers))),
-    );
+    // (known stores first once the volume's usual price has judged them:
+    // volumeService.ts)
+    return withinTypicalRange(dropUnlikelyNew(cheapestOfEach(offers)));
   },
 };
 

@@ -4,7 +4,6 @@
 import { prisma } from "../config/prisma.js";
 import {
   dropUnlikelyNew,
-  lowestBelievableNew,
   unlikelyNewTest,
 } from "../prices/stores/retailers.js";
 import type { Offer } from "../prices/types.js";
@@ -16,6 +15,7 @@ import {
   type StoredOffer,
   currentOf,
   currentRows,
+  shownCopies,
   lookedAt,
   groupBy,
 } from "./priceBooks.js";
@@ -248,9 +248,10 @@ export async function getCheapestCopies(
     };
   };
   for (const [isbn, group] of groupBy(rows, (row) => row.isbn13.trim())) {
-    const copies = dropUnlikelyNew(
+    const copies = shownCopies(
       currentOf(group, looked.get(isbn), country),
       usual.get(isbn),
+      country,
     ).filter(
       (o) =>
         o.inStock &&
@@ -294,13 +295,19 @@ export async function getKnownPrices(
   const known = new Map<string, { priceCents: number; checkedAt: Date }>();
   for (const [isbn, group] of groupBy(rows, (row) => row.isbn13.trim())) {
     // checks saved before a rule changed still get held to it
-    const priceCents = lowestBelievableNew(
+    // the cheapest new print copy, by what a reader pays, of those shown
+    const paid = shownCopies(
       // too old to show: not a price to put on a page (priceAge.ts)
       currentOf(group, looked.get(isbn), country).filter((o) =>
         stillShown(o.fetchedAt),
       ),
       usualOf.get(isbn),
-    );
+      country,
+    )
+      .filter((o) => o.condition === "new" && o.format === "print")
+      .map(deliveredCents)
+      .filter((cents) => cents !== null);
+    const priceCents = paid.length ? Math.min(...paid) : null;
     const at = checkedAt.get(isbn);
     if (priceCents !== null && at)
       known.set(isbn, { priceCents, checkedAt: at });
@@ -327,7 +334,7 @@ export async function getKnownOffers(
       stillShown(o.fetchedAt),
     );
     // by what a reader pays, as getKnownPrices picks
-    const cheapest = dropUnlikelyNew(shown, usual.get(isbn))
+    const cheapest = shownCopies(shown, usual.get(isbn), country)
       .filter((o) => o.condition === "new" && o.format === "print")
       .filter((o) => deliveredCents(o) !== null)
       .sort((x, y) => deliveredCents(x)! - deliveredCents(y)!)[0];

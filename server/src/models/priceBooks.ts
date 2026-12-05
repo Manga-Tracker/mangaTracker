@@ -233,25 +233,26 @@ export const currentOf = (
     if (!kept || newer || (sameLook && cheaperToBuy(row, kept)))
       latest.set(key, row);
   }
-  // known stores first, across every source: a copy from eBay, Amazon or
-  // Books-A-Million pushes out an unknown shop's Google Shopping copy of the
-  // same kind (stores/storeLinks.ts knownShopsFirst)
-  // (a known copy counts only if a reader could buy it and it will be shown:
-  // in stock, new enough, its price paid known, and believed; judged before
-  // any shop is pushed out, so the others still count)
-  const newest = [...latest.values()];
-  const buyable = new Set(
-    dropUnlikelyNew(
-      newest.filter(
-        (o) =>
-          o.inStock && stillShown(o.fetchedAt) && deliveredCents(o) !== null,
-      ),
-    ),
-  );
-  return knownShopsFirst(newest, knownIn(country), (o) => buyable.has(o)).sort(
-    byPricePaid,
-  );
+  return [...latest.values()].sort(byPricePaid);
 };
+
+// The copies a page shows: new copies we don't believe dropped, judged with
+// the volume's usual new price, then known stores first across every source
+// (stores/storeLinks.ts knownShopsFirst). Every place that shows a price
+// goes through this, so they all agree. A known copy pushes others out only
+// if it will be shown too: in stock, new enough, what a reader pays known
+// (it's already believed)
+export function shownCopies<T extends StoredOffer>(
+  offers: T[],
+  usualCents: number | null | undefined,
+  country: Country,
+): T[] {
+  return knownShopsFirst(
+    dropUnlikelyNew(offers, usualCents),
+    knownIn(country),
+    (o) => o.inStock && stillShown(o.fetchedAt) && deliveredCents(o) !== null,
+  );
+}
 
 // cheapest first by what a reader pays (prices/shipping.ts); an eBay copy
 // whose shipping isn't known goes by its own price

@@ -1,6 +1,7 @@
 // The pages that aren't one volume or one series: the series index, link
 // previews and crawler summaries, the deals page and the price home. Reads
 // only what's stored. Part of the price service (service.ts lists the parts).
+import { shownCopies } from "../models/priceBooks.js";
 import { pickedPopular } from "./popularPicks.js";
 import { isDealPrice } from "../models/priceLists.js";
 import { deliveredCents, isEbayStore } from "./shipping.js";
@@ -33,7 +34,6 @@ import {
   seriesOfBook,
   slugify,
 } from "./stores/match.js";
-import { dropUnlikelyNew } from "./stores/retailers.js";
 import { volumesKey } from "./volumesKey.js";
 import { editionsKey } from "./editionSource.js";
 import {
@@ -200,7 +200,7 @@ export async function getVolumeSummary(isbn13: string) {
     priceQueries.getCurrentOffers(isbn13),
     priceQueries.getNewPriceMedian(isbn13),
   ]);
-  const offers = dropUnlikelyNew(stored, usual);
+  const offers = shownCopies(stored, usual, "us");
   // box sets and omnibuses are listed on the page, but aren't this volume's price
   const inStock = offers.filter((o) => o.inStock && !isCollection(o));
   const newPrint = inStock.filter(

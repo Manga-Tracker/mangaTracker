@@ -10,6 +10,7 @@ async function load(env: Record<string, string>) {
 }
 
 afterEach(() => {
+  delete process.env.CANADA_AMAZON_AFFILIATE;
   delete process.env.AMAZON_ASSOCIATE_TAG;
   delete process.env.EBAY_CAMPAIGN_ID;
   delete process.env.BOOKSHOP_AFFILIATE_ID;
@@ -180,6 +181,51 @@ test("a store's own listing keeps our money: Amazon tagged, BAM by its search", 
     isbn,
   );
   expect(isAffiliateUrl(bam)).toBe(true);
+});
+
+test("a direct Better World Books row keeps its own tracked link", async () => {
+  const { affiliateOfferUrl } = await load({
+    IMPACT_ACCOUNT_SID: "IRtest",
+    IMPACT_AUTH_TOKEN: "token",
+  });
+  const own =
+    "https://betterworldbooks.pxf.io/c/1/2/3?prodsku=9781974709939&u=x";
+  expect(
+    affiliateOfferUrl(
+      {
+        store: "Better World Books",
+        url: own,
+        format: "print",
+        condition: "used",
+      },
+      isbn,
+    ),
+  ).toBe(own);
+  // an untagged listing stays the listing when the search wouldn't pay either
+  const listing = "https://www.betterworldbooks.com/product/detail/x";
+  expect(
+    affiliateOfferUrl(
+      {
+        store: "Better World Books",
+        url: listing,
+        format: "print",
+        condition: "used",
+      },
+      isbn,
+    ),
+  ).toBe(listing);
+});
+
+test("Canada's tagged links count as ours", async () => {
+  const { isAffiliateUrl } = await load({
+    CANADA_AMAZON_AFFILIATE: "ca-20",
+    EBAY_CAMPAIGN_ID: "5338000000",
+  });
+  expect(isAffiliateUrl("https://www.amazon.ca/s?k=1&tag=ca-20")).toBe(true);
+  expect(isAffiliateUrl("https://www.amazon.ca/s?k=1")).toBe(false);
+  expect(
+    isAffiliateUrl("https://www.ebay.ca/sch/i.html?_nkw=1&campid=5338000000"),
+  ).toBe(true);
 });
 
 test("Google's ad redirects are Google pages; Google Books' are its store", async () => {

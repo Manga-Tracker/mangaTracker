@@ -2,6 +2,7 @@
 // what they say, and the page's data (offers, history, series, siblings).
 // Only this file can spend a paid search, and at most once per volume every
 // FRESH_FOR_MS. Part of the price service (service.ts lists the parts).
+import { shownCopies } from "../models/priceBooks.js";
 import { isHardToFindNew } from "./hardToFind.js";
 import { volumeHeading, titleVolume, isWellKnown } from "./volumeNames.js";
 import { trustedCatalogBook } from "./trustedBooks.js";
@@ -27,12 +28,15 @@ import { serpApiSearchesLeft } from "./providers/serpapiClient.js";
 import { SearchesUsedUp } from "./providers/serpapiKeys.js";
 import {
   affiliateOfferUrl,
+  buyableNow,
   isAffiliateUrl,
+  isKnownShop,
+  knownShopsFirst,
   preferDirectRows,
   storeLinks,
   storeName,
 } from "./stores/storeLinks.js";
-import { dropUnlikelyNew, unlikelyNewTest } from "./stores/retailers.js";
+import { unlikelyNewTest } from "./stores/retailers.js";
 import { isNovelName } from "./lightNovel.js";
 import { type Offer, type Provider } from "./types.js";
 import { notOutYet } from "./preorder.js";
@@ -283,8 +287,16 @@ export async function fetchProviders(
     ...kept.filter((o) => !groups.has(o.source)),
   ];
   const unlikely = unlikelyNewTest(alongside, usual);
+  // then known stores first, among the copies believed (stores/storeLinks.ts)
   const judged = new Map(
-    fresh.map(([group, offers]) => [group, offers.filter((o) => !unlikely(o))]),
+    fresh.map(([group, offers]) => [
+      group,
+      knownShopsFirst(
+        offers.filter((o) => !unlikely(o)),
+        isKnownShop,
+        buyableNow,
+      ),
+    ]),
   );
   await priceQueries.saveCheck(
     isbn13,
@@ -656,15 +668,16 @@ export async function getVolumePrices(
         .catch(() => null),
     ]);
   // checks saved before a rule changed still get held to it
-  const offers = dropUnlikelyNew(stored, usual);
+  const offers = shownCopies(stored, usual, "us");
   // nothing from the last 90 days, and a live check about to run: its last
   // prices from up to a year ago, for the page to show (dimmed, with their
   // month) while today's come in, so it isn't empty meanwhile
   const olderOffers =
     refreshable && !offers.length
-      ? dropUnlikelyNew(
+      ? shownCopies(
           await priceQueries.getOlderOffers(isbn13).catch(() => []),
           usual,
+          "us",
         )
       : [];
 

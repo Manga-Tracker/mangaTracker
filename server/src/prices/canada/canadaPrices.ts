@@ -10,6 +10,7 @@
 // keeps Amazon.ca's. Paid searches are capped on their own
 // (CANADA_SEARCH_LIMIT a month), so Canada can never use up the searches US
 // prices depend on. CANADA_PRICES=off turns it all off.
+import { shownCopies } from "../../models/priceBooks.js";
 import { getSeriesWithVolumes, upcomingReleaseOf } from "../service.js";
 import { scanIfNeverScanned } from "../boxSetScan.js";
 import { seriesOfBook } from "../stores/match.js";
@@ -24,14 +25,13 @@ import { searchSerpApi, serpApiEnabled } from "../providers/serpapiClient.js";
 import { SearchesUsedUp } from "../providers/serpapiKeys.js";
 import { mayPay } from "../spender.js";
 import { shoppingQuery } from "../stores/match.js";
-import { dropUnlikelyNew } from "../stores/retailers.js";
 import { isWellKnown } from "../volumeNames.js";
 import {
   canadaOfferLink,
   canadaStoreLinks,
   isKnownCanadaShop,
 } from "./canadaLinks.js";
-import { knownShopsFirst } from "../stores/storeLinks.js";
+import { buyableNow, knownShopsFirst } from "../stores/storeLinks.js";
 import type { Offer } from "../types.js";
 import type { PriceHistory } from "../../models/priceQueries.js";
 import {
@@ -88,7 +88,7 @@ async function saved(
     .map((at) => at.getTime());
   return {
     status,
-    offers: dropUnlikelyNew(current, usual).map((o) => ({
+    offers: shownCopies(current, usual, "ca").map((o) => ({
       ...o,
       ...canadaOfferLink(o, isbn13),
       knownStore: isWellKnown(o.store),
@@ -264,6 +264,7 @@ async function runCheck(
       knownShopsFirst(
         offers.filter((o) => believed.has(o)),
         isKnownCanadaShop,
+        buyableNow,
       ),
     );
   }
