@@ -97,8 +97,12 @@ const applyPrefs = ({
   trackBy,
   nextFor,
   offerAdd,
+  alertReleases,
+  alertPrices,
 }: Prefs = {}) => {
   if (offerAdd) writeLocal("offerAdd", offerAdd);
+  if (alertReleases) writeLocal("alertReleases", alertReleases);
+  if (alertPrices) writeLocal("alertPrices", alertPrices);
   if (nextFor && nextFor !== readLocal("nextFor")) {
     writeLocal("nextFor", nextFor);
     nextForListeners.forEach((listener) => listener());
@@ -212,6 +216,21 @@ export const savePrefs = (patch: Prefs, isSignedIn: boolean | null) => {
   }
 };
 
+// the device's time zone ("America/Toronto"), or null when it won't say
+export const deviceTimeZone = () => {
+  try {
+    return Intl.DateTimeFormat().resolvedOptions().timeZone || null;
+  } catch {
+    return null;
+  }
+};
+
+// which alerts they get, as last known in this browser: on unless chosen off
+export const alertChoices = () => ({
+  releases: readLocal("alertReleases") !== "off",
+  prices: readLocal("alertPrices") !== "off",
+});
+
 // on sign in, the account's preferences win; anything the account hasn't
 // stored yet is filled in from this browser
 export const syncPrefs = async () => {
@@ -232,6 +251,10 @@ export const syncPrefs = async () => {
     if (!stored.background) missing.background = currentBackground();
     const theme = document.documentElement.dataset.theme;
     if (!stored.theme && isTheme(theme)) missing.theme = theme;
+    // this device's time zone, when the account has another (or none): the
+    // device they use is where they are
+    const zone = deviceTimeZone();
+    if (zone && stored.timeZone !== zone) missing.timeZone = zone;
     if (Object.keys(missing).length) {
       await apiFetch("/api/prefs", { method: "PUT", body: missing });
     }

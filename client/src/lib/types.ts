@@ -303,6 +303,13 @@ export type Prefs = {
   nextFor?: "after" | "gap";
   // To buy offers to add a series not on the shelf; "off": never asks
   offerAdd?: "on" | "off";
+  // which alerts their devices get: new and coming volumes, and price
+  // drops (never chosen means on). The server's pushRules.ts reads them
+  alertReleases?: "on" | "off";
+  alertPrices?: "on" | "off";
+  // their device's time zone, so alerts and the weekly email come in their
+  // daytime (sent on sign-in: syncPrefs)
+  timeZone?: string;
 };
 export type Background = "sfx" | "ink" | "pages" | "panels";
 export type Theme = "light" | "dark";

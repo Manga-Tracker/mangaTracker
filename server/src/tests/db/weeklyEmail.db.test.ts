@@ -2,6 +2,8 @@
 // address, what's mailed and that nothing is mailed twice, and the
 // unsubscribe link. No email is really sent: the test keeps what would have
 // gone out.
+import { createHmac } from "node:crypto";
+import config from "../../config/config.js";
 import request from "supertest";
 import { app } from "../../app.js";
 import transporter from "../../config/smtp.js";
@@ -24,7 +26,13 @@ const sent: Mail[] = [];
 
 const SERIES = "Weekly Email Test Series";
 const DAY = 24 * 60 * 60 * 1000;
-const now = new Date();
+// the coming Saturday, at 11am in California: when the weekly email goes
+// (digestSender.ts weeklyEmailHour)
+const now = (() => {
+  const today = new Date(`${new Date().toISOString().slice(0, 10)}T19:00:00Z`);
+  const toSaturday = (6 - today.getUTCDay() + 7) % 7;
+  return new Date(today.getTime() + toSaturday * 24 * 60 * 60 * 1000);
+})();
 const day = (offset: number) =>
   new Date(now.getTime() + offset * DAY).toISOString().slice(0, 10);
 
@@ -335,4 +343,80 @@ test("switched off, a changed address keeps it off, and is only asked to confirm
     weeklyEmail: false,
     emailConfirmed: true,
   });
+});
+
+test("only on their Saturday (or Sunday) morning to evening, their time", async () => {
+  const { agent } = await signedIn();
+  await switchOn(agent);
+  await request(app).post(`/api/email/confirm/${codeIn("confirm")}`);
+  sent.length = 0;
+  const DAY_MS = 24 * 60 * 60 * 1000;
+  // Friday: not yet
+  const friday = new Date(now.getTime() - DAY_MS);
+  expect(await sendDueDigests(friday)).toMatchObject({ sent: 0 });
+  // Saturday, 6am in California: still asleep
+  const early = new Date(now.getTime() - 5 * 60 * 60 * 1000);
+  expect(await sendDueDigests(early)).toMatchObject({ sent: 0 });
+  // in Tokyo it's Sunday 4am then: asleep too, by their own clock
+  await prisma.user.updateMany({ data: { prefs: { timeZone: "Asia/Tokyo" } } });
+  expect(await sendDueDigests(now)).toMatchObject({ sent: 0 });
+  await prisma.user.updateMany({ data: { prefs: {} } });
+  expect(await sendDueDigests(now)).toMatchObject({ sent: 1 });
+});
+
+test("Resend's signed bounce notice stops the weekly email to that address", async () => {
+  const { agent, id } = await signedIn();
+  await switchOn(agent);
+  const secret = `whsec_${Buffer.from("a test signing key").toString("base64")}`;
+  const saved = config.RESEND_WEBHOOK_SECRET;
+  Object.assign(config, { RESEND_WEBHOOK_SECRET: secret });
+  try {
+    const body = JSON.stringify({
+      type: "email.bounced",
+      data: { to: [EMAIL], bounce: { type: "Permanent" } },
+    });
+    const ts = String(Math.floor(Date.now() / 1000));
+    const signature = `v1,${createHmac(
+      "sha256",
+      Buffer.from(secret.slice(6), "base64"),
+    )
+      .update(`msg_1.${ts}.${body}`)
+      .digest("base64")}`;
+    const post = (sig: string) =>
+      request(app)
+        .post("/api/email/events")
+        .set("Content-Type", "application/json")
+        .set("svix-id", "msg_1")
+        .set("svix-timestamp", ts)
+        .set("svix-signature", sig)
+        .send(body);
+    // unsigned: refused, nothing changes
+    expect((await post("v1,bm9wZQ==")).status).toBe(401);
+    expect(
+      (await prisma.user.findUniqueOrThrow({ where: { id } })).weeklyEmail,
+    ).toBe(true);
+    expect((await post(signature)).status).toBe(200);
+    expect(
+      (await prisma.user.findUniqueOrThrow({ where: { id } })).weeklyEmail,
+    ).toBe(false);
+  } finally {
+    Object.assign(config, { RESEND_WEBHOOK_SECRET: saved });
+  }
+});
+
+test("never more in a day than Resend's free plan leaves room for", async () => {
+  const saved = config.DIGEST_PER_DAY;
+  Object.assign(config, { DIGEST_PER_DAY: 0 });
+  try {
+    const { agent } = await signedIn();
+    await switchOn(agent);
+    await request(app).post(`/api/email/confirm/${codeIn("confirm")}`);
+    sent.length = 0;
+    expect(await sendDueDigests(now)).toMatchObject({ sent: 0 });
+    expect(sent).toEqual([]);
+    Object.assign(config, { DIGEST_PER_DAY: 1 });
+    expect(await sendDueDigests(now)).toMatchObject({ sent: 1 });
+  } finally {
+    Object.assign(config, { DIGEST_PER_DAY: saved });
+  }
 });

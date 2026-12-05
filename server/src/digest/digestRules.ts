@@ -93,6 +93,8 @@ export type DropItem = {
   cents: number;
   usualCents: number;
   store: string;
+  // when its store was asked (an alert wants a fresher price than an email)
+  checkedAt?: Date;
 };
 
 export type Digest = {
@@ -312,6 +314,7 @@ export function priceDrops(volumes: PricedVolume[], now: Date): DropItem[] {
       cents: v.cents,
       usualCents: v.usualCents!,
       store: v.store,
+      checkedAt: v.checkedAt,
     }))
     .sort((a, b) => b.usualCents - b.cents - (a.usualCents - a.cents));
 }

@@ -14,11 +14,12 @@
 //
 // No spam is the rule everything here bends to: each thing is said once (a
 // price again after a month), one book is never two alerts on one day, a
-// reader gets one batch of alerts a day and at most three in it, and never
-// one they've said "Seen it" to.
+// reader gets one alert a day for all of it (one buzz), never at night their
+// time, never one they've said "Seen it" to, and only the kinds they chose.
+// A price they named themselves is the one exception: it goes the moment it's
+// found (pushSender.ts sendNamedPrices), since they asked to hear it then.
 import {
   DROP_AGAIN_DAYS,
-  PRICE_FRESH_DAYS,
   withoutSent,
   type Digest,
   type DropItem,
@@ -28,11 +29,26 @@ import {
 const DAY_MS = 24 * 60 * 60 * 1000;
 // a release this many days old is still worth an alert
 export const OUT_WITHIN_DAYS = 2;
-// the most alerts one reader gets in one go: the rest are one alert saying
-// how many more
-export const MOST_AT_ONCE = 3;
+// a price is only an alert if its store was asked this lately: a phone alert
+// reads as "now", so a price from days ago may be gone when they tap it
+export const ALERT_PRICE_FRESH_MS = DAY_MS;
+
+// what an alert is about: the reader chooses each (prefs alertReleases,
+// alertPrices), and the phone app has a channel for each
+export type AlertKind = "releases" | "prices";
+
+// the kinds a reader wants: never chosen means on
+export const wantedKinds = (prefs: {
+  alertReleases?: string;
+  alertPrices?: string;
+}): Set<AlertKind> =>
+  new Set<AlertKind>([
+    ...(prefs.alertReleases === "off" ? [] : (["releases"] as const)),
+    ...(prefs.alertPrices === "off" ? [] : (["prices"] as const)),
+  ]);
 
 export type Alert = {
+  kind: AlertKind;
   // the items it tells of, for digest_items ("push:out:812:15")
   keys: string[];
   title: string;
@@ -111,7 +127,7 @@ export function arrivedBooks(books: ToBuyBook[], today: string): ArrivedItem[] {
 // its store was asked lately. The key carries the price named, so naming a
 // new one can be told again
 export function targetHits(books: ToBuyBook[], now: Date): TargetItem[] {
-  const freshSince = now.getTime() - PRICE_FRESH_DAYS * DAY_MS;
+  const freshSince = now.getTime() - ALERT_PRICE_FRESH_MS;
   return books.flatMap((book) => {
     const target = book.alertCents;
     if (target == null) return [];
@@ -169,12 +185,14 @@ export function withoutTold(
   };
 }
 
-// One batch a day: a reader an alert went to today (UTC) hears no more
-// until tomorrow, whatever else turns up
+// One batch a day: the day's batch is marked "batch:<their day>" when it's
+// sent, so a reader hears no more until tomorrow on their own clock. A price
+// they named (sent the moment it's found) doesn't count
+export const batchKey = (day: string) => `batch:${day}`;
 export const alertedToday = (
   told: { item: string; sentAt: Date }[],
-  today: string,
-) => told.some((t) => t.sentAt.toISOString().slice(0, 10) === today);
+  day: string,
+) => told.some((t) => t.item === batchKey(day));
 
 // The push services browsers use. A device's address is only ever sent to
 // if it's one of theirs: anything else could be an address inside our own
@@ -209,6 +227,7 @@ function releaseAlert(item: ReleaseItem, today: string): Alert {
   const when =
     ago === 0 ? "Out today." : ago === 1 ? "Out yesterday." : "Just out.";
   return {
+    kind: "releases",
     keys: [`push:${item.key}`],
     title: `${item.series} ${item.book} is out`,
     body: `${when} Tap to see where to buy it.`,
@@ -219,6 +238,7 @@ function releaseAlert(item: ReleaseItem, today: string): Alert {
 
 function dropAlert(item: DropItem, country: "us" | "ca"): Alert {
   return {
+    kind: "prices",
     keys: [`push:${item.key}`],
     title: `${item.title}: ${money(item.cents, country)}`,
     body: `At ${item.store}. Usually ${money(item.usualCents, country)}.`,
@@ -227,8 +247,9 @@ function dropAlert(item: DropItem, country: "us" | "ca"): Alert {
   };
 }
 
-function targetAlert(item: TargetItem, country: "us" | "ca"): Alert {
+export function targetAlert(item: TargetItem, country: "us" | "ca"): Alert {
   return {
+    kind: "prices",
     // the plain price drop for the same book is told by this too
     keys: [`push:${item.key}`, `push:drop:${item.isbn13}`],
     title: `${item.title}: ${money(item.cents, country)}`,
@@ -243,6 +264,7 @@ function arrivedAlert(item: ArrivedItem, today: string): Alert {
   const when =
     ago === 0 ? "Out today." : ago === 1 ? "Out yesterday." : "Just out.";
   return {
+    kind: "releases",
     keys: [`push:${item.key}`],
     title: `${item.title} is out`,
     body: `${when} It's on your To buy list.`,
@@ -265,6 +287,7 @@ function comingAlert(item: ReleaseItem, today: string): Alert {
   const days = -daysAgo(item.day, today);
   const when = days === 1 ? "tomorrow" : `in ${days} days`;
   return {
+    kind: "releases",
     // this close, "up for preorder" would be a second alert for one book:
     // it's told by this one
     keys: [`push:${item.key}`, `push:${preorderKey(item)}`],
@@ -277,6 +300,7 @@ function comingAlert(item: ReleaseItem, today: string): Alert {
 
 function preorderAlert(item: ReleaseItem): Alert {
   return {
+    kind: "releases",
     keys: [`push:${preorderKey(item)}`],
     title: `${item.series} ${item.book} is up for preorder`,
     body: `Out ${DAY_WORDS.format(new Date(`${item.day}T00:00:00Z`))}. Tap to see where to buy it.`,
@@ -286,14 +310,16 @@ function preorderAlert(item: ReleaseItem): Alert {
 }
 
 // A reader's alerts, from their news less what's been sent before, the
-// most pressing first (a busy day shows the first ones and counts the
-// rest). One book is one alert: a To buy volume that's also their shelf's
-// next is told as the shelf's, a price they named beats the plain drop, and
-// a book a week off is "comes out", not "up for preorder" as well
+// most pressing first, of the kinds they want. One book is one alert: a To
+// buy volume that's also their shelf's next is told as the shelf's, and a
+// book a week off is "comes out", not "up for preorder" as well. Prices
+// they named aren't here: they go on their own, at once (targetAlert)
 export function alertsFrom(
   news: PushNews,
   today: string,
   country: "us" | "ca" = "us",
+  now = new Date(`${today}T12:00:00Z`),
+  kinds: Set<AlertKind> = new Set(["releases", "prices"]),
 ): Alert[] {
   const out = news.out.filter(
     (item) => daysAgo(item.day, today) <= OUT_WITHIN_DAYS,
@@ -315,30 +341,43 @@ export function alertsFrom(
   });
   const outIsbns = new Set(out.map((item) => item.isbn13));
   const arrived = news.arrived.filter((item) => !outIsbns.has(item.isbn13));
+  // a book they named a price for is told by that alert, not as a drop too;
+  // and a drop only from a price asked lately
   const named = new Set(news.targets.map((item) => item.isbn13));
-  const drops = news.drops.filter((item) => !named.has(item.isbn13));
-  const alerts = [
+  const freshSince = now.getTime() - ALERT_PRICE_FRESH_MS;
+  const drops = news.drops.filter(
+    (item) =>
+      !named.has(item.isbn13) && (item.checkedAt?.getTime() ?? 0) >= freshSince,
+  );
+  return [
     ...outAlerts,
-    ...news.targets.map((item) => targetAlert(item, country)),
     ...arrived.map((item) => arrivedAlert(item, today)),
     ...soon.map((item) => comingAlert(item, today)),
     ...drops.map((item) => dropAlert(item, country)),
     ...preorders.map(preorderAlert),
-  ];
-  if (alerts.length <= MOST_AT_ONCE) return alerts;
-  // a busy day: the first ones, and one for the rest
-  const shown = alerts.slice(0, MOST_AT_ONCE - 1);
-  const rest = alerts.slice(MOST_AT_ONCE - 1);
-  return [
-    ...shown,
-    {
-      keys: rest.flatMap((alert) => alert.keys),
-      title: `${rest.length} more for your shelf`,
-      body: "New and upcoming volumes, and lower prices. Tap to see them.",
-      url: "/new-releases",
-      tag: "more",
-    },
-  ];
+  ].filter((alert) => kinds.has(alert.kind));
+}
+
+// The day's alerts as one: a phone buzzes once a day at most. One thing is
+// said as itself; more is the first, with the rest counted under it, and a
+// tap opens the New tab, where all of it is. Null with nothing to say
+export function batchOf(alerts: Alert[]): Alert | null {
+  const [first, ...rest] = alerts;
+  if (!first) return null;
+  if (!rest.length) return first;
+  const also =
+    rest.length === 1
+      ? `Also: ${rest[0]!.title}.`
+      : `Also: ${rest[0]!.title}, and ${rest.length - 1} more.`;
+  return {
+    // a price channel only when it's all prices
+    kind: alerts.every((a) => a.kind === "prices") ? "prices" : "releases",
+    keys: alerts.flatMap((alert) => alert.keys),
+    title: first.title,
+    body: `${first.body} ${also}`,
+    url: "/new-releases",
+    tag: "today",
+  };
 }
 
 // what the phone is sent: the alert, as its service worker reads it

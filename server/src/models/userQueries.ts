@@ -44,6 +44,10 @@ export const PREF_VALUES = {
   // To buy offers to add a series not on the shelf when a book of it is
   // marked On my shelf or Ordered; "off": it only takes the book off
   offerAdd: ["on", "off"],
+  // which alerts their phones get (push/pushRules.ts): new and coming
+  // volumes, and price drops. Never chosen means on
+  alertReleases: ["on", "off"],
+  alertPrices: ["on", "off"],
 } as const;
 export type StringPref = keyof typeof PREF_VALUES;
 
@@ -54,6 +58,9 @@ export type Prefs = {
   releases?: ReleaseSettings;
   // the series at the top of their shared shelf; see util/shelf/shareTop.ts
   shareTop?: string[];
+  // their device's time zone ("America/Toronto"), for when alerts and the
+  // weekly email reach them (push/readerTime.ts)
+  timeZone?: string;
 };
 
 // The account a sign-in names: exactly that username, or else the one

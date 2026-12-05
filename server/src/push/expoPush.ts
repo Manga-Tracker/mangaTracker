@@ -15,9 +15,12 @@ export const isExpoToken = (token: string) =>
 
 // "gone": the app was removed or its alerts switched off, so the token is
 // no good and goes. Anything else that isn't "sent" throws
+// `priceChannel`: the phone's app has the "Price drops" channel; older
+// builds get every alert on "releases"
 export type ExpoSend = (
   token: string,
   alert: Alert,
+  priceChannel?: boolean,
 ) => Promise<"sent" | "gone">;
 
 type Ticket = {
@@ -76,7 +79,7 @@ export const expoTokensGone: ExpoGone = async (now = new Date()) => {
   return [...new Set(gone)];
 };
 
-export const sendToExpo: ExpoSend = async (token, alert) => {
+export const sendToExpo: ExpoSend = async (token, alert, priceChannel) => {
   const res = await fetch(EXPO_SEND, {
     method: "POST",
     headers: { "Content-Type": "application/json", Accept: "application/json" },
@@ -86,8 +89,10 @@ export const sendToExpo: ExpoSend = async (token, alert) => {
       body: alert.body,
       // the app opens this page on a tap
       data: { url: alert.url },
-      // the app's Android channel (its lib/phoneAlerts.ts)
-      channelId: "releases",
+      // the app's Android channels (its lib/phoneAlerts.ts): each can be
+      // muted in the phone's own settings
+      channelId:
+        priceChannel && alert.kind === "prices" ? "prices" : "releases",
       ttl: KEEP_FOR_SECONDS,
       priority: "normal",
     }),

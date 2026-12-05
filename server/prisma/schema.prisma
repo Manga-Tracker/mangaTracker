@@ -122,6 +122,8 @@ model PushSubscription {
   endpoint  String   @unique @db.VarChar(1000)
   p256dh    String   @db.VarChar(200)
   auth      String   @db.VarChar(100)
+  // a phone whose app has the "Price drops" channel (push/expoPush.ts)
+  priceChannel Boolean @default(false) @map("price_channel")
   createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
   user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
 

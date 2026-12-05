@@ -4,7 +4,12 @@
 import request from "supertest";
 import { app } from "../../app.js";
 import config from "../../config/config.js";
-import { forgetLookedForAlerts, sendDueAlerts } from "../../push/pushSender.js";
+import {
+  alertNamedPrices,
+  forgetLookedForAlerts,
+  sendDueAlerts,
+} from "../../push/pushSender.js";
+import priceQueries from "../../models/priceQueries.js";
 import userQueries from "../../models/userQueries.js";
 import { generateVAPIDKeys } from "web-push";
 import { volumesKey } from "../../prices/volumesKey.js";
@@ -12,7 +17,9 @@ import { closeDb, emptyDb, prisma } from "./testDb.js";
 
 const SERIES = "Zzpush Alert Series";
 const DAY = 24 * 60 * 60 * 1000;
-const now = new Date();
+// today, at 11am in California and 2pm in New York: when every reader whose
+// time zone isn't known yet is awake (push/readerTime.ts)
+const now = new Date(`${new Date().toISOString().slice(0, 10)}T19:00:00Z`);
 const day = (offset: number) =>
   new Date(now.getTime() + offset * DAY).toISOString().slice(0, 10);
 // the series' saved list: one volume for each day given (days from now)
@@ -69,6 +76,10 @@ beforeEach(async () => {
 afterAll(async () => {
   Object.assign(config, savedConfig);
   await prisma.seriesVolumes.deleteMany({ where: { key: volumesKey(SERIES) } });
+  await prisma.priceSample.deleteMany({ where: { isbn13: "9790000001009" } });
+  await prisma.priceSourceCheck.deleteMany({
+    where: { isbn13: "9790000001009" },
+  });
   await prisma.book.deleteMany({ where: { isbn13: "9790000001009" } });
   await closeDb();
 });
@@ -397,4 +408,127 @@ test("alerts switched on in the phone app take the place of the same reader's Ch
     .post("/api/push/device")
     .send({ token: PHONE, replaceChrome: true });
   expect(await endpoints()).toEqual([PHONE, ENDPOINT, OTHER].sort());
+});
+
+// ---------- prices they named: at once ----------
+const NAMED = "9790000001009";
+// a reader who named a price for a To buy book, and a store's copy of it
+async function watching(alertCents: number, prefs: object = {}) {
+  const { agent, id } = await reader();
+  await on(agent);
+  if (Object.keys(prefs).length)
+    await prisma.user.update({ where: { id }, data: { prefs } });
+  await prisma.book.upsert({
+    where: { isbn13: NAMED },
+    update: {},
+    create: { isbn13: NAMED, title: "Zzpush Other, Vol. 9" },
+  });
+  await prisma.toBuy.create({
+    data: { userId: id, isbn13: NAMED, alertCents },
+  });
+  return { agent, id };
+}
+const storeHas = (priceCents: number) =>
+  priceQueries.saveCheck(
+    NAMED,
+    ["ebay"],
+    new Map([
+      [
+        "ebay",
+        [
+          {
+            store: "eBay",
+            format: "print",
+            condition: "new",
+            priceCents,
+            shippingCents: 0,
+            currency: "USD",
+            inStock: true,
+            url: "https://www.ebay.com/itm/1",
+          },
+        ],
+      ],
+    ]),
+  );
+const withAlertsOn = async <T>(run: () => Promise<T>) => {
+  const saved = config.PUSH_ALERTS;
+  Object.assign(config, { PUSH_ALERTS: "on" });
+  try {
+    return await run();
+  } finally {
+    Object.assign(config, { PUSH_ALERTS: saved });
+  }
+};
+const named = () =>
+  withAlertsOn(() => alertNamedPrices(NAMED, "us", now, fakeSend));
+
+test("a price they named goes at once, after the day's batch too, and once", async () => {
+  await watching(1000);
+  // the day's one batch (today's volume) has gone
+  expect(await sendDueAlerts(now, 50, fakeSend)).toMatchObject({ sent: 1 });
+  delivered = [];
+  await storeHas(900);
+  expect(await named()).toBe(1);
+  expect(delivered.map((d) => JSON.parse(d.payload).title)).toEqual([
+    "Zzpush Other, Vol. 9: $9.00",
+  ]);
+  // told: never again at that price, by either way
+  delivered = [];
+  expect(await named()).toBe(0);
+  forgetLookedForAlerts();
+  await sendDueAlerts(now, 50, fakeSend);
+  expect(delivered).toEqual([]);
+});
+
+test("not over their price, not at night their time, not if they chose no price alerts", async () => {
+  await watching(800);
+  await storeHas(900);
+  expect(await named()).toBe(0);
+  await emptyDb();
+  // 7pm UTC is 4am in Tokyo
+  await watching(1000, { timeZone: "Asia/Tokyo" });
+  await storeHas(900);
+  expect(await named()).toBe(0);
+  expect(await sendDueAlerts(now, 50, fakeSend)).toMatchObject({ sent: 0 });
+  await emptyDb();
+  await watching(1000, { alertPrices: "off" });
+  await storeHas(900);
+  expect(await named()).toBe(0);
+});
+
+test("release alerts switched off: no volume alerts", async () => {
+  const { id } = await reader();
+  await on((await reader("second")).agent);
+  await prisma.user.update({
+    where: { id },
+    data: { prefs: { alertReleases: "off" } },
+  });
+  await prisma.pushSubscription.updateMany({ data: { userId: id } });
+  expect(await sendDueAlerts(now, 50, fakeSend)).toMatchObject({ sent: 0 });
+});
+
+test("the phone app gives its time zone, and says if it has the price channel", async () => {
+  const { agent, id } = await watching(1000);
+  await prisma.pushSubscription.deleteMany();
+  await agent.post("/api/push/device").send({
+    token: PHONE,
+    priceChannel: true,
+    timeZone: "America/Toronto",
+  });
+  expect(
+    await prisma.pushSubscription.findFirstOrThrow({ where: { userId: id } }),
+  ).toMatchObject({ priceChannel: true });
+  expect(
+    (await prisma.user.findUniqueOrThrow({ where: { id } })).prefs,
+  ).toMatchObject({ timeZone: "America/Toronto" });
+  await storeHas(900);
+  const asked: { kind: string; priceChannel?: boolean }[] = [];
+  const sentCount = await withAlertsOn(() =>
+    alertNamedPrices(NAMED, "us", now, fakeSend, async (_t, alert, channel) => {
+      asked.push({ kind: alert.kind, priceChannel: channel });
+      return "sent";
+    }),
+  );
+  expect(sentCount).toBe(1);
+  expect(asked).toEqual([{ kind: "prices", priceChannel: true }]);
 });

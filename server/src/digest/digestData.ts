@@ -151,9 +151,10 @@ export async function newsFor(
   now = new Date(),
   // the phone alerts' own three kinds as well (push/pushRules.ts)
   forAlerts = false,
+  // the reader's own day (push/readerTime.ts); the server's by default
+  today = now.toISOString().slice(0, 10),
 ) {
   const prefs = (user.prefs ?? {}) as Prefs;
-  const today = now.toISOString().slice(0, 10);
   const country = prefs.country === "ca" ? "ca" : "us";
   // release checks switched off in settings: no release news this way either
   const wantsReleases = prefs.releaseChecks !== "off";

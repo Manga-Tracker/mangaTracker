@@ -2,6 +2,8 @@
 // browser asks its own question only after it's tapped. On an iPhone in
 // Safari, alerts only work in the installed app, so it says that, with the
 // way to install. Nothing at all where alerts aren't set up (lib/alerts.ts).
+// While on, which kinds: new volumes, price drops. Those are the account's
+// (prefs alertReleases, alertPrices), so they hold on every device.
 import { useEffect, useRef, useState } from "react";
 import { inApp } from "../../lib/inApp";
 import { appCan, askApp, checkAppNotifications } from "../../lib/playApp";
@@ -16,6 +18,8 @@ import { markChoseAlertsOff } from "../../lib/alertsAsk";
 import type { AlertsWay } from "../../lib/alertsWay";
 import { settingsStyles as styles } from "./styles";
 import { orOffline } from "../../lib/offline";
+import { alertChoices, savePrefs } from "../../lib/prefs";
+import { useAuth } from "../../store/auth";
 
 // the phone or browser lets this site notify now
 const canNotify = () =>
@@ -33,6 +37,20 @@ export function AlertsSection() {
   const [note, setNote] = useState<{ text: string; failed?: boolean } | null>(
     null,
   );
+  const isSignedIn = useAuth((s) => s.isSignedIn);
+  // which kinds they get (on unless chosen off), as last synced
+  const [kinds, setKinds] = useState(alertChoices);
+  const choose = (kind: "releases" | "prices", on: boolean) => {
+    setKinds((was) => ({ ...was, [kind]: on }));
+    savePrefs(
+      kind === "releases"
+        ? { alertReleases: on ? "on" : "off" }
+        : { alertPrices: on ? "on" : "off" },
+      isSignedIn,
+    );
+    const what = kind === "releases" ? "New volume" : "Price drop";
+    setNote({ text: `${what} alerts ${on ? "on" : "off"}.` });
+  };
   useEffect(() => {
     // back from "Turn on notifications", allowed: on, as they meant
     void finishTurningOn().then((done) => {
@@ -177,6 +195,36 @@ export function AlertsSection() {
             />
             Send alerts to this device
           </label>
+          {/* only while on: a greyed-out choice gave no reason */}
+          {way === "on" && (
+            <>
+              <p className={styles.body}>Send alerts for:</p>
+              <label className={styles.row}>
+                <input
+                  type="checkbox"
+                  // an on/off setting: Android's switch in the app (index.css)
+                  className="app-switch"
+                  checked={kinds.releases}
+                  onChange={(e) => choose("releases", e.target.checked)}
+                />
+                New volumes
+              </label>
+              <label className={styles.row}>
+                <input
+                  type="checkbox"
+                  // an on/off setting: Android's switch in the app (index.css)
+                  className="app-switch"
+                  checked={kinds.prices}
+                  onChange={(e) => choose("prices", e.target.checked)}
+                />
+                Price drops
+              </label>
+              <p className={styles.body}>
+                One alert a day at most, between 9am and 8pm your time. A price
+                you named comes right away.
+              </p>
+            </>
+          )}
           <div className={styles.actions}>
             <span
               className={note?.failed ? styles.failed : styles.saved}

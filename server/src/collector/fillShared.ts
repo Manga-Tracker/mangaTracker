@@ -132,6 +132,20 @@ async function readShelfVolumes(now: Date) {
 // anything else. A preorder waits until it's out (it has no price to find).
 // Database only
 const sharedToBuy = sharedByJobs(() => readToBuyVolumes(new Date()));
+// To buy volumes someone named a price for and gets alerts on, in a country:
+// looked at every few hours, so the alert comes soon after the price does
+// (collector/filler.ts WATCHED_MS, push/pushSender.ts alertNamedPrices)
+export async function watchedVolumes(country: "us" | "ca") {
+  const rows = await prisma.$queryRaw<{ isbn13: string }[]>`
+    SELECT DISTINCT t.isbn13 FROM to_buy t
+    JOIN users u ON u.id = t.user_id
+    WHERE t.alert_cents IS NOT NULL
+      AND COALESCE(u.prefs->>'country', 'us') = ${country}
+      AND COALESCE(u.prefs->>'alertPrices', 'on') <> 'off'
+      AND EXISTS (SELECT 1 FROM push_subscriptions p WHERE p.user_id = t.user_id)`;
+  return rows.map((r) => r.isbn13.trim());
+}
+
 export const toBuyVolumes = (now = new Date()) =>
   inBackground() ? sharedToBuy() : readToBuyVolumes(now);
 

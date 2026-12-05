@@ -11,6 +11,8 @@ import { rejectInvalid } from "../middlewares/validate.js";
 import { isExpoToken } from "./expoPush.js";
 import { pushKeysSet } from "./pushSender.js";
 import { isPushService } from "./pushRules.js";
+import { isTimeZone } from "./readerTime.js";
+import userQueries from "../models/userQueries.js";
 
 export const pushRouter = Router();
 
@@ -94,10 +96,23 @@ pushRouter.post(
   rateLimit({ max: 30, windowMs: 60 * 60_000 }),
   ...phone,
   body("replaceChrome").optional().isBoolean(),
+  // the app has a "Price drops" channel of its own (builds since 2026-12)
+  body("priceChannel").optional().isBoolean(),
+  // the phone's time zone, for when alerts may reach them (readerTime.ts)
+  body("timeZone").optional().isString(),
   rejectInvalid,
   async (req: Request, res: Response) => {
     const { token } = matchedData(req) as { token: string };
-    const data = { userId: req.session.userId!, p256dh: "", auth: "" };
+    const data = {
+      userId: req.session.userId!,
+      p256dh: "",
+      auth: "",
+      priceChannel: req.body.priceChannel === true,
+    };
+    if (isTimeZone(req.body.timeZone))
+      await userQueries.updatePrefs(req.session.userId!, {
+        timeZone: req.body.timeZone,
+      });
     await prisma.pushSubscription.upsert({
       where: { endpoint: token },
       create: { endpoint: token, ...data },

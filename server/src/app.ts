@@ -2,6 +2,7 @@
 // server.ts (which only listens) so tests can import it with supertest.
 //
 //   request ─> helmet ─> cors ─> session ─> body parsers ─> router ─> errorHandler
+import { resendEvents } from "./digest/emailEvents.js";
 import { appPassRouter } from "./appPass/appPassRoutes.js";
 import express from "express";
 import { appleRouter } from "./plan/appleRouter.js";
@@ -48,6 +49,14 @@ app.use(
     origin: config.CLIENT_URL ? [config.CLIENT_URL] : false,
     credentials: true,
   }),
+);
+
+// Resend's notices about sent email (digest/emailEvents.ts): signed over the
+// body exactly as sent, so read raw, before the JSON parser and sessions
+app.post(
+  "/api/email/events",
+  express.raw({ type: "application/json", limit: "256kb" }),
+  resendEvents,
 );
 
 const PgStore = connectPgSimple(session);

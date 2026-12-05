@@ -47,10 +47,15 @@ import {
   startEvery,
   toBuyVolumes,
   triedLately,
+  watchedVolumes,
   paced,
 } from "./fillShared.js";
 
 const EVERY_MS = 5 * 60_000;
+// a To buy book someone named a price for (and gets alerts on): looked at
+// this often, ahead of everything else, so their alert comes soon after the
+// price does
+export const WATCHED_MS = 6 * 60 * 60_000;
 // the queue is rebuilt now and then, not on every run
 const QUEUE_MS = 60 * 60_000;
 // page visits come first: the background stops once eBay's day is this far
@@ -75,11 +80,35 @@ export const fillerOn = () => fillSwitchOn() && ebayApiEnabled();
 // queue, and gets another go a day later
 const tried = triedLately();
 let queue: { at: number; isbns: string[] } = { at: 0, isbns: [] };
+// the watched ones (WATCHED_MS) have their own, shorter wait
+const triedWatched = triedLately(WATCHED_MS);
+const triedWatchedInCanada = triedLately(WATCHED_MS);
+let watched: Record<Country, { at: number; isbns: string[] }> = {
+  us: { at: 0, isbns: [] },
+  ca: { at: 0, isbns: [] },
+};
 
 export const resetFiller = () => {
   tried.clear();
+  triedWatched.clear();
+  triedWatchedInCanada.clear();
   queue = { at: 0, isbns: [] };
+  watched = { us: { at: 0, isbns: [] }, ca: { at: 0, isbns: [] } };
 };
+
+// a watched book due a look, if any: the list is read again every half hour
+async function watchedDue(
+  country: Country,
+  wait: ReturnType<typeof triedLately>,
+  now: number,
+) {
+  if (now - watched[country].at > 30 * 60_000)
+    watched[country] = {
+      at: now,
+      isbns: await watchedVolumes(country).catch(() => []),
+    };
+  return watched[country].isbns.find((isbn) => wait.isDue(isbn, now));
+}
 
 // the volumes a country's eBay has never looked at: To buy lists first, then
 // shelves, owned ones before the ones still to get, then the books of the
@@ -206,9 +235,14 @@ export async function fillOne(
   if (!(await ebayHeadroom().catch(() => false))) return "budget";
   if (now - queue.at > QUEUE_MS)
     queue = { at: now, isbns: await pricingQueue(new Date(now)) };
-  const isbn13 = queue.isbns.find((isbn) => tried.isDue(isbn, now));
+  // a watched To buy book first, on its own shorter wait
+  const watchedIsbn = await watchedDue("us", triedWatched, now);
+  const isbn13 =
+    watchedIsbn ?? queue.isbns.find((isbn) => tried.isDue(isbn, now));
   if (!isbn13) return "nothing";
-  tried.mark(isbn13, now);
+  const wait = watchedIsbn ? triedWatched : tried;
+  const freshFor = watchedIsbn ? WATCHED_MS : STALE_MS;
+  wait.mark(isbn13, now);
   // a book no catalog knows can't be priced: no share spent on it (it waits
   // a day like any volume tried). Made before the check's transaction, not
   // in it: making it can mean waiting on Open Library, and the wait used up
@@ -230,11 +264,15 @@ export async function fillOne(
             where: { isbn13, source: "ebay" },
           });
           // looked at since the queue was built (or lately enough): skipped
-          if (looked && now - looked.checkedAt.getTime() < STALE_MS) return;
+          if (looked && now - looked.checkedAt.getTime() < freshFor) return;
           // the free stores due for it, as a page visit asks them: Books-A-
           // Million and Better World Books aren't asked again when another
           // job priced it lately (newPriceFiller.ts, usedFiller.ts)
-          const due = await dueProviders(isbn13, true);
+          const due = await dueProviders(
+            isbn13,
+            true,
+            watchedIsbn ? WATCHED_MS : undefined,
+          );
           if (!due.length) return;
           // today's share of volumes, taken before looking
           const day = ebayDay();
@@ -253,7 +291,7 @@ export async function fillOne(
   } catch (e) {
     if (e instanceof ShareUsed) {
       // it wasn't looked at: it keeps its place for tomorrow's share
-      tried.unmark(isbn13);
+      wait.unmark(isbn13);
       return "done";
     }
     throw e;
@@ -280,11 +318,14 @@ export async function fillCanadaOne(
   if (!(await ebayHeadroom().catch(() => false))) return "budget";
   if (now - canadaList.at > QUEUE_MS)
     canadaList = { at: now, isbns: await canadaQueue(new Date(now)) };
-  const isbn13 = canadaList.isbns.find((isbn) =>
-    triedInCanada.isDue(isbn, now),
-  );
+  // a watched To buy book first, on its own shorter wait
+  const watchedIsbn = await watchedDue("ca", triedWatchedInCanada, now);
+  const isbn13 =
+    watchedIsbn ??
+    canadaList.isbns.find((isbn) => triedInCanada.isDue(isbn, now));
   if (!isbn13) return "nothing";
-  triedInCanada.mark(isbn13, now);
+  const wait = watchedIsbn ? triedWatchedInCanada : triedInCanada;
+  wait.mark(isbn13, now);
   // the Canadian check prices only a book that's stored (canadaPrices.ts
   // runCheck): made first, as the sweep does, and no share spent on one no
   // catalog knows
@@ -296,10 +337,13 @@ export async function fillCanadaOne(
     monthOf(day),
   );
   if (!claimed) {
-    triedInCanada.unmark(isbn13);
+    wait.unmark(isbn13);
     return "done";
   }
-  await checkCanada(isbn13, ["ebay"], { background: true });
+  await checkCanada(isbn13, ["ebay"], {
+    background: true,
+    watchedFor: watchedIsbn ? WATCHED_MS : undefined,
+  });
   return { isbn13 };
 }
 

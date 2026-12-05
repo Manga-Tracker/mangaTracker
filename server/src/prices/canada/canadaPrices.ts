@@ -186,7 +186,8 @@ async function askShopping(title: string): Promise<Asked> {
 
 // which groups can look now: due by their schedule, and able to (Google
 // Shopping needs SerpApi; eBay.ca needs eBay's API or SerpApi)
-async function dueGroups(isbn13: string, wanted: Group[]) {
+// `watchedFor`: a watched To buy book's shorter wait (collector/filler.ts)
+async function dueGroups(isbn13: string, wanted: Group[], watchedFor?: number) {
   const checks = await priceQueries.getSourceChecks(isbn13, "ca");
   const now = Date.now();
   return wanted.filter((group) => {
@@ -194,7 +195,7 @@ async function dueGroups(isbn13: string, wanted: Group[]) {
     if (group === "ebay" && !ebayApiEnabled() && !serpApiEnabled())
       return false;
     const at = checks.get(group);
-    return !at || now - at.getTime() >= freshFor(group);
+    return !at || now - at.getTime() >= (watchedFor ?? freshFor(group));
   });
 }
 
@@ -208,12 +209,15 @@ const running = new Map<string, Promise<CanadaPrices["status"]>>();
 export function checkCanada(
   isbn13: string,
   wanted: Group[] = GROUPS,
-  { background = false } = {},
+  {
+    background = false,
+    watchedFor,
+  }: { background?: boolean; watchedFor?: number } = {},
 ): Promise<CanadaPrices["status"]> {
   const key = `${isbn13}|${wanted.join(",")}`;
   const already = running.get(key);
   if (already) return already;
-  const check = runCheck(isbn13, wanted, background)
+  const check = runCheck(isbn13, wanted, background, watchedFor)
     .catch((e: unknown): CanadaPrices["status"] => {
       console.error("Canadian prices failed:", e);
       return "error";
@@ -227,9 +231,10 @@ async function runCheck(
   isbn13: string,
   wanted: Group[],
   background: boolean,
+  watchedFor?: number,
 ): Promise<CanadaPrices["status"]> {
   if (config.CANADA_PRICES === "off") return "off";
-  const due = await dueGroups(isbn13, wanted);
+  const due = await dueGroups(isbn13, wanted, watchedFor);
   if (!due.length) return "ok";
   const book = await priceQueries.getBook(isbn13);
   if (!book || !(await priceQueries.isKnownVolume(isbn13))) return "unknown";
@@ -276,6 +281,10 @@ async function runCheck(
     background ? [...sources, "fill"] : sources,
     judged,
     "ca",
+  );
+  // anyone who named a price for it hears now, if it's there (not awaited)
+  void import("../../push/pushSender.js").then((m) =>
+    m.alertNamedPrices(isbn13, "ca"),
   );
   return "ok";
 }

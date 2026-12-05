@@ -248,6 +248,7 @@ test("a To buy volume clearly under its usual price is a drop", () => {
       cents: 1100,
       usualCents: 1500,
       store: "Books-A-Million",
+      checkedAt: new Date(now.getTime() - DAY),
     },
   ]);
 });

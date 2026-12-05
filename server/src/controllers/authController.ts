@@ -1,5 +1,6 @@
 // Sign in, sign up, sign out, "am I signed in?" and display preferences.
 // Sessions live in Postgres (connect-pg-simple); the cookie only holds its id.
+import { isTimeZone } from "../push/readerTime.js";
 import { appleSignIn } from "../auth/appleSignIn.js";
 import type { NextFunction, Request, Response } from "express";
 import { body, matchedData } from "express-validator";
@@ -311,6 +312,7 @@ const updatePrefs = async (req: Request, res: Response) => {
   if (releases) patch.releases = releases;
   const shareTop = validShareTop(req.body?.shareTop);
   if (shareTop) patch.shareTop = shareTop;
+  if (isTimeZone(req.body?.timeZone)) patch.timeZone = req.body.timeZone;
   if (Object.keys(patch).length === 0) {
     res.status(400).json({ error: [{ msg: "Nothing to save" }] });
     return;

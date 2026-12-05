@@ -206,14 +206,25 @@ const schema = z.object({
   // smtp
   SMTP_USER: optional,
   SMTP_PASS: optional,
+  // Resend's webhook signing secret ("whsec_..."): with it, bounces and
+  // spam complaints stop the weekly email to that address
+  // (digest/emailEvents.ts)
+  RESEND_WEBHOOK_SECRET: optional,
   // The weekly email (src/digest/). EMAIL_DIGEST=off stops it being sent;
   // DIGEST_PER_RUN is the most that go out in one hourly run. API_URL is
   // this server's own public address (https://api.mangatracker.xyz): with
   // it each email carries the one-click unsubscribe header inboxes look for
   EMAIL_DIGEST: optional,
+  // the most weekly emails a day (UTC): Resend's free plan takes 100 emails
+  // a day in all, and confirm and reset emails need room too
+  DIGEST_PER_DAY: z.preprocess(
+    blankToUndefined,
+    z.coerce.number().int().nonnegative().default(80),
+  ),
   DIGEST_PER_RUN: z.preprocess(
     blankToUndefined,
-    z.coerce.number().int().nonnegative().default(20),
+    // (all go out on the weekend now: digestSender.ts)
+    z.coerce.number().int().nonnegative().default(60),
   ),
   API_URL: optional,
   // Signing in with Google (src/auth/googleSignIn.ts): the OAuth client ID

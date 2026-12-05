@@ -125,9 +125,12 @@ const isPaid = (provider: Pick<Provider, "id">) =>
 // eBay's own only while today's calls last: without them they'd only fail,
 // and the volume would look due forever
 // `freeOnly`: never a paid search, whatever is due (a box set's page)
+// `freshForFree`: how old a free store's look may be (the background's
+// watched To buy books are looked at every few hours: collector/filler.ts)
 export async function dueProviders(
   isbn13: string,
   freeOnly = false,
+  freshForFree?: number,
 ): Promise<Provider[]> {
   const [checks, shown, searchesLeft, ebayLeft, cjLeft] = await Promise.all([
     priceQueries.getSourceChecks(isbn13),
@@ -146,7 +149,11 @@ export async function dueProviders(
     if (p.id === "books-a-million" && !cjLeft) return false;
     if (failedRecently(isbn13, p)) return false;
     const at = checks.get(groupOf(p));
-    return !at || now - at.getTime() >= freshForMs(p, priced);
+    const freshFor =
+      freshForFree !== undefined && FREE_STORES.has(p.id)
+        ? freshForFree
+        : freshForMs(p, priced);
+    return !at || now - at.getTime() >= freshFor;
   });
 }
 
@@ -302,6 +309,11 @@ export async function fetchProviders(
     isbn13,
     background ? [...sources, "fill"] : sources,
     judged,
+  );
+  // anyone who named a price for it hears now, if it's there (not awaited:
+  // a page visit never waits on alerts)
+  void import("../push/pushSender.js").then((m) =>
+    m.alertNamedPrices(isbn13, "us"),
   );
 }
 

@@ -1,5 +1,6 @@
-// Sends the weekly email: once an hour it looks for readers who asked for
-// it, confirmed their address and haven't had one for a week, and mails each
+// Sends the weekly email: on Saturday, from 9am their time (Sunday if
+// Saturday was missed), once an hour it looks for readers who asked for it,
+// confirmed their address and haven't had one this weekend, and mails each
 // one who has news. No news, no email: they're looked at again tomorrow.
 //
 // Runs on the live site only, unless EMAIL_DIGEST=on (a laptop shares the
@@ -13,13 +14,24 @@ import { digestFor } from "./digestData.js";
 import { confirmMail, digestMail, type Mail } from "./digestEmail.js";
 import { isEmpty, keysOf } from "./digestRules.js";
 import userQueries, { type Prefs } from "../models/userQueries.js";
+import { isAwake, readerClock } from "../push/readerTime.js";
+import { claimApiCall, releaseApiCall } from "../models/apiAllowance.js";
+
+const pause = (ms: number) => new Promise((done) => setTimeout(done, ms));
 
 const FROM = "updates@mangatracker.xyz";
-const WEEK_MS = 7 * DAY_MS;
 const HOUR_MS = 60 * 60_000;
-// sent in North America's daytime: 14:00 to 23:59 UTC is 9am Eastern to
-// 4pm Pacific
-const FIRST_HOUR_UTC = 14;
+// one a weekend: the last one more than this long ago
+const SINCE_LAST_MS = 5 * DAY_MS;
+// Saturday, and Sunday for one Saturday didn't reach (0 is Sunday)
+const SEND_ON = new Set([6, 0]);
+// between two emails: Resend takes about two a second
+const PAUSE_MS = 600;
+
+// whether this is when their weekly email goes: the weekend, in their
+// waking hours, their time (push/readerTime.ts)
+export const weeklyEmailHour = (timeZone: string | undefined, now: Date) =>
+  SEND_ON.has(readerClock(timeZone, now).weekday) && isAwake(timeZone, now);
 
 const send = (to: string, mail: Mail) => sendEmail({ from: FROM, to, ...mail });
 
@@ -86,7 +98,7 @@ export async function sendDueDigests(
       emailCode: { not: null },
       OR: [
         { digestSentAt: null },
-        { digestSentAt: { lt: new Date(now.getTime() - WEEK_MS) } },
+        { digestSentAt: { lt: new Date(now.getTime() - SINCE_LAST_MS) } },
       ],
     },
     // whoever has waited longest first
@@ -104,8 +116,16 @@ export async function sendDueDigests(
   let failed = 0;
   for (const user of due) {
     if (sent >= most) break;
+    // not their Saturday (or Sunday) morning to evening yet
+    if (!weeklyEmailHour((user.prefs as Prefs | null)?.timeZone, now)) continue;
     const key = String(user.id);
     if (!looked.isDue(key, now.getTime())) continue;
+    // today's share of Resend's mail (DIGEST_PER_DAY), counted per UTC day
+    const day = now.toISOString().slice(0, 10);
+    const share = `weekly-email:${day}`;
+    const month = `${day.slice(0, 7)}-01`;
+    // a place taken in the share, not yet spent on a mail that went
+    let unspent = false;
     try {
       const digest = await digestFor(user, now);
       if (isEmpty(digest)) {
@@ -113,6 +133,11 @@ export async function sendDueDigests(
         quiet++;
         continue;
       }
+      // the share used up: the rest wait for tomorrow (Sunday's catch-up,
+      // or next weekend first in line)
+      if (!(await claimApiCall(share, config.DIGEST_PER_DAY, month))) break;
+      unspent = true;
+      if (sent > 0) await pause(PAUSE_MS);
       await send(
         user.recoveryEmail!,
         digestMail(
@@ -125,6 +150,7 @@ export async function sendDueDigests(
           digest,
         ),
       );
+      unspent = false;
       // told: none of it is mailed again, and their week starts over
       await prisma.$transaction([
         prisma.digestItem.deleteMany({
@@ -144,6 +170,8 @@ export async function sendDueDigests(
       ]);
       sent++;
     } catch (e) {
+      // a mail that didn't go gives its place back
+      if (unspent) await releaseApiCall(share, month).catch(() => {});
       looked.mark(key, now.getTime());
       failed++;
       console.error(`weekly email for user ${user.id} failed:`, e);
@@ -160,7 +188,7 @@ export function startDigestSender() {
   startEvery(
     "weekly email",
     async () => {
-      if (new Date().getUTCHours() < FIRST_HOUR_UTC) return;
+      // (each reader on their own weekend morning: weeklyEmailHour)
       // one server at a time: two would mail the same readers twice
       const result = await oneAtATime(
         "weekly-email",

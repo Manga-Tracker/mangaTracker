@@ -3,10 +3,13 @@ import {
   alertedToday,
   alertsFrom,
   arrivedBooks,
+  batchKey,
+  batchOf,
   isPushService,
-  MOST_AT_ONCE,
   payloadOf,
+  targetAlert,
   targetHits,
+  wantedKinds,
   withoutTold,
   type PushNews,
   type ToBuyBook,
@@ -31,6 +34,8 @@ const drop = {
   cents: 1099,
   usualCents: 1499,
   store: "Books-A-Million",
+  // asked this morning
+  checkedAt: new Date(`${today}T08:00:00Z`),
 };
 const empty: PushNews = {
   out: [],
@@ -110,17 +115,43 @@ test("a price drop, in the reader's own money", () => {
   expect(ca!.title).toBe("Vagabond, Vol. 12: CA$10.99");
 });
 
-test("a busy day: a few alerts, and one for the rest", () => {
+test("a price drop from days ago isn't an alert: it may be gone when they tap", () => {
+  const old = { ...drop, checkedAt: new Date(`2026-11-17T08:00:00Z`) };
+  expect(alertsFrom({ ...empty, drops: [old] }, today)).toEqual([]);
+});
+
+test("the day's alerts are one: the first, with the rest counted", () => {
   const many = Array.from({ length: 6 }, (_, i) =>
     out({ key: `out:${i}:1`, mangaId: i, series: `Series ${i}` }),
   );
-  const alerts = alertsFrom({ ...empty, out: many }, today);
-  expect(alerts).toHaveLength(MOST_AT_ONCE);
-  const last = alerts.at(-1)!;
-  expect(last.title).toBe("4 more for your shelf");
-  expect(last.url).toBe("/new-releases");
-  // every item is told, the summed ones too
-  expect(alerts.flatMap((a) => a.keys)).toHaveLength(6);
+  const batch = batchOf(alertsFrom({ ...empty, out: many }, today))!;
+  expect(batch.title).toBe("Series 0 Vol. 3 is out");
+  expect(batch.body).toBe(
+    "Out today. Tap to see where to buy it. Also: Series 1 Vol. 3 is out, and 4 more.",
+  );
+  expect(batch.url).toBe("/new-releases");
+  // every item is told
+  expect(batch.keys).toHaveLength(6);
+  // one thing is itself; nothing is nothing
+  const [one] = alertsFrom({ ...empty, out: [out({})] }, today);
+  expect(batchOf([one!])).toBe(one);
+  expect(batchOf([])).toBeNull();
+});
+
+test("only the kinds they chose", () => {
+  const news = { ...empty, out: [out({})], drops: [drop] };
+  const kinds = (prefs: object) =>
+    alertsFrom(news, today, "us", undefined, wantedKinds(prefs)).map(
+      (a) => a.kind,
+    );
+  expect(kinds({})).toEqual(["releases", "prices"]);
+  expect(kinds({ alertPrices: "off" })).toEqual(["releases"]);
+  expect(kinds({ alertReleases: "off" })).toEqual(["prices"]);
+  // all prices: the price channel; anything else, releases
+  expect(batchOf(alertsFrom({ ...empty, drops: [drop] }, today))!.kind).toBe(
+    "prices",
+  );
+  expect(batchOf(alertsFrom(news, today))!.kind).toBe("releases");
 });
 
 test("what the phone is sent", () => {
@@ -245,8 +276,9 @@ test("a copy at or under the price they named is an alert, new or used", () => {
       used: true,
     },
   ]);
-  const [alert] = alertsFrom({ ...empty, targets: hits }, today);
-  expect(alert).toMatchObject({
+  // never in the day's batch: it goes on its own, at once
+  expect(alertsFrom({ ...empty, targets: hits }, today)).toEqual([]);
+  expect(targetAlert(hits[0]!, "us")).toMatchObject({
     title: "Vagabond, Vol. 12: $9.00",
     body: "Used, at eBay. Under your $10.00.",
     url: "/prices/9781421520544",
@@ -258,9 +290,9 @@ test("their price beats the plain drop: one alert for the book, and the drop cou
     [book({ alertCents: 1200, new: copy(1099) })],
     noon,
   );
-  const alerts = alertsFrom({ ...empty, drops: [drop], targets }, today);
-  expect(alerts).toHaveLength(1);
-  expect(alerts[0]!.keys).toEqual([
+  // the batch leaves the drop to it
+  expect(alertsFrom({ ...empty, drops: [drop], targets }, today)).toEqual([]);
+  expect(targetAlert(targets[0]!, "us").keys).toEqual([
     "push:target:9781421520544:1200",
     "push:drop:9781421520544",
   ]);
@@ -325,14 +357,21 @@ test("a book on both the shelf and To buy is told once, as the shelf's", () => {
   ]);
 });
 
-test("one batch a day", () => {
+test("one batch a day, by their own day", () => {
   const earlier = new Date(`${today}T14:05:00Z`);
-  expect(alertedToday([{ item: "out:7:3", sentAt: earlier }], today)).toBe(
-    true,
-  );
-  expect(alertedToday([{ item: "out:7:3", sentAt: earlier }], dayFrom(1))).toBe(
-    false,
-  );
+  expect(
+    alertedToday([{ item: batchKey(today), sentAt: earlier }], today),
+  ).toBe(true);
+  expect(
+    alertedToday([{ item: batchKey(today), sentAt: earlier }], dayFrom(1)),
+  ).toBe(false);
+  // a price they named, sent at once, isn't the day's batch
+  expect(
+    alertedToday(
+      [{ item: "target:9781421520544:1000", sentAt: earlier }],
+      today,
+    ),
+  ).toBe(false);
   // what was marked on the first look at their preorders never counts
   expect(
     alertedToday([{ item: "preorder:seen", sentAt: new Date(0) }], today),
