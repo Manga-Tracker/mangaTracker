@@ -76,6 +76,46 @@ test("only the listing's own title counts, and the series' own words don't", () 
     ),
   ).toBe(true);
   expect(dropped("To Love Ru Collector’s Edition Vol. 2")).toBe(true);
+  // more ways a listing says the extra comes with the book
+  expect(dropped("To Love Ru Vol. 2 + Poster")).toBe(false);
+  expect(dropped("To Love Ru Vol. 2 w/ Poster")).toBe(false);
+  expect(dropped("To Love Ru Vol. 2 Poster Included")).toBe(false);
+  // a story about figure skating, said in a listing's title
+  expect(
+    notThisBook(
+      { title: "Medalist Vol. 1 figure skating manga", source: "Amazon.com" },
+      "Medalist, Vol. 1",
+    ),
+  ).toBe(false);
+  // several extras, joined any way
+  expect(
+    dropped("To Love Ru Vol. 2 (with Exclusive Bonus Postcard and Poster)"),
+  ).toBe(false);
+  expect(dropped("To Love Ru Vol. 2 with exclusive poster & sticker")).toBe(
+    false,
+  );
+  expect(dropped("To Love Ru Vol. 2 and Poster")).toBe(false);
+  expect(dropped("To Love Ru, Vol. 2 | Free Sticker")).toBe(false);
+  expect(dropped("To Love Ru Vol. 2 Exclusive Poster")).toBe(false);
+  // merch on its own, or a disc "with" anything, is still not the book
+  expect(dropped("To Love Ru Exclusive Poster")).toBe(true);
+  expect(dropped("To Love Ru Vol. 2 Postcard Set")).toBe(true);
+  expect(dropped("To Love Ru Poster")).toBe(true);
+  expect(dropped("To Love Ru Vol. 2 with Blu-ray")).toBe(true);
+  // "and" before the volume is part of a name, not an extra
+  expect(
+    notThisBook(
+      { title: "Spice and Wolf Poster", source: "Amazon.com" },
+      "Spice and Wolf, Vol. 2",
+    ),
+  ).toBe(true);
+  // the book's own title names the edition without "Edition"
+  expect(
+    notThisBook(
+      { title: "Berserk Deluxe Edition Volume 1", source: "Amazon.com" },
+      "Berserk Deluxe Volume 1",
+    ),
+  ).toBe(false);
   expect(dropped("To Love Ru Vol. 2", "Mandarake")).toBe(true);
 });
 

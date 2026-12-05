@@ -19,7 +19,13 @@ import {
   lookedAt,
   groupBy,
 } from "./priceBooks.js";
-import { tablesOf, withoutEbayShipping, type Country } from "./priceTables.js";
+import {
+  shownSamples,
+  tablesOf,
+  withoutEbayShipping,
+  type Country,
+} from "./priceTables.js";
+import { isHiddenRow } from "../prices/canada/canadaLinks.js";
 import { SHOWN_FOR_MS, stillShown } from "./priceAge.js";
 import { NO_NEW_FOR_DAYS, type NewSightings } from "../prices/hardToFind.js";
 import { deliveredCents, isEbayStore } from "../prices/shipping.js";
@@ -32,9 +38,10 @@ async function getUnbelievableSampleIds(
   country: Country,
 ) {
   const [rows, usual] = await Promise.all([
-    prisma.$queryRaw<(StoredOffer & { id: string })[]>`
+    prisma.$queryRaw<(StoredOffer & { id: string; source: string | null })[]>`
       SELECT id::text AS id, store, format, condition, price_cents AS "priceCents",
-             currency, in_stock AS "inStock", url, fetched_at AS "fetchedAt"
+             currency, in_stock AS "inStock", url, fetched_at AS "fetchedAt",
+             source
       FROM ${tablesOf(country).samples}
       WHERE isbn13 = ${isbn13} AND in_stock
     `,
@@ -43,7 +50,11 @@ async function getUnbelievableSampleIds(
   const checks = groupBy(rows, (row) => new Date(row.fetchedAt).getTime());
   return [...checks.values()].flatMap((check) => {
     const unlikely = unlikelyNewTest(check, usual);
-    return check.filter(unlikely).map((row) => row.id);
+    // a Google Shopping row that can't send people straight to the store
+    // (saved before that rule, 2026-12-04): never shown, so never counted
+    return check
+      .filter((row) => unlikely(row) || isHiddenRow(row, country))
+      .map((row) => row.id);
   });
 }
 
@@ -110,7 +121,7 @@ export async function getNewPriceMedian(
     SELECT ROUND(percentile_cont(0.5) WITHIN GROUP (ORDER BY price_cents))::int AS "median"
     FROM ${tablesOf(country).samples}
     WHERE isbn13 = ${isbn13} AND in_stock AND condition = 'new' AND format = 'print'
-      AND ${withoutEbayShipping}
+      AND ${withoutEbayShipping} AND ${shownSamples(country)}
   `;
   return rows[0]?.median ?? null;
 }
@@ -124,7 +135,7 @@ export async function newMedians(isbns: string[], country: Country) {
     FROM ${tablesOf(country).samples}
     WHERE isbn13 = ANY(${isbns}::text[])
       AND in_stock AND condition = 'new' AND format = 'print'
-      AND ${withoutEbayShipping}
+      AND ${withoutEbayShipping} AND ${shownSamples(country)}
     GROUP BY isbn13
   `;
   return new Map(rows.map((u) => [u.isbn13.trim(), u.median]));
@@ -148,6 +159,7 @@ export async function getRecordedMedians(
            currency, in_stock AS "inStock", url, fetched_at AS "fetchedAt"
     FROM ${tablesOf(country).samples}
     WHERE isbn13 = ANY(${isbns}::text[]) AND in_stock AND format = 'print'
+      AND ${shownSamples(country)}
   `;
   const yearAgo = Date.now() - 365 * 24 * 60 * 60 * 1000;
   const mid = (cents: number[]) => {
@@ -237,7 +249,7 @@ export async function getCheapestCopies(
   };
   for (const [isbn, group] of groupBy(rows, (row) => row.isbn13.trim())) {
     const copies = dropUnlikelyNew(
-      currentOf(group, looked.get(isbn)),
+      currentOf(group, looked.get(isbn), country),
       usual.get(isbn),
     ).filter(
       (o) =>
@@ -284,7 +296,9 @@ export async function getKnownPrices(
     // checks saved before a rule changed still get held to it
     const priceCents = lowestBelievableNew(
       // too old to show: not a price to put on a page (priceAge.ts)
-      currentOf(group, looked.get(isbn)).filter((o) => stillShown(o.fetchedAt)),
+      currentOf(group, looked.get(isbn), country).filter((o) =>
+        stillShown(o.fetchedAt),
+      ),
       usualOf.get(isbn),
     );
     const at = checkedAt.get(isbn);
@@ -309,7 +323,7 @@ export async function getKnownOffers(
   ]);
   const offers = new Map<string, CurrentRow>();
   for (const [isbn, group] of groupBy(rows, (row) => row.isbn13.trim())) {
-    const shown = currentOf(group, looked.get(isbn)).filter((o) =>
+    const shown = currentOf(group, looked.get(isbn), country).filter((o) =>
       stillShown(o.fetchedAt),
     );
     // by what a reader pays, as getKnownPrices picks
@@ -348,6 +362,7 @@ export async function getNewSightings(
       SELECT isbn13, MAX(fetched_at) AS last FROM ${samples}
       WHERE isbn13 = ANY(${isbns}::text[])
         AND condition = 'new' AND format = 'print' AND in_stock
+        AND ${shownSamples(country)}
       GROUP BY isbn13
     `,
     prisma.$queryRaw<{ isbn13: string; stores: bigint }[]>`

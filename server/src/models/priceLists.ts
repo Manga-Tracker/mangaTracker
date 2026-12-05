@@ -3,7 +3,11 @@
 // queries (priceQueries.ts lists the parts).
 import { prisma } from "../config/prisma.js";
 import { type RecentPrice } from "./priceHistory.js";
-import { deliveredSql, withoutEbayShipping } from "./priceTables.js";
+import {
+  deliveredSql,
+  shownSamples,
+  withoutEbayShipping,
+} from "./priceTables.js";
 
 // recently checked volumes with their latest best price and their average,
 // so the price home page can show deals and recent checks for free
@@ -31,6 +35,7 @@ async function queryRecentBestPrices(limit: number): Promise<RecentPrice[]> {
              bool_or(source IS NULL OR source NOT IN ('ebay', 'books-a-million', 'better-world-books')) AS full_check
       FROM price_samples
       WHERE condition = 'new' AND format = 'print' AND ${withoutEbayShipping}
+        AND ${shownSamples("us")}
       GROUP BY isbn13, fetched_at
     ),
     -- each volume's cheapest new print copy among its prices now (each
@@ -48,6 +53,7 @@ async function queryRecentBestPrices(limit: number): Promise<RecentPrice[]> {
         ON ps.isbn13 = sc.isbn13 AND ps.source = sc.source
        AND ps.fetched_at = sc.checked_at
       WHERE ps.condition = 'new' AND ps.format = 'print'
+        AND ${shownSamples("us", "ps")}
       GROUP BY ps.isbn13
     ),
     -- the usual price: from the full checks, or eBay's when it's all there is
@@ -108,6 +114,7 @@ async function queryDeals(limit: number): Promise<RecentPrice[]> {
              bool_or(source IS NULL OR source NOT IN ('ebay', 'books-a-million', 'better-world-books')) AS full_check
       FROM price_samples
       WHERE condition = 'new' AND format = 'print' AND ${withoutEbayShipping}
+        AND ${shownSamples("us")}
       GROUP BY isbn13, fetched_at
     ),
     latest AS (
@@ -120,6 +127,7 @@ async function queryDeals(limit: number): Promise<RecentPrice[]> {
         ON ps.isbn13 = sc.isbn13 AND ps.source = sc.source
        AND ps.fetched_at = sc.checked_at
       WHERE ps.condition = 'new' AND ps.format = 'print' AND ps.in_stock
+        AND ${shownSamples("us", "ps")}
       GROUP BY ps.isbn13
     ),
     -- the usual price: from the full checks, or eBay's when it's all there is

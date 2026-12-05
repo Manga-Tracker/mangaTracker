@@ -45,15 +45,16 @@ const ebayUrl = (isbn13: string, source = "store-link") =>
     source,
   );
 
-const isGoogleLink = (url: string | null) => {
-  if (!url) return false;
-  try {
-    // Google's search and shopping pages; Google Play is a store of its own
-    return /^(www\.|shopping\.)?google\.[a-z.]+$/.test(new URL(url).hostname);
-  } catch {
-    return false;
-  }
-};
+// Google's own pages (search, shopping, its ad redirects), as patterns the
+// database can use too (models/priceTables.ts shownSamples). Google Play and
+// Google Books are stores of their own
+export const GOOGLE_PAGE =
+  "^https?://([a-z0-9-]+\\.)*google(adservices)?\\.[a-z.]+([/?:#]|$)";
+export const GOOGLE_STORE = "^https?://(play|books)\\.google\\.";
+const googlePage = new RegExp(GOOGLE_PAGE, "i");
+const googleStore = new RegExp(GOOGLE_STORE, "i");
+export const isGoogleLink = (url: string | null) =>
+  Boolean(url && googlePage.test(url) && !googleStore.test(url));
 
 // Google Shopping store names for the affiliate stores themselves. Exact
 // names only: "Kinokuniya Bookshop" isn't Bookshop.org, and "eBay - seller"
@@ -107,7 +108,8 @@ export function affiliateOfferUrl(
   isbn13: string,
 ): string | null {
   const { store, url } = offer;
-  if (!isGoogleLink(url)) return ourTags(url);
+  // its own link to the store; no link at all is like Google's page
+  if (url && !isGoogleLink(url)) return ourTags(url);
   if (offer.format !== "print") return null;
   return storeSearchUrl(store, isbn13);
 }
@@ -117,8 +119,9 @@ export function affiliateOfferUrl(
 // 2026-12-04). Only stores whose search finds a book by its ISBN; for any
 // other store there's no link, and Google Shopping rows from it aren't kept
 // (providers/serpapi.ts)
-const STORE_SEARCHES: [RegExp, (isbn13: string) => string][] = [
-  [AMAZON, amazonUrl],
+export const STORE_SEARCHES: [RegExp, (isbn13: string) => string][] = [
+  // a seller on Amazon too ("Amazon.com - Seller"): its ISBN page lists them
+  [/^amazon(\.com)?( - .+)?$/i, amazonUrl],
   [EBAY, (isbn13) => ebayUrl(isbn13, "shopping")],
   [BOOKS_A_MILLION, bamSearchUrl],
   [BETTER_WORLD_BOOKS, (isbn13) => bwbSearchUrl(isbn13)],
@@ -159,13 +162,59 @@ export const storeSearchUrl = (store: string, isbn13: string) => {
 };
 // a store we know and can send people straight to: Amazon, Bookshop.org and
 // our other affiliates, and the big bookstores
+// (Walmart only once it's shown: stores/affiliates.ts notShownYet)
 export const isKnownShop = (store: string) =>
-  storeSearchUrl(store, "9780000000000") !== null;
-// a Google Shopping row people can be sent straight to the store from
-export const linksToStore = (offer: Pick<Offer, "store" | "url" | "format">) =>
-  // a row with no link at all can't be sent anywhere either
+  !notShownYet(store) && storeSearchUrl(store, "9780000000000") !== null;
+// a Google Shopping row people can be sent straight to the store from: its
+// own link to the store, or a print copy at a store whose own search we
+// link to (the US stores here; Canada's in canada/canadaLinks.ts). A row
+// with no link at all can't be sent anywhere
+export const linksToStore = (
+  offer: Pick<Offer, "store" | "url" | "format">,
+  isKnown: (store: string) => boolean = isKnownShop,
+) =>
   (offer.url !== null && !isGoogleLink(offer.url)) ||
-  (offer.format === "print" && isKnownShop(offer.store));
+  (offer.format === "print" && isKnown(offer.store));
+
+// the store's own link when Google Shopping gives one (it often gives only
+// its own page)
+export const directStoreLink = (link: string | undefined) => {
+  if (!link) return null;
+  try {
+    // a web page only: never a javascript: or data: link in an href
+    if (!/^https?:$/.test(new URL(link).protocol)) return null;
+  } catch {
+    return null;
+  }
+  return isGoogleLink(link) ? null : link;
+};
+
+// Print copies from stores people know (Amazon, Bookshop.org, our other
+// affiliates, the big bookstores; Canada's own) come first: with any of
+// them among the copies kept, other shops' print copies of the same kind
+// aren't shown, new against new, used and resold against used, so a known
+// store's used copy never pushes out the only new one. Only when none has
+// it (a rare or older volume) are they, linked straight to their own
+// listing (owner's call, 2026-12-04). Ebooks are left as they are
+export const knownShopsFirst = <
+  T extends Pick<Offer, "store" | "format" | "condition">,
+>(
+  offers: T[],
+  isKnown: (store: string) => boolean = isKnownShop,
+  // which known copies count: one a reader can't buy (out of stock, too old
+  // to show) never pushes another shop out
+  counts: (offer: T) => boolean = () => true,
+) => {
+  const kind = (o: T) => (o.condition === "new" ? "new" : "used");
+  const known = new Set(
+    offers
+      .filter((o) => o.format === "print" && isKnown(o.store) && counts(o))
+      .map(kind),
+  );
+  return offers.filter(
+    (o) => o.format !== "print" || isKnown(o.store) || !known.has(kind(o)),
+  );
+};
 
 // Better World Books' own search for an ISBN, through our Impact link when
 // there is one

@@ -131,6 +131,20 @@ test("Google Shopping rows go straight to the store, never to Google", async () 
       isbn,
     ),
   ).toContain("powells.com");
+  // a known store's row with no link at all gets its search too
+  expect(
+    affiliateOfferUrl(
+      { ...offer, url: null, store: "Barnes & Noble", condition: "new" },
+      isbn,
+    ),
+  ).toBe(`https://www.barnesandnoble.com/s/${isbn}`);
+  // a seller on Amazon: Amazon's page for the ISBN lists them
+  expect(
+    affiliateOfferUrl(
+      { ...offer, store: "Amazon.com - Seller", condition: "used" },
+      isbn,
+    ),
+  ).toContain("amazon.com");
   // a seller on a big store isn't the store: no link
   expect(
     affiliateOfferUrl(

@@ -11,7 +11,14 @@ import {
 } from "../stores/affiliates.js";
 import type { Offer } from "../types.js";
 import type { Country } from "../../models/priceTables.js";
-import { affiliateOfferUrl, isAffiliateUrl } from "../stores/storeLinks.js";
+import {
+  affiliateOfferUrl,
+  isAffiliateUrl,
+  STORE_SEARCHES,
+  isGoogleLink,
+  isKnownShop,
+  linksToStore,
+} from "../stores/storeLinks.js";
 
 // eBay Partner Network for ebay.ca: the same campaign as the US links, with
 // eBay Canada's own codes
@@ -49,25 +56,93 @@ const everyCanadaLink = (isbn13: string) => [
   },
 ];
 
+// Canada's big stores, as Google Shopping (google.ca) names them, and
+// their own search for an ISBN: the same searches as the store links above
+export const CANADA_SEARCHES: [RegExp, (isbn13: string) => string][] = [
+  [/^amazon(\.ca| ca| canada)?$/i, amazonCa],
+  [
+    /^(indigo( books (&|and) music)?|indigo\.ca|indigo chapters|chapters( indigo)?|coles)$/i,
+    (isbn13) => `https://www.indigo.ca/search?q=${isbn13}`,
+  ],
+  [
+    /^walmart(\.ca| canada)?$/i,
+    (isbn13) => `https://www.walmart.ca/search?q=${isbn13}`,
+  ],
+  [
+    /^ebay(\.ca)?( - .+)?$/i,
+    (isbn13) =>
+      ebayCa(`https://www.ebay.ca/sch/i.html?_nkw=${isbn13}`, "ca-search"),
+  ],
+];
+const canadaStoreSearch = (store: string, isbn13: string) => {
+  const found = CANADA_SEARCHES.find(([pattern]) => pattern.test(store.trim()));
+  return found ? found[1](isbn13) : null;
+};
+// a Canadian store we know and can send people straight to
+export const isKnownCanadaShop = (store: string) =>
+  !notShownYet(store) && canadaStoreSearch(store, "9780000000000") !== null;
+
 // A Canadian price's link, as shown: Amazon.ca's row goes to Amazon.ca
 // itself, with the tag, rather than through Google; eBay.ca's rows get eBay
-// Canada's tracking. Every Canadian price shown anywhere goes through this
+// Canada's tracking. Any other row from Google Shopping goes straight to the
+// store: its own search for this ISBN, or no link (an ebook's ISBN isn't the
+// print one; a shop we don't know), never Google's page. Every Canadian
+// price shown anywhere goes through this
 export function canadaOfferLink(
-  offer: Pick<Offer, "store" | "url">,
+  offer: Pick<Offer, "store" | "url" | "format">,
   isbn13: string,
 ): { url: string | null; affiliate: boolean } {
-  if (offer.store === "Amazon.ca")
+  // (a print copy: an ebook's ISBN isn't the print one)
+  if (offer.store === "Amazon.ca" && offer.format !== "ebook")
     return {
       url: amazonCa(isbn13),
       affiliate: Boolean(config.CANADA_AMAZON_AFFILIATE),
     };
-  if (offer.store === "eBay.ca" && offer.url)
+  if (offer.store === "eBay.ca" && offer.url && !isGoogleLink(offer.url))
     return {
       url: ebayCa(offer.url, "ca-listing"),
       affiliate: Boolean(ebayCampaignId()),
     };
-  return { url: offer.url, affiliate: false };
+  if (offer.url && !isGoogleLink(offer.url))
+    return { url: offer.url, affiliate: false };
+  const url =
+    offer.format === "print" ? canadaStoreSearch(offer.store, isbn13) : null;
+  return { url, affiliate: isAffiliateUrl(url) };
 }
+
+// whether a Google Shopping row can be sent straight to its store, in its
+// country (used when a check's rows are kept)
+export const linksStraight = (
+  offer: Pick<Offer, "store" | "url" | "format">,
+  country: Country,
+) => linksToStore(offer, country === "ca" ? isKnownCanadaShop : undefined);
+
+// the stores known in a country, as patterns the database can use too
+// (models/priceTables.ts shownSamples): those not shown yet left out
+export const knownStorePatterns = (country: Country) =>
+  (country === "ca" ? CANADA_SEARCHES : STORE_SEARCHES)
+    .map(([pattern]) => pattern)
+    .filter((pattern) => !pattern.test("Walmart") || !notShownYet("Walmart"));
+
+// A saved price that's hidden everywhere (owner's call, 2026-12-04): one
+// with only Google's page to send people to (or a Google Shopping row with
+// no link at all), unless it's a print copy at a known store, which gets
+// the store's own search. Rows from any other source with their own link,
+// or none, are never touched. One rule: models/priceBooks.ts currentOf
+// reads it, and models/priceTables.ts shownSamples is the same in SQL
+export const isHiddenRow = (
+  row: Pick<Offer, "store" | "url" | "format"> & { source?: string | null },
+  country: Country,
+) => {
+  const googleOnly =
+    isGoogleLink(row.url) || (row.source === "shopping" && !row.url);
+  if (!googleOnly) return false;
+  return !(row.format === "print" && knownIn(country)(row.store));
+};
+
+// the stores known in a country (stores/storeLinks.ts isKnownShop)
+export const knownIn = (country: Country) =>
+  country === "ca" ? isKnownCanadaShop : isKnownShop;
 
 // the series page's "other stores" for box sets, in Canada
 export const canadaBoxSetLinks = (series: string) => {

@@ -8,14 +8,15 @@ import {
   BETTER_WORLD_BOOKS,
   BOOKS_A_MILLION,
   EBAY,
-  linksToStore,
+  knownShopsFirst,
   preferDirectRows,
   storeName,
 } from "../prices/stores/storeLinks.js";
 import { notShownYet } from "../prices/stores/affiliates.js";
+import { isHiddenRow, knownIn } from "../prices/canada/canadaLinks.js";
 import type { Offer } from "../prices/types.js";
 import { tablesOf, type Country } from "./priceTables.js";
-import { olderButKept, shownOnItsPage } from "./priceAge.js";
+import { olderButKept, shownOnItsPage, stillShown } from "./priceAge.js";
 import { deliveredCents } from "../prices/shipping.js";
 
 export type { Book };
@@ -201,6 +202,7 @@ export type CurrentRow = StoredOffer & { isbn13: string; source: string };
 export const currentOf = (
   rows: CurrentRow[],
   looked: Set<string> = new Set(),
+  country: Country = "us",
 ): CurrentRow[] => {
   const latest = new Map<string, CurrentRow>();
   const ownWord = (row: CurrentRow) =>
@@ -214,10 +216,10 @@ export const currentOf = (
     // a store not shown yet (Walmart), saved before it was left out: not
     // shown anywhere, so every page agrees on a volume's price
     if (notShownYet(found.store)) continue;
-    // a Google Shopping row saved before rows had to link straight to the
-    // store (2026-12-04): one that can't, never shown, so no price is one a
-    // reader can't click through to
-    if (found.source === "shopping" && !linksToStore(found)) continue;
+    // a price saved before rows had to link straight to the store
+    // (2026-12-04) that can't: never shown, so no price is one a reader
+    // can't click through to (canadaLinks.ts isHiddenRow)
+    if (isHiddenRow(found, country)) continue;
     // one store, one name: Google Shopping's spellings as the store links'
     const row = { ...found, store: storeName(found.store) };
     const key = `${row.store}|${row.format}|${row.condition}`;
@@ -230,7 +232,16 @@ export const currentOf = (
     if (!kept || newer || (sameLook && cheaperToBuy(row, kept)))
       latest.set(key, row);
   }
-  return [...latest.values()].sort(byPricePaid);
+  // known stores first, across every source: a copy from eBay, Amazon or
+  // Books-A-Million pushes out an unknown shop's Google Shopping copy of the
+  // same kind (stores/storeLinks.ts knownShopsFirst)
+  // (a known copy counts only if a reader could buy it: in stock, and new
+  // enough to be shown)
+  return knownShopsFirst(
+    [...latest.values()],
+    knownIn(country),
+    (o) => o.inStock && stillShown(o.fetchedAt),
+  ).sort(byPricePaid);
 };
 
 // cheapest first by what a reader pays (prices/shipping.ts); an eBay copy
@@ -273,7 +284,7 @@ export async function getCurrentRows(isbn13: string, country: Country = "us") {
     currentRows([isbn13], country),
     lookedAt([isbn13], country),
   ]);
-  return currentOf(rows, looked.get(isbn13));
+  return currentOf(rows, looked.get(isbn13), country);
 }
 
 // the same, as plain offers for the volume's own page (and its preview for

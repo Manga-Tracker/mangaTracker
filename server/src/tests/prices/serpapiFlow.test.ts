@@ -65,6 +65,11 @@ test("a rare volume: another shop with its own link is kept", async () => {
   expect(await fetched()).toEqual(["Some Comic Shop print new"]);
 });
 
+test("only a web link is the store's own: never javascript: or data:", async () => {
+  results = [row("Some Comic Shop", 9.5, { link: "javascript:alert(1)" })];
+  expect(await fetched()).toEqual([]);
+});
+
 test("a row with no link at all isn't kept", async () => {
   results = [row("Some Comic Shop", 9.5, { product_link: undefined })];
   expect(await fetched()).toEqual([]);

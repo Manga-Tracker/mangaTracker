@@ -606,13 +606,30 @@ export const slugify = (name: string) =>
 // posters. A listing whose own title says it's one of these isn't the book.
 // Its description isn't read: a story about figure skating (Medalist) or
 // cosplay (My Dress-Up Darling) says those words. A word in the series' own
-// name doesn't count, and nor does an extra that comes with the book ("with
-// Exclusive Poster", "Bonus Sticker")
+// name doesn't count. A small extra packed with the book (a poster, a
+// sticker) doesn't count either when the listing says it comes with it:
+// "with Exclusive Poster", "+ Poster", "w/ Sticker", "Poster Included",
+// "with Bonus Postcard and Poster", "Vol. 1 | Free Sticker". A disc,
+// figure or plush is never one: those are other products
 const NOT_THE_BOOK =
-  /\b(blu-?ray|dvd|cds?|soundtrack|ost|figures?|figurines?|posters?|keychains?|plush|acrylic|nendoroid|cosplay|t-?shirt|art ?book|tapestry|standee|stickers?|puzzle|funko|vinyl)\b/gi;
-const COMES_WITH =
-  /\b(with|bonus|includes?|including|exclusive|plus|\+)\s+((an?|the|exclusive|bonus|special|limited|free)\s+)*$/i;
-// a special edition the book itself isn't
+  /\b(blu-?ray|dvd|cds?|soundtrack|ost|figures?(?! skat)|figurines?|posters?|postcards?|keychains?|plush|acrylic|nendoroid|cosplay|t-?shirt|art ?book|tapestry|standee|stickers?|puzzle|funko|vinyl)\b/gi;
+const EXTRAS =
+  /^(posters?|stickers?|keychains?|acrylic|art ?book|postcards?)$/i;
+const COMES_WITH = /\b(with|bonus|includes?|including|plus|free)\b|\+|\bw\//i;
+// after the volume's number, "and", "exclusive", "&", "|" or "," join an
+// extra too ("Vol. 1 and Poster", "Vol. 1 Exclusive Poster"); before it
+// they're part of a name ("Spice and Wolf"), or merch ("Exclusive Poster")
+const JOINS_EXTRA = /\b(and|exclusive)\b|[&|,]/i;
+const AFTER_VOLUME = /^.*(\bvol(ume)?\.?\s*\d+|#\s*\d+)/i;
+const INCLUDED_AFTER = /^\s*(included|inside|insert)\b/i;
+const comesWithBook = (before: string, after: string) => {
+  if (INCLUDED_AFTER.test(after)) return true;
+  const volume = before.match(AFTER_VOLUME);
+  const tail = volume ? before.slice(volume[0].length) : before;
+  return COMES_WITH.test(tail) || (volume !== null && JOINS_EXTRA.test(tail));
+};
+// a special edition the book itself isn't. The book's own title may name
+// it without "Edition" ("Berserk Deluxe Volume 1")
 const SPECIAL_EDITION =
   /\b(limited|special|collector[’']?s|deluxe|first press) edition\b/i;
 // stores that sell from Japan, whose copies are the Japanese edition:
@@ -629,10 +646,16 @@ export const notThisBook = (
     const word = normalize(m[0]);
     // the series' own whole word ("Figure Skating Club"), never part of one
     if (word.split(" ").every((w) => own.has(w))) continue;
-    if (COMES_WITH.test(title.slice(0, m.index))) continue;
+    const before = title.slice(0, m.index);
+    const after = title.slice(m.index + m[0].length);
+    if (EXTRAS.test(m[0]) && comesWithBook(before, after)) continue;
     return true;
   }
-  if (SPECIAL_EDITION.test(title) && !SPECIAL_EDITION.test(bookTitle))
-    return true;
+  const special = title.match(SPECIAL_EDITION);
+  if (special) {
+    // its first word: "deluxe", "limited", "collectors"…
+    const kind = normalize(special[1]!).split(" ")[0]!;
+    if (!own.has(kind)) return true;
+  }
   return SELLS_FROM_JAPAN.test(item.source ?? "");
 };

@@ -50,7 +50,9 @@ test("a group's new check replaces only that group's prices", async () => {
     ISBN,
     ["serpapi", "ebay"],
     new Map([
-      ["shopping", [offer({})]],
+      // a known store: an unknown shop's copy would give way to eBay's
+      // (models/priceBooks.ts currentOf, known stores first)
+      ["shopping", [offer({ store: "Barnes & Noble" })]],
       [
         "ebay",
         [
@@ -81,7 +83,7 @@ test("a group's new check replaces only that group's prices", async () => {
       ],
     ]),
   );
-  expect(await prices()).toEqual(["eBay new 800", "Kinokuniya new 1200"]);
+  expect(await prices()).toEqual(["eBay new 800", "Barnes & Noble new 1200"]);
   const checks = await priceQueries.getSourceChecks(ISBN);
   expect([...checks.keys()].sort()).toEqual(["ebay", "shopping"]);
   expect(checks.get("ebay")!.getTime()).toBeGreaterThan(

@@ -15,7 +15,16 @@ import {
 } from "../stores/retailers.js";
 import type { Offer } from "../types.js";
 import { notThisBook } from "../stores/match.js";
-import { DIGITAL, USED, cheapestOfEach, toCents } from "../offerHelpers.js";
+import { notShownYet } from "../stores/affiliates.js";
+import { directStoreLink, knownShopsFirst } from "../stores/storeLinks.js";
+import { isKnownCanadaShop, linksStraight } from "./canadaLinks.js";
+import {
+  DIGITAL,
+  SAYS_EBOOK,
+  USED,
+  cheapestOfEach,
+  toCents,
+} from "../offerHelpers.js";
 import { isEbayStore, shippingFromText } from "../shipping.js";
 
 export type CaShoppingResult = {
@@ -25,6 +34,8 @@ export type CaShoppingResult = {
   extensions?: string[];
   extracted_price?: number;
   product_link?: string;
+  // the store's own listing, when Google gives it
+  link?: string;
   // "Free delivery", "C$3.99 delivery": kept for an eBay seller's listing
   delivery?: string;
 };
@@ -54,11 +65,15 @@ export function shoppingOffers(
     if (JAPANESE_EDITION.test(`${text} ${item.source}`)) continue;
     if (!isSingleVolume(name) || namesOtherVolume(name, title)) continue;
     if (isNotABook(item.source) || notThisBook(item, title)) continue;
+    // a store not shown yet (Walmart.ca, until its affiliate link): left out
+    // before Canada's big stores go first, so it can't push the others out
+    if (notShownYet(item.source)) continue;
     const priceCents = toCents(item.extracted_price);
     if (!plausiblePrice(priceCents, CAD_SCALE)) continue;
-    offers.push({
+    const offer: Offer = {
       store: item.source.replace(/^Amazon CA$/i, "Amazon.ca").slice(0, 60),
-      format: DIGITAL.test(item.source) ? "ebook" : "print",
+      format:
+        DIGITAL.test(item.source) || SAYS_EBOOK.test(name) ? "ebook" : "print",
       condition: isResaleSite(item.source)
         ? "marketplace"
         : USED.test(text)
@@ -67,13 +82,17 @@ export function shoppingOffers(
       priceCents,
       currency: "CAD",
       inStock: true,
-      url: item.product_link ?? null,
+      url: directStoreLink(item.link) ?? item.product_link ?? null,
       ...(isEbayStore(item.source) && {
         shippingCents: shippingFromText(item.delivery),
       }),
-    });
+    };
+    // only a row people can be sent straight to the store from: never
+    // Google's page (canadaLinks.ts canadaOfferLink)
+    if (linksStraight(offer, "ca")) offers.push(offer);
   }
-  return cheapestOfEach(offers);
+  // Canada's big stores first (stores/storeLinks.ts knownShopsFirst)
+  return knownShopsFirst(cheapestOfEach(offers), isKnownCanadaShop);
 }
 
 // eBay.ca by ISBN: anything that ships to Canada, at the book's own price,

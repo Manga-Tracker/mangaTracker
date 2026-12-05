@@ -5,6 +5,8 @@
 // works on either: it takes the country and asks for its tables here.
 // Part of the price queries (priceQueries.ts lists the parts).
 import { Prisma } from "../../generated/prisma/client.js";
+import { GOOGLE_PAGE, GOOGLE_STORE } from "../prices/stores/storeLinks.js";
+import { knownStorePatterns } from "../prices/canada/canadaLinks.js";
 
 export type Country = "us" | "ca";
 
@@ -41,6 +43,24 @@ export const deliveredSql = (table = "") => {
   return Prisma.sql`(CASE WHEN ${col("store")} ~* '^ebay([^a-z]|$)'
     THEN ${col("price_cents")} + ${col("shipping_cents")}
     ELSE ${col("price_cents")} END)`;
+};
+
+// the saved prices that are shown: prices/canada/canadaLinks.ts isHiddenRow,
+// in SQL, for the reads that count prices without going through currentOf
+// (usual prices, "Hard to find new", the deals' averages)
+export const shownSamples = (country: Country, table = "") => {
+  const col = (name: string) => Prisma.raw(table ? `${table}.${name}` : name);
+  const known = knownStorePatterns(country).map((p) => p.source);
+  // every value COALESCEd: a NULL would make the whole test NULL, and the
+  // row vanish. A cheap LIKE first, so the regexes run on Google rows only
+  const url = Prisma.sql`COALESCE(${col("url")}, '')`;
+  return Prisma.sql`NOT (
+    ((${url} ILIKE '%google%' AND ${url} ~* ${GOOGLE_PAGE}
+       AND ${url} !~* ${GOOGLE_STORE})
+      OR (COALESCE(${col("source")}, '') = 'shopping' AND ${col("url")} IS NULL))
+    AND NOT (COALESCE(${col("format")}, '') = 'print'
+      AND btrim(COALESCE(${col("store")}, '')) ~* ANY(${known}::text[]))
+  )`;
 };
 
 export const withoutEbayShipping = Prisma.sql`

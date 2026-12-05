@@ -48,6 +48,10 @@ describe("Google Shopping, Canada", () => {
     expect(offers.every((o) => o.currency === "CAD")).toBe(true);
   });
 
+  test("with Amazon.ca and Indigo there, a shop nobody knows goes", () => {
+    expect(stores.some((s) => s.startsWith("Bookbot"))).toBe(false);
+  });
+
   test("drops sets and Japanese editions", () => {
     expect(stores.some((s) => s.includes("2094") || s.includes("2364"))).toBe(
       false,
@@ -120,4 +124,117 @@ test("cheapest first, without new copies we don't believe", () => {
     },
   ]);
   expect(sorted.map((o) => o.store)).toEqual(["Indigo", "Amazon.ca"]);
+});
+
+describe("Google Shopping, Canada: straight to the store", () => {
+  const GOOGLE = "https://www.google.ca/search?ibp=oshop&q=x";
+  const kept = (rows: object[]) =>
+    shoppingOffers(rows as never, TITLE).map((o) => o.store);
+
+  test("the anime on disc and stores selling from Japan go", () => {
+    expect(
+      kept([
+        {
+          source: "Solaris Japan",
+          title: "Chainsaw Man Vol. 1 Blu-ray Limited Edition",
+          extracted_price: 40,
+          product_link: GOOGLE,
+        },
+        {
+          source: "Mercari Japan",
+          title: "Chainsaw Man, Vol. 1",
+          extracted_price: 9,
+          product_link: GOOGLE,
+        },
+      ]),
+    ).toEqual([]);
+  });
+
+  test("a shop we can't send people straight to goes; its own link keeps it", () => {
+    expect(
+      kept([
+        {
+          source: "Some Shop",
+          title: "Chainsaw Man, Vol. 1",
+          extracted_price: 12,
+          product_link: GOOGLE,
+        },
+        {
+          source: "Another Shop",
+          title: "Chainsaw Man, Vol. 1",
+          extracted_price: 13,
+          link: "https://anothershop.example/csm1",
+        },
+      ]),
+    ).toEqual(["Another Shop"]);
+  });
+});
+
+describe("Google Shopping, Canada: stores and formats", () => {
+  const GOOGLE = "https://www.google.ca/search?ibp=oshop&q=x";
+  test("Walmart.ca, not shown yet, never pushes another shop out", () => {
+    const kept = shoppingOffers(
+      [
+        {
+          source: "Walmart.ca",
+          title: TITLE,
+          extracted_price: 12,
+          product_link: GOOGLE,
+        },
+        {
+          source: "Some Shop",
+          title: TITLE,
+          extracted_price: 13,
+          link: "https://shop.example/x",
+        },
+      ] as never,
+      TITLE,
+    ).map((o) => o.store);
+    expect(kept).toEqual(["Some Shop"]);
+  });
+
+  test("a Kindle copy at Amazon.ca is an ebook, never a print copy", () => {
+    const rows = shoppingOffers(
+      [
+        {
+          source: "Amazon CA",
+          title: "Chainsaw Man, Vol. 1 Kindle Edition",
+          extracted_price: 7.99,
+          product_link: GOOGLE,
+        },
+      ] as never,
+      TITLE,
+    );
+    // an ebook with only Google's page: it can't be sent to the print
+    // ISBN's search, so it isn't kept (and never counted as print)
+    expect(rows).toEqual([]);
+  });
+});
+
+describe("Canadian links", () => {
+  const ISBN = "9781974709939";
+  const GOOGLE = "https://www.google.ca/search?ibp=oshop&q=x";
+
+  test("Google rows go to the store's own search, never to Google", async () => {
+    const { canadaOfferLink } =
+      await import("../../prices/canada/canadaLinks.js");
+    const link = (store: string, format = "print") =>
+      canadaOfferLink({ store, url: GOOGLE, format } as never, ISBN).url;
+    expect(link("Indigo Books & Music")).toBe(
+      `https://www.indigo.ca/search?q=${ISBN}`,
+    );
+    expect(link("Amazon.ca")).toContain("amazon.ca");
+    expect(link("Amazon.ca", "ebook")).toBeNull();
+    expect(link("eBay - seller")).toContain("ebay.ca");
+    // an ebook's ISBN isn't the print one; a shop we don't know
+    expect(link("Indigo Books & Music", "ebook")).toBeNull();
+    expect(link("Some Shop")).toBeNull();
+    // a store's own link stays as it is
+    expect(
+      canadaOfferLink(
+        { store: "Some Shop", url: "https://shop.example/x", format: "print" },
+        ISBN,
+      ).url,
+    ).toBe("https://shop.example/x");
+  });
 });
