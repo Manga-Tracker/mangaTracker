@@ -14,6 +14,7 @@ import {
   plausiblePrice,
 } from "../stores/retailers.js";
 import type { Offer } from "../types.js";
+import { notThisBook } from "../stores/match.js";
 import { DIGITAL, USED, cheapestOfEach, toCents } from "../offerHelpers.js";
 import { isEbayStore, shippingFromText } from "../shipping.js";
 
@@ -52,7 +53,7 @@ export function shoppingOffers(
     const text = [name, item.snippet, ...(item.extensions ?? [])].join(" ");
     if (JAPANESE_EDITION.test(`${text} ${item.source}`)) continue;
     if (!isSingleVolume(name) || namesOtherVolume(name, title)) continue;
-    if (isNotABook(item.source)) continue;
+    if (isNotABook(item.source) || notThisBook(item, title)) continue;
     const priceCents = toCents(item.extracted_price);
     if (!plausiblePrice(priceCents, CAD_SCALE)) continue;
     offers.push({

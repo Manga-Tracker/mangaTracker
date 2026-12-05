@@ -17,6 +17,9 @@ import {
   plausiblePrice,
 } from "../stores/retailers.js";
 import type { Offer, Provider } from "../types.js";
+import { isKnownShop, linksToStore } from "../stores/storeLinks.js";
+import { notThisBook } from "../stores/match.js";
+export { notThisBook };
 import { searchSerpApi, serpApiEnabled } from "./serpapiClient.js";
 import { DIGITAL, USED, cheapestOfEach } from "../offerHelpers.js";
 import { isEbayStore, shippingFromText } from "../shipping.js";
@@ -38,6 +41,44 @@ const withinTypicalRange = (allOffers: Offer[]) => {
   );
 };
 
+// Print copies from stores people know (Amazon, Bookshop.org, our other
+// affiliates, the big bookstores) come first: with any of them among the
+// copies kept, other shops' print copies aren't shown. Only when none has it
+// (a rare or older volume) are they, linked straight to their own listing
+// (owner's call, 2026-12-04). Ebooks are left as they are. Run last, so a
+// known store's copy that was dropped as unbelievable can't push the others
+// out and leave nothing
+export const knownShopsFirst = (offers: Offer[]) => {
+  // new copies against new, used and resold against used: a known store's
+  // used copy never pushes out the only new one
+  const kind = (o: Offer) => (o.condition === "new" ? "new" : "used");
+  const known = new Set(
+    offers
+      .filter((o) => o.format === "print" && isKnownShop(o.store))
+      .map(kind),
+  );
+  return offers.filter(
+    (o) => o.format !== "print" || isKnownShop(o.store) || !known.has(kind(o)),
+  );
+};
+
+// the store's own link when Google Shopping gives one (it often gives only
+// its own page): rows from a store we can't search are kept only with one
+// a listing title naming an ebook (a series' own name can't: "kindle"
+// alone, or "nook", could be one)
+const SAYS_EBOOK = /\b(kindle edition|ebook|e-book|digital edition)\b/i;
+
+const directLink = (link: string | undefined) => {
+  if (!link) return null;
+  try {
+    return /^(www\.|shopping\.)?google\.[a-z.]+$/.test(new URL(link).hostname)
+      ? null
+      : link;
+  } catch {
+    return null;
+  }
+};
+
 type ShoppingResult = {
   title?: string;
   source?: string;
@@ -45,6 +86,8 @@ type ShoppingResult = {
   extensions?: string[];
   extracted_price?: number;
   product_link?: string;
+  // the store's own listing, when Google gives it
+  link?: string;
   // "Free delivery", "$3.99 delivery": kept for an eBay seller's listing
   delivery?: string;
 };
@@ -76,7 +119,7 @@ const serpapi: Provider = {
         continue;
       }
       if (!listingMatches(item.title ?? "", book.title)) continue;
-
+      if (notThisBook(item, book.title)) continue;
       const text = [item.title, item.snippet, ...(item.extensions ?? [])].join(
         " ",
       );
@@ -87,24 +130,33 @@ const serpapi: Provider = {
         : USED.test(text)
           ? "used"
           : "new";
-      const format = DIGITAL.test(item.source) ? "ebook" : "print";
+      // a Kindle copy at Amazon is named as one in its title, not its store
+      const format =
+        DIGITAL.test(item.source) || SAYS_EBOOK.test(item.title ?? "")
+          ? "ebook"
+          : "print";
       const priceCents = Math.round(item.extracted_price * 100);
-      offers.push({
+      const offer: Offer = {
         store: item.source.slice(0, 60),
         format,
         condition,
         priceCents,
         currency: "USD",
         inStock: true,
-        url: item.product_link ?? null,
+        url: directLink(item.link) ?? item.product_link ?? null,
         ...(isEbayStore(item.source) && {
           shippingCents: shippingFromText(item.delivery),
         }),
-      });
+      };
+      // Google's own page for it, from a store we can't send people
+      // straight to: not shown (stores/storeLinks.ts affiliateOfferUrl)
+      if (linksToStore(offer)) offers.push(offer);
     }
     // unbelievable "new" copies go before the typical range is worked out,
     // so they can't drag it down
-    return withinTypicalRange(dropUnlikelyNew(cheapestOfEach(offers)));
+    return knownShopsFirst(
+      withinTypicalRange(dropUnlikelyNew(cheapestOfEach(offers))),
+    );
   },
 };
 

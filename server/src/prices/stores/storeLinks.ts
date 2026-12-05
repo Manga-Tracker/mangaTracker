@@ -48,7 +48,8 @@ const ebayUrl = (isbn13: string, source = "store-link") =>
 const isGoogleLink = (url: string | null) => {
   if (!url) return false;
   try {
-    return /(^|\.)google\.com$/.test(new URL(url).hostname);
+    // Google's search and shopping pages; Google Play is a store of its own
+    return /^(www\.|shopping\.)?google\.[a-z.]+$/.test(new URL(url).hostname);
   } catch {
     return false;
   }
@@ -67,6 +68,7 @@ const STORE_NAMES: Record<string, string> = {
 export const storeName = (store: string) =>
   STORE_NAMES[
     store
+      .replace(/’/g, "'")
       .toLowerCase()
       .replace(/[^a-z0-9&]+/g, " ")
       .trim()
@@ -74,7 +76,7 @@ export const storeName = (store: string) =>
 
 export const EBAY = /^ebay( - .+)?$/i;
 export const AMAZON = /^amazon(\.com)?$/i;
-const BOOKSHOP = /^bookshop(\.org)?$/i;
+const BOOKSHOP = /^bookshop(\.org)?( us)?$/i;
 export const BOOKS_A_MILLION = /^books[- ]?a[- ]?million(\.com)?$/i;
 export const BETTER_WORLD_BOOKS = /^better ?world ?books(\.com)?$/i;
 
@@ -95,32 +97,75 @@ export function preferDirectRows<T extends Pick<Offer, "store" | "url">>(
 }
 
 // Google Shopping rows link to a Google page, and the click from there to
-// the store carries none of our affiliate tracking. For a new print copy
-// from a store we're an affiliate of, send people straight to that store's
-// listing for this ISBN instead. Anything else (used or marketplace copies
-// at Amazon, ebooks, other shops, real store links) keeps its own link
+// the store carries none of our affiliate tracking. People are sent straight
+// to the store instead, never through Google (owner's call, 2026-12-04): its
+// own search for this ISBN, through our affiliate link where we have one. An
+// ebook has its own ISBN, so the print one would open the wrong book: it
+// gets no link. Real store links keep their own, with our tags
 export function affiliateOfferUrl(
   offer: Pick<Offer, "store" | "url" | "format" | "condition">,
   isbn13: string,
 ): string | null {
   const { store, url } = offer;
   if (!isGoogleLink(url)) return ourTags(url);
-  if (EBAY.test(store) && ebayCampaignId()) return ebayUrl(isbn13, "shopping");
-  // its page for an ISBN lists every copy, new and used, so any print copy's
-  // row can go there
-  if (
-    BETTER_WORLD_BOOKS.test(store) &&
-    betterWorldBooksLink() &&
-    offer.format === "print"
-  )
-    return bwbSearchUrl(isbn13);
-  const newPrint = offer.format === "print" && offer.condition === "new";
-  if (!newPrint) return url;
-  if (AMAZON.test(store) && amazonTag()) return amazonUrl(isbn13);
-  if (BOOKSHOP.test(store) && bookshopId()) return bookshopUrl(isbn13);
-  if (BOOKS_A_MILLION.test(store) && cjWebsiteId()) return bamSearchUrl(isbn13);
-  return url;
+  if (offer.format !== "print") return null;
+  return storeSearchUrl(store, isbn13);
 }
+
+// A store's own search for this ISBN, for a Google Shopping row: people go
+// straight to the store, never through Google's page (owner's call,
+// 2026-12-04). Only stores whose search finds a book by its ISBN; for any
+// other store there's no link, and Google Shopping rows from it aren't kept
+// (providers/serpapi.ts)
+const STORE_SEARCHES: [RegExp, (isbn13: string) => string][] = [
+  [AMAZON, amazonUrl],
+  [EBAY, (isbn13) => ebayUrl(isbn13, "shopping")],
+  [BOOKS_A_MILLION, bamSearchUrl],
+  [BETTER_WORLD_BOOKS, (isbn13) => bwbSearchUrl(isbn13)],
+  [BOOKSHOP, bookshopUrl],
+  [
+    /^barnes (&|and) noble(\.com)?$/i,
+    (isbn13) => `https://www.barnesandnoble.com/s/${isbn13}`,
+  ],
+  [
+    /^walmart(\.com)?$/i,
+    (isbn13) => `https://www.walmart.com/search?q=${isbn13}`,
+  ],
+  [
+    /^target(\.com)?$/i,
+    (isbn13) => `https://www.target.com/s?searchTerm=${isbn13}`,
+  ],
+  [
+    /^thriftbooks(\.com)?$/i,
+    (isbn13) => `https://www.thriftbooks.com/browse/?b.search=${isbn13}`,
+  ],
+  [
+    /^abebooks(\.com)?$/i,
+    (isbn13) => `https://www.abebooks.com/servlet/SearchResults?isbn=${isbn13}`,
+  ],
+  [
+    /^alibris(\.com)?$/i,
+    (isbn13) => `https://www.alibris.com/booksearch?keyword=${isbn13}`,
+  ],
+  [
+    /^powell[’']?s( books)?(\.com)?$/i,
+    (isbn13) => `https://www.powells.com/searchresults?keyword=${isbn13}`,
+  ],
+];
+export const storeSearchUrl = (store: string, isbn13: string) => {
+  const name = storeName(store).trim();
+  const found = STORE_SEARCHES.find(([pattern]) => pattern.test(name));
+  return found ? found[1](isbn13) : null;
+};
+// a store we know and can send people straight to: Amazon, Bookshop.org and
+// our other affiliates, and the big bookstores
+export const isKnownShop = (store: string) =>
+  storeSearchUrl(store, "9780000000000") !== null;
+// a Google Shopping row people can be sent straight to the store from
+export const linksToStore = (offer: Pick<Offer, "store" | "url" | "format">) =>
+  // a row with no link at all can't be sent anywhere either
+  (offer.url !== null && !isGoogleLink(offer.url)) ||
+  (offer.format === "print" && isKnownShop(offer.store));
 
 // Better World Books' own search for an ISBN, through our Impact link when
 // there is one

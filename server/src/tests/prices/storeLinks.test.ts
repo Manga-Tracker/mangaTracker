@@ -49,10 +49,10 @@ test("Better World Books goes through our Impact link, to the book's own page", 
   expect(affiliateOfferUrl({ ...offer, condition: "used" }, isbn)).toBe(
     expected,
   );
-  // an ebook has its own ISBN
+  // an ebook has its own ISBN: no link, never Google's page
   expect(
     affiliateOfferUrl({ ...offer, format: "ebook", condition: "new" }, isbn),
-  ).toBe(google);
+  ).toBeNull();
 });
 
 test("a link from Impact's own feed is ours when its keys are set", async () => {
@@ -97,15 +97,47 @@ test("Amazon gets the associate tag", async () => {
   expect(isAffiliateUrl(amazon.url)).toBe(true);
 });
 
-test("Google Shopping rows go straight to the affiliate store for new print", async () => {
+test("Google Shopping rows go straight to the store, never to Google", async () => {
   const { affiliateOfferUrl } = await load({ AMAZON_ASSOCIATE_TAG: "test-20" });
   const google = "https://www.google.com/shopping/product/123";
   const offer = { store: "Amazon.com", url: google, format: "print" };
   expect(affiliateOfferUrl({ ...offer, condition: "new" }, isbn)).toContain(
     "amazon.com",
   );
-  // used copies keep their own link
-  expect(affiliateOfferUrl({ ...offer, condition: "used" }, isbn)).toBe(google);
+  // used copies too: its page for the ISBN lists them
+  expect(affiliateOfferUrl({ ...offer, condition: "used" }, isbn)).toContain(
+    "amazon.com",
+  );
+  // a store whose site can't be searched by ISBN: no link at all
+  expect(
+    affiliateOfferUrl({ ...offer, store: "Some Shop", condition: "new" }, isbn),
+  ).toBeNull();
+  expect(
+    affiliateOfferUrl(
+      { ...offer, store: "Barnes & Noble", condition: "new" },
+      isbn,
+    ),
+  ).toBe(`https://www.barnesandnoble.com/s/${isbn}`);
+  // Google's own spellings of a store
+  expect(
+    affiliateOfferUrl(
+      { ...offer, store: "Barnes and Noble", condition: "new" },
+      isbn,
+    ),
+  ).toBe(`https://www.barnesandnoble.com/s/${isbn}`);
+  expect(
+    affiliateOfferUrl(
+      { ...offer, store: "Powell’s Books", condition: "new" },
+      isbn,
+    ),
+  ).toContain("powells.com");
+  // a seller on a big store isn't the store: no link
+  expect(
+    affiliateOfferUrl(
+      { ...offer, store: "Walmart - Some Seller", condition: "new" },
+      isbn,
+    ),
+  ).toBeNull();
 });
 
 test("Bookshop links follow its format: /a/<affiliate id>/<isbn>", async () => {
@@ -121,7 +153,7 @@ test("Bookshop links follow its format: /a/<affiliate id>/<isbn>", async () => {
   const offer = { store: "Bookshop.org", url: google, condition: "new" };
   expect(affiliateOfferUrl({ ...offer, format: "print" }, isbn)).toBe(expected);
   // an ebook has its own ISBN, so the print one would open the wrong book
-  expect(affiliateOfferUrl({ ...offer, format: "ebook" }, isbn)).toBe(google);
+  expect(affiliateOfferUrl({ ...offer, format: "ebook" }, isbn)).toBeNull();
 });
 
 test("eBay links carry the EPN campaign", async () => {

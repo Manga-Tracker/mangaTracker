@@ -8,6 +8,7 @@ import {
   BETTER_WORLD_BOOKS,
   BOOKS_A_MILLION,
   EBAY,
+  linksToStore,
   preferDirectRows,
   storeName,
 } from "../prices/stores/storeLinks.js";
@@ -213,6 +214,10 @@ export const currentOf = (
     // a store not shown yet (Walmart), saved before it was left out: not
     // shown anywhere, so every page agrees on a volume's price
     if (notShownYet(found.store)) continue;
+    // a Google Shopping row saved before rows had to link straight to the
+    // store (2026-12-04): one that can't, never shown, so no price is one a
+    // reader can't click through to
+    if (found.source === "shopping" && !linksToStore(found)) continue;
     // one store, one name: Google Shopping's spellings as the store links'
     const row = { ...found, store: storeName(found.store) };
     const key = `${row.store}|${row.format}|${row.condition}`;

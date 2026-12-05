@@ -600,3 +600,39 @@ export const slugify = (name: string) =>
     .replace(/[^a-z0-9]+/g, "-")
     .replace(/^-+|-+$/g, "")
     .slice(0, 80);
+
+// Google Shopping mixes in things that share a book's title: the anime on
+// disc ("Motto To Love Ru Vol. 2 Blu-ray CD Limited Edition"), figures and
+// posters. A listing whose own title says it's one of these isn't the book.
+// Its description isn't read: a story about figure skating (Medalist) or
+// cosplay (My Dress-Up Darling) says those words. A word in the series' own
+// name doesn't count, and nor does an extra that comes with the book ("with
+// Exclusive Poster", "Bonus Sticker")
+const NOT_THE_BOOK =
+  /\b(blu-?ray|dvd|cds?|soundtrack|ost|figures?|figurines?|posters?|keychains?|plush|acrylic|nendoroid|cosplay|t-?shirt|art ?book|tapestry|standee|stickers?|puzzle|funko|vinyl)\b/gi;
+const COMES_WITH =
+  /\b(with|bonus|includes?|including|exclusive|plus|\+)\s+((an?|the|exclusive|bonus|special|limited|free)\s+)*$/i;
+// a special edition the book itself isn't
+const SPECIAL_EDITION =
+  /\b(limited|special|collector[’']?s|deluxe|first press) edition\b/i;
+// stores that sell from Japan, whose copies are the Japanese edition:
+// "Solaris Japan", "Mercari Japan" (the listing seldom says "Japanese")
+const SELLS_FROM_JAPAN =
+  /japan\b|\bamiami\b|\bplay-?asia\b|\bmandarake\b|\bsuruga-?ya\b|\bbuyee\b|\byesasia\b|\btokyo otaku mode\b/i;
+export const notThisBook = (
+  item: { title?: string; snippet?: string; source?: string },
+  bookTitle: string,
+) => {
+  const title = item.title ?? "";
+  const own = new Set(normalize(bookTitle).split(" "));
+  for (const m of title.matchAll(NOT_THE_BOOK)) {
+    const word = normalize(m[0]);
+    // the series' own whole word ("Figure Skating Club"), never part of one
+    if (word.split(" ").every((w) => own.has(w))) continue;
+    if (COMES_WITH.test(title.slice(0, m.index))) continue;
+    return true;
+  }
+  if (SPECIAL_EDITION.test(title) && !SPECIAL_EDITION.test(bookTitle))
+    return true;
+  return SELLS_FROM_JAPAN.test(item.source ?? "");
+};
