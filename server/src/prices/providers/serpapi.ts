@@ -108,7 +108,7 @@ const serpapi: Provider = {
         priceCents,
         currency: "USD",
         inStock: true,
-        url: directStoreLink(item.link) ?? item.product_link ?? null,
+        url: directStoreLink(item.link) ?? directStoreLink(item.product_link),
         ...(isEbayStore(item.source) && {
           shippingCents: shippingFromText(item.delivery),
         }),

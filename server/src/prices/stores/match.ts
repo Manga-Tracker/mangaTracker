@@ -612,7 +612,7 @@ export const slugify = (name: string) =>
 // "with Bonus Postcard and Poster", "Vol. 1 | Free Sticker". A disc,
 // figure or plush is never one: those are other products
 const NOT_THE_BOOK =
-  /\b(blu-?ray|dvd|cds?|soundtrack|ost|figures?(?! skat)|figurines?|posters?|postcards?|keychains?|plush|acrylic|nendoroid|cosplay|t-?shirt|art ?book|tapestry|standee|stickers?|puzzle|funko|vinyl)\b/gi;
+  /\b(blu-?ray|dvd|cds?|soundtrack|ost|figures?(?! skat)|figurines?|posters?|postcards?|keychains?|plush|acrylic|nendoroid|cosplay|t-?shirt|art ?book|tapestry|standee|stickers?|puzzle|funko|vinyl|audio ?books?|audible)\b/gi;
 const EXTRAS =
   /^(posters?|stickers?|keychains?|acrylic|art ?book|postcards?)$/i;
 const COMES_WITH = /\b(with|bonus|includes?|including|plus|free)\b|\+|\bw\//i;

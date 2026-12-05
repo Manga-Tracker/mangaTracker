@@ -26,7 +26,12 @@ import { mayPay } from "../spender.js";
 import { shoppingQuery } from "../stores/match.js";
 import { dropUnlikelyNew } from "../stores/retailers.js";
 import { isWellKnown } from "../volumeNames.js";
-import { canadaOfferLink, canadaStoreLinks } from "./canadaLinks.js";
+import {
+  canadaOfferLink,
+  canadaStoreLinks,
+  isKnownCanadaShop,
+} from "./canadaLinks.js";
+import { knownShopsFirst } from "../stores/storeLinks.js";
 import type { Offer } from "../types.js";
 import type { PriceHistory } from "../../models/priceQueries.js";
 import {
@@ -252,9 +257,14 @@ async function runCheck(
   const judged = new Map<string, Offer[]>();
   for (const [group, offers] of fresh) {
     const believed = new Set(believableOffers([...offers, ...kept], usual));
+    // Canada's big stores first, among the copies believed only: one
+    // dropped never pushes another shop out (stores/storeLinks.ts)
     judged.set(
       group,
-      offers.filter((o) => believed.has(o)),
+      knownShopsFirst(
+        offers.filter((o) => believed.has(o)),
+        isKnownCanadaShop,
+      ),
     );
   }
   const sources = [...judged.keys()].map((group) =>

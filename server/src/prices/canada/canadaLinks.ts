@@ -25,6 +25,20 @@ import {
 const ebayCa = (url: string, source: string) =>
   ebayAffiliateUrl(url, source, EBAY_CA);
 
+// an Amazon.ca listing's own link, with our tag; null for any other link
+const amazonCaTag = (url: string | null) => {
+  const tag = config.CANADA_AMAZON_AFFILIATE;
+  let link: URL;
+  try {
+    link = new URL(url ?? "");
+  } catch {
+    return null;
+  }
+  if (!/^(www\.)?amazon\.ca$/i.test(link.hostname)) return null;
+  if (tag) link.searchParams.set("tag", tag);
+  return { url: link.toString(), affiliate: Boolean(tag) };
+};
+
 // Amazon.ca with our Associates tag when there is one
 const amazonCa = (isbn13: string) => {
   const tag = config.CANADA_AMAZON_AFFILIATE;
@@ -98,7 +112,17 @@ export function canadaOfferLink(
       url: amazonCa(isbn13),
       affiliate: Boolean(config.CANADA_AMAZON_AFFILIATE),
     };
-  if (offer.store === "eBay.ca" && offer.url && !isGoogleLink(offer.url))
+  // an Amazon.ca listing (a Kindle book): with our tag
+  const tagged = amazonCaTag(offer.url);
+  if (tagged) return tagged;
+  // eBay.ca's own rows and its sellers' ("eBay - seller")
+  if (
+    /^ebay\b/i.test(offer.store.trim()) &&
+    offer.url &&
+    !isGoogleLink(offer.url) &&
+    (offer.store === "eBay.ca" ||
+      /^https?:\/\/([a-z0-9-]+\.)*ebay\.ca\//i.test(offer.url))
+  )
     return {
       url: ebayCa(offer.url, "ca-listing"),
       affiliate: Boolean(ebayCampaignId()),

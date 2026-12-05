@@ -154,6 +154,45 @@ test("Google Shopping rows go straight to the store, never to Google", async () 
   ).toBeNull();
 });
 
+test("a store's own listing keeps our money: Amazon tagged, BAM by its search", async () => {
+  const { affiliateOfferUrl, isAffiliateUrl } = await load({
+    AMAZON_ASSOCIATE_TAG: "test-20",
+    CJ_WEBSITE_ID: "123",
+  });
+  const amazon = affiliateOfferUrl(
+    {
+      store: "Amazon.com",
+      url: "https://www.amazon.com/Spy-Family-Vol-1/dp/1974725150",
+      format: "print",
+      condition: "new",
+    },
+    isbn,
+  );
+  expect(amazon).toContain("tag=test-20");
+  expect(isAffiliateUrl(amazon)).toBe(true);
+  const bam = affiliateOfferUrl(
+    {
+      store: "Books-A-Million",
+      url: "https://www.booksamillion.com/p/Spy-Family/x",
+      format: "print",
+      condition: "new",
+    },
+    isbn,
+  );
+  expect(isAffiliateUrl(bam)).toBe(true);
+});
+
+test("Google's ad redirects are Google pages; Google Books' are its store", async () => {
+  const { isGoogleLink, directStoreLink } = await load({});
+  expect(isGoogleLink("https://googleads.g.doubleclick.net/aclk?x")).toBe(true);
+  expect(isGoogleLink("https://ad.doubleclick.net/ddm/x")).toBe(true);
+  expect(directStoreLink("https://ad.doubleclick.net/ddm/x")).toBeNull();
+  expect(
+    isGoogleLink("https://www.google.com/books/edition/_/abc?gbpv=1"),
+  ).toBe(false);
+  expect(directStoreLink("")).toBeNull();
+});
+
 test("Bookshop links follow its format: /a/<affiliate id>/<isbn>", async () => {
   const { affiliateOfferUrl, isAffiliateUrl, storeLinks } = await load({
     BOOKSHOP_AFFILIATE_ID: "130460",

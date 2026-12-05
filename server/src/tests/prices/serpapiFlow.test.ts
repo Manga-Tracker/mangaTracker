@@ -70,6 +70,39 @@ test("only a web link is the store's own: never javascript: or data:", async () 
   expect(await fetched()).toEqual([]);
 });
 
+test("an empty or non-web product link is no link", async () => {
+  results = [
+    row("Some Comic Shop", 9.5, { product_link: "" }),
+    row("Other Comic Shop", 9.5, { product_link: "a" }),
+  ];
+  expect(await fetched()).toEqual([]);
+});
+
+test("a big bookstore's own listing isn't pushed out by a known store", async () => {
+  results = [
+    row("Barnes & Noble", 30),
+    row("Kinokuniya USA", 12, {
+      link: "https://united-states.kinokuniya.com/bw/9781642755077",
+    }),
+  ];
+  expect(await fetched()).toEqual([
+    "Barnes & Noble print new",
+    "Kinokuniya USA print new",
+  ]);
+});
+
+test("a NOOK book or an audiobook is never a print copy", async () => {
+  results = [
+    row("Barnes & Noble", 6.99, { title: "To Love Ru, Vol. 2 (NOOK Book)" }),
+    row("Some Shop", 9, {
+      title: "To Love Ru, Vol. 2 Audiobook",
+      link: "https://shop.example/x",
+    }),
+  ];
+  expect(await fetched()).not.toContain("Barnes & Noble print new");
+  expect(await fetched()).not.toContain("Some Shop print new");
+});
+
 test("a row with no link at all isn't kept", async () => {
   results = [row("Some Comic Shop", 9.5, { product_link: undefined })];
   expect(await fetched()).toEqual([]);

@@ -11,7 +11,8 @@ export const DIGITAL =
 // a listing title naming an ebook: a Kindle copy at Amazon is named as one in
 // its title, not its store. "Kindle" alone isn't enough (a series' own name
 // could say it)
-export const SAYS_EBOOK = /\b(kindle edition|ebook|e-book|digital edition)\b/i;
+export const SAYS_EBOOK =
+  /\b(kindle edition|ebook|e-book|digital edition|nook book)\b/i;
 
 export const toCents = (dollars: number) => Math.round(dollars * 100);
 

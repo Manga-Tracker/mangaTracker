@@ -18,6 +18,7 @@ import type { Offer } from "../prices/types.js";
 import { tablesOf, type Country } from "./priceTables.js";
 import { olderButKept, shownOnItsPage, stillShown } from "./priceAge.js";
 import { deliveredCents } from "../prices/shipping.js";
+import { dropUnlikelyNew } from "../prices/stores/retailers.js";
 
 export type { Book };
 
@@ -235,13 +236,21 @@ export const currentOf = (
   // known stores first, across every source: a copy from eBay, Amazon or
   // Books-A-Million pushes out an unknown shop's Google Shopping copy of the
   // same kind (stores/storeLinks.ts knownShopsFirst)
-  // (a known copy counts only if a reader could buy it: in stock, and new
-  // enough to be shown)
-  return knownShopsFirst(
-    [...latest.values()],
-    knownIn(country),
-    (o) => o.inStock && stillShown(o.fetchedAt),
-  ).sort(byPricePaid);
+  // (a known copy counts only if a reader could buy it and it will be shown:
+  // in stock, new enough, its price paid known, and believed; judged before
+  // any shop is pushed out, so the others still count)
+  const newest = [...latest.values()];
+  const buyable = new Set(
+    dropUnlikelyNew(
+      newest.filter(
+        (o) =>
+          o.inStock && stillShown(o.fetchedAt) && deliveredCents(o) !== null,
+      ),
+    ),
+  );
+  return knownShopsFirst(newest, knownIn(country), (o) => buyable.has(o)).sort(
+    byPricePaid,
+  );
 };
 
 // cheapest first by what a reader pays (prices/shipping.ts); an eBay copy

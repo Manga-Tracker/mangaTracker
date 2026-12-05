@@ -52,12 +52,14 @@ export const shownSamples = (country: Country, table = "") => {
   const col = (name: string) => Prisma.raw(table ? `${table}.${name}` : name);
   const known = knownStorePatterns(country).map((p) => p.source);
   // every value COALESCEd: a NULL would make the whole test NULL, and the
-  // row vanish. A cheap LIKE first, so the regexes run on Google rows only
+  // row vanish. A cheap LIKE first, so the regexes run on Google rows only;
+  // an empty link is no link (isHiddenRow's !url)
   const url = Prisma.sql`COALESCE(${col("url")}, '')`;
   return Prisma.sql`NOT (
-    ((${url} ILIKE '%google%' AND ${url} ~* ${GOOGLE_PAGE}
+    (((${url} ILIKE '%google%' OR ${url} ILIKE '%doubleclick%')
+       AND ${url} ~* ${GOOGLE_PAGE}
        AND ${url} !~* ${GOOGLE_STORE})
-      OR (COALESCE(${col("source")}, '') = 'shopping' AND ${col("url")} IS NULL))
+      OR (COALESCE(${col("source")}, '') = 'shopping' AND ${url} = ''))
     AND NOT (COALESCE(${col("format")}, '') = 'print'
       AND btrim(COALESCE(${col("store")}, '')) ~* ANY(${known}::text[]))
   )`;

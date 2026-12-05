@@ -16,8 +16,8 @@ import {
 import type { Offer } from "../types.js";
 import { notThisBook } from "../stores/match.js";
 import { notShownYet } from "../stores/affiliates.js";
-import { directStoreLink, knownShopsFirst } from "../stores/storeLinks.js";
-import { isKnownCanadaShop, linksStraight } from "./canadaLinks.js";
+import { directStoreLink } from "../stores/storeLinks.js";
+import { linksStraight } from "./canadaLinks.js";
 import {
   DIGITAL,
   SAYS_EBOOK,
@@ -82,7 +82,7 @@ export function shoppingOffers(
       priceCents,
       currency: "CAD",
       inStock: true,
-      url: directStoreLink(item.link) ?? item.product_link ?? null,
+      url: directStoreLink(item.link) ?? directStoreLink(item.product_link),
       ...(isEbayStore(item.source) && {
         shippingCents: shippingFromText(item.delivery),
       }),
@@ -91,8 +91,9 @@ export function shoppingOffers(
     // Google's page (canadaLinks.ts canadaOfferLink)
     if (linksStraight(offer, "ca")) offers.push(offer);
   }
-  // Canada's big stores first (stores/storeLinks.ts knownShopsFirst)
-  return knownShopsFirst(cheapestOfEach(offers), isKnownCanadaShop);
+  // (Canada's big stores come first once the unbelievable copies are gone:
+  // canadaPrices.ts)
+  return cheapestOfEach(offers);
 }
 
 // eBay.ca by ISBN: anything that ships to Canada, at the book's own price,

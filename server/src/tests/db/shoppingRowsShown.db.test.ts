@@ -157,7 +157,11 @@ test("price history keeps rows from other sources with no link", async () => {
 
 test("known stores first across sources: eBay's copy pushes out an unknown shop's", () => {
   const shown = currentOf([
-    row("eBay", { source: "ebay", url: "https://www.ebay.com/itm/1" }),
+    row("eBay", {
+      source: "ebay",
+      url: "https://www.ebay.com/itm/1",
+      shippingCents: 0,
+    }),
     row("Some Shop", { url: "https://shop.example/x" }),
     // a used copy from an unknown shop stays: nothing known has a used one
     row("Used Shop", { condition: "used", url: "https://used.example/x" }),
@@ -187,6 +191,23 @@ test("a known copy a reader can't buy never pushes another shop out", () => {
     "Indie Comics",
   ]);
   expect(shown({})).toEqual(["Books-A-Million"]);
+});
+
+test("a known copy that won't be shown (shipping unknown, unbelievable) never pushes another out", () => {
+  const shown = (known: Partial<CurrentRow>) =>
+    currentOf([
+      row("eBay", {
+        source: "ebay",
+        url: "https://www.ebay.com/itm/1",
+        priceCents: 900,
+        ...known,
+      }),
+      row("Indie Comics", { url: "https://indie.example/x", priceCents: 1199 }),
+    ])
+      .map((r) => r.store)
+      .sort();
+  expect(shown({ shippingCents: null })).toEqual(["Indie Comics", "eBay"]);
+  expect(shown({ shippingCents: 0 })).toEqual(["eBay"]);
 });
 
 // the code's rule and the database's, on the same rows, in both countries
@@ -219,6 +240,20 @@ test.each(["us", "ca"] as Country[])(
       ],
       ["Some Shop", "print", "https://shop.example/x", "shopping"],
       ["Some Shop", "print", null, "shopping"],
+      ["Some Shop", "print", "", "shopping"],
+      [
+        "Some Shop",
+        "print",
+        "https://googleads.g.doubleclick.net/aclk?x",
+        "shopping",
+      ],
+      ["Some Shop", "print", "https://ad.doubleclick.net/ddm/x", "shopping"],
+      [
+        "Google Books",
+        "ebook",
+        "https://www.google.com/books/edition/_/abc",
+        "shopping",
+      ],
       ["Barnes & Noble", "print", null, "shopping"],
       [
         "Some Shop",

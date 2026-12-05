@@ -19,6 +19,7 @@ import {
   walmartAffiliate,
   notShownYet,
 } from "./affiliates.js";
+import { isRetailer } from "./retailers.js";
 import type { Offer } from "../types.js";
 
 export type StoreLink = { store: string; url: string; affiliate: boolean };
@@ -45,12 +46,13 @@ const ebayUrl = (isbn13: string, source = "store-link") =>
     source,
   );
 
-// Google's own pages (search, shopping, its ad redirects), as patterns the
-// database can use too (models/priceTables.ts shownSamples). Google Play and
-// Google Books are stores of their own
+// Google's own pages (search, shopping, its ad redirects, on doubleclick
+// too), as patterns the database can use too (models/priceTables.ts
+// shownSamples). Google Play and Google Books are stores of their own
 export const GOOGLE_PAGE =
-  "^https?://([a-z0-9-]+\\.)*google(adservices)?\\.[a-z.]+([/?:#]|$)";
-export const GOOGLE_STORE = "^https?://(play|books)\\.google\\.";
+  "^https?://([a-z0-9-]+\\.)*(google(adservices)?\\.[a-z.]+|doubleclick\\.net)([/?:#]|$)";
+export const GOOGLE_STORE =
+  "^https?://((play|books)\\.google\\.|(www\\.)?google\\.[a-z.]+/books/edition/)";
 const googlePage = new RegExp(GOOGLE_PAGE, "i");
 const googleStore = new RegExp(GOOGLE_STORE, "i");
 export const isGoogleLink = (url: string | null) =>
@@ -81,6 +83,9 @@ const BOOKSHOP = /^bookshop(\.org)?( us)?$/i;
 export const BOOKS_A_MILLION = /^books[- ]?a[- ]?million(\.com)?$/i;
 export const BETTER_WORLD_BOOKS = /^better ?world ?books(\.com)?$/i;
 
+// (Amazon's and eBay's own listings take our tags: ourTags)
+const OUR_SEARCH_PAYS = [BOOKS_A_MILLION, BETTER_WORLD_BOOKS, BOOKSHOP];
+
 const bamSearchUrl = (isbn13: string) =>
   bamAffiliateUrl(`https://www.booksamillion.com/search?query=${isbn13}`);
 
@@ -108,6 +113,13 @@ export function affiliateOfferUrl(
   isbn13: string,
 ): string | null {
   const { store, url } = offer;
+  // a store we earn from but can't tag a listing of: its search, with our
+  // link, rather than the listing untagged
+  if (
+    offer.format === "print" &&
+    OUR_SEARCH_PAYS.some((p) => p.test(storeName(store).trim()))
+  )
+    return storeSearchUrl(store, isbn13);
   // its own link to the store; no link at all is like Google's page
   if (url && !isGoogleLink(url)) return ourTags(url);
   if (offer.format !== "print") return null;
@@ -206,13 +218,16 @@ export const knownShopsFirst = <
   counts: (offer: T) => boolean = () => true,
 ) => {
   const kind = (o: T) => (o.condition === "new" ? "new" : "used");
+  // a big bookstore we have no search for (Kinokuniya, Crunchyroll Store)
+  // counts too: its own listing is as real as theirs
+  const trusted = (store: string) => isKnown(store) || isRetailer(store);
   const known = new Set(
     offers
-      .filter((o) => o.format === "print" && isKnown(o.store) && counts(o))
+      .filter((o) => o.format === "print" && trusted(o.store) && counts(o))
       .map(kind),
   );
   return offers.filter(
-    (o) => o.format !== "print" || isKnown(o.store) || !known.has(kind(o)),
+    (o) => o.format !== "print" || trusted(o.store) || !known.has(kind(o)),
   );
 };
 
@@ -241,7 +256,11 @@ export function ourTags(url: string | null): string | null {
   const link = url && parse(url);
   if (!link) return url;
   const host = link.hostname;
-  if (isSite(host, "amazon.com") && link.searchParams.has("tag")) {
+  // (a listing with no tag at all gets ours too)
+  if (
+    isSite(host, "amazon.com") &&
+    (link.searchParams.has("tag") || amazonTag())
+  ) {
     const tag = amazonTag();
     if (link.searchParams.get("tag") === tag) return url;
     if (tag) link.searchParams.set("tag", tag);
