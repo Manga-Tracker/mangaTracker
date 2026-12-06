@@ -55,8 +55,10 @@ html .backdrop {
 [data-bg="sfx"] .backdrop-sfx {
   display: block;
   position: absolute;
-  bottom: 2vh;
-  right: -6vw;
+  /* inside the screen, clear of its edges even tilted (hung off the right
+     edge, it read as cut off) */
+  bottom: 4vh;
+  right: 3vw;
   left: auto;
   writing-mode: horizontal-tb;
   font-family: "Dela Gothic One", "Hiragino Sans", sans-serif;
