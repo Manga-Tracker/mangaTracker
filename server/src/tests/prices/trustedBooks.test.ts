@@ -5,6 +5,7 @@
 import {
   applyTrusted,
   lastInEnglish,
+  listDay,
   type TrustedRow,
 } from "../../prices/trustedBooks.js";
 import { readTitle } from "../../prices/trustedTitles.js";
@@ -343,5 +344,80 @@ describe("lastInEnglish", () => {
         row(18, "9781421599990", { ends: true, source: "readers" }),
       ]),
     ).toBeNull();
+  });
+});
+
+// ---------- books found automatically (PRH, ANN: releaseRecords.ts) ----------
+
+describe("a book one source found automatically", () => {
+  const found = (volume: number, isbn13: string, source = "prh") =>
+    row(volume, isbn13, { source, trust: 1 });
+
+  test("fills a volume the list has none for", () => {
+    const { volumes } = applyTrusted(
+      "Tropical Fish",
+      [listed(1, "9781974710430")],
+      [found(2, "9781974710591")],
+      new Set(),
+    );
+    expect(isbns(volumes)).toEqual(["9781974710430", "9781974710591"]);
+  });
+
+  test("never takes a listed book's place alone; two sources agreeing do", () => {
+    // (Witch Hat Atelier's: vol. 12 from the publisher's block, vol. 13 not)
+    const list = [listed(12, "9798888770795"), listed(13, "9798894783482")];
+    const alone = applyTrusted(
+      "Tropical Fish",
+      list,
+      [found(13, "9798888773307")],
+      new Set(),
+    );
+    expect(isbns(alone.volumes)).toEqual(["9798888770795", "9798894783482"]);
+    expect(alone.swaps).toEqual([]);
+    const agreed = applyTrusted(
+      "Tropical Fish",
+      list,
+      [row(13, "9798888773307", { source: "prh+ann", trust: 2 })],
+      new Set(),
+    );
+    expect(isbns(agreed.volumes)).toEqual(["9798888770795", "9798888773307"]);
+  });
+});
+
+describe("the day a list keeps (listDay)", () => {
+  const year = new Date().getFullYear();
+  const coming = `${year + 1}-03-10`;
+  const moved = `${year + 1}-03-24`;
+  const past = `${year - 2}-05-05`;
+  const prh = (published: string | null) => ({ published, source: "prh" });
+  const ann = (published: string | null) => ({ published, source: "ann" });
+
+  test("a day the list lacks, or has as a year alone, is the trusted one", () => {
+    expect(listDay(null, prh(coming))).toBe(coming);
+    expect(listDay(String(year + 1), ann(coming))).toBe(coming);
+    expect(listDay(null, prh(null))).toBeNull();
+  });
+
+  test("a coming day moves to the exact source's; ANN alone only sharpens a month", () => {
+    expect(listDay(coming, prh(moved))).toBe(moved);
+    expect(listDay(coming, ann(moved))).toBe(coming);
+    expect(listDay(coming.slice(0, 7), ann(moved))).toBe(moved);
+    // a month alone never replaces a day
+    expect(listDay(coming, prh(moved.slice(0, 7)))).toBe(coming);
+  });
+
+  test("a day that's out is kept: never made coming, never corrected here", () => {
+    expect(listDay(past, prh(coming))).toBe(past);
+    expect(listDay(past, prh(`${year - 2}-06-01`))).toBe(past);
+  });
+
+  test("a listed book of the same ISBN takes the coming day", () => {
+    const { volumes } = applyTrusted(
+      "Tropical Fish",
+      [listed(16, "9798900741413", { published: coming })],
+      [row(16, "9798900741413", { published: moved, source: "prh", trust: 1 })],
+      new Set(),
+    );
+    expect(volumes[0]!.published).toBe(moved);
   });
 });

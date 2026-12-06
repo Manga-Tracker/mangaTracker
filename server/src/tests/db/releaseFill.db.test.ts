@@ -1,0 +1,149 @@
+// What the release fill finds, saved as trusted books (models/
+// releaseSources.ts saveFoundBooks), against a real database: a collector's
+// book is never replaced, a book no source lists any more goes only when
+// every source answered, and the series' list and edition lines take them
+// (trustedBooks.ts). No source is called.
+import { saveFoundBooks } from "../../models/releaseSources.js";
+import {
+  trustedEditionDocs,
+  trustedSeriesKey,
+  withTrustedBooks,
+} from "../../prices/trustedBooks.js";
+import { buildEditionLines } from "../../prices/editionLines.js";
+import type { FoundBook } from "../../prices/releaseRecords.js";
+import { closeDb, prisma } from "./testDb.js";
+
+const NAME = "Zzrelease Fill Series";
+const series = { name: NAME, seriesKey: trustedSeriesKey(NAME) };
+const ISBN = (n: number) => `97819999981${String(n).padStart(2, "0")}`;
+const ALL = Array.from({ length: 12 }, (_, i) => ISBN(i + 1));
+
+const single = (n: number, extra: Partial<FoundBook> = {}): FoundBook => ({
+  isbn13: ISBN(n),
+  kind: "single",
+  number: n,
+  holds: [],
+  title: `${NAME}, Vol. ${n}`,
+  publisher: "Kodansha Comics",
+  published: `2020-0${n}-01`,
+  source: "prh",
+  trust: 1,
+  ...extra,
+});
+const grimoire = (n: number, holds: number[]): FoundBook => ({
+  isbn13: ISBN(9 + n),
+  kind: "edition",
+  number: n,
+  holds,
+  title: `${NAME} Grimoire Edition ${n}`,
+  publisher: "Kodansha Comics",
+  published: "2026-05-05",
+  source: "prh+ann",
+  trust: 2,
+});
+
+const listed = (n: number, isbn13 = ISBN(n)) => ({
+  isbn13,
+  title: `${NAME}, Vol. ${n}`,
+  authors: null,
+  publisher: "Kodansha Comics",
+  year: 2020,
+  volume: n,
+  coverUrl: "",
+});
+
+const clean = () =>
+  prisma.trustedBook.deleteMany({
+    where: {
+      OR: [{ isbn13: { in: ALL } }, { seriesKey: series.seriesKey }],
+    },
+  });
+beforeEach(clean);
+afterAll(async () => {
+  await clean();
+  await closeDb();
+});
+
+test("a collector's book stays theirs; the rest are saved under the fill's source", async () => {
+  await prisma.trustedBook.create({
+    data: {
+      isbn13: ISBN(1),
+      source: "collector-test",
+      trust: 3,
+      series: NAME,
+      seriesKey: series.seriesKey,
+      kind: "single",
+      volume: 1,
+      title: `${NAME}, Vol. 1`,
+      published: "2019-12-31",
+    },
+  });
+  const saved = await saveFoundBooks(series, [single(1), single(2)], true);
+  expect(saved).toBe(1);
+  const rows = await prisma.trustedBook.findMany({
+    where: { isbn13: { in: [ISBN(1), ISBN(2)] } },
+    orderBy: { isbn13: "asc" },
+    select: { source: true, published: true },
+  });
+  expect(rows).toEqual([
+    { source: "collector-test", published: "2019-12-31" },
+    { source: "prh", published: "2020-02-01" },
+  ]);
+});
+
+test("a book no source lists now goes only when every source answered", async () => {
+  await saveFoundBooks(series, [single(1), single(2)], true);
+  await saveFoundBooks(series, [single(1)], false);
+  expect(await prisma.trustedBook.count({ where: { isbn13: ISBN(2) } })).toBe(
+    1,
+  );
+  await saveFoundBooks(series, [single(1)], true);
+  expect(await prisma.trustedBook.count({ where: { isbn13: ISBN(2) } })).toBe(
+    0,
+  );
+});
+
+test("the series' list takes a missed volume and a coming day; a lone source swaps nothing", async () => {
+  const coming = `${new Date().getFullYear() + 1}-06-15`;
+  await saveFoundBooks(
+    series,
+    [
+      single(1),
+      // vol. 2: PRH's ISBN differs from the list's, alone: no swap
+      single(2, { isbn13: ISBN(8) }),
+      single(3, { published: coming }),
+    ],
+    true,
+  );
+  const { volumes, swaps } = await withTrustedBooks(NAME, null, [
+    listed(1),
+    listed(2),
+  ]);
+  expect(volumes.map((v) => [v.volume, v.isbn13, v.published ?? null])).toEqual(
+    [
+      [1, ISBN(1), "2020-01-01"],
+      [2, ISBN(2), null],
+      [3, ISBN(3), coming],
+    ],
+  );
+  expect(swaps).toEqual([]);
+});
+
+test("edition books reach the edition lines with the volumes said", async () => {
+  await saveFoundBooks(
+    series,
+    [grimoire(1, [1, 2, 3]), grimoire(2, [4, 5, 6]), grimoire(3, [])],
+    true,
+  );
+  const docs = await trustedEditionDocs(NAME);
+  const lines = buildEditionLines(NAME, docs, 9);
+  expect(
+    lines
+      .find((line) => line.key === "grimoire")
+      ?.books.map((b) => [b.number, b.volumes, b.isbn13]),
+  ).toEqual([
+    [1, [1, 2, 3], ISBN(10)],
+    [2, [4, 5, 6], ISBN(11)],
+    [3, [7, 8, 9], ISBN(12)],
+  ]);
+});

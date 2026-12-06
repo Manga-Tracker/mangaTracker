@@ -23,6 +23,7 @@ const SHORT: Record<string, string> = {
   "Ultimate Edition": "Ult.",
   "Colossal Edition": "Colos.",
   "Legendary Edition": "Legd.",
+  "Grimoire Edition": "Grim.",
   "Box set": "Box",
 };
 

@@ -53,6 +53,13 @@ export type EditionDoc = {
   published?: string | null;
   // from a store's shelf (Books-A-Million): in print
   fromStore?: boolean;
+  // a trusted source's book (trusted_books): a publisher's printed book,
+  // whatever its ISBN's prefix
+  vouched?: boolean;
+  // the volumes it holds as a trusted source states them (trusted_books: a
+  // collector's list, or PRH's and ANN's word: releaseRecords.ts), taken
+  // like a title that states its own
+  holds?: number[];
 };
 
 // the lines there are: every edition in the one list (editionNames.ts)
@@ -102,7 +109,9 @@ function isTradeBook(doc: EditionDoc) {
   if (!TRADE_ISBN.test(doc.isbn13)) return false;
   if (!NEWER_PREFIX.test(doc.isbn13)) return true;
   return (
-    Boolean(doc.fromStore) || (doc.publishers ?? []).some(isEnglishPublisher)
+    Boolean(doc.fromStore) ||
+    Boolean(doc.vouched) ||
+    (doc.publishers ?? []).some(isEnglishPublisher)
   );
 }
 // a manga volume runs to about 250 pages; a book this long holds three
@@ -148,9 +157,15 @@ const isOf = (title: string, name: string) => {
   const n = normalize(name);
   if (t !== n && !t.startsWith(`${n} `)) return false;
   const rest = t.slice(n.length).trim();
-  return /^(the\s+)?(\d|#|vol|book|deluxe|perfect|collectors?|master|fullmetal|definitive|eternal|complete|anniversary|hardcover|kanzenban|black|ultimate|vizbig|omnibus|[23]\s*in\s*1|edition)/.test(
-    rest,
-  );
+  if (
+    /^(the\s+)?(\d|#|vol|book|deluxe|perfect|collectors?|master|fullmetal|definitive|eternal|complete|anniversary|hardcover|kanzenban|black|ultimate|vizbig|omnibus|[23]\s*in\s*1|edition)/.test(
+      rest,
+    )
+  )
+    return true;
+  // or any edition of the one list starting it ("Grimoire Edition 1")
+  const named = rest.replace(/^the\s+/, "");
+  return LINES.some((line) => named.search(line.words) === 0);
 };
 
 const run = (from: number, to: number) =>
@@ -202,6 +217,15 @@ function statedVolumes(title: string): number[] | null {
   return isARun ? run(from, to) : null;
 }
 
+// the volumes a trusted source says a book holds, when they're a run one
+// book could hold ("1, 2, 3"); null otherwise
+function statedHolds(holds: number[] | undefined): number[] | null {
+  if (!holds?.length || holds.length > MOST_IN_ONE_BOOK) return null;
+  const from = holds[0]!;
+  const isARun = holds.every((v, i) => Number.isInteger(v) && v === from + i);
+  return isARun && from >= 1 ? [...holds] : null;
+}
+
 // the line a title belongs to: the one it names, or, naming none, the
 // 2-in-1 or 3-in-1 line when it holds two or three volumes
 function lineOfTitle(title: string, volumes: number[] | null) {
@@ -219,11 +243,12 @@ function readDoc(
 ): { line: LineKind; found: Found } | null {
   if (!isPublishersBook(doc, name)) return null;
   const title = doc.title.trim();
-  const stated = statedVolumes(title);
+  const fromTitle = statedVolumes(title);
+  const stated = statedHolds(doc.holds) ?? fromTitle;
   const line = lineOfTitle(title, stated);
   if (!line) return null;
 
-  let number = numberOf(title, Boolean(stated));
+  let number = numberOf(title, Boolean(fromTitle));
   // a bare range says its place: 4-6 is the second book of threes
   // (for an edition the table knows, the book that holds exactly these: the
   // last Tokyo Revengers omnibus holds three, and is the fifteenth)

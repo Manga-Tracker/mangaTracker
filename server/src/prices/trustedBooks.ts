@@ -26,6 +26,12 @@ import { coverPath } from "./sources/covers.js";
 import { isNovelName, baseName } from "./lightNovel.js";
 import { seriesOf } from "./stores/match.js";
 import type { CatalogBook, SeriesInfo } from "./types.js";
+import type { EditionDoc } from "./editionLines.js";
+import { knownDay } from "../models/volumeDetails.js";
+import { notOutYet } from "./preorder.js";
+// Anime News Network's encyclopedia (releaseRecords.ts): its days are the
+// least checked of the trusted ones (volumeDetails.ts dayOf)
+import { ANN_SOURCE } from "./sources/ann.js";
 
 export type TrustedRow = {
   isbn13: string;
@@ -42,6 +48,12 @@ export type TrustedRow = {
   pages: number | null;
   ends?: boolean;
 };
+
+// A book found automatically (trust 1: PRH or ANN alone) fills a volume
+// the list has no book for, but never takes the place of the listed one:
+// that takes two sources agreeing (trust 2: PRH and ANN, or three readers)
+// or a collector's list (3)
+export const SWAP_TRUST = 2;
 
 export type Swap = { from: string; to: string; volume: number; source: string };
 
@@ -150,8 +162,10 @@ export function applyTrusted(
       listedIsbns.add(choice.isbn13);
       continue;
     }
-    // a book some store sells, or one itself trusted, is never swapped out
+    // a book some store sells, or one itself trusted, is never swapped out;
+    // nor on one source found automatically alone (SWAP_TRUST)
     if (priced.has(oursIsbn!) || trustedIsbns.has(oursIsbn!)) continue;
+    if (choice.trust < SWAP_TRUST) continue;
     // the trusted book's own details, the listed one's where it has none
     byNumber.set(n, {
       ...ours,
@@ -173,12 +187,41 @@ export function applyTrusted(
   return { volumes, swaps, used: true };
 }
 
-// a listed book with the release date and page count it lacked
-const withDetails = (book: ListedBook, row: TrustedRow): ListedBook => ({
-  ...book,
-  ...(!book.published && row.published ? { published: row.published } : {}),
-  ...(book.pages == null && row.pages != null ? { pages: row.pages } : {}),
-});
+// A listed book with the page count it lacked, and the trusted book's day
+// where it says more (listDay)
+const withDetails = (book: ListedBook, row: TrustedRow): ListedBook => {
+  const published = listDay(book.published, row);
+  return {
+    ...book,
+    ...(published && published !== book.published ? { published } : {}),
+    ...(book.pages == null && row.pages != null ? { pages: row.pages } : {}),
+  };
+};
+
+// The day a list keeps for a book, given the trusted book's (same ISBN):
+//   the list has none (or a year alone): the trusted one
+//   the list's is still to come: the trusted one when it's a full day and
+//     either the list has only a month, or the source is exact (anything
+//     but ANN alone: publishers move days, and PRH has the moved one)
+//   the list's is out: kept. A trusted day still to come never makes a
+//     book that's out "coming", and a past day is corrected on display only
+//     (volumeDetails.ts withDaysFilled), so it can't set off an "out" alert
+// Upcoming days go in the saved list because that's what the release
+// calendar and alerts read
+export function listDay(
+  listed: string | null | undefined,
+  row: Pick<TrustedRow, "published" | "source">,
+  now = new Date(),
+): string | null {
+  const trusted = knownDay(row.published);
+  const ours = knownDay(listed);
+  if (!trusted) return listed ?? null;
+  if (!ours) return trusted;
+  if (!notOutYet(ours, now)) return ours;
+  const fullDay = trusted.length === 10;
+  if (!fullDay || trusted === ours) return ours;
+  return ours.length === 7 || row.source !== ANN_SOURCE ? trusted : ours;
+}
 
 // a trusted book as a list's volume, named as gap volumes are
 // (seriesService.ts gapVolumes: "Name, Vol. 4")
@@ -424,4 +467,31 @@ export async function trustedAbout(isbn13: string) {
   if (!published && pages == null && !description && listCents == null)
     return null;
   return { published, pages, description, listCents };
+}
+
+// A series' edition books as trusted sources know them (a collector's list,
+// PRH's or ANN's: releaseRecords.ts), as catalog records for its edition
+// lines (editionSource.ts), with the volumes each holds where the source
+// says. Database only
+export async function trustedEditionDocs(name: string): Promise<EditionDoc[]> {
+  const rows = await prisma.trustedBook.findMany({
+    where: { kind: "edition", seriesKey: trustedSeriesKey(name) },
+    select: {
+      isbn13: true,
+      title: true,
+      publisher: true,
+      pages: true,
+      published: true,
+      holds: true,
+    },
+  });
+  return rows.map((row) => ({
+    title: row.title,
+    isbn13: row.isbn13.trim(),
+    publishers: row.publisher ? [row.publisher] : [],
+    pages: row.pages,
+    published: row.published,
+    holds: row.holds,
+    vouched: true,
+  }));
 }

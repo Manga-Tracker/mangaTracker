@@ -62,7 +62,12 @@ const DATA = [
   {
     name: "Penguin Random House",
     url: "https://developer.penguinrandomhouse.com",
-    body: "Release dates of the books it publishes and distributes.",
+    body: "Release dates, missing volumes and edition books, for the series it publishes and distributes.",
+  },
+  {
+    name: "Anime News Network",
+    url: "https://www.animenewsnetwork.com/encyclopedia/",
+    body: "English releases from its encyclopedia: volumes, edition books and what each holds, and release dates.",
   },
 ];
 

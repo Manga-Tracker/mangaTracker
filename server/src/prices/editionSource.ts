@@ -24,6 +24,7 @@ import {
 } from "./editionLines.js";
 import type { CatalogBook } from "./types.js";
 import { withGapsFilled } from "./editionGaps.js";
+import { trustedEditionDocs } from "./trustedBooks.js";
 
 const FRESH_MS = 7 * 24 * 60 * 60 * 1000;
 // a failed search is asked again sooner
@@ -208,11 +209,15 @@ export async function findEditionLines(
 ) {
   // without its keys the store isn't asked: its kept books stand
   const asked = askTheStore && storeAskable();
-  const [fromOpenLibrary, fromGoogle, fromStore] = await Promise.allSettled([
-    searchEditions(name),
-    googleEditionBooks(name, authors),
-    asked ? bamEditionBooks(name) : Promise.resolve([]),
-  ]);
+  const [fromOpenLibrary, fromGoogle, fromStore, fromTrusted] =
+    await Promise.allSettled([
+      searchEditions(name),
+      googleEditionBooks(name, authors),
+      asked ? bamEditionBooks(name) : Promise.resolve([]),
+      // the edition books trusted sources know (trustedBooks.ts)
+      trustedEditionDocs(name),
+    ]);
+  const trusted = fromTrusted.status === "fulfilled" ? fromTrusted.value : [];
   const storeAnswered = asked && fromStore.status === "fulfilled";
   const store: EditionDoc[] = storeAnswered
     ? (fromStore as PromiseFulfilledResult<EditionDoc[]>).value
@@ -229,7 +234,13 @@ export async function findEditionLines(
     name,
     buildEditionLines(
       name,
-      [...docs, ...google, ...store, ...docsFromVolumes(name, volumes)],
+      [
+        ...docs,
+        ...google,
+        ...store,
+        ...trusted,
+        ...docsFromVolumes(name, volumes),
+      ],
       lastVolumeOf(volumes),
     ),
     singlesOf(volumes),
@@ -237,9 +248,9 @@ export async function findEditionLines(
   return {
     lines,
     docs,
-    // (the store's with Google's: both are kept for the rebuild that
-    // follows the books filed under Japanese titles)
-    google: [...google, ...store],
+    // (the store's and the trusted books with Google's: all kept for the
+    // rebuild that follows the books filed under Japanese titles)
+    google: [...google, ...store, ...trusted],
     // the store's own answer, to keep for the builds that don't ask it;
     // null when it wasn't asked or didn't answer
     storeAnswer: storeAnswered ? store : null,
@@ -404,9 +415,11 @@ async function savedOrBuiltLines(
       await priceQueries
         .saveSeriesVolumes(key, [{ failed: true }] as unknown as CatalogBook[])
         .catch(() => {});
+      // (with the trusted books, which need no catalog)
+      const trusted = await trustedEditionDocs(name).catch(() => []);
       return buildEditionLines(
         name,
-        docsFromVolumes(name, volumes),
+        [...trusted, ...docsFromVolumes(name, volumes)],
         lastVolumeOf(volumes),
       );
     } finally {

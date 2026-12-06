@@ -444,7 +444,7 @@ export function evenRange(
   return [from, Math.max(from, to)];
 }
 const SPECIAL_EDITION =
-  /\b(deluxe|perfect edition|collector'?s edition|fullmetal edition|master edition|eternal edition|black edition|definitive edition|complete edition|anniversary edition|ultimate edition|colossal edition|master'?s edition|legendary edition)\b/i;
+  /\b(deluxe|perfect edition|collector'?s edition|fullmetal edition|master edition|eternal edition|black edition|definitive edition|complete edition|anniversary edition|ultimate edition|colossal edition|master'?s edition|legendary edition|grimoire edition)\b/i;
 
 export function editionVolumes(
   series: string,

@@ -78,6 +78,12 @@ test("the most exact source first: a collector's list, PRH, Google, then Open Li
   // (Google's reprint day for a Dark Horse book never beats PRH's own)
   expect(dayOf({ ...all, trusted: null, prh: null })).toBe("2020-02-01");
   expect(dayOf({ openlibrary: "2020-03" })).toBe("2020-03");
+  // ANN's (least checked) after Google's, before Open Library's month
+  expect(dayOf({ google: "2020-02-01", ann: "2020-02-04" })).toBe("2020-02-01");
+  expect(dayOf({ ann: "2020-02-04", openlibrary: "2020-03" })).toBe(
+    "2020-02-04",
+  );
+  expect(knownDayOf({ ann: "2020-02-04" })?.exact).toBe(false);
   expect(dayOf({})).toBeNull();
 });
 

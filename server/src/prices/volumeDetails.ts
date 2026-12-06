@@ -42,14 +42,22 @@ export type VolumeAbout = {
 // the edition lines (linesWithKnownDays) and a volume's own page
 // (volumeAbout, which asks its list) all read it, so a volume's page and
 // its list never say two different days
+// (ANN's, from its encyclopedia's release list, sometimes a month alone and
+// least checked, comes after Google's)
 export type SourceDays = {
   trusted?: string | null;
   prh?: string | null;
   google?: string | null;
+  ann?: string | null;
   openlibrary?: string | null;
 };
 export const dayOf = (days: SourceDays) =>
-  days.trusted ?? days.prh ?? days.google ?? days.openlibrary ?? null;
+  days.trusted ??
+  days.prh ??
+  days.google ??
+  days.ann ??
+  days.openlibrary ??
+  null;
 
 // A book's saved day, and whether it's exact: a collector's list's or PRH's,
 // which correct a day the list has (a list's days are Google's, some of
@@ -114,15 +122,20 @@ export async function knownDaysOf(isbns: string[]) {
   const saved = await savedDaysOf(isbns);
   const days = new Map<string, KnownDay>();
   const all = new Set(
-    [saved.trusted, saved.prh, saved.google, saved.openlibrary].flatMap((m) => [
-      ...m.keys(),
-    ]),
+    [
+      saved.trusted,
+      saved.prh,
+      saved.google,
+      saved.ann,
+      saved.openlibrary,
+    ].flatMap((m) => [...m.keys()]),
   );
   for (const isbn of all) {
     const known = knownDayOf({
       trusted: saved.trusted.get(isbn),
       prh: saved.prh.get(isbn),
       google: saved.google.get(isbn),
+      ann: saved.ann.get(isbn),
       openlibrary: saved.openlibrary.get(isbn),
     });
     if (known) days.set(isbn, known);

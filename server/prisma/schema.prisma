@@ -851,6 +851,23 @@ model VolumeDay {
   @@map("volume_days")
 }
 
+// Where a series' books are found beyond the catalogs (prices/releaseFill.ts):
+// its PRH series (its own and its editions': "EJM", "WHA") and its Anime
+// News Network entry, found once by name and shared ISBNs, kept so each
+// weekly look asks them straight. What PRH's back covers said each edition
+// book holds, by ISBN, so a book's is asked once
+model ReleaseSource {
+  seriesKey  String   @id @map("series_key") @db.VarChar(200)
+  name       String   @db.VarChar(200)
+  prhCodes   String[] @default([]) @map("prh_codes")
+  // null: not looked for yet; 0: looked for, none shares its books
+  annId      Int?     @map("ann_id")
+  blurbHolds Json     @default("{}") @map("blurb_holds")
+  checkedAt  DateTime @default(now()) @map("checked_at") @db.Timestamptz(6)
+
+  @@map("release_sources")
+}
+
 // An iPhone's App Attest key, once Apple has vouched for it (app/appPass.ts):
 // its public key, and how many times it has signed, which only goes up, so
 // an old signature can't be played again

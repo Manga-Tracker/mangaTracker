@@ -146,6 +146,15 @@ export const EDITION_NAMES: EditionName[] = [
     short: "LGND",
     words: /\blegendary\s+edition\b/i,
   },
+  // Kodansha's oversized hardcovers ("Witch Hat Atelier: Grimoire
+  // Edition 1", three volumes each)
+  {
+    key: "grimoire",
+    kind: "deluxe",
+    label: "Grimoire Edition",
+    short: "GRIM",
+    words: /\bgrimoire\s+edition\b/i,
+  },
   // a whole series in one book ("Death Note (All-in-One Edition)")
   {
     key: "allinone",
