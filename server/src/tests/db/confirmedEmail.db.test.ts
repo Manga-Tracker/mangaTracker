@@ -221,6 +221,11 @@ test("an account sends one inbox a few confirm links a day; nobody else's tries 
       .recoveryEmail,
   ).toBe(EMAIL);
   expect(sent).toHaveLength(3);
+  // saving the same address again mails nothing, so it isn't refused
+  const same = await first.agent
+    .patch("/api/account")
+    .send({ recoveryEmail: EMAIL, currentPassword: PASSWORD });
+  expect(same.status).toBe(200);
 
   // the inbox's owner on their own account still gets theirs
   await prisma.user.update({

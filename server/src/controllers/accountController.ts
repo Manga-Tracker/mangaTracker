@@ -234,6 +234,15 @@ const update = [
       );
       if (!right) return sendError(res, 403, "That password isn't right.");
     }
+    // a different address is mailed a confirm link once saved (below): one
+    // this account has sent its few today is refused now, before anything
+    // is saved with no link on its way
+    if (
+      data.recoveryEmail &&
+      data.recoveryEmail !== before?.recoveryEmail &&
+      confirmsUsedUp(req.session.userId!, data.recoveryEmail)
+    )
+      return sendError(res, 429, LINKS_USED_UP);
     // an email belongs to one account (one left unconfirmed too long is
     // let go: userQueries freeEmailFor). Asked last, once every other check
     // has passed, so a save that's refused never takes it from anyone
@@ -242,17 +251,6 @@ const update = [
       !(await userQueries.freeEmailFor(data.recoveryEmail, req.session.userId!))
     )
       return sendError(res, 409, EMAIL_TAKEN);
-    // a new address that's had its few links from this account today:
-    // said now, before it's saved with no link on its way
-    const sameAddress =
-      data.recoveryEmail?.toLowerCase() ===
-      before?.recoveryEmail?.toLowerCase();
-    if (
-      data.recoveryEmail &&
-      !(sameAddress && before?.emailConfirmed) &&
-      confirmsUsedUp(req.session.userId!, data.recoveryEmail)
-    )
-      return sendError(res, 429, LINKS_USED_UP);
     let saved;
     try {
       saved = await userQueries.updateAccount(req.session.userId!, data);
