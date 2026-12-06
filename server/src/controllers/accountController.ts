@@ -165,6 +165,10 @@ const googlePurchase = async (req: Request, res: Response) => {
   });
 };
 
+// the day's confirm links to one inbox are used up (digestSender.ts)
+const LINKS_USED_UP =
+  "We've sent this address a few links today. Try again tomorrow.";
+
 const update = [
   body("displayName")
     .optional({ values: "null" })
@@ -238,6 +242,17 @@ const update = [
       !(await userQueries.freeEmailFor(data.recoveryEmail, req.session.userId!))
     )
       return sendError(res, 409, EMAIL_TAKEN);
+    // a new address that's had its few links from this account today:
+    // said now, before it's saved with no link on its way
+    const sameAddress =
+      data.recoveryEmail?.toLowerCase() ===
+      before?.recoveryEmail?.toLowerCase();
+    if (
+      data.recoveryEmail &&
+      !(sameAddress && before?.emailConfirmed) &&
+      confirmsUsedUp(req.session.userId!, data.recoveryEmail)
+    )
+      return sendError(res, 429, LINKS_USED_UP);
     let saved;
     try {
       saved = await userQueries.updateAccount(req.session.userId!, data);
@@ -274,6 +289,13 @@ const weeklyEmail = [
     if (!account) return sendError(res, 404, "No account found.");
     if (on && !account.recoveryEmail)
       return sendError(res, 400, "Save an email first.");
+    // switching it on mails the link again: not past the day's few
+    if (
+      on &&
+      !account.emailConfirmed &&
+      confirmsUsedUp(userId, account.recoveryEmail!)
+    )
+      return sendError(res, 429, LINKS_USED_UP);
     const mailed = on ? await mailConfirmLink(userId) : true;
     if (!on) await userQueries.setWeeklyEmail(userId, false);
     res.json({
@@ -294,12 +316,8 @@ const resendConfirm = async (req: Request, res: Response) => {
     return sendError(res, 400, "Save an email first.");
   if (account.emailConfirmed)
     return sendError(res, 400, "Your email is confirmed already.");
-  if (confirmsUsedUp(account.recoveryEmail))
-    return sendError(
-      res,
-      429,
-      "We've sent this address a few links today. Try again tomorrow.",
-    );
+  if (confirmsUsedUp(userId, account.recoveryEmail))
+    return sendError(res, 429, LINKS_USED_UP);
   // (the 48 hours an unconfirmed address is held run from when it was
   // saved, not from this: sending again never holds it longer)
   if (!(await mailAddressConfirm(userId)))

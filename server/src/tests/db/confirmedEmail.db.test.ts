@@ -195,29 +195,45 @@ test("a confirm link that couldn't be mailed again is said so", async () => {
   }
 });
 
-test("one address gets a few confirm links a day, however many accounts ask", async () => {
+test("an account sends one inbox a few confirm links a day; nobody else's tries use up a reader's own", async () => {
   const first = await reader("first", EMAIL);
   sent.length = 0;
   for (let i = 0; i < 3; i++)
     expect((await first.agent.post("/api/account/email/resend")).status).toBe(
       204,
     );
-  // a fourth is refused, saying when to try again
+  // a fourth, the weekly email's switch, or the same inbox written another
+  // way: refused before anything is saved, saying when to try again
   const fourth = await first.agent.post("/api/account/email/resend");
   expect(fourth.status).toBe(429);
   expect(fourth.body.error[0].msg).toMatch(/tomorrow/);
-  // another account saving the same address (any case): told it wasn't sent
+  const weekly = await first.agent
+    .post("/api/account/weekly-email")
+    .send({ on: true });
+  expect(weekly.status).toBe(429);
+  const respelled = await first.agent.patch("/api/account").send({
+    recoveryEmail: "Reader+again@example.com",
+    currentPassword: PASSWORD,
+  });
+  expect(respelled.status).toBe(429);
+  expect(
+    (await prisma.user.findUniqueOrThrow({ where: { id: first.id } }))
+      .recoveryEmail,
+  ).toBe(EMAIL);
+  expect(sent).toHaveLength(3);
+
+  // the inbox's owner on their own account still gets theirs
   await prisma.user.update({
     where: { id: first.id },
     data: { recoveryEmail: null },
   });
-  const second = await reader("second");
-  const saved = await second.agent
+  const owner = await reader("owner");
+  const saved = await owner.agent
     .patch("/api/account")
-    .send({ recoveryEmail: EMAIL.toUpperCase() });
+    .send({ recoveryEmail: EMAIL });
   expect(saved.status).toBe(200);
-  expect(saved.body.confirmNotSent).toBe(true);
-  expect(sent).toHaveLength(3);
+  expect(saved.body.confirmNotSent).toBeUndefined();
+  expect(sent).toHaveLength(4);
 });
 
 test("one inbox however it's written counts as one for the daily few", () => {
