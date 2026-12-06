@@ -410,6 +410,9 @@ export type Series = {
   // its last volume in English, when a trusted source marks it and the list
   // ends there too: "Complete in English, 17 volumes"
   completeInEnglish?: number | null;
+  // its Anime News Network entry, once matched: linked as the source of its
+  // release data (ANN's terms)
+  annUrl?: string | null;
 };
 
 export type VolumeAbout = {

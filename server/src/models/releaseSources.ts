@@ -37,6 +37,16 @@ export type ReleaseSourceRow = {
   checkedAt: Date;
 };
 
+// the series' ANN entry, once the release fill matched one (0 or none: not
+// matched)
+export async function annIdOf(seriesKey: string): Promise<number | null> {
+  const row = await prisma.releaseSource.findUnique({
+    where: { seriesKey },
+    select: { annId: true },
+  });
+  return row?.annId || null;
+}
+
 export async function releaseSourceOf(
   seriesKey: string,
 ): Promise<ReleaseSourceRow | null> {

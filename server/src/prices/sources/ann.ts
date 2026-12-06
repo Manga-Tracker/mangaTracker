@@ -11,6 +11,11 @@
 // the source name its books are saved under (trusted_books.source)
 export const ANN_SOURCE = "ann";
 
+// an entry's page in ANN's encyclopedia: series pages link it, as ANN's
+// terms ask of a page showing its data (seriesService.ts annUrl)
+export const annEntryUrl = (id: number) =>
+  `https://www.animenewsnetwork.com/encyclopedia/manga.php?id=${id}`;
+
 const BASE = "https://cdn.animenewsnetwork.com/encyclopedia/api.xml";
 const REPORTS = "https://cdn.animenewsnetwork.com/encyclopedia/reports.xml";
 // entries asked for in one request, at most (ANN allows 50)

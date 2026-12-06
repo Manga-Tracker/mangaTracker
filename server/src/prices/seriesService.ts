@@ -1,6 +1,8 @@
 // A series' list of volumes: asked of the catalogs, merged into one list,
 // saved, and read back for the series page. Part of the price service
 // (service.ts lists the parts).
+import { annIdOf } from "../models/releaseSources.js";
+import { annEntryUrl } from "./sources/ann.js";
 import { withoutBanners } from "./animeBanners.js";
 import { isHardToFindNew, type NewSightings } from "./hardToFind.js";
 import { isRebind } from "./rebinds.js";
@@ -1118,6 +1120,10 @@ export async function getSeriesWithVolumes(
   // a scanned set has no book of its own: it borrows the first volume's ISBN.
   // A scan too old to show (priceAge.ts) shows none
   const scanShown = scanned ? stillShown(new Date(scanned.at)) : false;
+  // (failing, no link: it never holds the page up)
+  const annId = await annIdOf(trustedSeriesKey(info?.name ?? name)).catch(
+    () => null,
+  );
   const scannedSets = (scanShown ? (scanned?.sets ?? []) : []).map((set) => ({
     ...set,
     shippingCents: set.shippingCents ?? null,
@@ -1140,6 +1146,9 @@ export async function getSeriesWithVolumes(
         ? canadaBoxSetLinks(info?.name ?? name)
         : boxSetLinks(info?.name ?? name),
     hasAnimeAnswer: animeAnswer,
+    // its Anime News Network entry, once the release fill matched one: the
+    // page links it as the source of its release data (ANN's terms)
+    annUrl: annId ? annEntryUrl(annId) : null,
     // a trusted source's last volume in English, when the list ends there
     // too: "Complete in English, 17 volumes"
     completeInEnglish:

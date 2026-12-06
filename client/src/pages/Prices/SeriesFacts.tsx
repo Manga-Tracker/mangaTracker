@@ -7,13 +7,17 @@ import { pricesStyles as styles } from "./styles";
 
 // MangaBaka's or AniList's take on a series: score, genres and the blurb,
 // collapsed to a few lines until you ask for more. `completeInEnglish`: its
-// last volume in English, when a trusted source marks it (Series)
+// last volume in English, when a trusted source marks it (Series).
+// `annUrl`: its Anime News Network entry, credited as the release data's
+// source (ANN's terms), on a line of its own
 export default function SeriesFacts({
   info,
   completeInEnglish = null,
+  annUrl = null,
 }: {
   info: SeriesInfo;
   completeInEnglish?: number | null;
+  annUrl?: string | null;
 }) {
   const run = originalRun(info);
   return (
@@ -49,6 +53,16 @@ export default function SeriesFacts({
           </li>
         )}
       </ul>
+      {annUrl && (
+        <p className={styles.factRow}>
+          <span>
+            Release data:{" "}
+            <a href={annUrl} target="_blank" rel="noreferrer">
+              ANN
+            </a>
+          </span>
+        </p>
+      )}
 
       {info.genres.length > 0 && (
         <ul className={styles.genres}>

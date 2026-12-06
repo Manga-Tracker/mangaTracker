@@ -409,6 +409,7 @@ export default function PriceSeries() {
             <SeriesFacts
               info={info}
               completeInEnglish={data.completeInEnglish}
+              annUrl={data.annUrl}
             />
           )}
           {/* on their shelf: a little shelf of it, by the edition on show;
