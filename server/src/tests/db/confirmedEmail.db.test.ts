@@ -4,7 +4,7 @@
 import request from "supertest";
 import { app } from "../../app.js";
 import transporter from "../../config/smtp.js";
-import { forgetConfirmsSent } from "../../digest/digestSender.js";
+import { forgetConfirmsSent, inboxOf } from "../../digest/digestSender.js";
 import userQueries from "../../models/userQueries.js";
 import { closeDb, emptyDb, prisma } from "./testDb.js";
 
@@ -218,4 +218,11 @@ test("one address gets a few confirm links a day, however many accounts ask", as
   expect(saved.status).toBe(200);
   expect(saved.body.confirmNotSent).toBe(true);
   expect(sent).toHaveLength(3);
+});
+
+test("one inbox however it's written counts as one for the daily few", () => {
+  expect(inboxOf(" Reader+news@Gmail.com ")).toBe("reader@gmail.com");
+  expect(inboxOf("r.e.ader@googlemail.com")).toBe("reader@gmail.com");
+  // dots matter outside Gmail; a +tag is dropped everywhere
+  expect(inboxOf("r.eader+x@example.com")).toBe("r.eader@example.com");
 });

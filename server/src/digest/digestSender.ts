@@ -48,16 +48,25 @@ type ConfirmReader = {
 // (anyone can type any address). In memory, so a restart forgets it
 const CONFIRMS_PER_ADDRESS = 3;
 const confirmsSent = new Map<string, number[]>();
+// one inbox, however it's written: "Reader+x@Gmail.com" and "r.eader@gmail.com"
+// reach reader@gmail.com, so they count as one
+export function inboxOf(address: string) {
+  const [name = "", domain = ""] = address.trim().toLowerCase().split("@");
+  const plain = name.split("+")[0]!;
+  const gmail = domain === "gmail.com" || domain === "googlemail.com";
+  return `${gmail ? plain.replaceAll(".", "") : plain}@${gmail ? "gmail.com" : domain}`;
+}
+
 const sentToday = (key: string, now: number) =>
   (confirmsSent.get(key) ?? []).filter((t) => now - t < DAY_MS);
 
 // whether that address has had its few for today (a reader asking again is
 // told to wait for tomorrow, not that the mail failed)
 export const confirmsUsedUp = (address: string, now = Date.now()) =>
-  sentToday(address.trim().toLowerCase(), now).length >= CONFIRMS_PER_ADDRESS;
+  sentToday(inboxOf(address), now).length >= CONFIRMS_PER_ADDRESS;
 
 function mayMailConfirm(address: string, now = Date.now()) {
-  const key = address.trim().toLowerCase();
+  const key = inboxOf(address);
   const today = sentToday(key, now);
   if (today.length >= CONFIRMS_PER_ADDRESS) return false;
   confirmsSent.set(key, [...today, now]);

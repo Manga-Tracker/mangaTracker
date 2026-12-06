@@ -22,7 +22,23 @@ const triesWithPassword: RequestHandler = (req, res, next) =>
   req.body?.currentPassword !== undefined
     ? passwordTries(req, res, next)
     : next();
-accountRouter.patch("/", triesWithPassword, account.update);
+// Saving an email mails it a confirm link, and any address can be typed:
+// counted per account and per place, enough for a typo or two, never a flood
+// into strangers' inboxes. Only saves that carry an address count
+const emailSavesByAccount = rateLimit({
+  max: isProd ? 6 : 200,
+  windowMs: 60 * 60_000,
+  keyOf: byAccount,
+});
+const emailSavesByPlace = rateLimit({
+  max: isProd ? 6 : 200,
+  windowMs: 60 * 60_000,
+});
+const countedEmailSaves: RequestHandler = (req, res, next) =>
+  typeof req.body?.recoveryEmail === "string"
+    ? emailSavesByAccount(req, res, () => emailSavesByPlace(req, res, next))
+    : next();
+accountRouter.patch("/", triesWithPassword, countedEmailSaves, account.update);
 // checks a password, so not as many tries as anything else
 accountRouter.delete(
   "/",
