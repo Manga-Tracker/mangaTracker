@@ -165,6 +165,9 @@ const schema = z.object({
 
   // the one account that may review readers' corrections (after the anime)
   ADMIN_USERNAME: optional,
+  // accounts that may get Premium from an Apple sandbox (free test) purchase
+  // on the live site, comma separated: the owner and the App Review account
+  APPLE_SANDBOX_USERS: optional,
 
   // Signing in with Apple (src/auth/appleSignIn.ts): the iPhone app's
   // bundle IDs an identity token may be made out to, comma-separated

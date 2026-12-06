@@ -9,7 +9,7 @@ import {
   SignedDataVerifier,
   type JWSTransactionDecodedPayload,
 } from "@apple/app-store-server-library";
-import config from "../config/config.js";
+import config, { isProd } from "../config/config.js";
 import { prisma } from "../config/prisma.js";
 import { APPLE_ROOTS } from "./appleRoots.js";
 
@@ -139,12 +139,45 @@ async function setPlan(userId: number, plan: Paid, renews?: boolean) {
   ]);
 }
 
+// Purchases in Apple's sandbox cost nothing: TestFlight, Xcode and App
+// Review's own test buys. On the live site only the accounts named in
+// APPLE_SANDBOX_USERS (the owner, the App Review account) get Premium from
+// one, or anyone on the public TestFlight link would have it free
+export function mayUseSandbox(
+  username: string | undefined,
+  live: boolean,
+  allowed: string | undefined,
+) {
+  if (!live) return true;
+  if (!username) return false;
+  const names = (allowed ?? "")
+    .split(",")
+    .map((name) => name.trim().toLowerCase())
+    .filter(Boolean);
+  return names.includes(username.toLowerCase());
+}
+
+async function sandboxAllowedFor(userId: number) {
+  const user = await prisma.user.findUnique({
+    where: { id: userId },
+    select: { username: true },
+  });
+  return mayUseSandbox(user?.username, isProd, config.APPLE_SANDBOX_USERS);
+}
+
 // A purchase or a restore from the app. The plan's new end, or null when
-// Apple doesn't vouch for it or it isn't Collector
+// Apple doesn't vouch for it, it isn't Collector, or it's a sandbox buy
+// this account may not use. Apple's later notifications only follow a
+// subscription already on an account, so they need no check of their own
 export async function applyPurchase(userId: number, signed: string) {
   const transaction = await appleSignatures.transaction(signed);
   const plan = transaction && planFrom(transaction);
   if (!plan) return null;
+  if (
+    transaction.environment === Environment.SANDBOX &&
+    !(await sandboxAllowedFor(userId))
+  )
+    return null;
   await setPlan(userId, plan);
   return plan.until;
 }

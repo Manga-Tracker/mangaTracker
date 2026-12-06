@@ -4,7 +4,7 @@
 import request from "supertest";
 import type { JWSTransactionDecodedPayload } from "@apple/app-store-server-library";
 import { app } from "../../app.js";
-import { appleSignatures } from "../../plan/applePurchases.js";
+import { appleSignatures, mayUseSandbox } from "../../plan/applePurchases.js";
 import userQueries from "../../models/userQueries.js";
 import { closeDb, emptyDb, prisma } from "./testDb.js";
 
@@ -290,4 +290,12 @@ test("an older transaction never takes back time a renewal gave", async () => {
     .expect(200);
   const user = await prisma.user.findUnique({ where: { id: userId } });
   expect(user?.planUntil?.getTime()).toBe(renewed);
+});
+
+test("on the live site only named accounts get Premium from a sandbox purchase", () => {
+  expect(mayUseSandbox("tester", false, undefined)).toBe(true);
+  expect(mayUseSandbox("tester", true, undefined)).toBe(false);
+  expect(mayUseSandbox("stranger", true, "owner, AppReview")).toBe(false);
+  expect(mayUseSandbox("appreview", true, "owner, AppReview")).toBe(true);
+  expect(mayUseSandbox(undefined, true, "owner")).toBe(false);
 });
