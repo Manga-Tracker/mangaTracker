@@ -10,6 +10,11 @@ import { sendError } from "../middlewares/errorHandler.js";
 import { knownVolumesBySeries } from "../prices/service.js";
 import { getAfterAnimeIndex } from "../prices/afterAnime/afterAnime.js";
 import { getEditionsIndex } from "../prices/pagesService.js";
+import {
+  popularVolumes,
+  shelfVolumes,
+  toBuyVolumes,
+} from "../collector/fillShared.js";
 
 const site = () => config.CLIENT_URL?.replace(/\/+$/, "");
 
@@ -40,12 +45,42 @@ const entry = (path: string, lastmod?: Date | null) =>
       : ""
   }</url>`;
 
+// Of the volumes whose pages show prices, the ones the sitemap names: the
+// most popular series' (the 150 the price jobs fill first) and any on a
+// reader's shelf or To buy list. A new site asking Google to crawl every
+// volume page got most of them parked as "discovered, not indexed"
+// (Search Console, 2026-12-06), so its visits go to the volumes people
+// look for. The rest stay live and linked from their series' pages, which
+// are all listed. Database only. If the lists can't be read, every priced
+// volume, as before: a failure never empties the sitemap
+export async function volumesWorthListing<T extends { isbn13: string }>(
+  volumes: T[],
+  now = new Date(),
+): Promise<T[]> {
+  try {
+    const [popular, shelves, toBuy] = await Promise.all([
+      popularVolumes(now),
+      shelfVolumes(now),
+      toBuyVolumes(now),
+    ]);
+    const wanted = new Set([
+      ...popular,
+      ...shelves.owned,
+      ...shelves.missing,
+      ...toBuy,
+    ]);
+    return volumes.filter((v) => wanted.has(v.isbn13.trim()));
+  } catch {
+    return volumes;
+  }
+}
+
 const sitemap = async (_req: Request, res: Response) => {
   if (!site()) {
     sendError(res, 503, "CLIENT_URL isn't set");
     return;
   }
-  const [{ volumes, series }, bySeries, animeShows, editions] =
+  const [{ volumes: priced, series }, bySeries, animeShows, editions] =
     await Promise.all([
       priceQueries.getSitemapEntries(),
       knownVolumesBySeries(),
@@ -58,6 +93,7 @@ const sitemap = async (_req: Request, res: Response) => {
   // its list is built (by a visit, or prices/seriesFiller.ts)
   const withVolumes = series.filter((s) => bySeries.get(slugify(s.name))?.size);
   const listed = new Set(withVolumes.map((s) => slugify(s.name)));
+  const volumes = await volumesWorthListing(priced);
   const urls = [
     entry("/"),
     entry("/faq"),

@@ -1,5 +1,5 @@
 import type { SeriesInfo } from "../../lib/types";
-import { novelParts } from "../../lib/prices";
+import { originalRun } from "../../lib/seriesFacts";
 import { starsOf } from "./reviews/reviewText";
 import { isLoved } from "../../lib/lovedRating";
 import FoldedBlurb from "./FoldedBlurb";
@@ -15,6 +15,7 @@ export default function SeriesFacts({
   info: SeriesInfo;
   completeInEnglish?: number | null;
 }) {
+  const run = originalRun(info);
   return (
     <div className={styles.facts}>
       <ul className={`${styles.factRow} empty:hidden`}>
@@ -35,13 +36,10 @@ export default function SeriesFacts({
       </ul>
       {/* the volumes on a line of their own, under the rating */}
       <ul className={`${styles.factRow} empty:hidden`}>
-        {info.volumes != null && (
+        {/* the original run, as the crawler text says it (lib/seriesFacts.ts) */}
+        {run && (
           <li>
-            {/* a manga's count is AniList's, which counts Japan's volumes:
-                said, so it doesn't argue with the English count beside it */}
-            <strong>{info.volumes}</strong> volumes
-            {novelParts(info.name).lightNovel ? "" : " in Japan"}
-            {info.status === "FINISHED" ? ", finished" : ""}
+            <strong>{run.count}</strong> {run.words}
           </li>
         )}
         {completeInEnglish != null && (

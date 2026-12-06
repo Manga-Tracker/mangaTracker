@@ -390,6 +390,11 @@ export async function getSeriesSummary(asked: string) {
     coverUrl: info.coverUrl,
     genres: info.genres,
     genre: genreOf(info),
+    // the original run, as AniList has it, for the crawler text's "30 volumes
+    // in Japan, finished" (client/src/lib/seriesFacts.ts originalRun)
+    status: info.status ?? null,
+    originalVolumes: info.volumes ?? null,
+    origin: info.origin ?? null,
     volumes: volumes.map((v) => ({
       isbn13: v.isbn13.trim(),
       title: v.title,

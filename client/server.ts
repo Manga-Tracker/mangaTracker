@@ -20,6 +20,8 @@ import { cloudflareProof, ORIGIN_HEADER, visitorIp } from "./visitorIp.ts";
 import { ratingMarkup, type MarkedReview } from "./src/lib/reviewMarkup.ts";
 import { WHY_COLLECTORS } from "./src/lib/whyCollectors.ts";
 import { enoughPriced } from "./src/lib/enoughPriced.ts";
+import { nextInEnglish, originalRun } from "./src/lib/seriesFacts.ts";
+import { DEALS_DESCRIPTION, dealsTitle } from "./src/lib/content/deals.ts";
 import { openedFromPlayApp } from "./src/lib/playAppReferrer.ts";
 import {
   EDITIONS_TITLE,
@@ -174,6 +176,10 @@ type SeriesSummary = {
   description: string | null;
   coverUrl: string | null;
   genres: string[];
+  // the original run, as AniList has it; missing from an older API
+  status?: string | null;
+  originalVolumes?: number | null;
+  origin?: string | null;
   // `volume`: its number, so the list reads "One Piece, Vol. 28" whatever
   // the catalog called the book; missing from an older API
   volumes?: {
@@ -398,6 +404,19 @@ function seriesCostLine(s: SeriesSummary) {
   return `Every ${s.name} volume new: ${cost} for all ${volumes.length}${outNow}.`;
 }
 
+// the run itself, as the page's facts say it (src/lib/seriesFacts.ts):
+// "30 volumes in Japan, finished. Next in English: Vol. 23, out Mar 30, 2027."
+function runLine(s: SeriesSummary) {
+  const run = originalRun({
+    name: s.name,
+    volumes: s.originalVolumes,
+    status: s.status,
+    origin: s.origin,
+  });
+  const next = nextInEnglish(s.volumes ?? []);
+  return [run && `${run.count} ${run.words}.`, next].filter(Boolean).join(" ");
+}
+
 function seriesBody(s: SeriesSummary) {
   const volumes = s.volumes ?? [];
   return `<main class="crawl-page">
@@ -409,6 +428,7 @@ function seriesBody(s: SeriesSummary) {
       ${s.coverUrl ? `<img src="${escapeHtml(s.coverUrl)}" alt="${escapeHtml(`${s.name} cover`)}" />` : ""}
       <p>Compare US prices for every ${escapeHtml(s.name)} volume in English.</p>
       ${seriesCostLine(s) ? `<p>${escapeHtml(seriesCostLine(s))}</p>` : ""}
+      ${runLine(s) ? `<p>${escapeHtml(runLine(s))}</p>` : ""}
       ${s.description ? `<p>${escapeHtml(clip(plainText(s.description), 600))}</p>` : ""}
       ${s.genres?.length ? `<p>Genres: ${s.genres.map(escapeHtml).join(", ")}</p>` : ""}
       ${
@@ -766,7 +786,7 @@ function editionsIndexTags(all: EditionsEntry[]): Tags {
 }
 
 // /deals: what the page lists, as links search engines can follow. The title
-// and description are the app's own (pages/Prices/Deals.tsx)
+// and description are the app's own (src/lib/content/deals.ts)
 type Deal = {
   isbn13: string;
   title: string;
@@ -776,9 +796,8 @@ type Deal = {
 
 function dealsTags(deals: Deal[]): Tags {
   return {
-    title: "Manga deals: volumes under their usual price",
-    description:
-      "English manga volumes selling for less than they usually do right now, from the prices Manga Tracker checks across US stores. Biggest discounts first.",
+    title: dealsTitle(),
+    description: DEALS_DESCRIPTION,
     path: "/deals",
     image: null,
     body: `<main class="crawl-page">

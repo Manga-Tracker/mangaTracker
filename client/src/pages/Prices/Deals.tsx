@@ -20,6 +20,7 @@ import {
 } from "../../lib/prices";
 import { inCanada } from "../../lib/country";
 import { usePageMeta } from "../../lib/seo";
+import { DEALS_DESCRIPTION, dealsTitle } from "../../lib/content/deals";
 import { storeLinkOf, type DealCard } from "../../lib/types";
 import { notOwned } from "../../lib/dealsShown";
 import { probablySignedIn, useAuth } from "../../store/auth";
@@ -172,11 +173,10 @@ export default function Deals() {
   const { pageItems, pager } = useUrlPages(shown ?? [], "deals-list");
 
   usePageMeta({
-    // as the site server's (client/server.ts dealsTags)
-    title: "Manga deals: volumes under their usual price",
+    // as the site server's (lib/content/deals.ts)
+    title: dealsTitle(),
     screen: "Deals",
-    description:
-      "English manga volumes selling for less than they usually do right now, from the prices Manga Tracker checks across US stores. Biggest discounts first.",
+    description: DEALS_DESCRIPTION,
     path: "/deals",
   });
 

@@ -22,8 +22,8 @@ export type PageMeta = {
   // server's Tags.fullTitle)
   fullTitle?: boolean;
   // a short name for the app's top bar (layouts/header/AppBackBar.tsx), when
-  // the title is written for search results ("Deals", not "Manga deals:
-  // volumes under their usual price")
+  // the title is written for search results ("Deals", not "Manga deals
+  // today, Dec 6: volumes under their usual price")
   screen?: string;
 };
 

@@ -2,7 +2,7 @@
 // grouped into cards, what each card says, and which numbers are missing from
 // the catalog. Pure: no requests and no state.
 import { owns } from "../../lib/ownedVolumes";
-import { notOutYet } from "../../lib/releaseDate";
+import { notOutYet, releaseDayText } from "../../lib/releaseDate";
 import type { SeriesVolume, ShelfMatch } from "../../lib/types";
 
 // how many volumes a page of the list shows
@@ -12,14 +12,7 @@ export const PAGE_SIZE = 30;
 // date given only to the month says the month
 function preorderText(published?: string) {
   if (!published || !notOutYet(published)) return null;
-  const [year, month, day] = published.split("-").map(Number);
-  const out = new Date(year!, month! - 1, day || 1);
-  const when = out.toLocaleDateString("en-US", {
-    month: "short",
-    ...(day ? { day: "numeric" } : {}),
-    year: "numeric",
-  });
-  return `Preorder · out ${when}`;
+  return `Preorder · out ${releaseDayText(published)}`;
 }
 
 // the volumes of one card: one, or the several that one book holds

@@ -9,6 +9,17 @@ export function notOutYet(published?: string | null, now = new Date()) {
   return new Date(y, m - 1, d || 1).getTime() > now.getTime();
 }
 
+// "Mar 30, 2027", or "Mar 2027" for a date given only to the month: how the
+// series page's preorders and its crawler text say a release day
+export function releaseDayText(published: string) {
+  const [year, month, day] = published.split("-").map(Number);
+  return new Date(year!, month! - 1, day || 1).toLocaleDateString("en-US", {
+    month: "short",
+    ...(day ? { day: "numeric" } : {}),
+    year: "numeric",
+  });
+}
+
 export const onSale = <T extends { published?: string }>(volumes: T[]) =>
   volumes.filter((v) => !notOutYet(v.published));
 
