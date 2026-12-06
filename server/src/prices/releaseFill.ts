@@ -24,6 +24,7 @@ import {
   markReleaseChecked,
   notePrhImprints,
   releaseSourceOf,
+  seriesKeyFits,
   shelfSeriesKeys,
   saveFoundBooks,
   saveReleaseSource,
@@ -102,7 +103,7 @@ export async function releaseQueue(now = Date.now()): Promise<SeriesInfo[]> {
   const onShelf = (one: SeriesInfo) =>
     Number(shelf.has(trustedSeriesKey(one.name)));
   return series
-    .filter((one) => !isNovelName(one.name))
+    .filter((one) => !isNovelName(one.name) && seriesKeyFits(one.name))
     .filter((one) => {
       const at = checked.get(trustedSeriesKey(one.name));
       return !at || now - at.getTime() >= WEEK_MS;
@@ -154,6 +155,31 @@ type Looked = {
   // ANN failed: not asked again this run
   annFailed: boolean;
 };
+
+// The volumes read off the pages of two edition books with different
+// numbers ("1,2,3"): the series' blurb, said of every book, not what one
+// holds, so neither takes them. Each ISBN counts once, by the number either
+// source gives it (ANN's "(GN 1-3)" has none, PRH's same book has 1); a
+// book with no number is no evidence, and the hardcover and paperback of
+// one book share a number
+export function seriesBlurbs(
+  books: FoundBook[],
+  pagesRead: Record<string, number[]>,
+): Set<string> {
+  const numberOf = new Map<string, number>();
+  for (const book of books)
+    if (book.kind === "edition" && book.number != null)
+      if (!numberOf.has(book.isbn13)) numberOf.set(book.isbn13, book.number);
+  const numbersSaying = new Map<string, Set<number>>();
+  for (const [isbn13, number] of numberOf) {
+    const said = pagesRead[isbn13]?.join();
+    if (!said) continue;
+    numbersSaying.set(said, (numbersSaying.get(said) ?? new Set()).add(number));
+  }
+  return new Set(
+    [...numbersSaying].filter(([, n]) => n.size > 1).map(([said]) => said),
+  );
+}
 
 // What the sources say of one series' books. `listed`: the ISBNs of its
 // saved list
@@ -221,8 +247,10 @@ export async function lookAtSeries(
     (!annSearchedAt ||
       now.getTime() - annSearchedAt.getTime() >= ANN_SEARCH_AGAIN_MS);
   try {
-    if (known.annDown) failed = true;
-    else if (annId) {
+    // (ANN down: a failure only for a series that would have asked it)
+    if (known.annDown) {
+      if (annId || searchDue) failed = true;
+    } else if (annId) {
       // (the run asked for its series' entries together: fillReleases)
       if (known.annEntry !== undefined) entry = known.annEntry;
       else {
@@ -232,10 +260,13 @@ export async function lookAtSeries(
       // an entry ANN no longer has (merged, taken down) says nothing of the
       // books: it's searched for again next week
       if (entry) answered.ann = true;
-      else annId = 0;
+      else {
+        annId = 0;
+        // (searched again next week, not after the monthly wait)
+        annSearchedAt = null;
+      }
     } else if (searchDue) {
       if (!(await claimAnn())) throw new OutOfCalls();
-      annSearchedAt = now;
       entry = pickAnnEntry(await annSearch(name), ours);
       // none by its main name: by its other names ("The Apothecary
       // Diaries" is ANN's "Apothecary Diaries")
@@ -249,6 +280,8 @@ export async function lookAtSeries(
       }
       annId = entry?.id ?? 0;
       answered.ann = true;
+      // (only a search that finished: one that failed is tried in a day)
+      annSearchedAt = now;
     }
   } catch (e) {
     if (e instanceof OutOfCalls) throw e;
@@ -312,21 +345,7 @@ export async function lookAtSeries(
     if (!page || page.coverUrl || !coming)
       pagesRead[book.isbn13] = holdsFromBlurb(page?.words);
   }
-  // the same volumes read off the pages of two edition books with different
-  // numbers: the series' blurb, said of every book, not what one holds.
-  // Neither is taken (the hardcover and paperback of one book are one)
-  const numbersSaying = new Map<string, Set<number | null>>();
-  for (const book of [...penguinBooks, ...fromAnnBooks]) {
-    const said = pagesRead[book.isbn13]?.join();
-    if (book.kind !== "edition" || !said) continue;
-    numbersSaying.set(
-      said,
-      (numbersSaying.get(said) ?? new Set()).add(book.number),
-    );
-  }
-  const saidTwice = new Set(
-    [...numbersSaying].filter(([, n]) => n.size > 1).map(([said]) => said),
-  );
+  const saidTwice = seriesBlurbs([...penguinBooks, ...fromAnnBooks], pagesRead);
   const withPage = (book: FoundBook): FoundBook => {
     const page = pages.get(book.isbn13);
     const read = pagesRead[book.isbn13] ?? holdsFromBlurb(page?.words);

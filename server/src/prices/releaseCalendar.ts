@@ -14,6 +14,7 @@ import {
   markImprintAsked,
   noteUnknownReleases,
   saveComingBooks,
+  seriesKeyFits,
 } from "../models/releaseSources.js";
 import { knownSeries } from "../collector/fillShared.js";
 import { isNovelName } from "./lightNovel.js";
@@ -84,45 +85,55 @@ export async function fillCalendar(now = new Date()) {
   if (!penguinAskable()) return 0;
   const due = await imprintsDue(new Date(now.getTime() - WEEK_MS));
   if (!due.length) return 0;
-  const series = (await knownSeries()).filter((one) => !isNovelName(one.name));
+  const series = (await knownSeries()).filter(
+    (one) => !isNovelName(one.name) && seriesKeyFits(one.name),
+  );
   const to = new Date(now.getTime() + CALENDAR_DAYS * DAY_MS);
   const window = {
     from: now.toISOString().slice(0, 10),
     to: to.toISOString().slice(0, 10),
   };
+  // (asked "six days ago": due again in a day)
+  const inADay = new Date(now.getTime() - WEEK_MS + DAY_MS);
   let saved = 0;
   for (const imprint of due) {
     if (!(await claimPenguinCall(window.from))) break;
     const titles = await penguinComing(imprint.code, now, to).catch(
       (e: Error) => e,
     );
-    // (its message names the status, never the address with the key). The
-    // others are still asked; this one again in a day, not every run
+    // (its message names the status, never the address with the key). A
+    // publisher that fails, asking or saving, is asked again in a day, not
+    // every run, and the others still go
     if (titles instanceof Error) {
       console.error(`Calendar: PRH failed (${imprint.code}):`, titles.message);
-      await markImprintAsked(
-        imprint.code,
-        new Date(now.getTime() - WEEK_MS + DAY_MS),
-      );
+      await markImprintAsked(imprint.code, inADay).catch(() => {});
       continue;
     }
-    const { known, unknown } = sortComing(titles, series, window);
-    for (const [name, books] of known)
-      saved += await saveComingBooks(
-        { name, seriesKey: trustedSeriesKey(name) },
-        books,
+    try {
+      const { known, unknown } = sortComing(titles, series, window);
+      for (const [name, books] of known)
+        saved += await saveComingBooks(
+          { name, seriesKey: trustedSeriesKey(name) },
+          books,
+        );
+      await noteUnknownReleases(
+        unknown
+          .filter((t) => t.manga)
+          .map((t) => ({
+            isbn13: t.isbn13,
+            title: t.title.slice(0, 300),
+            imprint: (t.publisher ?? imprint.name).slice(0, 120),
+            published: t.onsale,
+          })),
       );
-    await noteUnknownReleases(
-      unknown
-        .filter((t) => t.manga)
-        .map((t) => ({
-          isbn13: t.isbn13,
-          title: t.title.slice(0, 300),
-          imprint: (t.publisher ?? imprint.name).slice(0, 120),
-          published: t.onsale,
-        })),
-    );
-    await markImprintAsked(imprint.code, now);
+      await markImprintAsked(imprint.code, now);
+    } catch (e) {
+      console.error(
+        `Calendar: saving ${imprint.code} failed:`,
+        (e as Error).message,
+      );
+      await markImprintAsked(imprint.code, inADay).catch(() => {});
+    }
   }
   return saved;
 }

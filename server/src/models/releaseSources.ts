@@ -57,7 +57,7 @@ export const saveReleaseSource = (
   checkedAt = new Date(),
 ) => {
   const data = {
-    name: row.name,
+    name: row.name.slice(0, 200),
     prhCodes: row.prhCodes,
     annId: row.annId,
     annSearchedAt: row.annSearchedAt,
@@ -95,6 +95,12 @@ function detailsOf(book: FoundBook) {
   };
 }
 
+// a series' key fits the key columns (trusted_books, release_sources:
+// 200). One that doesn't is left out of the fill and the calendar: its rows
+// couldn't be saved, and a cut key would match nothing
+export const seriesKeyFits = (name: string) =>
+  trustedSeriesKey(name).length <= 200;
+
 // a found book as a trusted row, its words cut to their columns' sizes (a
 // row that can't be saved would stop its series' look every run)
 function rowOf(series: { name: string; seriesKey: string }, book: FoundBook) {
@@ -102,7 +108,9 @@ function rowOf(series: { name: string; seriesKey: string }, book: FoundBook) {
     source: book.source,
     trust: book.trust,
     series: series.name.slice(0, 200),
-    seriesKey: series.seriesKey.slice(0, 200),
+    // (never cut: every page finds the series' books by its whole key;
+    // a series whose key doesn't fit is never looked at, seriesKeyFits)
+    seriesKey: series.seriesKey,
     kind: book.kind,
     volume: book.kind === "single" ? book.number : null,
     holds: book.holds,
@@ -252,11 +260,16 @@ export async function saveComingBooks(
 export async function notePrhImprints(
   imprints: { code: string; name: string }[],
 ) {
-  const once = new Map(imprints.map((one) => [one.code, one.name]));
+  // (a code longer than PRH's own, cut, would be another code: left out)
+  const once = new Map(
+    imprints
+      .filter((one) => one.code.length <= 10)
+      .map((one) => [one.code, one.name]),
+  );
   for (const [code, name] of once)
     await prisma.prhImprint.upsert({
       where: { code },
-      create: { code: code.slice(0, 10), name: name.slice(0, 120) },
+      create: { code, name: name.slice(0, 120) },
       update: { name: name.slice(0, 120), seenAt: new Date() },
     });
 }

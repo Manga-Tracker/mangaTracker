@@ -81,7 +81,10 @@ export function monthOf(written: string | null | undefined) {
 
 const today = () => new Date().toISOString().slice(0, 10);
 
-// a few books PRH hasn't been asked about; returns how many were asked
+// PRH turning an ask down (400: an ISBN it won't read)
+const refused = (e: Error) => / 400$/.test(e.message);
+
+// a few books PRH hasn't been asked about; returns how many were saved
 export async function fillFromPenguin(
   howMany = PENGUIN_PER_RUN,
   now = Date.now(),
@@ -98,14 +101,20 @@ export async function fillFromPenguin(
   const theirs = books.filter(notPenguins);
   for (const isbn13 of theirs) await saveVolumeDay(isbn13, "prh", null);
   const ours = books.filter((isbn13) => !notPenguins(isbn13));
-  let asked = theirs.length;
-  for (let i = 0; i < ours.length; i += BATCH) {
-    const batch = ours.slice(i, i + BATCH);
-    if (!(await claimApiCall(`prh-days:${today()}`, PENGUIN_DAILY))) break;
+  return theirs.length + (await penguinDaysFor(ours));
+}
+
+// PRH's days of these books, BATCH a call, saved; how many were saved
+export async function penguinDaysFor(isbns: string[]) {
+  let asked = 0;
+  const claim = () => claimApiCall(`prh-days:${today()}`, PENGUIN_DAILY);
+  for (let i = 0; i < isbns.length; i += BATCH) {
+    const batch = isbns.slice(i, i + BATCH);
+    if (!(await claim())) break;
     const found = await penguinBooksOf(batch).catch((e: Error) => e);
     // (its message names the status, never the address with the key). A
     // batch PRH refuses (one ISBN it won't read: 400) is asked one by one
-    if (found instanceof Error && !/ 400$/.test(found.message)) {
+    if (found instanceof Error && !refused(found)) {
       console.error("Volume days: PRH stopped:", found.message);
       break;
     }
@@ -114,18 +123,52 @@ export async function fillFromPenguin(
         ? new Map<string, string | null>()
         : new Map(found.titles.map((book) => [book.isbn13, book.onsale]));
     const whole = !(found instanceof Error) && found.complete;
-    for (const isbn13 of batch) {
-      // in the answer, or missing from a whole one: PRH's word. Else asked
-      // alone, so a short answer never reads as "PRH has none"
+    // in the answer, or missing from a whole one: PRH's word
+    const alone: string[] = [];
+    for (const isbn13 of batch)
       if (days.has(isbn13) || whole) {
         await saveVolumeDay(isbn13, "prh", days.get(isbn13) ?? null);
-        continue;
+        asked++;
+      } else alone.push(isbn13);
+    // the rest asked alone, so a short answer never reads as "PRH has
+    // none". One PRH refuses alone too (400) has none, but only once PRH
+    // answered another book of the batch: a PRH refusing everything is
+    // broken, and nothing is saved. Any other failure ends the run
+    const refusedAlone: string[] = [];
+    let answered = days.size > 0;
+    let stop = false;
+    for (const isbn13 of alone) {
+      if (!(await claim())) {
+        stop = true;
+        break;
       }
-      if (!(await claimApiCall(`prh-days:${today()}`, PENGUIN_DAILY))) break;
-      const day = await penguinDayOf(isbn13).catch(() => undefined);
-      if (day !== undefined) await saveVolumeDay(isbn13, "prh", day);
+      const day = await penguinDayOf(isbn13).catch((e: Error) => e);
+      if (day instanceof Error) {
+        if (refused(day)) {
+          refusedAlone.push(isbn13);
+          continue;
+        }
+        console.error("Volume days: PRH stopped:", day.message);
+        stop = true;
+        break;
+      }
+      await saveVolumeDay(isbn13, "prh", day);
+      answered = true;
+      asked++;
     }
-    asked += batch.length;
+    if (answered)
+      for (const isbn13 of refusedAlone) {
+        await saveVolumeDay(isbn13, "prh", null);
+        asked++;
+      }
+    else if (refusedAlone.length) {
+      // (PRH broken: the run ends, and an empty run idles the job an hour)
+      console.error(
+        `Volume days: PRH refused all ${refusedAlone.length} asked, nothing saved`,
+      );
+      break;
+    }
+    if (stop) break;
   }
   return asked;
 }
