@@ -55,15 +55,12 @@ export function useReleaseProgress({
   );
 
   // read once, as the page opens: whether a full check has ever finished on
-  // this device, and how many it found
+  // this device
   const [checkedBefore] = useState(
     () => readLocal(CHECKED_BEFORE_KEY) !== null,
   );
-  const [lastNewCount] = useState(() => {
-    const saved = readLocal(LAST_NEW_COUNT_KEY);
-    return saved ? Number(saved) : null;
-  });
-  // and kept for the next visit, each time a check finishes
+  // kept for the next visit, each time a check finishes (how many it found
+  // is the New badge's first guess on this device: store/unseenNews.ts)
   useEffect(() => {
     if (!allChecked) return;
     writeLocal(CHECKED_BEFORE_KEY, "yes");
@@ -76,6 +73,5 @@ export function useReleaseProgress({
     allChecked,
     oldestCheck,
     checkedBefore,
-    lastNewCount,
   };
 }

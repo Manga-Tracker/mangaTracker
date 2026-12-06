@@ -33,13 +33,14 @@ import {
   useNextFor,
 } from "../../lib/prefs";
 import { SORT_OPTIONS, type ShelfSort } from "../../lib/shelf";
-import { shownNewCount, withGapFirst } from "../../lib/releaseMath";
+import { withGapFirst } from "../../lib/releaseMath";
 import { editionReleases, nextCoverOf } from "../../lib/editionNews";
 import { ownsAny } from "../../lib/ownedVolumes";
 import { isDemo } from "../../lib/demo";
 import { fillCovers } from "../../lib/coverFill";
 import { useAuth } from "../../store/auth";
 import { useShelf } from "../../store/shelf";
+import { useUnseenNews } from "../../store/unseenNews";
 import ShelfBar from "./ShelfBar";
 import VolumesView from "./VolumesView";
 import ReleaseModal from "./ReleaseModal";
@@ -149,6 +150,7 @@ function Library() {
     [mangaData, answers, nextFor],
   );
   const outcomes = useShelf((s) => s.outcomes);
+  const { unseen: unseenNews } = useUnseenNews();
   const loadShelf = useShelf((s) => s.load);
   const recheckReleases = useShelf((s) => s.recheckReleases);
   // the "Deleted · Undo" note sits where the bar does: the bar goes above it
@@ -255,20 +257,14 @@ function Library() {
   );
   // the New tab's release check: how far along it is, and what the last
   // full one found
-  const {
-    checked,
-    checking,
-    allChecked,
-    oldestCheck,
-    checkedBefore,
-    lastNewCount,
-  } = useReleaseProgress({
-    manga: mangaData,
-    showingNew,
-    rowsChosen,
-    checksOn,
-    newCount: counts.new,
-  });
+  const { checked, checking, allChecked, oldestCheck, checkedBefore } =
+    useReleaseProgress({
+      manga: mangaData,
+      showingNew,
+      rowsChosen,
+      checksOn,
+      newCount: counts.new,
+    });
 
   // nothing left hidden, so there's no list to be on. Opened straight onto it,
   // the check has to finish first to know what's hidden; once it's been shown,
@@ -426,17 +422,10 @@ function Library() {
     { value: "planned", label: "To read", count: counts.planned },
     // what they own, volume by volume (VolumesView)
     { value: "volumes", label: "Volumes", count: counts.volumes },
-    // what the last check found until this visit's check says otherwise, so
-    // what's new shows without opening the tab. Nothing until they've ever looked
-    ...(checksOn
-      ? [
-          {
-            value: "new",
-            label: "New",
-            count: shownNewCount(mangaData, releases, outcomes, lastNewCount),
-          },
-        ]
-      : []),
+    // the series with news they haven't opened New to see yet, as the
+    // phones' bottom bar says it (store/unseenNews.ts): cleared once New is
+    // opened, back for a later book. New's own list still shows them all
+    ...(checksOn ? [{ value: "new", label: "New", count: unseenNews }] : []),
   ];
   const openManga = mangaData.find((m) => m.id === openList);
 

@@ -1,7 +1,7 @@
 // The masthead: logo, the two halves of the app (My shelf, Prices; a bar along
 // the bottom on phones, with New between them so what's out is a thumb away),
 // and the settings menu. Sits on a newspaper-style double rule.
-import { useEffect, useMemo } from "react";
+import { useEffect } from "react";
 import { Link, NavLink, useLocation, useNavigate } from "react-router";
 import clsx from "clsx";
 // same mark as the favicon: a manga volume in an inked panel
@@ -22,12 +22,11 @@ import { probablySignedIn, useAuth } from "../../store/auth";
 import { useShelf } from "../../store/shelf";
 import { loadToBuyOnce, useToBuy } from "../../store/toBuy";
 import { isDemo } from "../../lib/demo";
-import { readLocal, useNextFor, useReleaseChecksOn } from "../../lib/prefs";
+import { useReleaseChecksOn } from "../../lib/prefs";
 import { forgetShelfPlace } from "../../lib/shelfTabKey";
-import { LAST_NEW_COUNT_KEY } from "../../lib/shelf";
-import { newsKeys, shownNewCount } from "../../lib/releaseMath";
+import { newsKeys } from "../../lib/releaseMath";
 import { useNewsSeen } from "../../lib/newsSeen";
-import { editionReleases } from "../../lib/editionNews";
+import { useUnseenNews } from "../../store/unseenNews";
 import { showOnIcon } from "../../lib/alerts";
 import { offlineLink, useIsOffline } from "../../lib/offline";
 import {
@@ -81,33 +80,11 @@ export default function Header() {
   const checksOn = useReleaseChecksOn();
   const manga = useShelf((s) => s.manga);
   const releases = useShelf((s) => s.releases);
-  const outcomes = useShelf((s) => s.outcomes);
-  // "fill gaps first" (Settings) decides which book an edition card names,
-  // and so whether it's hidden: the same as the New tab reads it
-  const nextFor = useNextFor();
-  // (a series collected as an edition is read in its books)
-  const newsReleases = useMemo(
-    () => editionReleases(manga ?? [], releases, nextFor),
-    [manga, releases, nextFor],
-  );
   // the badge: the series New lists whose news they haven't opened New to
-  // see yet (lib/newsSeen.ts). The tab's own count is all of them
-  const seen = useNewsSeen((s) => s.seen);
-  const lastUnseen = useNewsSeen((s) => s.lastUnseen);
+  // see yet, the same number as the shelf bar's New tab (store/unseenNews.ts)
+  const { unseen: counted, newsReleases } = useUnseenNews();
   const markSeen = useNewsSeen((s) => s.markSeen);
   const keepUnseen = useNewsSeen((s) => s.keepUnseen);
-  // null when every check failed (offline): nothing to say
-  const counted = useMemo(() => {
-    // before this device has kept one, what the last full check found
-    const saved = readLocal(LAST_NEW_COUNT_KEY);
-    return shownNewCount(
-      manga ?? [],
-      newsReleases,
-      outcomes,
-      lastUnseen ?? (saved ? Number(saved) : null),
-      seen,
-    );
-  }, [manga, newsReleases, outcomes, lastUnseen, seen]);
   const newCount = counted ?? 0;
   // every series checked: what the badge says is kept for the next visit.
   // Not the practice tour's, and not an offline visit's nothing
