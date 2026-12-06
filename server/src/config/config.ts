@@ -274,8 +274,10 @@ export const isProd = config.ENV === "PROD";
 
 // The session secret, split: SECRET may be "new,old" while a new one settles
 // in. The first signs new cookies; every one is still read, so changing it
-// signs nobody out. On the live site the signing one must be long, or a
-// reader could guess it from their own cookie
+// signs nobody out. The whole text is read too: a server from before this
+// split, started with "new,old" set, signed cookies with all of it. On the
+// live site the signing one must be long, or a reader could guess it from
+// their own cookie
 const SHORTEST_LIVE_SECRET = 32;
 export function secretsFrom(value: string, live: boolean): string[] {
   const secrets = value
@@ -288,7 +290,7 @@ export function secretsFrom(value: string, live: boolean): string[] {
       `SECRET must start with one of at least ${SHORTEST_LIVE_SECRET} characters (openssl rand -hex 32)`,
     );
   }
-  return secrets;
+  return value.includes(",") ? [...secrets, value] : secrets;
 }
 export const sessionSecrets = secretsFrom(config.SECRET, isProd);
 

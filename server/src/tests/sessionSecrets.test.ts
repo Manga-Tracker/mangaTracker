@@ -9,7 +9,12 @@ test("one secret is used as it is", () => {
 });
 
 test("a new and an old secret are both kept, the new one first", () => {
-  expect(secretsFrom(` ${LONG} , old `, true)).toEqual([LONG, "old"]);
+  expect(secretsFrom(`${LONG},old`, true)).toEqual([
+    LONG,
+    "old",
+    // the whole text, as an older server signed with it
+    `${LONG},old`,
+  ]);
 });
 
 test("the live site refuses a short signing secret", () => {
