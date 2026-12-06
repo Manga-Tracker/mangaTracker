@@ -16,7 +16,7 @@ import https from "node:https";
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { isAppPage } from "./pagePaths.ts";
-import { visitorIp } from "./visitorIp.ts";
+import { cloudflareProof, ORIGIN_HEADER, visitorIp } from "./visitorIp.ts";
 import { ratingMarkup, type MarkedReview } from "./src/lib/reviewMarkup.ts";
 import { WHY_COLLECTORS } from "./src/lib/whyCollectors.ts";
 import { enoughPriced } from "./src/lib/enoughPriced.ts";
@@ -1198,7 +1198,15 @@ const app = express();
 app.set("trust proxy", 1); // Railway's proxy, for the https:// in URLs
 app.disable("x-powered-by");
 // the visitor's own address, past Cloudflare (visitorIp.ts)
-const ipOf = (req: Request) => visitorIp(req.ip, req.get("cf-connecting-ip"));
+const throughOurCloudflare = cloudflareProof(
+  process.env.CLOUDFLARE_ORIGIN_SECRET,
+);
+const ipOf = (req: Request) =>
+  visitorIp(
+    req.ip,
+    req.get("cf-connecting-ip"),
+    throughOurCloudflare(req.get(ORIGIN_HEADER)),
+  );
 
 // what a browser is told about every page of the site itself. (/api answers
 // carry the API's own headers.) No content policy yet: covers and scripts
@@ -1231,17 +1239,22 @@ app.use("/api", (req, res) => {
     return;
   }
   const client = target.protocol === "https:" ? https : http;
+  // the visitor's address goes on as X-Forwarded-For, worked out here; the
+  // header it came from, and our Cloudflare proof, stop here
+  const headers: http.OutgoingHttpHeaders = {
+    ...req.headers,
+    host: target.host,
+    "x-forwarded-for": ipOf(req),
+    "x-forwarded-proto": req.protocol,
+    "x-forwarded-host": req.get("host") ?? "",
+  };
+  delete headers["cf-connecting-ip"];
+  delete headers[ORIGIN_HEADER];
   const upstream = client.request(
     target,
     {
       method: req.method,
-      headers: {
-        ...req.headers,
-        host: target.host,
-        "x-forwarded-for": ipOf(req),
-        "x-forwarded-proto": req.protocol,
-        "x-forwarded-host": req.get("host") ?? "",
-      },
+      headers,
     },
     (answer) => {
       res.writeHead(answer.statusCode ?? 502, answer.headers);

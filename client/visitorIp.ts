@@ -1,3 +1,5 @@
+import { timingSafeEqual } from "node:crypto";
+
 // Who the visitor is, for the API's rate limits. The site sits behind
 // Cloudflare, so the address that reaches us is one of Cloudflare's, shared by
 // everyone it serves: limits counted on it lump strangers together (ten
@@ -74,13 +76,62 @@ export function isCloudflare(address: string | undefined) {
 }
 
 // `connected`: the address that reached us (req.ip); `named`: the
-// CF-Connecting-IP header
+// CF-Connecting-IP header; `throughOurCloudflare`: what cloudflareProof
+// says of this request (true when there's no proof to ask for)
 export const visitorIp = (
   connected: string | undefined,
   named: string | undefined,
+  throughOurCloudflare = true,
 ) => {
   const real = named?.trim();
-  return real && /^[0-9a-f.:]{3,45}$/i.test(real) && isCloudflare(connected)
+  return real &&
+    /^[0-9a-f.:]{3,45}$/i.test(real) &&
+    isCloudflare(connected) &&
+    throughOurCloudflare
     ? real
     : (connected ?? "");
 };
+
+// ---------- proof a request came through our own Cloudflare ----------
+// Cloudflare's addresses alone aren't proof: its WARP VPN hands them out
+// too, so someone on WARP reaching Railway directly could name any address
+// and dodge every limit. Our Cloudflare rule (Rules, Transform Rules, Modify
+// Request Header) adds ORIGIN_HEADER with the value in
+// CLOUDFLARE_ORIGIN_SECRET to every request it passes on; with that set,
+// CF-Connecting-IP is believed only alongside it.
+// Unset, nothing changes. And the check only starts once the header has
+// arrived: a missing or mistyped rule would otherwise lump every visitor
+// under Cloudflare's addresses (ten sign-ins in five minutes between them
+// all). Once on it stays on until a restart, so take the rule away only
+// after unsetting the secret
+export const ORIGIN_HEADER = "x-origin-auth";
+
+export function cloudflareProof(
+  secret: string | undefined,
+  say: (line: string) => void = console.log,
+) {
+  const expected = secret?.trim() ? Buffer.from(secret.trim()) : null;
+  let on = false;
+  let toldWaiting = false;
+  const carries = (header: string | undefined) => {
+    if (!expected || !header) return false;
+    const given = Buffer.from(header);
+    return given.length === expected.length && timingSafeEqual(given, expected);
+  };
+  // whether this request may be believed about who it's from
+  return (header: string | undefined) => {
+    if (!expected) return true;
+    if (carries(header)) {
+      if (!on) say("Cloudflare origin check on: the header arrived");
+      on = true;
+      return true;
+    }
+    if (!on && !toldWaiting) {
+      toldWaiting = true;
+      say(
+        "Cloudflare origin check waiting: a request came without the header (is the Cloudflare rule set?)",
+      );
+    }
+    return !on;
+  };
+}
