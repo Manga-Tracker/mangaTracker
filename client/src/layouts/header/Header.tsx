@@ -111,17 +111,20 @@ export default function Header() {
   const onToBuy = pathname === "/to-buy";
   const toBuyLabel = toBuyCount ? `To buy: ${toBuyCount} volumes` : "To buy";
   const currentTab = fromShelf ? "shelf" : tabOf(pathname);
+  // no account here: known, or still being asked and not signed in last time
+  const signedOut =
+    isSignedIn === false || (isSignedIn === null && !probablySignedIn());
   // the home page anyone new sees is both halves of the app, so neither lights up
   const guestHome =
     pathname === "/" &&
     !search &&
-    (isSignedIn === false || (isSignedIn === null && !probablySignedIn()));
+    signedOut;
   // A visitor without an account on someone's shared shelf gets no bottom
   // bar: "My shelf" there means nothing to them, and the page is its
   // owner's. The top bar's menu still has the way in
   const onSomeonesShelf =
     pathname.startsWith("/u/") &&
-    (isSignedIn === false || (isSignedIn === null && !probablySignedIn()));
+    signedOut;
   // the price checker lives at "/", under /prices, at /series and /deals
   const onPrices =
     !fromShelf &&
@@ -196,10 +199,10 @@ export default function Header() {
         {inApp() && !isTabScreen(pathname) ? (
           <AppBackBar />
         ) : (
-          // the shelf, signed in or not (signed out, it's what the site is
-          // for, with the way to start one): "Prices" is the price search
+          // home: their shelf when signed in; signed out, the price search
+          // (the same page as "Prices"), which needs no account
           <NavLink
-            to="/shelf"
+            to={signedOut ? "/" : "/shelf"}
             viewTransition
             // in px, as a logo: a phone with its text set larger would grow
             // it into the bag and menu beside it
