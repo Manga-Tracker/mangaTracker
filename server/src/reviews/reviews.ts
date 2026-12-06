@@ -223,6 +223,10 @@ export async function flagReview(id: number, userId: number, kind: FlagKind) {
     throw new NotFoundError("That review is gone.");
   if (review.userId === userId)
     throw new AppError("That's your own review.", 400);
+  // someone the review's writer has blocked: taken as done, never counted,
+  // so a blocked reader can't report their reviews away. (Blocking someone
+  // and reporting their review still counts: that's what both are for)
+  if ((await blockedBy(review.userId)).has(userId)) return;
   const flags = await store.addFlag(id, userId, kind);
   if (kind === "report" && reportedEnough(flags)) await store.hideReview(id);
 }

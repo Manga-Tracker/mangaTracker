@@ -126,3 +126,26 @@ test("the site's numbers are the owner's alone", async () => {
   });
   expect(stats.prices.total).toBeGreaterThanOrEqual(stats.prices.week);
 });
+
+test("readers the writer blocked can't report a review away; blocking and reporting still counts", async () => {
+  const writerId = await member("writer", { owned: [1] });
+  const { id } = await writeReview(writerId, ISBN(1), good);
+  const blocked = await Promise.all(
+    ["pestone", "pesttwo", "pestthree"].map((name) => member(name, null)),
+  );
+  await prisma.userBlock.createMany({
+    data: blocked.map((blockedId) => ({ blockerId: writerId, blockedId })),
+  });
+  for (const reader of blocked) await flagReview(id, reader, "report");
+  expect((await page(1)).reviews).toHaveLength(1);
+
+  // a reader who blocked the writer: their report counts
+  const reporters = await Promise.all(
+    ["fairone", "fairtwo", "fairthree"].map((name) => member(name, null)),
+  );
+  await prisma.userBlock.create({
+    data: { blockerId: reporters[0]!, blockedId: writerId },
+  });
+  for (const reader of reporters) await flagReview(id, reader, "report");
+  expect((await page(1)).reviews).toHaveLength(0);
+});
