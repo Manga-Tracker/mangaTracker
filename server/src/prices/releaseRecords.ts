@@ -243,6 +243,25 @@ export function fromAnn(name: string, release: AnnRelease): FoundBook | null {
   }
   const edition = editionNameOf(part);
   if (!edition) return null;
+  // "[Omnibus] 34 - Wano (GN 100)": a number right after the edition is the
+  // book's own. The one volume after it isn't all it holds (VIZ's One Piece
+  // omnibus 34 holds 100 to 102: ANN wrote the first), so what it holds is
+  // left unsaid, for the line's own sources. A range keeps the rule below,
+  // so a book PRH numbers too isn't put in doubt (mergeFound drops one the
+  // two number differently)
+  // (the bracket before the number names the edition itself: a number
+  // after "[Hardcover]" says nothing of what the book is)
+  const numbered = /\[([^\]]+)\]\s*(\d{1,3})\b/.exec(dashed ?? "");
+  const stated =
+    numbered && editionNameOf(numbered[1]!) ? numbered[2] : undefined;
+  if (stated && to == null)
+    return {
+      ...base,
+      kind: "edition",
+      number: Number(stated),
+      holds: [],
+      title: `${name} ${edition.label} ${stated}`,
+    };
   // "(GN 1-3)": the volumes it holds (its number in the line the line
   // works out); "(GN 2)": its number, what it holds not said
   if (to != null) {

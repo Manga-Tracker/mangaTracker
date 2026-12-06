@@ -539,3 +539,59 @@ test("PRH's (Manga) tag: Square Enix's and Seven Seas' titles read as the manga'
     ),
   ).toBeNull();
 });
+
+test("ANN's own number after an edition is the book's; one volume after it says nothing more", () => {
+  const op = (title: string) =>
+    fromAnn("One Piece", ann("9781974749553", title, "2024-12-10"));
+  // One Piece's omnibus 34 (VIZ: volumes 100 to 102) is book 34, not 100,
+  // and ANN's "(GN 100)" is only its first volume: what it holds is unsaid
+  expect(op("One Piece - [Omnibus] 34 - Wano (GN 100)")).toMatchObject({
+    kind: "edition",
+    number: 34,
+    holds: [],
+  });
+  // a range keeps the rule it had: what it holds, its number left to the line
+  expect(op("One Piece - [Omnibus] 32 - Wano (GN 94-96)")).toMatchObject({
+    kind: "edition",
+    number: null,
+    holds: [94, 95, 96],
+  });
+  expect(
+    fromAnn(
+      "Bleach",
+      ann(
+        "9781421539928",
+        "Bleach - [3-in-1 Edition] 1 (GN 1-3)",
+        "2011-06-07",
+      ),
+    ),
+  ).toMatchObject({ number: null, holds: [1, 2, 3] });
+  // a number after a format, not an edition, says nothing: as before
+  expect(
+    fromAnn(
+      "Berserk",
+      ann(
+        "9781506711980",
+        "Berserk - Deluxe Edition [Hardcover] 2 (GN 2)",
+        "2019-02-12",
+      ),
+    ),
+  ).toMatchObject({ kind: "edition", number: 2, holds: [] });
+  // no number after the edition: "(GN 1)" is still the book's own number
+  expect(
+    fromAnn(
+      "Naruto",
+      ann("9781421539892", "Naruto [3-in-1 Edition] (GN 1)", "2011-06-07"),
+    ),
+  ).toMatchObject({ kind: "edition", number: 1, holds: [] });
+  expect(
+    fromAnn(
+      "Berserk",
+      ann(
+        "9781506711980",
+        "Berserk - Deluxe Edition [Hardcover] (GN 1)",
+        "2019-02-12",
+      ),
+    ),
+  ).toMatchObject({ kind: "edition", number: 1, holds: [] });
+});
