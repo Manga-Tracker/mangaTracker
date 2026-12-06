@@ -87,7 +87,6 @@ const startSession = (req: Request, userId: number) =>
     req.session.regenerate((err) => {
       if (err) return reject(err);
       req.session.userId = userId;
-      req.session.signedInAt = Date.now();
       resolve();
     }),
   );
