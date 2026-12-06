@@ -25,7 +25,8 @@ import { isDemo } from "../../lib/demo";
 import { readLocal, useNextFor, useReleaseChecksOn } from "../../lib/prefs";
 import { forgetShelfPlace } from "../../lib/shelfTabKey";
 import { LAST_NEW_COUNT_KEY } from "../../lib/shelf";
-import { shownNewCount } from "../../lib/releaseMath";
+import { newsKeys, shownNewCount } from "../../lib/releaseMath";
+import { useNewsSeen } from "../../lib/newsSeen";
 import { editionReleases } from "../../lib/editionNews";
 import { showOnIcon } from "../../lib/alerts";
 import { offlineLink, useIsOffline } from "../../lib/offline";
@@ -84,19 +85,42 @@ export default function Header() {
   // "fill gaps first" (Settings) decides which book an edition card names,
   // and so whether it's hidden: the same as the New tab reads it
   const nextFor = useNextFor();
-  // the same count the shelf's New tab shows
-  const newCount = useMemo(() => {
+  // (a series collected as an edition is read in its books)
+  const newsReleases = useMemo(
+    () => editionReleases(manga ?? [], releases, nextFor),
+    [manga, releases, nextFor],
+  );
+  // the badge: the series New lists whose news they haven't opened New to
+  // see yet (lib/newsSeen.ts). The tab's own count is all of them
+  const seen = useNewsSeen((s) => s.seen);
+  const lastUnseen = useNewsSeen((s) => s.lastUnseen);
+  const markSeen = useNewsSeen((s) => s.markSeen);
+  const keepUnseen = useNewsSeen((s) => s.keepUnseen);
+  // null when every check failed (offline): nothing to say
+  const counted = useMemo(() => {
+    // before this device has kept one, what the last full check found
     const saved = readLocal(LAST_NEW_COUNT_KEY);
-    return (
-      shownNewCount(
-        manga ?? [],
-        // (a series collected as an edition is read in its books)
-        editionReleases(manga ?? [], releases, nextFor),
-        outcomes,
-        saved ? Number(saved) : null,
-      ) ?? 0
+    return shownNewCount(
+      manga ?? [],
+      newsReleases,
+      outcomes,
+      lastUnseen ?? (saved ? Number(saved) : null),
+      seen,
     );
-  }, [manga, releases, outcomes, nextFor]);
+  }, [manga, newsReleases, outcomes, lastUnseen, seen]);
+  const newCount = counted ?? 0;
+  // every series checked: what the badge says is kept for the next visit.
+  // Not the practice tour's, and not an offline visit's nothing
+  const allChecked =
+    Boolean(manga?.length) && manga!.every((m) => m.id in releases);
+  useEffect(() => {
+    if (allChecked && counted != null && !isDemo()) keepUnseen(counted);
+  }, [allChecked, counted, keepUnseen]);
+  // on New, its news is seen, and stays so as more checks come in (the
+  // practice tour's never is)
+  useEffect(() => {
+    if (onNew && manga && !isDemo()) markSeen(newsKeys(manga, newsReleases));
+  }, [onNew, manga, newsReleases, markSeen]);
   // the installed app's icon says it too (lib/alerts.ts)
   useEffect(() => {
     if (isSignedIn && !isDemo()) showOnIcon(newCount);
