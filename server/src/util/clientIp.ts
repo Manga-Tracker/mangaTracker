@@ -80,7 +80,8 @@ export function limitKey(req: Request): string {
 }
 
 export function addressBlock(ip: string): string {
-  const address = ip.startsWith("::ffff:") ? ip.slice(7) : ip;
+  const lower = ip.toLowerCase();
+  const address = lower.startsWith("::ffff:") ? lower.slice(7) : lower;
   if (!address.includes(":")) return address;
   return `${firstHalfOfIpv6(address.split("%")[0]!)}::/64`;
 }

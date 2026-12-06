@@ -167,8 +167,8 @@ async function sandboxAllowedFor(userId: number) {
 
 // A purchase or a restore from the app. The plan's new end, or null when
 // Apple doesn't vouch for it, it isn't Collector, or it's a sandbox buy
-// this account may not use. Apple's later notifications only follow a
-// subscription already on an account, so they need no check of their own
+// this account may not use (Apple's later notifications are held to the
+// same: applyNotification)
 export async function applyPurchase(userId: number, signed: string) {
   const transaction = await appleSignatures.transaction(signed);
   const plan = transaction && planFrom(transaction);
@@ -214,6 +214,13 @@ export async function applyNotification(signedPayload: string) {
     select: { id: true },
   });
   if (!user) return false;
+  // a sandbox subscription taken before named accounts were required (free
+  // TestFlight Premium) isn't renewed for anyone else
+  if (
+    transaction.environment === Environment.SANDBOX &&
+    !(await sandboxAllowedFor(user.id))
+  )
+    return false;
   await setPlan(user.id, plan, renews);
   return true;
 }

@@ -202,18 +202,20 @@ test("one address gets a few confirm links a day, however many accounts ask", as
     expect((await first.agent.post("/api/account/email/resend")).status).toBe(
       204,
     );
-  // a fourth, and another account naming the same address (any case):
-  // answered as before, but nothing more goes to that inbox
-  expect((await first.agent.post("/api/account/email/resend")).status).toBe(
-    204,
-  );
+  // a fourth is refused, saying when to try again
+  const fourth = await first.agent.post("/api/account/email/resend");
+  expect(fourth.status).toBe(429);
+  expect(fourth.body.error[0].msg).toMatch(/tomorrow/);
+  // another account saving the same address (any case): told it wasn't sent
   await prisma.user.update({
     where: { id: first.id },
     data: { recoveryEmail: null },
   });
-  const second = await reader("second", EMAIL.toUpperCase());
-  expect((await second.agent.post("/api/account/email/resend")).status).toBe(
-    204,
-  );
+  const second = await reader("second");
+  const saved = await second.agent
+    .patch("/api/account")
+    .send({ recoveryEmail: EMAIL.toUpperCase() });
+  expect(saved.status).toBe(200);
+  expect(saved.body.confirmNotSent).toBe(true);
   expect(sent).toHaveLength(3);
 });

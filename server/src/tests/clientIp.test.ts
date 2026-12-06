@@ -70,6 +70,7 @@ test("an IPv6 reader is counted by their /64, an IPv4 one by their address", () 
   expect(addressBlock("::1")).toBe("0:0:0:0::/64");
   expect(addressBlock("fe80::1%eth0")).toBe("fe80:0:0:0::/64");
   expect(addressBlock("::ffff:203.0.113.7")).toBe("203.0.113.7");
+  expect(addressBlock("::FFFF:203.0.113.7")).toBe("203.0.113.7");
   expect(addressBlock("203.0.113.7")).toBe("203.0.113.7");
 });
 

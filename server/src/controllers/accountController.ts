@@ -16,7 +16,11 @@ import priceQueries, {
   type Country,
 } from "../models/priceQueries.js";
 import userQueries, { type AccountPatch } from "../models/userQueries.js";
-import { mailAddressConfirm, mailConfirmLink } from "../digest/digestSender.js";
+import {
+  confirmsUsedUp,
+  mailAddressConfirm,
+  mailConfirmLink,
+} from "../digest/digestSender.js";
 import { Prisma } from "../../generated/prisma/client.js";
 import { googleSignIn } from "../auth/googleSignIn.js";
 import { newPassword } from "./authController.js";
@@ -307,6 +311,12 @@ const resendConfirm = async (req: Request, res: Response) => {
     return sendError(res, 400, "Save an email first.");
   if (account.emailConfirmed)
     return sendError(res, 400, "Your email is confirmed already.");
+  if (confirmsUsedUp(account.recoveryEmail))
+    return sendError(
+      res,
+      429,
+      "We've sent this address a few links today. Try again tomorrow.",
+    );
   // (the 48 hours an unconfirmed address is held run from when it was
   // saved, not from this: sending again never holds it longer)
   if (!(await mailAddressConfirm(userId)))

@@ -48,9 +48,17 @@ type ConfirmReader = {
 // (anyone can type any address). In memory, so a restart forgets it
 const CONFIRMS_PER_ADDRESS = 3;
 const confirmsSent = new Map<string, number[]>();
+const sentToday = (key: string, now: number) =>
+  (confirmsSent.get(key) ?? []).filter((t) => now - t < DAY_MS);
+
+// whether that address has had its few for today (a reader asking again is
+// told to wait for tomorrow, not that the mail failed)
+export const confirmsUsedUp = (address: string, now = Date.now()) =>
+  sentToday(address.trim().toLowerCase(), now).length >= CONFIRMS_PER_ADDRESS;
+
 function mayMailConfirm(address: string, now = Date.now()) {
   const key = address.trim().toLowerCase();
-  const today = (confirmsSent.get(key) ?? []).filter((t) => now - t < DAY_MS);
+  const today = sentToday(key, now);
   if (today.length >= CONFIRMS_PER_ADDRESS) return false;
   confirmsSent.set(key, [...today, now]);
   // forget the quiet ones now and then so the map doesn't grow forever
@@ -65,12 +73,12 @@ export const forgetConfirmsSent = () => confirmsSent.clear();
 
 // Mails the account's confirm link, if its address still needs one. False
 // when the mail didn't go, so the page can say the link wasn't sent and
-// nobody waits for it. Past the day's few for that address it isn't sent
-// again: the links already sent still work
+// nobody waits for it. Past the day's few for that address it isn't sent,
+// and says so: a new code may have replaced the links already sent
 function sendConfirmLink(user: ConfirmReader | null) {
   if (!user?.recoveryEmail || !user.emailCode || user.emailConfirmed)
     return Promise.resolve(true);
-  if (!mayMailConfirm(user.recoveryEmail)) return Promise.resolve(true);
+  if (!mayMailConfirm(user.recoveryEmail)) return Promise.resolve(false);
   const mail = confirmMail({
     username: user.username,
     code: user.emailCode,

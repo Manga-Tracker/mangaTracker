@@ -18,7 +18,7 @@ import { createHash } from "node:crypto";
 import type { Request } from "express";
 import { sessionSecrets } from "../config/config.js";
 import { anyCallsLeft, claimApiCall } from "../models/apiAllowance.js";
-import { clientIp } from "../util/clientIp.js";
+import { limitKey } from "../util/clientIp.js";
 
 export type Spender =
   { userId: number } | { visitor: string; userAgent: string | null };
@@ -38,7 +38,7 @@ export function spenderOf(req: Request): Spender {
   if (req.session.userId) return { userId: req.session.userId };
   const userAgent = req.get("user-agent") ?? "";
   return {
-    visitor: visitorId(clientIp(req), userAgent, sessionSecrets[0]!),
+    visitor: visitorId(limitKey(req), userAgent, sessionSecrets[0]!),
     userAgent: userAgent.slice(0, 300) || null,
   };
 }
