@@ -1224,6 +1224,12 @@ app.use("/api", (req, res) => {
     return;
   }
   const target = new URL(req.originalUrl, API_URL);
+  // only ever the API itself: a request line naming another address
+  // ("GET http://elsewhere/api/x") would otherwise send this server there
+  if (target.origin !== new URL(API_URL).origin) {
+    res.status(400).json({ error: [{ msg: "Bad request" }] });
+    return;
+  }
   const client = target.protocol === "https:" ? https : http;
   const upstream = client.request(
     target,
