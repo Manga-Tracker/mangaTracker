@@ -7,7 +7,11 @@ import config from "../../config/config.js";
 import request from "supertest";
 import { app } from "../../app.js";
 import transporter from "../../config/smtp.js";
-import { forgetLooked, sendDueDigests } from "../../digest/digestSender.js";
+import {
+  forgetConfirmsSent,
+  forgetLooked,
+  sendDueDigests,
+} from "../../digest/digestSender.js";
 import userQueries from "../../models/userQueries.js";
 import { volumesKey } from "../../prices/volumesKey.js";
 import { closeDb, emptyDb, prisma } from "./testDb.js";
@@ -39,6 +43,7 @@ const day = (offset: number) =>
 beforeEach(async () => {
   sent.length = 0;
   forgetLooked();
+  forgetConfirmsSent();
   await emptyDb();
   // the series' saved list: three volumes, the third out five days ago
   await prisma.seriesVolumes.upsert({

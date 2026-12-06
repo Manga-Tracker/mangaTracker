@@ -70,3 +70,37 @@ export function clientIp(req: Request): string {
   if (named && ADDRESS.test(named) && fromTrustedProxy(req.ip)) return named;
   return req.ip ?? "unknown";
 }
+
+// Whose count a request is, for the rate limits: the reader's address, but
+// an IPv6 one only by its first half (its /64). One home or phone line is
+// handed a whole /64, billions of addresses, so counting each alone would let
+// anyone start afresh on every request
+export function limitKey(req: Request): string {
+  return addressBlock(clientIp(req));
+}
+
+export function addressBlock(ip: string): string {
+  const address = ip.startsWith("::ffff:") ? ip.slice(7) : ip;
+  if (!address.includes(":")) return address;
+  return `${firstHalfOfIpv6(address.split("%")[0]!)}::/64`;
+}
+
+// the first four of an IPv6 address's eight groups, written out in full
+// ("2001:db8::1" is 2001:db8:0:0:0:0:0:1, so 2001:db8:0:0)
+function firstHalfOfIpv6(address: string): string {
+  const [head = "", tail] = address.split("::");
+  const groupsOf = (part: string) => (part ? part.split(":") : []);
+  // a dotted IPv4 ending fills the last two groups
+  const width = (groups: string[]) =>
+    groups.reduce((n, g) => n + (g.includes(".") ? 2 : 1), 0);
+  const left = groupsOf(head);
+  const right = tail === undefined ? [] : groupsOf(tail);
+  const zeros = Array<string>(Math.max(0, 8 - width(left) - width(right))).fill(
+    "0",
+  );
+  const groups = tail === undefined ? left : [...left, ...zeros, ...right];
+  return groups
+    .slice(0, 4)
+    .map((group) => (parseInt(group, 16) || 0).toString(16))
+    .join(":");
+}

@@ -3,7 +3,7 @@
 import express from "express";
 import request from "supertest";
 import { rateLimit } from "../middlewares/rateLimit.js";
-import { clientIp, fromTrustedProxy } from "../util/clientIp.js";
+import { addressBlock, clientIp, fromTrustedProxy } from "../util/clientIp.js";
 
 const echo = express();
 echo.get("/ip", (req, res) => {
@@ -58,4 +58,31 @@ test("the header is believed only from Cloudflare or this machine", () => {
   expect(fromTrustedProxy("2001:db8::9")).toBe(false);
   expect(fromTrustedProxy(undefined)).toBe(false);
   expect(fromTrustedProxy("not an address")).toBe(false);
+});
+
+test("an IPv6 reader is counted by their /64, an IPv4 one by their address", () => {
+  expect(addressBlock("2001:db8:1:2:aaaa::1")).toBe("2001:db8:1:2::/64");
+  expect(addressBlock("2001:db8:1:2:bbbb:cccc:dddd:eeee")).toBe(
+    "2001:db8:1:2::/64",
+  );
+  expect(addressBlock("2001:db8::1")).toBe("2001:db8:0:0::/64");
+  expect(addressBlock("2001:0DB8:0001:0002::")).toBe("2001:db8:1:2::/64");
+  expect(addressBlock("::1")).toBe("0:0:0:0::/64");
+  expect(addressBlock("fe80::1%eth0")).toBe("fe80:0:0:0::/64");
+  expect(addressBlock("::ffff:203.0.113.7")).toBe("203.0.113.7");
+  expect(addressBlock("203.0.113.7")).toBe("203.0.113.7");
+});
+
+test("new IPv6 addresses from one /64 share one count", async () => {
+  const limited = express();
+  limited.get("/x", rateLimit({ max: 2, windowMs: 60_000 }), (_req, res) => {
+    res.sendStatus(204);
+  });
+  const from = (who: string) =>
+    request(limited).get("/x").set("CF-Connecting-IP", who);
+  await from("2001:db8:1:2::a").expect(204);
+  await from("2001:db8:1:2::b").expect(204);
+  await from("2001:db8:1:2::c").expect(429);
+  // another line is counted apart
+  await from("2001:db8:1:3::a").expect(204);
 });

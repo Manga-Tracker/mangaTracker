@@ -43,12 +43,34 @@ type ConfirmReader = {
   weeklyEmail: boolean;
 };
 
+// Confirm links one address may get in a day, whichever accounts and
+// places ask: enough for a slow inbox, never a flood into a stranger's
+// (anyone can type any address). In memory, so a restart forgets it
+const CONFIRMS_PER_ADDRESS = 3;
+const confirmsSent = new Map<string, number[]>();
+function mayMailConfirm(address: string, now = Date.now()) {
+  const key = address.trim().toLowerCase();
+  const today = (confirmsSent.get(key) ?? []).filter((t) => now - t < DAY_MS);
+  if (today.length >= CONFIRMS_PER_ADDRESS) return false;
+  confirmsSent.set(key, [...today, now]);
+  // forget the quiet ones now and then so the map doesn't grow forever
+  if (confirmsSent.size > 5000)
+    for (const [k, times] of confirmsSent)
+      if (times.every((t) => now - t >= DAY_MS)) confirmsSent.delete(k);
+  return true;
+}
+
+// a fresh start for the day's counts (each test begins with none sent)
+export const forgetConfirmsSent = () => confirmsSent.clear();
+
 // Mails the account's confirm link, if its address still needs one. False
 // when the mail didn't go, so the page can say the link wasn't sent and
-// nobody waits for it
+// nobody waits for it. Past the day's few for that address it isn't sent
+// again: the links already sent still work
 function sendConfirmLink(user: ConfirmReader | null) {
   if (!user?.recoveryEmail || !user.emailCode || user.emailConfirmed)
     return Promise.resolve(true);
+  if (!mayMailConfirm(user.recoveryEmail)) return Promise.resolve(true);
   const mail = confirmMail({
     username: user.username,
     code: user.emailCode,

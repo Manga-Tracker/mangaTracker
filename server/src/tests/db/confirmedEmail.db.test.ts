@@ -4,6 +4,7 @@
 import request from "supertest";
 import { app } from "../../app.js";
 import transporter from "../../config/smtp.js";
+import { forgetConfirmsSent } from "../../digest/digestSender.js";
 import userQueries from "../../models/userQueries.js";
 import { closeDb, emptyDb, prisma } from "./testDb.js";
 
@@ -15,6 +16,7 @@ const sent: Mail[] = [];
 
 beforeEach(async () => {
   sent.length = 0;
+  forgetConfirmsSent();
   await emptyDb();
 });
 afterAll(closeDb);
@@ -191,4 +193,27 @@ test("a confirm link that couldn't be mailed again is said so", async () => {
   } finally {
     (transporter as { sendMail: unknown }).sendMail = send;
   }
+});
+
+test("one address gets a few confirm links a day, however many accounts ask", async () => {
+  const first = await reader("first", EMAIL);
+  sent.length = 0;
+  for (let i = 0; i < 3; i++)
+    expect((await first.agent.post("/api/account/email/resend")).status).toBe(
+      204,
+    );
+  // a fourth, and another account naming the same address (any case):
+  // answered as before, but nothing more goes to that inbox
+  expect((await first.agent.post("/api/account/email/resend")).status).toBe(
+    204,
+  );
+  await prisma.user.update({
+    where: { id: first.id },
+    data: { recoveryEmail: null },
+  });
+  const second = await reader("second", EMAIL.toUpperCase());
+  expect((await second.agent.post("/api/account/email/resend")).status).toBe(
+    204,
+  );
+  expect(sent).toHaveLength(3);
 });

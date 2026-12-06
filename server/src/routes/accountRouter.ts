@@ -2,7 +2,7 @@
 import { Router, type RequestHandler } from "express";
 import account from "../controllers/accountController.js";
 import { requireSignIn } from "../middlewares/auth.js";
-import { rateLimit } from "../middlewares/rateLimit.js";
+import { byAccount, rateLimit } from "../middlewares/rateLimit.js";
 import { isProd } from "../config/config.js";
 
 export const accountRouter = Router();
@@ -48,6 +48,7 @@ accountRouter.post(
 accountRouter.post(
   "/weekly-email",
   rateLimit({ max: isProd ? 6 : 200, windowMs: 60 * 60_000 }),
+  rateLimit({ max: isProd ? 6 : 200, windowMs: 60 * 60_000, keyOf: byAccount }),
   account.weeklyEmail,
 );
 
@@ -56,6 +57,7 @@ accountRouter.post(
 accountRouter.post(
   "/email/resend",
   rateLimit({ max: isProd ? 6 : 200, windowMs: 60 * 60_000 }),
+  rateLimit({ max: isProd ? 6 : 200, windowMs: 60 * 60_000, keyOf: byAccount }),
   account.resendConfirm,
 );
 

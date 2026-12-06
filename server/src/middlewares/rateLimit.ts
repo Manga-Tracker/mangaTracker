@@ -1,5 +1,5 @@
 import type { Request, RequestHandler } from "express";
-import { clientIp } from "../util/clientIp.js";
+import { limitKey } from "../util/clientIp.js";
 
 // tiny per-visitor limiter so one client can't burn through the free API
 // quotas. In memory, so it resets on restart; good enough for one server
@@ -8,14 +8,15 @@ import { clientIp } from "../util/clientIp.js";
 // so typos don't lock anyone out). Without it every request counts.
 // `refuse`: how to say no; a JSON 429 unless given (a page the browser was
 // sent to, such as Apple's return, says it with a redirect)
-// `keyOf`: whose count a request is; the visitor's address unless given (a
-// signed-in route can count by account instead)
+// `keyOf`: whose count a request is; the visitor's address (an IPv6 one by
+// its /64, clientIp.ts limitKey) unless given (a signed-in route can count
+// by account instead: byAccount)
 export function rateLimit({
   max,
   windowMs,
   counts,
   refuse,
-  keyOf = clientIp,
+  keyOf = limitKey,
 }: {
   max: number;
   windowMs: number;
@@ -61,3 +62,6 @@ export function rateLimit({
     next();
   };
 }
+
+// counts a signed-in route by account, so a new address starts nothing afresh
+export const byAccount = (req: Request) => `account:${req.session.userId}`;
