@@ -76,13 +76,14 @@ export const ownPenguinSeries = (name: string, found: PenguinSeries[]) =>
 const PRINTED = new Set(["TR", "HC", "PB", "TP", "MM"]);
 
 // The volumes a back cover says a book holds: "collecting volumes 1–3",
-// "Includes Witch Hat Atelier Vols. 1–3", "volumes 4 and 5". [] when it
-// gives only a count ("includes three volumes") or nothing
+// "Includes Witch Hat Atelier Vols. 1–3", "collects volumes 4 and 5". Only
+// as what the book collects, in the same sentence: "following volumes 1–3"
+// is another book's. [] when it gives only a count ("includes three
+// volumes") or nothing
+const COLLECTS =
+  /\b(?:collect|includ|contain|compil|gather|bring)\w*\b[^.!?]{0,80}?\b(?:vols\.?|volumes)\s*(\d{1,3})\s*(?:–|—|-|to|through|and|&)\s*(\d{1,3})\b/i;
 export function holdsFromBlurb(text: string | null | undefined): number[] {
-  const said =
-    /\b(?:vols\.?|volumes)\s*(\d{1,3})\s*(?:–|—|-|to|through|and|&)\s*(\d{1,3})\b/i.exec(
-      text ?? "",
-    );
+  const said = COLLECTS.exec(text ?? "");
   return said ? runOf(Number(said[1]), Number(said[2])) : [];
 }
 
@@ -245,14 +246,29 @@ export function mergeFound(
     merged.push({
       ...p,
       // PRH's title and day: the distributor's own (ANN's book number may
-      // be missing: "(GN 1-3)")
+      // be missing: "(GN 1-3)"). Only PRH's day: "prh+ann" counts as exact
+      // (volumeDetails.ts dayOf), and ANN's often says only the month
       holds,
-      published: p.published ?? a.published,
       source: BOTH_SOURCE,
       trust: 2,
     });
   }
-  return [...merged, ...annOf.values()];
+  return withoutTwins([...merged, ...annOf.values()]);
+}
+
+// Two printed books for one volume (a hardcover and a paperback): which one
+// a list means can't be told, so neither is kept, and the list's own stands
+function withoutTwins(books: FoundBook[]) {
+  const count = new Map<number, number>();
+  for (const book of books)
+    if (book.kind === "single" && book.number != null)
+      count.set(book.number, (count.get(book.number) ?? 0) + 1);
+  return books.filter(
+    (book) =>
+      book.kind !== "single" ||
+      book.number == null ||
+      count.get(book.number) === 1,
+  );
 }
 
 // the volumes a book holds by both: either's when only one says, none when

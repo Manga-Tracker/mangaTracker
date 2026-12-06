@@ -249,6 +249,11 @@ function readDoc(
   if (!line) return null;
 
   let number = numberOf(title, Boolean(fromTitle));
+  // a number that's one of the volumes it holds is a volume's, not the
+  // book's: "Ranma 1/2, Vol. 37 & 38 (2-in-1 Vol. 19)" is the 19th (a
+  // book's own number is never among its volumes but the first book's,
+  // whose place its volumes give the same)
+  if (number !== null && stated?.includes(number)) number = null;
   // a bare range says its place: 4-6 is the second book of threes
   // (for an edition the table knows, the book that holds exactly these: the
   // last Tokyo Revengers omnibus holds three, and is the fifteenth)

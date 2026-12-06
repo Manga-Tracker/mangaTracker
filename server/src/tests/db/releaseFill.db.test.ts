@@ -59,6 +59,8 @@ const clean = () =>
     },
   });
 beforeEach(clean);
+const BOTH_ANSWERED = { prh: true, ann: true };
+const NONE = { prh: false, ann: false };
 afterAll(async () => {
   await clean();
   await closeDb();
@@ -78,7 +80,11 @@ test("a collector's book stays theirs; the rest are saved under the fill's sourc
       published: "2019-12-31",
     },
   });
-  const saved = await saveFoundBooks(series, [single(1), single(2)], true);
+  const saved = await saveFoundBooks(
+    series,
+    [single(1), single(2)],
+    BOTH_ANSWERED,
+  );
   expect(saved).toBe(1);
   const rows = await prisma.trustedBook.findMany({
     where: { isbn13: { in: [ISBN(1), ISBN(2)] } },
@@ -91,13 +97,13 @@ test("a collector's book stays theirs; the rest are saved under the fill's sourc
   ]);
 });
 
-test("a book no source lists now goes only when every source answered", async () => {
-  await saveFoundBooks(series, [single(1), single(2)], true);
-  await saveFoundBooks(series, [single(1)], false);
+test("a book no source lists now goes only when its sources answered in full", async () => {
+  await saveFoundBooks(series, [single(1), single(2)], BOTH_ANSWERED);
+  await saveFoundBooks(series, [single(1)], NONE);
   expect(await prisma.trustedBook.count({ where: { isbn13: ISBN(2) } })).toBe(
     1,
   );
-  await saveFoundBooks(series, [single(1)], true);
+  await saveFoundBooks(series, [single(1)], BOTH_ANSWERED);
   expect(await prisma.trustedBook.count({ where: { isbn13: ISBN(2) } })).toBe(
     0,
   );
@@ -113,7 +119,7 @@ test("the series' list takes a missed volume and a coming day; a lone source swa
       single(2, { isbn13: ISBN(8) }),
       single(3, { published: coming }),
     ],
-    true,
+    BOTH_ANSWERED,
   );
   const { volumes, swaps } = await withTrustedBooks(NAME, null, [
     listed(1),
@@ -133,7 +139,7 @@ test("edition books reach the edition lines with the volumes said", async () => 
   await saveFoundBooks(
     series,
     [grimoire(1, [1, 2, 3]), grimoire(2, [4, 5, 6]), grimoire(3, [])],
-    true,
+    BOTH_ANSWERED,
   );
   const docs = await trustedEditionDocs(NAME);
   const lines = buildEditionLines(NAME, docs, 9);
@@ -146,4 +152,24 @@ test("edition books reach the edition lines with the volumes said", async () => 
     [2, [4, 5, 6], ISBN(11)],
     [3, [7, 8, 9], ISBN(12)],
   ]);
+});
+
+test("a source that found nothing it could ask (no PRH series) leaves its books; the one that answered clears its own", async () => {
+  await saveFoundBooks(
+    series,
+    [
+      single(1),
+      single(2, { source: "ann" }),
+      single(3, { source: "prh+ann", trust: 2 }),
+    ],
+    BOTH_ANSWERED,
+  );
+  // this week PRH's search missed the series: only ANN answered, listing none
+  await saveFoundBooks(series, [], { prh: false, ann: true });
+  const left = await prisma.trustedBook.findMany({
+    where: { seriesKey: series.seriesKey },
+    select: { source: true },
+    orderBy: { isbn13: "asc" },
+  });
+  expect(left.map((row) => row.source)).toEqual(["prh", "prh+ann"]);
 });

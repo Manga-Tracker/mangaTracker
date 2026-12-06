@@ -105,12 +105,18 @@ type TitlesAnswer = {
   };
 };
 
-// Every book of one PRH series ("EJM": Witch Hat Atelier 1 to 16)
-export async function penguinTitlesOf(code: string): Promise<PenguinTitle[]> {
+// Every book of one PRH series ("EJM": Witch Hat Atelier 1 to 16), and
+// whether that's all of them (a series past one page's worth isn't, and
+// nothing it lacks may be taken as gone)
+const TITLE_ROWS = 200;
+export async function penguinTitlesOf(
+  code: string,
+): Promise<{ titles: PenguinTitle[]; complete: boolean }> {
   const answer = await penguinGet<TitlesAnswer>(
-    `/series/${encodeURIComponent(code)}/titles?rows=200`,
+    `/series/${encodeURIComponent(code)}/titles?rows=${TITLE_ROWS}`,
   );
-  return (answer?.data?.titles ?? []).flatMap((t) => {
+  const raw = answer?.data?.titles ?? [];
+  const titles = raw.flatMap((t) => {
     const isbn13 = String(t.isbn ?? "").trim();
     if (!/^97[89]\d{10}$/.test(isbn13) || !t.title) return [];
     return [
@@ -124,6 +130,7 @@ export async function penguinTitlesOf(code: string): Promise<PenguinTitle[]> {
       },
     ];
   });
+  return { titles, complete: raw.length < TITLE_ROWS };
 }
 
 type ContentAnswer = {

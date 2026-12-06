@@ -23,13 +23,16 @@ test("on sale: everything but the preorders", () => {
   expect(onSale(volumes).map((v) => v.volume)).toEqual([14, 13]);
 });
 
-test("out long ago: over 45 days, and only by a full release day", () => {
+test("out long ago: over 45 days after its last possible day", () => {
   // an old volume a collector's list only now added isn't news
   expect(outLongAgo("2008-03-11", today)).toBe(true);
   expect(outLongAgo("2026-10-30", today)).toBe(false);
   expect(outLongAgo("2026-09-20", today)).toBe(true);
-  // a month alone, or no date, isn't known to be old
-  expect(outLongAgo("2008-03", today)).toBe(false);
+  // a month or a year alone counts from its end (an old volume Anime News
+  // Network adds with only a month is no news); no date isn't known to be old
+  expect(outLongAgo("2008-03", today)).toBe(true);
+  expect(outLongAgo("2008", today)).toBe(true);
+  expect(outLongAgo(today.toISOString().slice(0, 7), today)).toBe(false);
   expect(outLongAgo(undefined, today)).toBe(false);
   // a preorder isn't out at all
   expect(outLongAgo("2027-01-05", today)).toBe(false);

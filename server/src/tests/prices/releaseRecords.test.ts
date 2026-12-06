@@ -322,3 +322,41 @@ test("Attack on Titan on ANN: a bracketed edition is no single, a release with t
     },
   ]);
 });
+
+test("review fixes: a blurb's other book, twin printings, PRH's own day", () => {
+  expect(
+    holdsFromBlurb("The story following volumes 1–3 continues here."),
+  ).toEqual([]);
+  expect(
+    holdsFromBlurb("A deluxe hardcover collecting volumes 4–6 of the series."),
+  ).toEqual([4, 5, 6]);
+  // a hardcover and a paperback of vol. 13: neither is kept
+  const twins = mergeFound(
+    [],
+    [
+      ann("9798888773307", "Witch Hat Atelier (GN 13)", "2025-01-14"),
+      ann(
+        "9798888770001",
+        "Witch Hat Atelier [Hardcover] (GN 13)",
+        "2025-01-14",
+      ),
+    ].flatMap((r) => fromAnn(NAME, r) ?? []),
+  );
+  expect(twins).toEqual([]);
+  // both say it, PRH gives no day: ANN's month isn't saved as exact
+  const [both] = mergeFound(
+    [
+      fromPenguin(
+        NAME,
+        prh("9798888773307", "Witch Hat Atelier 13", 13, "2025-01-14"),
+      )!,
+    ].map((b) => ({ ...b, published: null })),
+    [
+      fromAnn(
+        NAME,
+        ann("9798888773307", "Witch Hat Atelier (GN 13)", "2025-01-00"),
+      )!,
+    ],
+  );
+  expect(both).toMatchObject({ source: "prh+ann", published: null });
+});

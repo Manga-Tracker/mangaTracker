@@ -105,14 +105,25 @@ export function withDaysFilled<T extends Dated>(
     .map((v, i) => ({ v, i }))
     .filter(({ v }) => v.volume != null)
     .sort((a, b) => b.v.volume! - a.v.volume!);
+  // (a later book's full days only set the bar: a year alone, "2019", says
+  // nothing against "2019-06-01". A month or year here counts from its
+  // first day: "2024-05" is past a later book's "2020-07-07")
+  const fullDay = (day?: string | null): day is string => day?.length === 10;
+  const firstDay = (day: string) => `${day}-01-01`.slice(0, 10);
   let earliestAfter: string | null = null;
   for (const { v, i } of order) {
-    if (changed.has(i) && earliestAfter && v.published! > earliestAfter) {
+    if (
+      changed.has(i) &&
+      earliestAfter &&
+      v.published &&
+      firstDay(v.published) > earliestAfter
+    ) {
       result[i] = volumes[i]!;
       continue;
     }
     const day = result[i]!.published;
-    if (day && (!earliestAfter || day < earliestAfter)) earliestAfter = day;
+    if (fullDay(day) && (!earliestAfter || day < earliestAfter))
+      earliestAfter = day;
   }
   return result;
 }
@@ -167,7 +178,10 @@ const asVolumes = (line: EditionLine) =>
 // read the lines as saved (collector/shelfSeries.ts), as they read the
 // singles' lists
 export const lineIsbns = (lines: EditionLine[]) =>
-  lines.flatMap((line) => line.books.flatMap((book) => book.isbn13 ?? []));
+  // (a saved failed build, [{ failed: true }], has no books)
+  lines.flatMap((line) =>
+    (line.books ?? []).flatMap((book) => book.isbn13 ?? []),
+  );
 export async function linesWithKnownDays<L extends EditionLine>(lines: L[]) {
   const isbns = lineIsbns(lines);
   if (!isbns.length) return lines;
@@ -179,6 +193,7 @@ export function linesWithDays<L extends EditionLine>(
   days: Map<string, KnownDay>,
 ) {
   return lines.map((line) => {
+    if (!line.books) return line;
     const dated = withDaysFilled(asVolumes(line), days);
     return {
       ...line,

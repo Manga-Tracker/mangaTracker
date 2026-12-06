@@ -19,6 +19,7 @@ import config from "../config/config.js";
 import { claimApiCall } from "../models/apiAllowance.js";
 import priceQueries from "../models/priceQueries.js";
 import {
+  type Answered,
   releaseCheckedAt,
   releaseSourceOf,
   saveFoundBooks,
@@ -71,8 +72,8 @@ class OutOfCalls extends Error {}
 
 // ---------- the queue ----------
 
-// the manga series not looked at this week, the most popular first. A
-// series with no saved list has nothing to match a source's books to yet
+// the manga series not looked at this week, the most popular first (one
+// with no saved list too: what's found waits for its list)
 export async function releaseQueue(now = Date.now()): Promise<SeriesInfo[]> {
   const [series, checked] = await Promise.all([
     knownSeries(),
@@ -117,8 +118,8 @@ type Looked = {
   prhCodes: string[];
   annId: number | null;
   blurbHolds: Record<string, number[]>;
-  // every source that could be asked answered in full
-  answeredAll: boolean;
+  // which sources answered in full (releaseSources.ts saveFoundBooks)
+  answered: Answered;
 };
 
 // What the sources say of one series' books. `listed`: the ISBNs of its
@@ -126,34 +127,43 @@ type Looked = {
 export async function lookAtSeries(
   name: string,
   listed: string[],
-  known: { annId: number | null; blurbHolds: Record<string, number[]> },
+  known: {
+    annId: number | null;
+    blurbHolds: Record<string, number[]>;
+    prhCodes?: string[];
+  },
 ): Promise<Looked> {
   const ours = new Set(listed);
-  let answeredAll = true;
+  const answered: Answered = { prh: false, ann: false };
 
-  // PRH: the series and its editions' series, each one's books
+  // PRH: the series and its editions' series (the ones found before kept:
+  // a long series' can fall out of a search's answers), each one's books.
+  // PRH counts as answering only when it had a series to ask and gave all
+  // of each: without a key, or finding none, its books saved before stay
   const titles: PenguinTitle[] = [];
-  let prhCodes: string[] = [];
-  // (without a key, PRH's books saved before stay: it said nothing now)
-  if (!penguinAskable()) answeredAll = false;
-  else {
+  let prhCodes: string[] = known.prhCodes ?? [];
+  if (penguinAskable()) {
     try {
       if (!(await claimPenguin())) throw new OutOfCalls();
-      const series = ownPenguinSeries(name, await penguinSeriesOf(name));
-      prhCodes = series.map((one) => one.code);
-      for (const one of series) {
+      const found = ownPenguinSeries(name, await penguinSeriesOf(name));
+      prhCodes = [...new Set([...found.map((one) => one.code), ...prhCodes])];
+      let complete = prhCodes.length > 0;
+      for (const code of prhCodes) {
         if (!(await claimPenguin())) throw new OutOfCalls();
-        titles.push(...(await penguinTitlesOf(one.code)));
+        const books = await penguinTitlesOf(code);
+        titles.push(...books.titles);
+        complete &&= books.complete;
       }
+      answered.prh = complete;
     } catch (e) {
       if (e instanceof OutOfCalls) throw e;
       console.error("Releases: PRH stopped:", (e as Error).message);
-      answeredAll = false;
     }
   }
   for (const t of titles) ours.add(t.isbn13);
 
-  // ANN: its entry, by id once known
+  // ANN: its entry, by id once known (0, none found yet: searched again,
+  // as ANN may add it)
   let annId = known.annId;
   let entry: AnnManga | null = null;
   try {
@@ -163,10 +173,10 @@ export async function lookAtSeries(
       entry = pickAnnEntry(await annSearch(name), ours);
       annId = entry?.id ?? 0;
     }
+    answered.ann = true;
   } catch (e) {
     if (e instanceof OutOfCalls) throw e;
     console.error("Releases: ANN stopped:", (e as Error).message);
-    answeredAll = false;
   }
   const fromAnnBooks = (entry?.releases ?? []).flatMap(
     (release) => fromAnn(name, release) ?? [],
@@ -208,7 +218,7 @@ export async function lookAtSeries(
     prhCodes,
     annId,
     blurbHolds,
-    answeredAll,
+    answered,
   };
 }
 
@@ -223,11 +233,12 @@ export async function fillSeries(series: SeriesInfo, now = new Date()) {
   const looked = await lookAtSeries(series.name, listed, {
     annId: known?.annId ?? null,
     blurbHolds: known?.blurbHolds ?? {},
+    prhCodes: known?.prhCodes ?? [],
   });
   const count = await saveFoundBooks(
     { name: series.name, seriesKey },
     looked.books,
-    looked.answeredAll,
+    looked.answered,
   );
   await saveReleaseSource(
     {

@@ -28,10 +28,11 @@ import { seriesOf } from "./stores/match.js";
 import type { CatalogBook, SeriesInfo } from "./types.js";
 import type { EditionDoc } from "./editionLines.js";
 import { knownDay } from "../models/volumeDetails.js";
-import { notOutYet } from "./preorder.js";
+import { surelyOut } from "./preorder.js";
 // Anime News Network's encyclopedia (releaseRecords.ts): its days are the
 // least checked of the trusted ones (volumeDetails.ts dayOf)
 import { ANN_SOURCE } from "./sources/ann.js";
+import { FOUND_SOURCES } from "./releaseRecords.js";
 
 export type TrustedRow = {
   isbn13: string;
@@ -49,11 +50,14 @@ export type TrustedRow = {
   ends?: boolean;
 };
 
-// A book found automatically (trust 1: PRH or ANN alone) fills a volume
-// the list has no book for, but never takes the place of the listed one:
-// that takes two sources agreeing (trust 2: PRH and ANN, or three readers)
-// or a collector's list (3)
+// A book the release fill found (releaseRecords.ts) through one source
+// alone (trust 1: PRH or ANN) fills a volume the list has no book for, but
+// never takes the place of the listed one: that takes both agreeing (trust
+// 2). Other trusted books swap as they always have (the ebook fixes
+// scripts/findWrongIsbns.ts saves at trust 1)
 export const SWAP_TRUST = 2;
+const foundAlone = (row: TrustedRow) =>
+  FOUND_SOURCES.includes(row.source) && row.trust < SWAP_TRUST;
 
 export type Swap = { from: string; to: string; volume: number; source: string };
 
@@ -127,7 +131,11 @@ export function applyTrusted(
     !listed.length || [...trustedBlocks].some((b) => listedBlocks.has(b));
   if (!sameRun) return { volumes: listed, swaps: [], used: false };
 
-  const trustedIsbns = new Set(trusted.map((r) => r.isbn13));
+  // each trusted ISBN's highest trust: a listed book one of them vouches
+  // for is swapped only for a book trusted more
+  const trustOf = new Map<string, number>();
+  for (const r of trusted)
+    trustOf.set(r.isbn13, Math.max(r.trust, trustOf.get(r.isbn13) ?? 0));
   const listedIsbns = new Set(listed.map((v) => v.isbn13.trim()));
   const byNumber = new Map(listed.map((v) => [v.volume, v]));
   const byVolume = new Map<number, TrustedRow[]>();
@@ -139,10 +147,15 @@ export function applyTrusted(
     if (lastVolume != null && n > lastVolume) continue;
     const ours = byNumber.get(n);
     const oursIsbn = ours?.isbn13.trim();
-    // the listed book is one of the trusted ones: kept, with what it lacked
+    // the listed book is one of the trusted ones, and none is trusted more:
+    // kept, with what it lacked
     const same = here.find((r) => r.isbn13 === oursIsbn);
-    if (ours && same) {
-      byNumber.set(n, withDetails(ours, same));
+    const most = Math.max(...here.map((r) => r.trust));
+    const keep = () => {
+      if (ours && same) byNumber.set(n, withDetails(ours, same));
+    };
+    if (ours && same && same.trust >= most) {
+      keep();
       continue;
     }
     // only a book from a publisher's block the list already has (an empty
@@ -156,16 +169,25 @@ export function applyTrusted(
       ),
       listedBlocks,
     );
-    if (!choice) continue;
+    if (!choice) {
+      keep();
+      continue;
+    }
     if (!ours) {
       byNumber.set(n, bookOf(name, n, choice));
       listedIsbns.add(choice.isbn13);
       continue;
     }
-    // a book some store sells, or one itself trusted, is never swapped out;
-    // nor on one source found automatically alone (SWAP_TRUST)
-    if (priced.has(oursIsbn!) || trustedIsbns.has(oursIsbn!)) continue;
-    if (choice.trust < SWAP_TRUST) continue;
+    // a book some store sells, or one trusted as much, is never swapped
+    // out; nor on one source the fill found alone (SWAP_TRUST)
+    if (
+      priced.has(oursIsbn!) ||
+      (trustOf.get(oursIsbn!) ?? 0) >= choice.trust ||
+      foundAlone(choice)
+    ) {
+      keep();
+      continue;
+    }
     // the trusted book's own details, the listed one's where it has none
     byNumber.set(n, {
       ...ours,
@@ -173,7 +195,9 @@ export function applyTrusted(
       coverUrl: coverPath(choice.isbn13),
       publisher: choice.publisher ?? ours.publisher,
       pages: choice.pages ?? ours.pages ?? null,
-      published: choice.published ?? ours.published,
+      // (by the same rule as a kept book's: never a book that's out made
+      // "coming")
+      published: listDay(ours.published, choice) ?? undefined,
     });
     listedIsbns.add(choice.isbn13);
     swaps.push({
@@ -217,7 +241,9 @@ export function listDay(
   const ours = knownDay(listed);
   if (!trusted) return listed ?? null;
   if (!ours) return trusted;
-  if (!notOutYet(ours, now)) return ours;
+  // (a month counts as out only once it's over: "2026-12" on Dec 6 still
+  // takes PRH's "2026-12-16")
+  if (surelyOut(ours, now)) return ours;
   const fullDay = trusted.length === 10;
   if (!fullDay || trusted === ours) return ours;
   return ours.length === 7 || row.source !== ANN_SOURCE ? trusted : ours;

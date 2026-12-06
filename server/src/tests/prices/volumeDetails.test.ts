@@ -42,6 +42,7 @@ test("named and numbered entities read as their characters", () => {
 import {
   dayOf,
   knownDayOf,
+  lineIsbns,
   linesWithDays,
   withDaysFilled,
   type KnownDay,
@@ -207,4 +208,18 @@ test("an edition line's books get days by the same rule, numbered as the line", 
     null,
     "2018-02",
   ]);
+});
+
+test("a later book's year or month alone makes no reprint of an earlier book's full day", () => {
+  const out = withDaysFilled(
+    [vol(5), vol(6, "2019"), vol(7, "2019-05")],
+    daysFor([[5, "2019-06-01"]]),
+  );
+  expect(out[0]!.published).toBe("2019-06-01");
+});
+
+test("a saved failed edition build ([{ failed: true }]) has no books to read", () => {
+  const failed = [{ failed: true }] as unknown as EditionLine[];
+  expect(lineIsbns(failed)).toEqual([]);
+  expect(linesWithDays(failed, new Map())).toEqual(failed);
 });

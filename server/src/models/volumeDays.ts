@@ -4,6 +4,8 @@
 import { prisma } from "../config/prisma.js";
 import { Prisma } from "../../generated/prisma/client.js";
 import { VOLUMES_KEY_VERSION } from "../prices/volumesKey.js";
+// (a day only ANN gives, often a month, still has PRH and Open Library asked)
+import { ANN_SOURCE } from "../prices/sources/ann.js";
 
 export type DaySource = "prh" | "openlibrary";
 
@@ -70,6 +72,7 @@ export async function booksForPenguin(limit: number, askAgainBefore: Date) {
       AND NOT EXISTS (
         SELECT 1 FROM trusted_books t
         WHERE t.isbn13 = l.isbn13 AND t.published IS NOT NULL
+          AND t.source <> ${ANN_SOURCE}
       )
       AND NOT EXISTS (
         SELECT 1 FROM volume_days d
@@ -110,6 +113,7 @@ export async function booksForOpenLibrary(
       AND NOT EXISTS (
         SELECT 1 FROM trusted_books t
         WHERE t.isbn13 = l.isbn13 AND t.published IS NOT NULL
+          AND t.source <> ${ANN_SOURCE}
       )
       AND NOT EXISTS (
         SELECT 1 FROM volume_details g

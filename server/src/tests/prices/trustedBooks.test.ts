@@ -421,3 +421,55 @@ describe("the day a list keeps (listDay)", () => {
     expect(volumes[0]!.published).toBe(moved);
   });
 });
+
+describe("review fixes (2026-12-06)", () => {
+  const NOW = new Date();
+  const year = NOW.getFullYear();
+  const month = String(NOW.getMonth() + 1).padStart(2, "0");
+
+  test("a found book agreeing with the list never stops a collector's fix", () => {
+    const { volumes, swaps } = applyTrusted(
+      "Tropical Fish",
+      [listed(1, "9781974714452"), listed(2, "9781974718337")],
+      [
+        row(2, "9781974710447"),
+        row(2, "9781974718337", { source: "ann", trust: 1 }),
+      ],
+      new Set(),
+    );
+    expect(isbns(volumes)).toEqual(["9781974714452", "9781974710447"]);
+    expect(swaps).toHaveLength(1);
+  });
+
+  test("the ebook fixes (auto-ebay, trust 1) still swap", () => {
+    const { swaps } = applyTrusted(
+      "Tropical Fish",
+      [listed(1, "9781974714452")],
+      [row(1, "9781974710430", { source: "auto-ebay", trust: 1 })],
+      new Set(),
+    );
+    expect(swaps).toEqual([
+      expect.objectContaining({ from: "9781974714452", to: "9781974710430" }),
+    ]);
+  });
+
+  test("a swap keeps a day that's out: never made coming", () => {
+    const { volumes } = applyTrusted(
+      "Tropical Fish",
+      [listed(1, "9781974714452", { published: "2019-11-12" })],
+      [row(1, "9781974710430", { published: `${year + 1}-01-10` })],
+      new Set(),
+    );
+    expect(volumes[0]!.published).toBe("2019-11-12");
+  });
+
+  test("a month under way still takes PRH's full day", () => {
+    const later = new Date(year, NOW.getMonth() + 1, 0).getDate();
+    const day = `${year}-${month}-${String(later).padStart(2, "0")}`;
+    // (on the month's last day it's out already: nothing to sharpen)
+    if (NOW.getDate() === later) return;
+    expect(
+      listDay(`${year}-${month}`, { published: day, source: "prh" }, NOW),
+    ).toBe(day);
+  });
+});

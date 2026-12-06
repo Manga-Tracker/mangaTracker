@@ -4,7 +4,24 @@
 // the fill's own sources only (releaseRecords.ts FOUND_SOURCES).
 import { prisma } from "../config/prisma.js";
 import { Prisma } from "../../generated/prisma/client.js";
-import { FOUND_SOURCES, type FoundBook } from "../prices/releaseRecords.js";
+import {
+  ANN_SOURCE,
+  BOTH_SOURCE,
+  FOUND_SOURCES,
+  PRH_SOURCE,
+  type FoundBook,
+} from "../prices/releaseRecords.js";
+
+// which sources answered in full this time
+export type Answered = { prh: boolean; ann: boolean };
+
+// the found rows whose sources all answered: the only ones a missing book
+// may be taken as gone from ("prh+ann" needs both)
+export const goneSources = (answered: Answered) => [
+  ...(answered.prh ? [PRH_SOURCE] : []),
+  ...(answered.ann ? [ANN_SOURCE] : []),
+  ...(answered.prh && answered.ann ? [BOTH_SOURCE] : []),
+];
 
 export type ReleaseSourceRow = {
   seriesKey: string;
@@ -62,12 +79,13 @@ function holdsMap(json: unknown): Record<string, number[]> {
 // Saves what was found of one series as trusted books. A book a collector's
 // list or readers already vouch for is left as it is (theirs is trusted
 // more). A book the fill saved before and no source lists now goes, but only
-// when every source it could have come from answered (`answeredAll`): one
-// that was down says nothing about it. Returns how many were saved
+// when the sources it came from answered in full (`answered`): one that was
+// down, or found nothing it could ask, says nothing about it. Returns how
+// many were saved
 export async function saveFoundBooks(
   series: { name: string; seriesKey: string },
   books: FoundBook[],
-  answeredAll: boolean,
+  answered: Answered,
 ): Promise<number> {
   const isbns = books.map((book) => book.isbn13);
   const theirs = await prisma.trustedBook.findMany({
@@ -97,11 +115,12 @@ export async function saveFoundBooks(
     });
     saved++;
   }
-  if (answeredAll)
+  const gone = goneSources(answered);
+  if (gone.length)
     await prisma.trustedBook.deleteMany({
       where: {
         seriesKey: series.seriesKey,
-        source: { in: FOUND_SOURCES },
+        source: { in: gone },
         isbn13: { notIn: isbns },
       },
     });

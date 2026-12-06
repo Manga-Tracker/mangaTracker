@@ -87,3 +87,20 @@ test("volumes a source gives that aren't one run are not taken", () => {
     "9798888777800",
   ]);
 });
+
+test("a collector's title naming its volumes first: the book's own number, not a volume's", () => {
+  const ranma: EditionDoc = {
+    title: "Ranma 1/2, Vol. 37 & 38 (2-in-1 Vol. 19) [Final]",
+    isbn13: "9781421585802",
+    publishers: ["VIZ Media LLC"],
+    published: "2017-03-14",
+    holds: [37, 38],
+    vouched: true,
+  };
+  const [line] = buildEditionLines("Ranma 1/2", [ranma], 38);
+  const listed = line!.books.filter((book) => book.isbn13);
+  expect(listed.map((book) => [book.number, book.volumes])).toEqual([
+    [19, [37, 38]],
+  ]);
+  expect(line!.books).toHaveLength(19);
+});
