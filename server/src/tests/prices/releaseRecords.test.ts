@@ -11,7 +11,9 @@ import {
 } from "../../prices/releaseRecords.js";
 import { readAnnXml } from "../../prices/sources/ann.js";
 import { pickAnnEntry } from "../../prices/releaseFill.js";
-import { plainText } from "../../prices/sources/penguin.js";
+import { penguinTitle, plainText } from "../../prices/sources/penguin.js";
+import { holdsFromTitle } from "../../prices/releaseRecords.js";
+import { seriesNameOf, sortComing } from "../../prices/releaseCalendar.js";
 
 const NAME = "Witch Hat Atelier";
 const prh = (
@@ -330,7 +332,7 @@ test("review fixes: a blurb's other book, twin printings, PRH's own day", () => 
   expect(
     holdsFromBlurb("A deluxe hardcover collecting volumes 4–6 of the series."),
   ).toEqual([4, 5, 6]);
-  // a hardcover and a paperback of vol. 13: neither is kept
+  // a hardcover and a paperback of vol. 13: the paperback is the volume
   const twins = mergeFound(
     [],
     [
@@ -342,7 +344,16 @@ test("review fixes: a blurb's other book, twin printings, PRH's own day", () => 
       ),
     ].flatMap((r) => fromAnn(NAME, r) ?? []),
   );
-  expect(twins).toEqual([]);
+  expect(twins.map((b) => b.isbn13)).toEqual(["9798888773307"]);
+  // two that can't be told apart: neither
+  const unclear = mergeFound(
+    [],
+    [
+      ann("9798888773307", "Witch Hat Atelier (GN 13)", "2025-01-14"),
+      ann("9798888770001", "Witch Hat Atelier (GN 13)", "2025-01-14"),
+    ].flatMap((r) => fromAnn(NAME, r) ?? []),
+  );
+  expect(unclear).toEqual([]);
   // both say it, PRH gives no day: ANN's month isn't saved as exact
   const [both] = mergeFound(
     [
@@ -359,4 +370,138 @@ test("review fixes: a blurb's other book, twin printings, PRH's own day", () => 
     ],
   );
   expect(both).toMatchObject({ source: "prh+ann", published: null });
+});
+
+// PRH's records as PRH sends them (probed 2026-12-06)
+const record = (over: Record<string, unknown> = {}) => ({
+  isbn: 9798888779781,
+  title: "Witch Hat Atelier 15",
+  seriesNumber: 15,
+  onsale: "2026-12-08",
+  format: { code: "TR", description: "Trade Paperback" },
+  imprint: { code: "KM", description: "Kodansha Comics" },
+  pages: 192,
+  price: [
+    { amount: 17.99, currencyCode: "CAD" },
+    { amount: 12.99, currencyCode: "USD" },
+  ],
+  graphicCategory: "Manga",
+  ...over,
+});
+
+test("a PRH record keeps its pages, US price, imprint and whether it's manga", () => {
+  expect(penguinTitle(record())).toEqual({
+    isbn13: "9798888779781",
+    title: "Witch Hat Atelier 15",
+    number: 15,
+    onsale: "2026-12-08",
+    format: "TR",
+    publisher: "Kodansha Comics",
+    imprintCode: "KM",
+    pages: 192,
+    usCents: 1299,
+    manga: true,
+  });
+  expect(penguinTitle(record({ title: "Snow &amp; Ink 7" }))?.title).toBe(
+    "Snow & Ink 7",
+  );
+  expect(
+    plainText("&lt;b&gt;CROSSING PATHS&lt;/b&gt;&lt;br&gt;&lt;br&gt;The true"),
+  ).toBe("CROSSING PATHS The true");
+});
+
+test("a title saying its volumes: Initial D Omnibus 12 (Vol. 23-24)", () => {
+  expect(holdsFromTitle("Initial D Omnibus 12 (Vol. 23-24)")).toEqual([23, 24]);
+  const book = fromPenguin(
+    "Initial D",
+    penguinTitle(
+      record({
+        isbn: 9798888776049,
+        title: "Initial D Omnibus 12 (Vol. 23-24)",
+        seriesNumber: 12,
+      }),
+    )!,
+  );
+  expect(book).toMatchObject({
+    kind: "edition",
+    number: 12,
+    holds: [23, 24],
+    format: "paperback",
+    pages: 192,
+    listCents: 1299,
+  });
+});
+
+test("the calendar: coming books by the series we know, the rest noted", () => {
+  expect(seriesNameOf("Witch Hat Atelier 15")).toBe("Witch Hat Atelier");
+  expect(seriesNameOf("Initial D Omnibus 12 (Vol. 23-24)")).toBe("Initial D");
+  const titles = [
+    record(),
+    record({
+      isbn: 9798888779088,
+      title: "Kiss or Die Trying! 1",
+      seriesNumber: 1,
+    }),
+    // a cookbook from the same publisher: not manga, not noted
+    record({ isbn: 9798888770002, title: "Cooking 2", graphicCategory: null }),
+  ].map((r) => penguinTitle(r)!);
+  const { known, unknown } = sortComing(titles, [
+    { name: "Witch Hat Atelier", altNames: [] },
+  ]);
+  expect([...known.keys()]).toEqual(["Witch Hat Atelier"]);
+  expect(known.get("Witch Hat Atelier")![0]).toMatchObject({
+    kind: "single",
+    number: 15,
+    published: "2026-12-08",
+    trust: 1,
+  });
+  expect(unknown.map((t) => t.title)).toEqual(["Kiss or Die Trying! 1"]);
+});
+
+test("PRH's (Manga) tag: Square Enix's and Seven Seas' titles read as the manga's", () => {
+  const apothecary = fromPenguin(
+    "The Apothecary Diaries",
+    penguinTitle(
+      record({
+        isbn: 9781646090396,
+        title: "The Apothecary Diaries 01 (Manga)",
+        seriesNumber: 1,
+        imprint: { code: "41", description: "Square Enix Manga" },
+      }),
+    )!,
+  );
+  expect(apothecary).toMatchObject({ kind: "single", number: 1 });
+  const mushoku = fromPenguin(
+    "Mushoku Tensei: Jobless Reincarnation",
+    penguinTitle(
+      record({
+        isbn: 9781626922358,
+        title: "Mushoku Tensei: Jobless Reincarnation (Manga) Vol. 1",
+        seriesNumber: 1,
+      }),
+    )!,
+  );
+  expect(mushoku).toMatchObject({ kind: "single", number: 1 });
+  // the series' names as PRH files them; a light novel never reads as the manga
+  expect(
+    ownPenguinSeries("Mushoku Tensei: Jobless Reincarnation", [
+      { code: "S5Z", name: "Mushoku Tensei: Jobless Reincarnation (Manga)" },
+      {
+        code: "S5Y",
+        name: "Mushoku Tensei: Jobless Reincarnation (Light Novel)",
+      },
+    ]).map((s) => s.code),
+  ).toEqual(["S5Z"]);
+  expect(seriesNameOf("The Apothecary Diaries 01 (Manga)")).toBe(
+    "The Apothecary Diaries",
+  );
+  // a title whose number isn't PRH's own: left out, never guessed
+  expect(
+    fromPenguin(
+      'What If I Said, "I Love You"?',
+      penguinTitle(
+        record({ title: 'What If I Said, "I Love You"? 3', seriesNumber: 2 }),
+      )!,
+    ),
+  ).toBeNull();
 });

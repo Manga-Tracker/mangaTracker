@@ -65,6 +65,7 @@ const json = (body: unknown, status = 200) =>
 
 beforeEach(async () => {
   await prisma.editionCover.deleteMany({ where: { isbn13: { in: OURS } } });
+  await prisma.trustedBook.deleteMany({ where: { isbn13: { in: OURS } } });
   // today's Google cover lookups, counted afresh
   await prisma.apiUsage.deleteMany({
     where: {
@@ -133,6 +134,7 @@ afterAll(async () => {
   globalThis.fetch = realFetch;
   config.HARDCOVER_TOKEN = undefined;
   await prisma.editionCover.deleteMany({ where: { isbn13: { in: OURS } } });
+  await prisma.trustedBook.deleteMany({ where: { isbn13: { in: OURS } } });
   await closeDb();
 });
 
@@ -482,4 +484,45 @@ test("the route: a Hardcover picture gone and Google has none, no cover", async 
   const res = await coverOf(A);
   expect(res.status).toBe(404);
   expect((await row(A))?.fallbackUrl).toBeNull();
+});
+
+// the publisher's own picture, through PRH (the release fill saved it on a
+// trusted book once PRH said it has one)
+const PRH_COVER = (isbn: string) =>
+  `https://images.penguinrandomhouse.com/cover/${isbn}`;
+const prhBook = (isbn13: string) =>
+  prisma.trustedBook.create({
+    data: {
+      isbn13,
+      source: "prh",
+      trust: 1,
+      series: "Zz Cover Series",
+      seriesKey: "zz cover series",
+      kind: "single",
+      volume: 1,
+      title: "Zz Cover Series, Vol. 1",
+      coverUrl: PRH_COVER(isbn13),
+    },
+  });
+
+test("PRH's cover after Hardcover's, before Google's; a crawler gets it too", async () => {
+  await noneOnOpenLibrary(A);
+  await prhBook(A);
+  google = GOOGLE_THUMB;
+  expect(await fallbackCover(A)).toBe(PRH_COVER(A));
+  expect(googleCalls).toBe(0);
+  expect(await fallbackCover(A, { ask: false })).toBe(PRH_COVER(A));
+  // Hardcover's comes first
+  await noneOnOpenLibrary(B);
+  await prhBook(B);
+  hardcover = { [B]: HC(B) };
+  expect(await fallbackCover(B)).toBe(HC(B));
+});
+
+test("a PRH picture turned down isn't offered again", async () => {
+  await noneOnOpenLibrary(A);
+  await prhBook(A);
+  await forgetFallbackCover(A, PRH_COVER(A));
+  google = GOOGLE_THUMB;
+  expect(await fallbackCover(A)).toMatch(/books\.google\.com/);
 });

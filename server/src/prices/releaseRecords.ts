@@ -39,6 +39,23 @@ export type FoundBook = {
   published: string | null;
   source: string;
   trust: number;
+  // a hardcover or a paperback, when the source says
+  format?: "hardcover" | "paperback" | null;
+  // what PRH says of it: page count, US list price, its description and
+  // cover (a book's page, releaseFill.ts)
+  pages?: number | null;
+  listCents?: number | null;
+  description?: string | null;
+  coverUrl?: string | null;
+};
+
+// PRH's format codes as a book's binding
+const BINDING: Record<string, "hardcover" | "paperback"> = {
+  HC: "hardcover",
+  TR: "paperback",
+  PB: "paperback",
+  TP: "paperback",
+  MM: "paperback",
 };
 
 const MOST_IN_ONE_BOOK = 5;
@@ -48,7 +65,17 @@ const isSeries = (one: string, name: string) =>
 // the series a title or a series' name is of: what comes before its
 // edition's words ("Berserk Deluxe Volume 1" is Berserk's, "Witch Hat
 // Atelier: Grimoire Edition" Witch Hat Atelier's)
-function seriesPart(title: string) {
+// A PRH title or series name without its "(Manga)" tag ("The Apothecary
+// Diaries 01 (Manga)", "Mushoku Tensei: Jobless Reincarnation (Manga) Vol.
+// 1"): the manga's own. "(Light Novel)" stays, so a novel never reads as
+// the manga
+export const withoutMangaTag = (title: string) =>
+  title
+    .replace(/\s*\(manga\)\s*/i, " ")
+    .replace(/\s+/g, " ")
+    .trim();
+
+export function seriesPart(title: string) {
   const edition = editionNameOf(title);
   const at = edition ? title.search(edition.words) : -1;
   return at > 0 ? title.slice(0, at) : withoutEdition(title);
@@ -70,10 +97,19 @@ const runOf = (from: number, to: number) =>
 // Atelier", "Witch Hat Atelier: Grimoire Edition"), not another that shares
 // its words ("Witch Hat Atelier Kitchen")
 export const ownPenguinSeries = (name: string, found: PenguinSeries[]) =>
-  found.filter((series) => isSeries(seriesPart(series.name), name));
+  found.filter((series) =>
+    isSeries(seriesPart(withoutMangaTag(series.name)), name),
+  );
 
 // printed formats only: trade paperback, hardcover, paperback
-const PRINTED = new Set(["TR", "HC", "PB", "TP", "MM"]);
+const PRINTED = new Set(Object.keys(BINDING));
+
+// the volumes a title says its book holds: "Initial D Omnibus 12 (Vol.
+// 23-24)"
+export function holdsFromTitle(title: string): number[] {
+  const said = /\(vols?\.?\s*(\d{1,3})\s*[-–]\s*(\d{1,3})\)/i.exec(title);
+  return said ? runOf(Number(said[1]), Number(said[2])) : [];
+}
 
 // The volumes a back cover says a book holds: "collecting volumes 1–3",
 // "Includes Witch Hat Atelier Vols. 1–3", "collects volumes 4 and 5". Only
@@ -91,9 +127,10 @@ export function holdsFromBlurb(text: string | null | undefined): number[] {
 // (a box set, an ebook, another series)
 export function fromPenguin(
   name: string,
-  title: PenguinTitle,
+  record: PenguinTitle,
   blurb: string | null = null,
 ): FoundBook | null {
+  const title = { ...record, title: withoutMangaTag(record.title) };
   if (title.format && !PRINTED.has(title.format)) return null;
   if (/\bbox\s*set\b/i.test(title.title)) return null;
   const base = {
@@ -102,18 +139,24 @@ export function fromPenguin(
     published: title.onsale,
     source: PRH_SOURCE,
     trust: 1,
+    format: title.format ? (BINDING[title.format] ?? null) : null,
+    pages: title.pages ?? null,
+    listCents: title.usCents ?? null,
   };
   const edition = editionNameOf(title.title);
   if (edition) {
     if (!isSeries(seriesPart(title.title), name)) return null;
-    const ending = /(\d{1,3})\s*$/.exec(title.title)?.[1];
+    // (the number before any "(Vol. 23-24)")
+    const bare = title.title.replace(/\s*\([^)]*\)\s*$/, "");
+    const ending = /(\d{1,3})\s*$/.exec(bare)?.[1];
     const number = title.number ?? (ending ? Number(ending) : null);
     if (!number) return null;
+    const fromTitle = holdsFromTitle(title.title);
     return {
       ...base,
       kind: "edition",
       number,
-      holds: holdsFromBlurb(blurb),
+      holds: fromTitle.length ? fromTitle : holdsFromBlurb(blurb),
       title: `${name} ${edition.label} ${number}`,
     };
   }
@@ -183,6 +226,7 @@ export function fromAnn(name: string, release: AnnRelease): FoundBook | null {
     published: annDay(release.date),
     source: ANN_SOURCE,
     trust: 1,
+    format: /hardcover/i.test(bracket ?? "") ? ("hardcover" as const) : null,
   };
   const from = Number(first);
   const to = last ? Number(last) : null;
@@ -245,6 +289,7 @@ export function mergeFound(
     const holds = agreedHolds(p.holds, a.holds);
     merged.push({
       ...p,
+      format: p.format ?? a.format ?? null,
       // PRH's title and day: the distributor's own (ANN's book number may
       // be missing: "(GN 1-3)"). Only PRH's day: "prh+ann" counts as exact
       // (volumeDetails.ts dayOf), and ANN's often says only the month
@@ -256,18 +301,27 @@ export function mergeFound(
   return withoutTwins([...merged, ...annOf.values()]);
 }
 
-// Two printed books for one volume (a hardcover and a paperback): which one
-// a list means can't be told, so neither is kept, and the list's own stands
+// Two printed books for one volume: the series' volume is the one that's
+// no hardcover (a hardcover beside a paperback is a special printing); when
+// that can't be told (two paperbacks, or no format said), neither is kept,
+// and the list's own stands
 function withoutTwins(books: FoundBook[]) {
-  const count = new Map<number, number>();
+  const byNumber = new Map<number, FoundBook[]>();
   for (const book of books)
     if (book.kind === "single" && book.number != null)
-      count.set(book.number, (count.get(book.number) ?? 0) + 1);
+      byNumber.set(book.number, [...(byNumber.get(book.number) ?? []), book]);
+  const kept = new Set<FoundBook>();
+  for (const same of byNumber.values()) {
+    if (same.length === 1) kept.add(same[0]!);
+    else {
+      const soft = same.filter((book) => book.format !== "hardcover");
+      const hard = same.filter((book) => book.format === "hardcover");
+      if (soft.length === 1 && hard.length === same.length - 1)
+        kept.add(soft[0]!);
+    }
+  }
   return books.filter(
-    (book) =>
-      book.kind !== "single" ||
-      book.number == null ||
-      count.get(book.number) === 1,
+    (book) => book.kind !== "single" || book.number == null || kept.has(book),
   );
 }
 

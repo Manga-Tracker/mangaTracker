@@ -19,15 +19,24 @@ import {
   saveVolumeDay,
 } from "../models/volumeDays.js";
 import { fillSwitchOn, startEvery } from "../collector/fillShared.js";
-import { penguinAskable, penguinDayOf } from "./sources/penguin.js";
+import { BATCH, penguinAskable, penguinBooksOf } from "./sources/penguin.js";
+
+// ISBN blocks of manga publishers PRH doesn't distribute: VIZ Media
+// (978-1-4215, 978-1-9747, 978-1-56931, through Simon & Schuster) and Yen
+// Press (978-1-9753, 978-0-316, through Hachette). Their books are never
+// asked of PRH
+const NOT_PENGUINS = ["9781421", "9781974", "97815693", "9781975", "9780316"];
+export const notPenguins = (isbn13: string) =>
+  NOT_PENGUINS.some((block) => isbn13.startsWith(block));
 import { openLibraryDateOf } from "./sources/catalog.js";
 
 // a day's asking, of each: PRH allows 5,000,000; Open Library is shared and
 // free, and its queue gives visitors' pages first go (sources/openLibrary.ts)
 export const PENGUIN_DAILY = 2000;
 export const OPEN_LIBRARY_DAILY = 300;
-// each run, every five minutes: the day's share spread out
-const PENGUIN_PER_RUN = 10;
+// each run, every five minutes: the day's share spread out (PRH's books
+// asked BATCH at a time: three calls)
+const PENGUIN_PER_RUN = 60;
 const OPEN_LIBRARY_PER_RUN = 2;
 const EVERY_MS = 5 * 60 * 1000;
 const ASK_AGAIN_DAYS = 90;
@@ -84,17 +93,26 @@ export async function fillFromPenguin(
     new Date(now - COMING_AGAIN_DAYS * DAY_MS),
     new Date(now).toISOString().slice(0, 10),
   );
-  let asked = 0;
-  for (const isbn13 of books) {
+  // books of publishers PRH doesn't sell: noted as asked, no call spent
+  // (so Open Library dates them next)
+  const theirs = books.filter(notPenguins);
+  for (const isbn13 of theirs) await saveVolumeDay(isbn13, "prh", null);
+  const ours = books.filter((isbn13) => !notPenguins(isbn13));
+  let asked = theirs.length;
+  for (let i = 0; i < ours.length; i += BATCH) {
+    const batch = ours.slice(i, i + BATCH);
     if (!(await claimApiCall(`prh-days:${today()}`, PENGUIN_DAILY))) break;
-    const day = await penguinDayOf(isbn13).catch((e: Error) => e);
+    const found = await penguinBooksOf(batch).catch((e: Error) => e);
     // (its message names the status, never the address with the key)
-    if (day instanceof Error) {
-      console.error("Volume days: PRH stopped:", day.message);
+    if (found instanceof Error) {
+      console.error("Volume days: PRH stopped:", found.message);
       break;
     }
-    await saveVolumeDay(isbn13, "prh", day);
-    asked++;
+    const days = new Map(found.map((book) => [book.isbn13, book.onsale]));
+    // (one not in the answer: PRH doesn't have it)
+    for (const isbn13 of batch)
+      await saveVolumeDay(isbn13, "prh", days.get(isbn13) ?? null);
+    asked += batch.length;
   }
   return asked;
 }

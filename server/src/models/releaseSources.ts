@@ -28,7 +28,8 @@ export type ReleaseSourceRow = {
   name: string;
   prhCodes: string[];
   annId: number | null;
-  // what PRH's back cover said each edition book holds, by ISBN ([]: none)
+  // each book whose PRH page was read, by ISBN, and the volumes it says it
+  // collects ([]: none, or no edition book)
   blurbHolds: Record<string, number[]>;
   checkedAt: Date;
 };
@@ -76,6 +77,17 @@ function holdsMap(json: unknown): Record<string, number[]> {
   return map;
 }
 
+// what a source says of a book beyond what it is: only what it says, so a
+// week it says less never erases what an earlier one did
+function detailsOf(book: FoundBook) {
+  return {
+    ...(book.pages ? { pages: book.pages } : {}),
+    ...(book.listCents ? { listCents: book.listCents } : {}),
+    ...(book.description ? { description: book.description } : {}),
+    ...(book.coverUrl ? { coverUrl: book.coverUrl } : {}),
+  };
+}
+
 // Saves what was found of one series as trusted books. A book a collector's
 // list or readers already vouch for is left as it is (theirs is trusted
 // more). What the fill saved before is kept as it was:
@@ -118,13 +130,22 @@ export async function saveFoundBooks(
   for (const book of books) {
     const had = before.get(book.isbn13);
     if (had && !FOUND_SOURCES.includes(had.source)) continue;
+    const details = detailsOf(book);
     if (
       had &&
       had.trust > book.trust &&
       (!bothAnswered || swappedTo.has(book.isbn13))
-    )
+    ) {
+      // kept as it was, with what PRH says of it now
+      if (Object.keys(details).length)
+        await prisma.trustedBook.update({
+          where: { isbn13: book.isbn13 },
+          data: details,
+        });
       continue;
+    }
     const data = {
+      ...details,
       source: book.source,
       trust: book.trust,
       series: series.name,
@@ -153,4 +174,46 @@ export async function saveFoundBooks(
       },
     });
   return saved;
+}
+
+// ---------- PRH's manga publishers and their coming books ----------
+
+// the manga publishers PRH's books came from, noted (or seen again)
+export async function notePrhImprints(
+  imprints: { code: string; name: string }[],
+) {
+  const once = new Map(imprints.map((one) => [one.code, one.name]));
+  for (const [code, name] of once)
+    await prisma.prhImprint.upsert({
+      where: { code },
+      create: { code, name },
+      update: { name, seenAt: new Date() },
+    });
+}
+
+// the publishers whose coming books weren't asked for since `before`
+export const imprintsDue = (before: Date) =>
+  prisma.prhImprint.findMany({
+    where: { OR: [{ askedAt: null }, { askedAt: { lt: before } }] },
+    orderBy: { code: "asc" },
+  });
+
+export const markImprintAsked = (code: string, at = new Date()) =>
+  prisma.prhImprint.update({ where: { code }, data: { askedAt: at } });
+
+// coming books of series we don't know yet, kept to look at
+export async function noteUnknownReleases(
+  books: {
+    isbn13: string;
+    title: string;
+    imprint: string;
+    published: string | null;
+  }[],
+) {
+  for (const book of books)
+    await prisma.unknownRelease.upsert({
+      where: { isbn13: book.isbn13 },
+      create: book,
+      update: { title: book.title, published: book.published },
+    });
 }

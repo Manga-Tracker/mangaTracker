@@ -28,3 +28,13 @@ test("PRH's on-sale day, from its answer (Berserk 42, 2026-12-06)", () => {
   expect(penguinDay({ data: { titles: [{ onsale: "TBD" }] } })).toBeNull();
   expect(penguinDay({})).toBeNull();
 });
+
+test("books of publishers PRH doesn't sell are never asked of it", async () => {
+  const { notPenguins } = await import("../../prices/volumeDays.js");
+  // VIZ, Yen Press
+  expect(notPenguins("9781974716463")).toBe(true);
+  expect(notPenguins("9781975353612")).toBe(true);
+  // Kodansha, Dark Horse
+  expect(notPenguins("9798888773307")).toBe(false);
+  expect(notPenguins("9781506711980")).toBe(false);
+});

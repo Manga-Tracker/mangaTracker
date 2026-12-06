@@ -12,6 +12,9 @@
 export const ANN_SOURCE = "ann";
 
 const BASE = "https://cdn.animenewsnetwork.com/encyclopedia/api.xml";
+const REPORTS = "https://cdn.animenewsnetwork.com/encyclopedia/reports.xml";
+// entries asked for in one request, at most (ANN allows 50)
+export const ANN_BATCH = 50;
 const TIMEOUT_MS = 10_000;
 const GAP_MS = 1100;
 
@@ -41,9 +44,13 @@ function paced<T>(ask: () => Promise<T>): Promise<T> {
   return turn;
 }
 
-async function annGet(query: string): Promise<string> {
+// one answer, as text; `root`: the element ANN's own answer starts with
+async function annGet(
+  query: string,
+  { base = BASE, root = "ann" } = {},
+): Promise<string> {
   return paced(async () => {
-    const res = await fetch(`${BASE}?${query}`, {
+    const res = await fetch(`${base}?${query}`, {
       signal: AbortSignal.timeout(TIMEOUT_MS),
     }).catch(() => {
       throw new Error("Anime News Network didn't answer");
@@ -51,7 +58,7 @@ async function annGet(query: string): Promise<string> {
     if (!res.ok) throw new Error(`Anime News Network answered ${res.status}`);
     const text = await res.text();
     // (an error or redirect page, even with 200, says nothing of any book)
-    if (!/^\s*(<\?xml[^>]*>\s*)?<ann[\s>]/.test(text))
+    if (!new RegExp(`^\\s*(<\\?xml[^>]*>\\s*)?<${root}[\\s>]`).test(text))
       throw new Error("Anime News Network answered something else");
     return text;
   });
@@ -100,4 +107,30 @@ export async function annSearch(name: string): Promise<AnnManga[]> {
 // One manga by its ANN id; null when ANN has no such entry
 export async function annManga(id: number): Promise<AnnManga | null> {
   return readAnnXml(await annGet(`manga=${id}`))[0] ?? null;
+}
+
+// Many entries at once (up to ANN_BATCH), by id: the ones ANN has, by id
+export async function annMangas(ids: number[]): Promise<Map<number, AnnManga>> {
+  const asked = [...new Set(ids)].slice(0, ANN_BATCH);
+  if (!asked.length) return new Map();
+  const entries = readAnnXml(await annGet(`manga=${asked.join("/")}`));
+  return new Map(entries.map((entry) => [entry.id, entry]));
+}
+
+// The manga ANN files under any of its names, the other names too ("The
+// Apothecary Diaries" is its "Apothecary Diaries"): their ids, up to `most`
+export async function annOtherNames(
+  name: string,
+  most = 10,
+): Promise<number[]> {
+  // (ANN writes a leading article as "[The ]Apothecary Diaries": a search
+  // with "The" in it misses that one)
+  const words = name.replace(/^(?:the|a|an)\s+/i, "");
+  const xml = await annGet(
+    `id=236&type=manga&nlist=${most}&search=${encodeURIComponent(words)}`,
+    { base: REPORTS, root: "report" },
+  );
+  return [...xml.matchAll(/<item>\s*<id>(\d+)<\/id>/g)]
+    .map((m) => Number(m[1]))
+    .slice(0, most);
 }

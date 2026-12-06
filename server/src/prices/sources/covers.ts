@@ -203,8 +203,13 @@ const sharper = (thumbnail: string) =>
 // next time. When Hardcover was asked stays, so it isn't asked again soon;
 // a Hardcover picture is remembered as turned down, so asking it again
 // later never saves the same one
-export const forgetFallbackCover = (isbn13: string, url: string) => {
+export const forgetFallbackCover = async (isbn13: string, url: string) => {
   thumbnails.delete(isbn13);
+  // the publisher's picture through PRH that isn't a cover: not offered again
+  await prisma.trustedBook.updateMany({
+    where: { isbn13, coverUrl: url },
+    data: { coverUrl: null },
+  });
   return prisma.editionCover.updateMany({
     where: { isbn13, fallbackUrl: url },
     data: {
@@ -346,9 +351,11 @@ const saveHardcoverAnswer = (isbn13: string, url: string | null) =>
 
 const asking = new Map<string, Promise<string | null | undefined>>();
 
-// An edition's cover when Open Library has none: Hardcover's, else Google
-// Books'. A Hardcover thumbnail (under SMALL_WIDTH) only when Google has
-// none. `ask`: false gives only a cover already found (a crawler's
+// An edition's cover when Open Library has none: Hardcover's, else the
+// publisher's own through PRH (a trusted book's, saved by the release fill
+// once PRH said it has the picture: Kodansha's and Dark Horse's preorders
+// too), else Google Books'. A Hardcover thumbnail (under SMALL_WIDTH) only
+// when Google has none. `ask`: false gives only a cover already found (a crawler's
 // request, or a list of covers, never spends a lookup). The answer: the
 // cover's address, null when neither has one, or undefined when we don't
 // know (not asked: a crawler, today's lookups used up, a site down). Only a
@@ -360,13 +367,22 @@ export function fallbackCover(
   const pending = asking.get(isbn13);
   if (pending) return pending;
   const lookup = (async () => {
-    const saved = await prisma.editionCover.findUnique({ where: { isbn13 } });
+    const [saved, trusted] = await Promise.all([
+      prisma.editionCover.findUnique({ where: { isbn13 } }),
+      prisma.trustedBook
+        .findUnique({ where: { isbn13 }, select: { coverUrl: true } })
+        .catch(() => null),
+    ]);
     if (saved?.fallbackUrl) return saved.fallbackUrl;
+    const publishers = trusted?.coverUrl ?? null;
     // Hardcover counts as asked when there's no key to ask it with
     const hardcoverAsked =
       !hasHardcover() || Boolean(saved?.hardcoverCheckedAt);
     if (!ask)
-      return hardcoverAsked && saved?.fallbackCheckedAt ? null : undefined;
+      return (
+        publishers ??
+        (hardcoverAsked && saved?.fallbackCheckedAt ? null : undefined)
+      );
 
     // Hardcover once Open Library's answer is saved, so its own is kept.
     // A thumbnail isn't saved yet: only once Google is known to have none
@@ -391,6 +407,7 @@ export function fallbackCover(
       }
       if (hardcover && !isSmall(hardcover)) return hardcover.url;
     }
+    if (publishers) return publishers;
     // Google's, else Hardcover's thumbnail: kept for good only when Google
     // has none. Google's "none" when Hardcover couldn't be asked: not known
     // yet

@@ -771,6 +771,9 @@ model TrustedBook {
   pages       Int?
   description String?
   listCents   Int?     @map("list_cents")
+  // its cover's address, from a source that has said it has one (PRH's
+  // hasCoverImage): one more place for a cover (sources/covers.ts)
+  coverUrl    String?  @map("cover_url") @db.VarChar(300)
   // the source marks it the series' last volume in English ("(Complete)",
   // "(Final)"): "Complete in English" when the list ends there too
   ends        Boolean  @default(false)
@@ -866,6 +869,30 @@ model ReleaseSource {
   checkedAt  DateTime @default(now()) @map("checked_at") @db.Timestamptz(6)
 
   @@map("release_sources")
+}
+
+// PRH's manga publishers (imprints: "KM" Kodansha Comics, "KN" Dark Horse
+// Manga), noted as the release fill sees their books, and when each one's
+// coming books were last asked for (prices/releaseCalendar.ts)
+model PrhImprint {
+  code    String    @id @db.VarChar(10)
+  name    String    @db.VarChar(120)
+  seenAt  DateTime  @default(now()) @map("seen_at") @db.Timestamptz(6)
+  askedAt DateTime? @map("asked_at") @db.Timestamptz(6)
+
+  @@map("prh_imprints")
+}
+
+// A coming book PRH lists of a series we don't know yet: kept to look at,
+// shown nowhere (prices/releaseCalendar.ts)
+model UnknownRelease {
+  isbn13    String   @id @db.Char(13)
+  title     String   @db.VarChar(300)
+  imprint   String   @db.VarChar(120)
+  published String?  @db.VarChar(10)
+  seenAt    DateTime @default(now()) @map("seen_at") @db.Timestamptz(6)
+
+  @@map("unknown_releases")
 }
 
 // An iPhone's App Attest key, once Apple has vouched for it (app/appPass.ts):

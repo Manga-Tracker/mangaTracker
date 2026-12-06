@@ -3,7 +3,12 @@
 // book is never replaced, a book no source lists any more goes only when
 // every source answered, and the series' list and edition lines take them
 // (trustedBooks.ts). No source is called.
-import { saveFoundBooks } from "../../models/releaseSources.js";
+import {
+  imprintsDue,
+  markImprintAsked,
+  notePrhImprints,
+  saveFoundBooks,
+} from "../../models/releaseSources.js";
 import {
   trustedEditionDocs,
   trustedSeriesKey,
@@ -210,4 +215,50 @@ test("a book a list was swapped to is never lowered or removed by the fill", asy
   expect(await trustOf(1)).toEqual({ source: "prh+ann", trust: 2 });
   // the one no swap went to goes as before
   expect(await trustOf(2)).toBeNull();
+});
+
+test("what PRH says of a book is saved, and a week it says less erases nothing", async () => {
+  await saveFoundBooks(
+    series,
+    [
+      single(1, {
+        pages: 192,
+        listCents: 1299,
+        description: "CROSSING PATHS. The true mastermind...",
+        coverUrl: "https://images.penguinrandomhouse.com/cover/x",
+      }),
+    ],
+    BOTH_ANSWERED,
+  );
+  await saveFoundBooks(series, [single(1)], BOTH_ANSWERED);
+  expect(
+    await prisma.trustedBook.findUnique({
+      where: { isbn13: ISBN(1) },
+      select: {
+        pages: true,
+        listCents: true,
+        description: true,
+        coverUrl: true,
+      },
+    }),
+  ).toEqual({
+    pages: 192,
+    listCents: 1299,
+    description: "CROSSING PATHS. The true mastermind...",
+    coverUrl: "https://images.penguinrandomhouse.com/cover/x",
+  });
+});
+
+test("PRH's manga publishers: noted as seen, each due weekly", async () => {
+  const code = "ZZ9";
+  await prisma.prhImprint.deleteMany({ where: { code } });
+  await notePrhImprints([
+    { code, name: "Zz Manga" },
+    { code, name: "Zz Manga" },
+  ]);
+  const weekAgo = new Date(Date.now() - 7 * 86_400_000);
+  expect((await imprintsDue(weekAgo)).map((i) => i.code)).toContain(code);
+  await markImprintAsked(code);
+  expect((await imprintsDue(weekAgo)).map((i) => i.code)).not.toContain(code);
+  await prisma.prhImprint.deleteMany({ where: { code } });
 });
