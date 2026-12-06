@@ -223,20 +223,13 @@ export async function getVolumeSummary(isbn13: string) {
   const bestNew = inStock.find(
     (o) => o.condition === "new" && o.format === "print",
   );
-  const seriesInfo = getSeriesInfo(seriesOfBook(book.title)).catch(
-    () => null,
-  );
   const [series, saved, [coverRow], about] = await Promise.all([
-    seriesInfo,
+    getSeriesInfo(seriesOfBook(book.title)).catch(() => null),
     priceQueries.getSavedVolume(isbn13).catch(() => null),
     priceQueries.getCoverIds([isbn13]).catch(() => []),
-    // its day as its list shows it, as on its own page (volumeService.ts):
-    // the list saved under the series' own name
-    seriesInfo
-      .then((info) =>
-        volumeAbout(isbn13, info?.name ?? seriesOfBook(book.title)),
-      )
-      .catch(() => null),
+    // its day as its list shows it, as on its own page (volumeService.ts
+    // reads the list saved under the same name: seriesOfBook)
+    volumeAbout(isbn13, seriesOfBook(book.title)).catch(() => null),
   ]);
   const seriesLabel = series?.name ?? seriesOfBook(book.title);
   return {

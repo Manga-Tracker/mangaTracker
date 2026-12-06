@@ -49,7 +49,11 @@ async function annGet(query: string): Promise<string> {
       throw new Error("Anime News Network didn't answer");
     });
     if (!res.ok) throw new Error(`Anime News Network answered ${res.status}`);
-    return res.text();
+    const text = await res.text();
+    // (an error or redirect page, even with 200, says nothing of any book)
+    if (!/^\s*(<\?xml[^>]*>\s*)?<ann[\s>]/.test(text))
+      throw new Error("Anime News Network answered something else");
+    return text;
   });
 }
 

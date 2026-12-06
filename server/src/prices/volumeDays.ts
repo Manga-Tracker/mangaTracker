@@ -31,6 +31,8 @@ const PENGUIN_PER_RUN = 10;
 const OPEN_LIBRARY_PER_RUN = 2;
 const EVERY_MS = 5 * 60 * 1000;
 const ASK_AGAIN_DAYS = 90;
+// a day still to come is asked again weekly: publishers move them
+const COMING_AGAIN_DAYS = 7;
 const DAY_MS = 24 * 60 * 60 * 1000;
 
 // a month's names as dates write them, short and long
@@ -79,6 +81,8 @@ export async function fillFromPenguin(
   const books = await booksForPenguin(
     howMany,
     new Date(now - ASK_AGAIN_DAYS * DAY_MS),
+    new Date(now - COMING_AGAIN_DAYS * DAY_MS),
+    new Date(now).toISOString().slice(0, 10),
   );
   let asked = 0;
   for (const isbn13 of books) {

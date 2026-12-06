@@ -37,7 +37,8 @@ export const saveVolumeDay = (
   prisma.volumeDay.upsert({
     where: { isbn13_source: { isbn13, source } },
     create: { isbn13, source, published },
-    update: { published, askedAt: new Date() },
+    // (asked again with nothing to say: the day it gave before stays)
+    update: { ...(published ? { published } : {}), askedAt: new Date() },
   });
 
 // the saved lists whose books get days: each series' own list, and its
@@ -49,10 +50,16 @@ const anArray = (json: Prisma.Sql) =>
   Prisma.sql`CASE WHEN jsonb_typeof(${json}) = 'array' THEN ${json} ELSE '[]'::jsonb END`;
 
 // Books on the saved series lists that PRH hasn't been asked about (or had
-// nothing for, before `askAgainBefore`), and no collector's list dates: the
-// pages people opened first. Asked whatever Google says, as PRH's day comes
-// first (prices/volumeDetails.ts dayOf)
-export async function booksForPenguin(limit: number, askAgainBefore: Date) {
+// nothing for, before `askAgainBefore`; or gave a day still to come, before
+// `comingAgainBefore`: publishers move them), and no collector's list
+// dates: the pages people opened first. Asked whatever Google says, as
+// PRH's day comes first (prices/volumeDetails.ts dayOf)
+export async function booksForPenguin(
+  limit: number,
+  askAgainBefore: Date,
+  comingAgainBefore: Date = askAgainBefore,
+  today: string = new Date().toISOString().slice(0, 10),
+) {
   const rows = await prisma.$queryRaw<{ isbn13: string }[]>`
     WITH listed AS (
       SELECT trim(v->>'isbn13') AS isbn13
@@ -77,7 +84,12 @@ export async function booksForPenguin(limit: number, askAgainBefore: Date) {
       AND NOT EXISTS (
         SELECT 1 FROM volume_days d
         WHERE d.isbn13 = l.isbn13 AND d.source = 'prh'
-          AND (d.published IS NOT NULL OR d.asked_at > ${askAgainBefore})
+          AND (
+            (d.published IS NULL AND d.asked_at > ${askAgainBefore})
+            OR (d.published IS NOT NULL
+              AND (d.published <= ${today}
+                OR d.asked_at > ${comingAgainBefore}))
+          )
       )
     ORDER BY b.opened_at DESC NULLS LAST, l.isbn13
     LIMIT ${limit}

@@ -78,24 +78,52 @@ function holdsMap(json: unknown): Record<string, number[]> {
 
 // Saves what was found of one series as trusted books. A book a collector's
 // list or readers already vouch for is left as it is (theirs is trusted
-// more). A book the fill saved before and no source lists now goes, but only
-// when the sources it came from answered in full (`answered`): one that was
-// down, or found nothing it could ask, says nothing about it. Returns how
-// many were saved
+// more). What the fill saved before is kept as it was:
+//   - a book now found by fewer sources than before, unless both answered
+//     in full (one down or half answering says nothing against it)
+//   - a book a list was swapped to (isbn_swaps): readers' books moved with
+//     that swap and can't move back, so the fill never lowers or removes it
+// A book the fill saved before and no source lists now goes, but only when
+// the sources it came from answered in full (`answered`). Returns how many
+// were saved
 export async function saveFoundBooks(
   series: { name: string; seriesKey: string },
   books: FoundBook[],
   answered: Answered,
 ): Promise<number> {
   const isbns = books.map((book) => book.isbn13);
-  const theirs = await prisma.trustedBook.findMany({
-    where: { isbn13: { in: isbns }, source: { notIn: FOUND_SOURCES } },
-    select: { isbn13: true },
-  });
-  const vouched = new Set(theirs.map((row) => row.isbn13.trim()));
+  const [rows, ourRows] = await Promise.all([
+    prisma.trustedBook.findMany({
+      where: { isbn13: { in: isbns } },
+      select: { isbn13: true, source: true, trust: true },
+    }),
+    prisma.trustedBook.findMany({
+      where: { seriesKey: series.seriesKey, source: { in: FOUND_SOURCES } },
+      select: { isbn13: true },
+    }),
+  ]);
+  const swappedTo = new Set(
+    (
+      await prisma.isbnSwap.findMany({
+        where: {
+          toIsbn: { in: [...isbns, ...ourRows.map((row) => row.isbn13)] },
+        },
+        select: { toIsbn: true },
+      })
+    ).map((row) => row.toIsbn.trim()),
+  );
+  const before = new Map(rows.map((row) => [row.isbn13.trim(), row]));
+  const bothAnswered = answered.prh && answered.ann;
   let saved = 0;
   for (const book of books) {
-    if (vouched.has(book.isbn13)) continue;
+    const had = before.get(book.isbn13);
+    if (had && !FOUND_SOURCES.includes(had.source)) continue;
+    if (
+      had &&
+      had.trust > book.trust &&
+      (!bothAnswered || swappedTo.has(book.isbn13))
+    )
+      continue;
     const data = {
       source: book.source,
       trust: book.trust,
@@ -121,7 +149,7 @@ export async function saveFoundBooks(
       where: {
         seriesKey: series.seriesKey,
         source: { in: gone },
-        isbn13: { notIn: isbns },
+        isbn13: { notIn: [...isbns, ...swappedTo] },
       },
     });
   return saved;

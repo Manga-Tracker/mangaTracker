@@ -223,3 +223,21 @@ test("a saved failed edition build ([{ failed: true }]) has no books to read", (
   expect(lineIsbns(failed)).toEqual([]);
   expect(linesWithDays(failed, new Map())).toEqual(failed);
 });
+
+test("the first usable day wins, and only a full day from an exact source is exact", () => {
+  // a trusted year alone doesn't hide PRH's day
+  expect(knownDayOf({ trusted: "2019", prh: "2019-06-04" })).toEqual({
+    day: "2019-06-04",
+    exact: true,
+  });
+  // a trusted month gives way to a full day; alone, it's no exact day
+  expect(knownDayOf({ trusted: "2019-06", google: "2019-06-04" })).toEqual({
+    day: "2019-06-04",
+    exact: false,
+  });
+  expect(knownDayOf({ trusted: "2019-06" })).toEqual({
+    day: "2019-06",
+    exact: false,
+  });
+  expect(dayOf({ trusted: "2019", google: "2019-06-04" })).toBe("2019-06-04");
+});

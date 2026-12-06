@@ -111,11 +111,13 @@ type TitlesAnswer = {
 const TITLE_ROWS = 200;
 export async function penguinTitlesOf(
   code: string,
-): Promise<{ titles: PenguinTitle[]; complete: boolean }> {
+): Promise<{ titles: PenguinTitle[]; complete: boolean; gone?: true }> {
   const answer = await penguinGet<TitlesAnswer>(
     `/series/${encodeURIComponent(code)}/titles?rows=${TITLE_ROWS}`,
   );
-  const raw = answer?.data?.titles ?? [];
+  // (a code PRH no longer has: none of its books known, not "none")
+  if (!answer) return { titles: [], complete: false, gone: true };
+  const raw = answer.data?.titles ?? [];
   const titles = raw.flatMap((t) => {
     const isbn13 = String(t.isbn ?? "").trim();
     if (!/^97[89]\d{10}$/.test(isbn13) || !t.title) return [];

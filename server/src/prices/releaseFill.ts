@@ -148,16 +148,21 @@ export async function lookAtSeries(
       const found = ownPenguinSeries(name, await penguinSeriesOf(name));
       prhCodes = [...new Set([...found.map((one) => one.code), ...prhCodes])];
       let complete = prhCodes.length > 0;
+      const gone = new Set<string>();
       for (const code of prhCodes) {
         if (!(await claimPenguin())) throw new OutOfCalls();
         const books = await penguinTitlesOf(code);
+        if (books.gone) gone.add(code);
         titles.push(...books.titles);
         complete &&= books.complete;
       }
+      prhCodes = prhCodes.filter((code) => !gone.has(code));
       answered.prh = complete;
     } catch (e) {
       if (e instanceof OutOfCalls) throw e;
       console.error("Releases: PRH stopped:", (e as Error).message);
+      // (half an answer isn't matched or merged: its books stay as saved)
+      titles.length = 0;
     }
   }
   for (const t of titles) ours.add(t.isbn13);
@@ -168,12 +173,17 @@ export async function lookAtSeries(
   let entry: AnnManga | null = null;
   try {
     if (!(await claimAnn())) throw new OutOfCalls();
-    if (annId) entry = await annManga(annId);
-    else {
+    if (annId) {
+      entry = await annManga(annId);
+      // an entry ANN no longer has (merged, taken down) says nothing of the
+      // books: it's searched for again next week
+      if (entry) answered.ann = true;
+      else annId = 0;
+    } else {
       entry = pickAnnEntry(await annSearch(name), ours);
       annId = entry?.id ?? 0;
+      answered.ann = true;
     }
-    answered.ann = true;
   } catch (e) {
     if (e instanceof OutOfCalls) throw e;
     console.error("Releases: ANN stopped:", (e as Error).message);

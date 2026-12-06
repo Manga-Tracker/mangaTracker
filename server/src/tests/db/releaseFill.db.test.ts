@@ -52,12 +52,14 @@ const listed = (n: number, isbn13 = ISBN(n)) => ({
   coverUrl: "",
 });
 
-const clean = () =>
-  prisma.trustedBook.deleteMany({
+const clean = async () => {
+  await prisma.isbnSwap.deleteMany({ where: { toIsbn: { in: ALL } } });
+  await prisma.trustedBook.deleteMany({
     where: {
       OR: [{ isbn13: { in: ALL } }, { seriesKey: series.seriesKey }],
     },
   });
+};
 beforeEach(clean);
 const BOTH_ANSWERED = { prh: true, ann: true };
 const NONE = { prh: false, ann: false };
@@ -172,4 +174,40 @@ test("a source that found nothing it could ask (no PRH series) leaves its books;
     orderBy: { isbn13: "asc" },
   });
   expect(left.map((row) => row.source)).toEqual(["prh", "prh+ann"]);
+});
+
+const both = (n: number) => single(n, { source: "prh+ann", trust: 2 });
+const trustOf = async (n: number) =>
+  (await prisma.trustedBook.findUnique({
+    where: { isbn13: ISBN(n) },
+    select: { source: true, trust: true },
+  })) ?? null;
+
+test("a week one source is down never lowers what both said", async () => {
+  await saveFoundBooks(series, [both(1)], BOTH_ANSWERED);
+  // ANN down: PRH alone finds it
+  await saveFoundBooks(series, [single(1)], { prh: true, ann: false });
+  expect(await trustOf(1)).toEqual({ source: "prh+ann", trust: 2 });
+  // both answered and only PRH lists it now: lowered
+  await saveFoundBooks(series, [single(1)], BOTH_ANSWERED);
+  expect(await trustOf(1)).toEqual({ source: "prh", trust: 1 });
+});
+
+test("a book a list was swapped to is never lowered or removed by the fill", async () => {
+  await saveFoundBooks(series, [both(1), both(2)], BOTH_ANSWERED);
+  await prisma.isbnSwap.create({
+    data: {
+      fromIsbn: ISBN(9),
+      toIsbn: ISBN(1),
+      seriesKey: series.seriesKey,
+      volume: 1,
+      source: "prh+ann",
+    },
+  });
+  await saveFoundBooks(series, [single(1)], BOTH_ANSWERED);
+  expect(await trustOf(1)).toEqual({ source: "prh+ann", trust: 2 });
+  await saveFoundBooks(series, [], BOTH_ANSWERED);
+  expect(await trustOf(1)).toEqual({ source: "prh+ann", trust: 2 });
+  // the one no swap went to goes as before
+  expect(await trustOf(2)).toBeNull();
 });

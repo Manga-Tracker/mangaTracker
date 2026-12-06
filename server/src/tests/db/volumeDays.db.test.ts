@@ -181,3 +181,23 @@ test("a volume's page says the day its list says", async () => {
   // asked without its series: its saved day alone
   expect((await volumeAbout(ISBN(3)))?.published).toBe("2024-05");
 });
+
+test("a day still to come is asked again after a week; nothing back keeps it", async () => {
+  const coming = new Date(Date.now() + 60 * DAY_MS).toISOString().slice(0, 10);
+  await saveVolumeDay(ISBN(3), "prh", coming);
+  await saveVolumeDay(ISBN(4), "prh", "2020-05-05");
+  const weekAgo = new Date(Date.now() - 7 * DAY_MS);
+  expect(ours(await booksForPenguin(500, askAgainBefore(), weekAgo))).toEqual([
+    ISBN(2),
+  ]);
+  const later = new Date(Date.now() + DAY_MS);
+  expect(ours(await booksForPenguin(500, askAgainBefore(), later))).toEqual([
+    ISBN(2),
+    ISBN(3),
+  ]);
+  await saveVolumeDay(ISBN(3), "prh", null);
+  const row = await prisma.volumeDay.findUnique({
+    where: { isbn13_source: { isbn13: ISBN(3), source: "prh" } },
+  });
+  expect(row?.published).toBe(coming);
+});

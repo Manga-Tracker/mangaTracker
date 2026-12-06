@@ -51,22 +51,32 @@ export type SourceDays = {
   ann?: string | null;
   openlibrary?: string | null;
 };
-export const dayOf = (days: SourceDays) =>
-  days.trusted ??
-  days.prh ??
-  days.google ??
-  days.ann ??
-  days.openlibrary ??
-  null;
+const DAY_ORDER = ["trusted", "prh", "google", "ann", "openlibrary"] as const;
+// the first source with a full day, else the first with a month (a year
+// alone is none: a later source's day says more than a source ranked first)
+function firstDay(days: SourceDays) {
+  const usable = DAY_ORDER.flatMap((source) => {
+    const day = knownDay(days[source]);
+    return day ? [{ source, day }] : [];
+  });
+  return usable.find(({ day }) => day.length === 10) ?? usable[0] ?? null;
+}
+export const dayOf = (days: SourceDays) => firstDay(days)?.day ?? null;
 
 // A book's saved day, and whether it's exact: a collector's list's or PRH's,
 // which correct a day the list has (a list's days are Google's, some of
 // them a reprint's)
 export type KnownDay = { day: string; exact: boolean };
+// (only a full day is exact: a trusted month never corrects a list's day)
 export function knownDayOf(days: SourceDays): KnownDay | null {
-  const day = knownDay(dayOf(days));
-  if (!day) return null;
-  return { day, exact: Boolean(days.trusted ?? days.prh) };
+  const first = firstDay(days);
+  if (!first) return null;
+  return {
+    day: first.day,
+    exact:
+      (first.source === "trusted" || first.source === "prh") &&
+      first.day.length === 10,
+  };
 }
 
 type Dated = {
