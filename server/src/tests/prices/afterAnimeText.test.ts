@@ -405,6 +405,8 @@ test("what's left, one by one: the volumes catchUp counts, with their days", () 
   ]);
   // nothing to carry on with: nothing listed
   expect(leftBooks(third, [priced(22)])).toEqual([]);
+  // no day known for any of them: nothing listed either
+  expect(leftBooks(third, [priced(21), priced(22)])).toEqual([]);
 });
 
 test("more shows: most genres in common first, then the nearest in popularity", () => {

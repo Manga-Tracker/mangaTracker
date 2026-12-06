@@ -360,13 +360,16 @@ export function catchUp(stop: AnimeStop, books: SavedBook[]) {
 
 // the volumes catchUp counts, one by one, for the page's list of what's
 // left: each with its English release day. Prices are on each volume's own
-// page. [] when catchUp has nothing
+// page. [] when catchUp has nothing, or when no volume has a day (a series
+// with none known, or a server too old to send them): a list of "Date not
+// listed" says nothing
 export function leftBooks(stop: AnimeStop, books: SavedBook[]) {
   const left = catchUp(stop, books);
   if (!left) return [];
-  return books
+  const rows = books
     .filter((b) => b.volume >= left.from)
     .map((b) => ({ volume: b.volume, published: b.published ?? null }));
+  return rows.some((row) => row.published) ? rows : [];
 }
 
 // the same, in sentences: "Volumes 21 to 27 are out in English: 7 to catch
