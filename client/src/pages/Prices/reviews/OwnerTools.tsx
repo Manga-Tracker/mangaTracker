@@ -55,39 +55,47 @@ const DASHBOARDS = [
   },
 ];
 
-// run in Railway's console. Those marked apply only look until --apply
-const SCRIPTS = [
-  {
-    file: "mixedEditions",
-    what: "series mixing two numberings (read only)",
-    apply: false,
-  },
-  {
-    file: "saveEnglishCovers",
-    what: "English covers for saved series",
-    apply: true,
-  },
-  {
-    file: "retitleNovels",
-    what: "light novels saved under the manga's name",
-    apply: true,
-  },
-  {
-    file: "recheckSamples",
-    what: "re-judge saved prices with today's rules",
-    apply: true,
-  },
-  {
-    file: "recheckEbaySets",
-    what: "eBay box set and omnibus rows",
-    apply: true,
-  },
-  {
-    file: "seedImportMatches",
-    what: "fill the import's shared matches",
-    apply: true,
-  },
-];
+// run in Railway's console. Those marked apply only look until --apply;
+// `args`: what goes after the script's name
+const SCRIPTS: { file: string; what: string; apply: boolean; args?: string }[] =
+  [
+    {
+      file: "mixedEditions",
+      what: "series mixing two numberings (read only)",
+      apply: false,
+    },
+    {
+      file: "saveEnglishCovers",
+      what: "English covers for saved series",
+      apply: true,
+    },
+    {
+      file: "retitleNovels",
+      what: "light novels saved under the manga's name",
+      apply: true,
+    },
+    {
+      file: "recheckSamples",
+      what: "re-judge saved prices with today's rules",
+      apply: true,
+    },
+    {
+      file: "recheckEbaySets",
+      what: "eBay box set and omnibus rows",
+      apply: true,
+    },
+    {
+      file: "seedImportMatches",
+      what: "fill the import's shared matches",
+      apply: true,
+    },
+    {
+      file: "grantPremium",
+      what: "give usernames a year of Premium (giveaways)",
+      apply: true,
+      args: "<username> ...",
+    },
+  ];
 
 export default function OwnerTools() {
   return (
@@ -136,7 +144,8 @@ export default function OwnerTools() {
           {SCRIPTS.map((s) => (
             <li key={s.file}>
               <code className={styles.command}>
-                node dist/scripts/{s.file}.js{s.apply ? " --apply" : ""}
+                node dist/scripts/{s.file}.js{s.args ? ` ${s.args}` : ""}
+                {s.apply ? " --apply" : ""}
               </code>{" "}
               <span className={styles.toolWhat}>{s.what}</span>
             </li>
