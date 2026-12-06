@@ -115,16 +115,11 @@ export default function Header() {
   const signedOut =
     isSignedIn === false || (isSignedIn === null && !probablySignedIn());
   // the home page anyone new sees is both halves of the app, so neither lights up
-  const guestHome =
-    pathname === "/" &&
-    !search &&
-    signedOut;
+  const guestHome = pathname === "/" && !search && signedOut;
   // A visitor without an account on someone's shared shelf gets no bottom
   // bar: "My shelf" there means nothing to them, and the page is its
   // owner's. The top bar's menu still has the way in
-  const onSomeonesShelf =
-    pathname.startsWith("/u/") &&
-    signedOut;
+  const onSomeonesShelf = pathname.startsWith("/u/") && signedOut;
   // the price checker lives at "/", under /prices, at /series and /deals
   const onPrices =
     !fromShelf &&
