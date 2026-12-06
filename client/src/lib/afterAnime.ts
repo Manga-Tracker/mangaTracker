@@ -35,6 +35,8 @@ export type AfterAnimeShow = {
   slug: string;
   coverUrl: string | null;
   popularityRank: number | null;
+  // missing from an older server
+  genres?: string[];
   seasons: number;
 };
 

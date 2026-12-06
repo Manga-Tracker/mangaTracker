@@ -21,6 +21,7 @@ import { ratingMarkup, type MarkedReview } from "./src/lib/reviewMarkup.ts";
 import { WHY_COLLECTORS } from "./src/lib/whyCollectors.ts";
 import { enoughPriced } from "./src/lib/enoughPriced.ts";
 import { nextInEnglish, originalRun } from "./src/lib/seriesFacts.ts";
+import { releaseDayText } from "./src/lib/releaseDate.ts";
 import { DEALS_DESCRIPTION, dealsTitle } from "./src/lib/content/deals.ts";
 import { openedFromPlayApp } from "./src/lib/playAppReferrer.ts";
 import {
@@ -45,11 +46,14 @@ import {
   INDEX_META,
   latestAnswerText,
   latestStop,
+  leftBooks,
   leftLine,
+  relatedShows,
   noAnswerLine,
   pageHeading,
   priceLine,
   seasonHeading,
+  TABLE_FROM_SEASONS,
   showMeta,
   showQuestion,
   showQuestions,
@@ -820,7 +824,7 @@ function dealsTags(deals: Deal[]): Tags {
 }
 
 // what /api/after-anime sends, as much of it as these pages use
-type AfterAnimeShow = { name: string; slug: string };
+type AfterAnimeShow = { name: string; slug: string; genres?: string[] };
 type AfterAnime = {
   name: string;
   slug: string;
@@ -876,21 +880,30 @@ function afterAnimeTags(
     const row = tableRow(stop);
     return `<tr><th scope="row">${escapeHtml(row.watched)}</th><td>${escapeHtml(row.start)}</td><td>${escapeHtml(row.volume)}</td></tr>`;
   });
-  const seasons = [...show.stops]
+  // Said once, as the page says it (pages/AfterAnime/AfterAnimeShow.tsx): the
+  // latest season is the opening answer, the earlier ones follow, the table
+  // only for a long show, and only the questions the page hasn't answered
+  // above. Google kept few of these pages when each said its answer four
+  // times over (2026-12-06)
+  const earlier = [...show.stops]
     .reverse()
+    .filter((stop) => stop !== latest)
     .map(
       (stop) =>
-        `<h2>${escapeHtml(seasonHeading(stop))}</h2><p>${escapeHtml(answerSentence(stop))}</p>`,
+        `<h3>${escapeHtml(seasonHeading(stop))}</h3><p>${escapeHtml(answerSentence(stop))}</p>`,
     );
-  const questions = showQuestions(show).map(
-    ({ q, a, list }) =>
-      `<h3>${escapeHtml(q)}</h3><p>${escapeHtml(a)}</p>${
-        list?.length
-          ? `<ul>${list.map((line) => `<li>${escapeHtml(line)}</li>`).join("")}</ul>`
-          : ""
-      }`,
-  );
-  const more = others.filter((other) => other.slug !== show.slug).slice(0, 12);
+  const questions = showQuestions(show)
+    .filter((question) => question.shown)
+    .map(
+      ({ shown, a, list }) =>
+        `<h3>${escapeHtml(shown!)}</h3><p>${escapeHtml(a)}</p>${
+          list?.length
+            ? `<ul>${list.map((line) => `<li>${escapeHtml(line)}</li>`).join("")}</ul>`
+            : ""
+        }`,
+    );
+  // the page's "More shows" rule, with room for more links
+  const more = relatedShows(show.slug, others, 12);
   // what no other answer has: the price of the volume to buy, and what's
   // left after the anime (saved prices only)
   const buying = latest
@@ -899,6 +912,20 @@ function afterAnimeTags(
         show.manga ? leftLine(latest, show.manga, show.books ?? []) : "",
       ].filter(Boolean)
     : [];
+  // the volumes one by one, as the page lists them (LeftList.tsx)
+  const leftRows = latest ? leftBooks(latest, show.books ?? []) : [];
+  const leftList =
+    leftRows.length > 1
+      ? `<ol>${leftRows
+          .slice(0, 10)
+          .map((row) => {
+            const day = row.published
+              ? `, out ${releaseDayText(row.published)}`
+              : "";
+            return `<li>${escapeHtml(`Vol. ${row.volume}${day}`)}</li>`;
+          })
+          .join("")}</ol>`
+      : "";
   return {
     title: meta.title,
     fullTitle: meta.fullTitle,
@@ -918,10 +945,11 @@ function afterAnimeTags(
         latest
           ? `<p>${escapeHtml(latestAnswerText(latest))}</p>
       ${buying.map((line) => `<p>${escapeHtml(line)}</p>`).join("")}
+      ${leftList}
       ${show.checkedAt ? `<p>Checked on <time datetime="${escapeHtml(show.checkedAt)}">${escapeHtml(longDate(show.checkedAt))}</time>.</p>` : ""}
-      <table><thead><tr><th>You watched</th><th>Start at chapter</th><th>Buy volume</th></tr></thead><tbody>${rows.join("")}</tbody></table>
-      ${seasons.join("")}
-      <h2>Questions</h2>${questions.join("")}`
+      ${show.stops.length >= TABLE_FROM_SEASONS ? `<table><thead><tr><th>You watched</th><th>Start at chapter</th><th>Buy volume</th></tr></thead><tbody>${rows.join("")}</tbody></table>` : ""}
+      ${earlier.length ? `<h2>Earlier seasons</h2>${earlier.join("")}` : ""}
+      ${questions.length ? `<h2>Questions</h2>${questions.join("")}` : ""}`
           : `<p>${escapeHtml(noAnswerLine(show.name, show.anime ?? null))}</p>`
       }
       <p><a href="${escapeHtml(seriesPath(show.name))}">See all ${escapeHtml(show.name)} volumes and prices</a></p>

@@ -13,6 +13,7 @@ import {
   keepNumbers,
   latestAnswer,
   latestStop,
+  leftBooks,
   leftLine,
   hasNoEndYet,
   noAnswerLine,
@@ -21,6 +22,7 @@ import {
   seasonAnchor,
   showMeta,
   showQuestions,
+  TABLE_FROM_SEASONS,
 } from "../../lib/afterAnimeText";
 import { useEffect, useState } from "react";
 import { NavLink, useParams, useSearchParams } from "react-router";
@@ -46,6 +48,7 @@ import { faqStyles } from "../Faq/styles";
 import { pricesStyles as priceStyles } from "../Prices/styles";
 import { useSeriesLoad } from "../Prices/useSeriesData";
 import FixForm from "./FixForm";
+import LeftList from "./LeftList";
 import MoreShows from "./MoreShows";
 import ReadOnBar from "./ReadOnBar";
 import { bookFor, bookWords, listStateOf, noBook } from "./bookFor";
@@ -56,10 +59,6 @@ import { ALL_VOLUMES } from "./words";
 import { useAuth } from "../../store/auth";
 import SeasonTable from "./SeasonTable";
 import { afterAnimeStyles as styles } from "./styles";
-
-// a long show gets every season at a glance in a table above the panels;
-// on a short one the table would only repeat the panels right under it
-const TABLE_FROM_SEASONS = 4;
 
 // the seasons of one series. `asked` names the series an answer is for, so
 // another series' answer is never shown
@@ -209,6 +208,7 @@ export default function AfterAnimeShow() {
     show && latest
       ? leftLine(latest, show.manga, show.books ?? [], formatCents)
       : "";
+  const leftRows = show && latest ? leftBooks(latest, show.books ?? []) : [];
   // the add form, with the series and where the season leaves them filled
   // in: the last chapter it covered, the last volume it covered all of
   const isSignedIn = useAuth((s) => s.isSignedIn);
@@ -222,6 +222,17 @@ export default function AfterAnimeShow() {
   // first). Not eBay's: a single volume listed there as a "set" gave Bleach a
   // box set for $15
   const boxSet = series.data?.boxSets?.find((set) => !/ebay/i.test(set.store));
+  // the whole run in one buy: under the way to all the volumes
+  const boxSetLine = show && boxSet?.url && (
+    <p className={styles.boxSet}>
+      Buying several? A {show.name} box set is{" "}
+      <strong>{formatCents(boxSet.priceCents)}</strong> at{" "}
+      <a href={boxSet.url} target="_blank" rel={linkRel(boxSet)}>
+        {boxSet.store}
+      </a>
+      .
+    </p>
+  );
   // the questions the page hasn't already answered above
   const questions = show
     ? showQuestions(show).filter((question) => question.shown)
@@ -380,7 +391,7 @@ export default function AfterAnimeShow() {
 
       {show && show.stops.length > 0 && (
         <>
-          {left && (
+          {left ? (
             <section className={styles.left} aria-labelledby="left-title">
               <div>
                 <h2 id="left-title" className={styles.leftTitle}>
@@ -388,26 +399,25 @@ export default function AfterAnimeShow() {
                 </h2>
                 <p className={styles.leftText}>{left}</p>
               </div>
-              {noEnglish ? null : (
-                <NavLink
-                  to={seriesCanonicalPath(show.name)}
-                  className="btn btn-primary shrink-0"
-                  viewTransition
-                >
-                  {ALL_VOLUMES}
-                </NavLink>
+              <LeftList rows={leftRows} volumes={volumes} />
+              {/* the way to all of them, with the box set beside it */}
+              {(!noEnglish || boxSetLine) && (
+                <div className={styles.leftFoot}>
+                  {noEnglish ? null : (
+                    <NavLink
+                      to={seriesCanonicalPath(show.name)}
+                      className="btn btn-primary shrink-0"
+                      viewTransition
+                    >
+                      {ALL_VOLUMES}
+                    </NavLink>
+                  )}
+                  {boxSetLine}
+                </div>
               )}
             </section>
-          )}
-          {boxSet?.url && (
-            <p className={styles.boxSet}>
-              Buying several? A {show.name} box set is{" "}
-              <strong>{formatCents(boxSet.priceCents)}</strong> at{" "}
-              <a href={boxSet.url} target="_blank" rel={linkRel(boxSet)}>
-                {boxSet.store}
-              </a>
-              .
-            </p>
+          ) : (
+            boxSetLine
           )}
           {show.stops.length >= TABLE_FROM_SEASONS && (
             <SeasonTable

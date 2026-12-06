@@ -18,6 +18,9 @@ export type SavedBook = {
   cents: number | null;
   store: string | null;
   checkedAt: Date | null;
+  // its English release day as the list has it ("2023-03-07", or "2014-05"),
+  // for the page's list of what's left to read; null when the list has none
+  published: string | null;
 };
 
 export async function savedBooksOf(
@@ -35,11 +38,13 @@ export async function savedBooksOf(
   // whole volumes that are out, each once (the first listed is the one the
   // series page shows)
   const out = new Map<number, string>();
+  const publishedOf = new Map<number, string | null>();
   for (const book of saved?.volumes ?? []) {
     const isWhole = book.volume !== null && Number.isInteger(book.volume);
     if (!isWhole || out.has(book.volume!) || notOutYet(book.published))
       continue;
     out.set(book.volume!, book.isbn13.trim());
+    publishedOf.set(book.volume!, book.published ?? null);
   }
   const copies = await priceQueries.getCheapestCopies(
     [...new Set(out.values())],
@@ -56,6 +61,7 @@ export async function savedBooksOf(
         cents: copy?.cents ?? null,
         store: copy ? shopName(copy.store) : null,
         checkedAt: copy?.checkedAt ?? null,
+        published: publishedOf.get(volume) ?? null,
       };
     });
 }

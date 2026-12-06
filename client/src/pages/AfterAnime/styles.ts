@@ -35,12 +35,32 @@ export const afterAnimeStyles = {
   track: "text-[0.95rem] text-ink-soft [&_a]:font-medium [&_a]:text-ink",
 
   // ---------- what's left after the anime ----------
-  // a ruled strip under the opening: how much there is to catch up on and
-  // what it costs, with the way to all of it
-  left: "flex items-center justify-between gap-x-8 gap-y-3 border-t-3 border-line pt-4 upto-720:flex-col upto-720:items-stretch upto-720:[&_.btn]:justify-center",
+  // A ruled strip under the opening, the page's full width: the words, the
+  // volumes one by one (two columns on a laptop), then the way to all of
+  // them with the box set beside it. Nothing beside the list, so no corner
+  // or middle is left empty
+  left: "flex flex-col gap-3 border-t-3 border-line pt-4",
+  // the button, and the box set line beside it; stacked on a phone
+  leftFoot:
+    "mt-1 flex flex-wrap items-center gap-x-6 gap-y-3 upto-720:flex-col upto-720:items-stretch upto-720:[&>.btn]:justify-center",
   leftTitle:
     "font-brand text-[1.25rem] leading-tight font-normal tracking-[0.03em] uppercase",
-  leftText: "mt-0.5 max-w-[62ch] text-[1rem] text-ink-soft",
+  leftText: "mt-0.5 max-w-[75ch] text-[1rem] text-pretty text-ink-soft",
+  // the volumes one by one: a quiet list ruled like the table's rows,
+  // volume at the left, its day at the right. On a laptop two columns read
+  // top to bottom (LeftList.tsx sets --left-rows)
+  leftList:
+    "grid text-[0.95rem] tabular-nums from-721:grid-flow-col from-721:grid-cols-2 from-721:grid-rows-[repeat(var(--left-rows),auto)] from-721:gap-x-[clamp(1.5rem,4vw,3rem)]",
+  leftRow:
+    "border-b border-dashed border-line-soft last:border-b-0 from-721:data-[ends]:border-b-0",
+  // volume at the left edge, day at the right, so every row fills its width;
+  // a row that's a link inks in on hover
+  leftLine:
+    "group/left grid grid-cols-[auto_minmax(0,1fr)] items-baseline gap-x-4 py-1.5 [a&]:tap [a&]:focus-visible:outline-2 [a&]:focus-visible:outline-offset-2 [a&]:focus-visible:outline-dashed [a&]:focus-visible:outline-accent",
+  leftVolume:
+    "font-semibold text-ink group-[a]/left:group-hover/left:underline group-[a]/left:group-hover/left:decoration-accent group-[a]/left:group-hover/left:decoration-2 group-[a]/left:group-hover/left:underline-offset-3",
+  leftDay: "text-right text-ink-soft group-[a]/left:group-hover/left:text-ink",
+  leftMore: "-mt-1 text-[0.95rem] text-ink-soft",
   // "Earlier seasons": a section of its own, with room above it
   earlier: "mt-4 -mb-2",
 
@@ -69,9 +89,11 @@ export const afterAnimeStyles = {
   // ---------- one season ----------
   seasons: "flex flex-col gap-6",
   // the words on the left, the volumes to buy on the right; stacked on phones.
-  // A link from the table lands with room above it
+  // The right lane is 25rem less the panel's padding and border, so it starts
+  // where the ticket's lane does above it. A link from the table lands with
+  // room above it
   season:
-    "grid scroll-mt-6 grid-cols-[minmax(0,1fr)_minmax(0,25rem)] items-start gap-x-[clamp(1.5rem,4vw,3rem)] gap-y-5 border-3 border-line bg-card p-[clamp(1rem,2.6vw,1.6rem)] shadow-ink-lg upto-860:grid-cols-[minmax(0,1fr)]",
+    "grid scroll-mt-6 grid-cols-[minmax(0,1fr)_minmax(0,calc(25rem_-_clamp(1rem,2.6vw,1.6rem)_-_3px))] items-start gap-x-[clamp(1.5rem,4vw,3rem)] gap-y-5 border-3 border-line bg-card p-[clamp(1rem,2.6vw,1.6rem)] shadow-ink-lg upto-860:grid-cols-[minmax(0,1fr)]",
   seasonWords: "flex min-w-0 flex-col items-start gap-2",
   seasonHeading: "flex flex-col items-start gap-2",
   seasonTitle:

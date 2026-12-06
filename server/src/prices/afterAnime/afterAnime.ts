@@ -167,6 +167,9 @@ export async function getAfterAnimeIndex() {
       slug: row.slug,
       coverUrl: info.coverUrl,
       popularityRank: info.popularityRank,
+      // for "More shows": the others most like it (afterAnimeText.ts
+      // relatedShows)
+      genres: info.genres ?? [],
       seasons,
       // when MangaUpdates was last asked, for the sitemap
       checkedAt: row.fetchedAt,

@@ -152,6 +152,37 @@ export function placeAfter(stop: AnimeStop) {
 export const seasonHeading = (stop: AnimeStop) =>
   `${afterLabel(stop)}: ${startText(stop).toLowerCase()}`;
 
+// a long show gets every season at a glance in a table above the panels;
+// on a short one the table would only repeat the panels right under it. The
+// page (AfterAnimeShow.tsx) and its crawler text (client/server.ts) both
+export const TABLE_FROM_SEASONS = 4;
+
+// "More shows" under a show: the others most like it, so every show is
+// linked from its neighbours rather than all of them linking the same few
+// famous ones. Most genres in common first, then the nearest in
+// popularity. `shows` is the index, most popular first; a show missing from
+// it gets the most popular ones
+export function relatedShows<T extends { slug: string; genres?: string[] }>(
+  slug: string,
+  shows: T[],
+  count: number,
+): T[] {
+  const at = shows.findIndex((show) => show.slug === slug);
+  const own = new Set(at >= 0 ? (shows[at]!.genres ?? []) : []);
+  const shared = (show: T) =>
+    (show.genres ?? []).filter((genre) => own.has(genre)).length;
+  return shows
+    .map((show, place) => ({
+      show,
+      shared: shared(show),
+      distance: at >= 0 ? Math.abs(place - at) : place,
+    }))
+    .filter(({ show }) => show.slug !== slug)
+    .sort((a, b) => b.shared - a.shared || a.distance - b.distance)
+    .slice(0, count)
+    .map(({ show }) => show);
+}
+
 // where on the page a season's panel is, for the table's links
 export const seasonAnchor = (stop: AnimeStop) =>
   `after-${stop.label.toLowerCase().replace(/[^a-z0-9]+/g, "-")}`;
@@ -259,6 +290,9 @@ export type SavedBook = {
   cents: number | null;
   store: string | null;
   checkedAt: string | null;
+  // its English release day as the series list has it ("2023-03-07", or
+  // "2014-05"); missing from an older server
+  published?: string | null;
 };
 // whether the manga has ended, and at how many volumes
 export type MangaFacts = { finished: boolean; volumes: number | null };
@@ -324,8 +358,19 @@ export function catchUp(stop: AnimeStop, books: SavedBook[]) {
   };
 }
 
-// the same, in sentences: "The manga is still running. Volumes 21 to 27 are
-// out in English: 7 to catch up. All 7 cost $67.13 new." "" when there's
+// the volumes catchUp counts, one by one, for the page's list of what's
+// left: each with its English release day. Prices are on each volume's own
+// page. [] when catchUp has nothing
+export function leftBooks(stop: AnimeStop, books: SavedBook[]) {
+  const left = catchUp(stop, books);
+  if (!left) return [];
+  return books
+    .filter((b) => b.volume >= left.from)
+    .map((b) => ({ volume: b.volume, published: b.published ?? null }));
+}
+
+// the same, in sentences: "Volumes 21 to 27 are out in English: 7 to catch
+// up. All 7 cost $67.13 new. The manga is still running." "" when there's
 // nothing to say
 export function leftLine(
   stop: AnimeStop,
@@ -348,7 +393,8 @@ export function leftLine(
     left.cents !== null && left.count > 1
       ? ` All ${left.count} cost ${money(left.cents)} new.`
       : "";
-  return `${status} ${out}${cost}`;
+  // how much to read first, then whether the run has an end
+  return `${out}${cost} ${status}`;
 }
 
 // ---------- what a page says about itself (heading, title, description) ----------

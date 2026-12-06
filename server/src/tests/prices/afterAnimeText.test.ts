@@ -19,10 +19,12 @@ import {
   latestAnswer,
   latestAnswerText,
   latestStop,
+  leftBooks,
   leftLine,
   pageHeading,
   priceLine,
   placeAfter,
+  relatedShows,
   showJsonLd,
   showMeta,
   showQuestions,
@@ -384,26 +386,63 @@ test("what's left after the anime: the volumes out, and all of them priced", () 
     cents: 4 * 959,
   });
   expect(leftLine(third, running, jjkBooks)).toBe(
-    "The manga is still running. Volumes 21 to 24 are out in English: 4 to catch up. All 4 cost $38.36 new.",
+    "Volumes 21 to 24 are out in English: 4 to catch up. All 4 cost $38.36 new. The manga is still running.",
   );
   expect(leftLine(third, { finished: true, volumes: 30 }, jjkBooks)).toBe(
-    "The manga is finished at 30 volumes. Volumes 21 to 24 are out in English: 4 to catch up. All 4 cost $38.36 new.",
+    "Volumes 21 to 24 are out in English: 4 to catch up. All 4 cost $38.36 new. The manga is finished at 30 volumes.",
   );
+});
+
+test("what's left, one by one: the volumes catchUp counts, with their days", () => {
+  const books = [
+    priced(20),
+    { ...priced(21), published: "2023-11-21" },
+    priced(22),
+  ];
+  expect(leftBooks(third, books)).toEqual([
+    { volume: 21, published: "2023-11-21" },
+    { volume: 22, published: null },
+  ]);
+  // nothing to carry on with: nothing listed
+  expect(leftBooks(third, [priced(22)])).toEqual([]);
+});
+
+test("more shows: most genres in common first, then the nearest in popularity", () => {
+  const shows = [
+    { slug: "famous", genres: ["Action"] },
+    { slug: "romance-a", genres: ["Romance", "Drama"] },
+    { slug: "this", genres: ["Romance", "Drama", "Music"] },
+    { slug: "action-near", genres: ["Action"] },
+    { slug: "romance-far", genres: ["Romance"] },
+    { slug: "music-drama", genres: ["Music", "Drama"] },
+  ];
+  expect(relatedShows("this", shows, 4).map((show) => show.slug)).toEqual([
+    "romance-a",
+    "music-drama",
+    "romance-far",
+    // no genre in common: the nearest in popularity before the famous one
+    "action-near",
+  ]);
+  // a show not in the index gets the most popular ones
+  expect(relatedShows("gone", shows, 2).map((show) => show.slug)).toEqual([
+    "famous",
+    "romance-a",
+  ]);
 });
 
 test("a total is never said with a price missing, and gaps aren't called a run", () => {
   const onePriceShort = [priced(21), priced(22, null), priced(23), priced(24)];
   expect(catchUp(third, onePriceShort)?.cents).toBeNull();
   expect(leftLine(third, running, onePriceShort)).toBe(
-    "The manga is still running. Volumes 21 to 24 are out in English: 4 to catch up.",
+    "Volumes 21 to 24 are out in English: 4 to catch up. The manga is still running.",
   );
   // volume 23 isn't in the list
   expect(leftLine(third, running, [priced(21), priced(22), priced(24)])).toBe(
-    "The manga is still running. 3 volumes from volume 21 on are out in English. All 3 cost $28.77 new.",
+    "3 volumes from volume 21 on are out in English. All 3 cost $28.77 new. The manga is still running.",
   );
   // only the one to buy is out
   expect(leftLine(third, running, [priced(20), priced(21)])).toBe(
-    "The manga is still running. Volume 21 is the one out in English after the anime.",
+    "Volume 21 is the one out in English after the anime. The manga is still running.",
   );
   // the volume to buy isn't out in English, or the anime told it all
   expect(leftLine(third, running, [priced(19), priced(20)])).toBe("");

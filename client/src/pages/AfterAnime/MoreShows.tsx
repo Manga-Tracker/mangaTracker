@@ -1,12 +1,14 @@
 // "More shows" at the foot of a show's page: a few others we have an answer
-// for, most popular first. Something to carry on to, and the links search
-// engines follow from one show to the next.
+// for, the ones most like it (lib/afterAnimeText.ts relatedShows). Something
+// to carry on to, and the links search engines follow from one show to the
+// next.
 import { useEffect, useState } from "react";
 import {
   afterAnimeCanonicalPath,
   getAfterAnimeIndex,
   type AfterAnimeShow,
 } from "../../lib/afterAnime";
+import { relatedShows } from "../../lib/afterAnimeText";
 import SeriesCard from "../Prices/SeriesCard";
 import { pricesStyles as priceStyles } from "../Prices/styles";
 
@@ -24,7 +26,7 @@ export default function MoreShows({ notThis }: { notThis: string }) {
     return () => controller.abort();
   }, []);
 
-  const others = shows.filter((show) => show.slug !== notThis).slice(0, SHOWN);
+  const others = relatedShows(notThis, shows, SHOWN);
   if (!others.length) return null;
   return (
     <section aria-labelledby="more-shows-title">

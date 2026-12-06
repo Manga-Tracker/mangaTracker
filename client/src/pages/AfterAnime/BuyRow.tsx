@@ -100,7 +100,8 @@ export default function BuyRow({
               // reader, which may meet the button on its own
               aria-label={`Buy ${short}${offer ? "" : " used"} at ${main.store}`}
             >
-              Buy{!offer && " used"} at {main.store}
+              {/* the price, condition and store are in the line above */}
+              Buy this copy
             </a>
           ) : (
             <NavLink to={pricePage} className="btn btn-primary" viewTransition>
