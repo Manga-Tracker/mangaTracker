@@ -23,6 +23,7 @@ import {
   withoutBundles,
 } from "./editionLines.js";
 import type { CatalogBook } from "./types.js";
+import { withGapsFilled } from "./editionGaps.js";
 
 const FRESH_MS = 7 * 24 * 60 * 60 * 1000;
 // a failed search is asked again sooner
@@ -167,6 +168,11 @@ async function withOwnTitles(docs: EditionDoc[]): Promise<EditionDoc[] | null> {
   );
 }
 
+// every ISBN the series' own list knows: a book under a plain title that is
+// one of these is a single, never an edition's gap (editionGaps.ts)
+const singlesOf = (volumes: CatalogBook[]) =>
+  new Set(volumes.map((v) => v.isbn13.trim()));
+
 // the last volume out, as the series' own list has it; null when it has none
 function lastVolumeOf(volumes: CatalogBook[]) {
   const numbers = volumes
@@ -217,10 +223,16 @@ export async function findEditionLines(
     fromOpenLibrary.status === "fulfilled" ? fromOpenLibrary.value : [];
   const google: EditionDoc[] =
     fromGoogle.status === "fulfilled" ? fromGoogle.value.books : [];
-  const lines = buildEditionLines(
+  // then the books no catalog listed under their edition's name, looked
+  // for under a plain title (Omnibus 32 as "One Piece, Vol. 32")
+  const lines = await withGapsFilled(
     name,
-    [...docs, ...google, ...store, ...docsFromVolumes(name, volumes)],
-    lastVolumeOf(volumes),
+    buildEditionLines(
+      name,
+      [...docs, ...google, ...store, ...docsFromVolumes(name, volumes)],
+      lastVolumeOf(volumes),
+    ),
+    singlesOf(volumes),
   );
   return {
     lines,
@@ -368,12 +380,17 @@ async function savedOrBuiltLines(
       // one. Read behind this answer, a few at a time, and the lines saved
       // again with them, so the next ask has those editions too
       void withOwnTitles(docs)
-        .then((named) => {
+        .then(async (named) => {
           if (!named) return;
-          const fuller = buildEditionLines(
+          // (its gaps looked for again, or this save would drop them)
+          const fuller = await withGapsFilled(
             name,
-            [...named, ...google, ...docsFromVolumes(name, volumes)],
-            lastVolumeOf(volumes),
+            buildEditionLines(
+              name,
+              [...named, ...google, ...docsFromVolumes(name, volumes)],
+              lastVolumeOf(volumes),
+            ),
+            singlesOf(volumes),
           );
           return priceQueries.saveSeriesVolumes(
             key,
