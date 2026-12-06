@@ -7,6 +7,7 @@ import { membershipFor } from "../plan/membership.js";
 import type { Request, Response } from "express";
 import { directionMarksOff } from "../util/directionMarks.js";
 import { body, matchedData, param } from "express-validator";
+import { SIGN_IN_AGAIN, signedInLately } from "../middlewares/auth.js";
 import { sendError } from "../middlewares/errorHandler.js";
 import { rejectInvalid } from "../middlewares/validate.js";
 import { EMAIL_TAKEN, emailField } from "../util/email/emailField.js";
@@ -226,6 +227,22 @@ const update = [
       );
       if (!right) return sendError(res, 403, "That password isn't right.");
     }
+    // a new address, a first one too, is where reset links will go: it
+    // takes a recent sign-in, or the password (checked above when changing)
+    const givesNewAddress =
+      Boolean(data.recoveryEmail) &&
+      data.recoveryEmail?.toLowerCase() !==
+        before?.recoveryEmail?.toLowerCase();
+    const passwordChecked = changesEmail && before?.hasPassword;
+    if (givesNewAddress && !passwordChecked && !signedInLately(req)) {
+      if (!before?.hasPassword || !currentPassword)
+        return sendError(res, 403, SIGN_IN_AGAIN);
+      const right = await userQueries.passwordMatches(
+        req.session.userId!,
+        currentPassword,
+      );
+      if (!right) return sendError(res, 403, "That password isn't right.");
+    }
     // an email belongs to one account (one left unconfirmed too long is
     // let go: userQueries freeEmailFor). Asked last, once every other check
     // has passed, so a save that's refused never takes it from anyone
@@ -352,6 +369,7 @@ const linkGoogle = [
   rejectInvalid,
   async (req: Request, res: Response) => {
     const userId = req.session.userId!;
+    if (!signedInLately(req)) return sendError(res, 403, SIGN_IN_AGAIN);
     const google = await googleSignIn.accountOf(matchedData(req).credential);
     if (!google)
       return sendError(res, 401, "Google didn't confirm that. Try again.");
@@ -372,6 +390,7 @@ const setPassword = [
   rejectInvalid,
   async (req: Request, res: Response) => {
     const userId = req.session.userId!;
+    if (!signedInLately(req)) return sendError(res, 403, SIGN_IN_AGAIN);
     const set = await userQueries.setFirstPassword(
       userId,
       matchedData(req).password,
