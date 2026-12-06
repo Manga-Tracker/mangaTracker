@@ -19,15 +19,15 @@ import {
   saveVolumeDay,
 } from "../models/volumeDays.js";
 import { fillSwitchOn, startEvery } from "../collector/fillShared.js";
-import { BATCH, penguinAskable, penguinBooksOf } from "./sources/penguin.js";
-
-// ISBN blocks of manga publishers PRH doesn't distribute: VIZ Media
-// (978-1-4215, 978-1-9747, 978-1-56931, through Simon & Schuster) and Yen
-// Press (978-1-9753, 978-0-316, through Hachette). Their books are never
-// asked of PRH
-const NOT_PENGUINS = ["9781421", "9781974", "97815693", "9781975", "9780316"];
-export const notPenguins = (isbn13: string) =>
-  NOT_PENGUINS.some((block) => isbn13.startsWith(block));
+import {
+  BATCH,
+  notPenguins,
+  penguinAskable,
+  penguinBooksOf,
+  penguinDayOf,
+} from "./sources/penguin.js";
+// (VIZ's and Yen Press's books are never asked: sources/penguin.ts)
+export { notPenguins };
 import { openLibraryDateOf } from "./sources/catalog.js";
 
 // a day's asking, of each: PRH allows 5,000,000; Open Library is shared and
@@ -103,15 +103,28 @@ export async function fillFromPenguin(
     const batch = ours.slice(i, i + BATCH);
     if (!(await claimApiCall(`prh-days:${today()}`, PENGUIN_DAILY))) break;
     const found = await penguinBooksOf(batch).catch((e: Error) => e);
-    // (its message names the status, never the address with the key)
-    if (found instanceof Error) {
+    // (its message names the status, never the address with the key). A
+    // batch PRH refuses (one ISBN it won't read: 400) is asked one by one
+    if (found instanceof Error && !/ 400$/.test(found.message)) {
       console.error("Volume days: PRH stopped:", found.message);
       break;
     }
-    const days = new Map(found.map((book) => [book.isbn13, book.onsale]));
-    // (one not in the answer: PRH doesn't have it)
-    for (const isbn13 of batch)
-      await saveVolumeDay(isbn13, "prh", days.get(isbn13) ?? null);
+    const days =
+      found instanceof Error
+        ? new Map<string, string | null>()
+        : new Map(found.titles.map((book) => [book.isbn13, book.onsale]));
+    const whole = !(found instanceof Error) && found.complete;
+    for (const isbn13 of batch) {
+      // in the answer, or missing from a whole one: PRH's word. Else asked
+      // alone, so a short answer never reads as "PRH has none"
+      if (days.has(isbn13) || whole) {
+        await saveVolumeDay(isbn13, "prh", days.get(isbn13) ?? null);
+        continue;
+      }
+      if (!(await claimApiCall(`prh-days:${today()}`, PENGUIN_DAILY))) break;
+      const day = await penguinDayOf(isbn13).catch(() => undefined);
+      if (day !== undefined) await saveVolumeDay(isbn13, "prh", day);
+    }
     asked += batch.length;
   }
   return asked;
@@ -142,13 +155,19 @@ export async function fillFromOpenLibrary(
 }
 
 // on where the other background fills are (production, or PRICE_FILL=on)
+// a run that found nothing to ask: the next ones wait this long (the
+// queue's look reads every list, so it isn't made every five minutes for
+// nothing; a book listed meanwhile waits at most this)
+const IDLE_MS = 60 * 60_000;
 export function startDayFill() {
   if (!fillSwitchOn()) return;
+  let idleUntil = 0;
   startEvery(
     "Volume days",
     async () => {
-      await fillFromPenguin();
-      await fillFromOpenLibrary();
+      if (Date.now() < idleUntil) return;
+      const asked = (await fillFromPenguin()) + (await fillFromOpenLibrary());
+      if (!asked) idleUntil = Date.now() + IDLE_MS;
     },
     { everyMs: EVERY_MS, firstAfterMs: 7 * 60_000 },
   );

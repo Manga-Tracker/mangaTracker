@@ -23,7 +23,8 @@ import {
   HARDCOVER_COVER,
   MANGAUPDATES_COVER,
 } from "../coverHosts.js";
-export { isGoogleCover, isHardcoverCover } from "../coverHosts.js";
+export { isGoogleCover, isHardcoverCover, isPrhCover } from "../coverHosts.js";
+import { isPrhCover } from "../coverHosts.js";
 import { openLibraryFetch } from "./openLibrary.js";
 import config from "../../config/config.js";
 import { prisma } from "../../config/prisma.js";
@@ -374,7 +375,7 @@ export function fallbackCover(
         .catch(() => null),
     ]);
     if (saved?.fallbackUrl) return saved.fallbackUrl;
-    const publishers = trusted?.coverUrl ?? null;
+    const publishers = isPrhCover(trusted?.coverUrl) ? trusted!.coverUrl : null;
     // Hardcover counts as asked when there's no key to ask it with
     const hardcoverAsked =
       !hasHardcover() || Boolean(saved?.hardcoverCheckedAt);

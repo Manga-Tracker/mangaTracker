@@ -33,6 +33,7 @@ import {
   googleCoverAt,
   isGoogleCover,
   isHardcoverCover,
+  isPrhCover,
   forgetFallbackCover,
   isbnCoverImageUrl,
   isSmall,
@@ -458,8 +459,10 @@ const editionsIndex = async (_req: Request, res: Response) => {
 // the screen (client lib/coverSizes.ts)
 // one edition's cover sent: Open Library's by id, else its fallback.
 // Hardcover's pictures are its readers': one has to be cover shaped (not a
-// photo of the book) and is never sent at its full size. "rejected": a
-// Hardcover picture that's gone or failed that check, nothing sent
+// photo of the book) and is never sent at its full size. The publisher's,
+// through PRH, has to be cover shaped too. "rejected": a Hardcover or PRH
+// picture that's gone or failed that check, nothing sent (forgotten:
+// covers.ts forgetFallbackCover)
 async function sendCover(
   res: Response,
   id: number | null,
@@ -468,18 +471,20 @@ async function sendCover(
   timeoutMs = COVER_FETCH_MS,
 ): Promise<"sent" | "none" | "rejected"> {
   const hardcover = Boolean(!id && fallback && isHardcoverCover(fallback));
+  const publishers = Boolean(!id && fallback && isPrhCover(fallback));
+  const forgettable = hardcover || publishers;
   try {
     const sent = await sendImage(
       res,
       coverSource(id, fallback, width),
       width ?? (hardcover ? HARDCOVER_PLAIN_WIDTH : null),
-      { mustNotBeBlank: true, mustBeCoverShaped: hardcover, timeoutMs },
+      { mustNotBeBlank: true, mustBeCoverShaped: forgettable, timeoutMs },
     );
     if (sent) return "sent";
-    return hardcover ? "rejected" : "none";
+    return forgettable ? "rejected" : "none";
   } catch (e) {
     const gone = /answered (?:403|404|410)/.test((e as Error).message);
-    if (hardcover && gone) return "rejected";
+    if (forgettable && gone) return "rejected";
     throw e;
   }
 }

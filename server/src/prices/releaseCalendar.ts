@@ -3,15 +3,17 @@
 // the release fill sees their books) is asked for its printed books coming
 // in the next CALENDAR_DAYS. A book of a series we know is saved as the
 // release fill saves one (releaseRecords.ts fromPenguin: PRH alone, trust 1,
-// so it fills a missing volume and its day, never swaps one, and nothing
-// is deleted); a book of a series we don't know is noted (unknown_releases),
-// shown nowhere. PRH ignores asking for manga only, so each publisher is
+// so it fills a missing volume and its day, never swaps one), but only
+// added: a book saved before keeps what it is and takes PRH's day and
+// details (releaseSources.ts saveComingBooks), and nothing is deleted. A
+// book of a series we don't know is noted (unknown_releases), shown
+// nowhere. PRH ignores asking for manga only, so each publisher is
 // asked whole and its manga kept ("graphicCategory").
 import {
   imprintsDue,
   markImprintAsked,
   noteUnknownReleases,
-  saveFoundBooks,
+  saveComingBooks,
 } from "../models/releaseSources.js";
 import { knownSeries } from "../collector/fillShared.js";
 import { isNovelName } from "./lightNovel.js";
@@ -22,6 +24,7 @@ import {
   fromPenguin,
   seriesPart,
   withoutMangaTag,
+  withoutTwins,
   type FoundBook,
 } from "./releaseRecords.js";
 import {
@@ -35,7 +38,6 @@ import type { SeriesInfo } from "./types.js";
 export const CALENDAR_DAYS = 120;
 const WEEK_MS = 7 * 24 * 60 * 60 * 1000;
 const DAY_MS = 24 * 60 * 60 * 1000;
-const NOTHING_ANSWERED = { prh: false, ann: false };
 
 // the series a PRH title is of, as its words name it: before the edition's
 // words ("Initial D Omnibus 12 (Vol. 23-24)": Initial D), else before its
@@ -51,6 +53,7 @@ export function seriesNameOf(title: string): string {
 export function sortComing(
   titles: PenguinTitle[],
   series: Pick<SeriesInfo, "name" | "altNames">[],
+  window: { from: string; to: string } | null = null,
 ) {
   const byName = new Map<string, string>();
   for (const one of series)
@@ -60,6 +63,9 @@ export function sortComing(
   const unknown: PenguinTitle[] = [];
   for (const title of titles) {
     if (!title.manga || !title.onsale) continue;
+    // (only the days asked for, should PRH ever answer with more)
+    if (window && (title.onsale < window.from || title.onsale > window.to))
+      continue;
     const name = byName.get(normalize(seriesNameOf(title.title)));
     const book = name ? fromPenguin(name, title) : null;
     if (!name || !book) {
@@ -68,6 +74,8 @@ export function sortComing(
     }
     known.set(name, [...(known.get(name) ?? []), book]);
   }
+  // two printed books for one volume: the fill's rule (releaseRecords.ts)
+  for (const [name, books] of known) known.set(name, withoutTwins(books));
   return { known, unknown };
 }
 
@@ -78,23 +86,31 @@ export async function fillCalendar(now = new Date()) {
   if (!due.length) return 0;
   const series = (await knownSeries()).filter((one) => !isNovelName(one.name));
   const to = new Date(now.getTime() + CALENDAR_DAYS * DAY_MS);
+  const window = {
+    from: now.toISOString().slice(0, 10),
+    to: to.toISOString().slice(0, 10),
+  };
   let saved = 0;
   for (const imprint of due) {
-    if (!(await claimPenguinCall(now.toISOString().slice(0, 10)))) break;
+    if (!(await claimPenguinCall(window.from))) break;
     const titles = await penguinComing(imprint.code, now, to).catch(
       (e: Error) => e,
     );
-    // (its message names the status, never the address with the key)
+    // (its message names the status, never the address with the key). The
+    // others are still asked; this one again in a day, not every run
     if (titles instanceof Error) {
-      console.error(`Calendar: PRH stopped (${imprint.code}):`, titles.message);
-      break;
+      console.error(`Calendar: PRH failed (${imprint.code}):`, titles.message);
+      await markImprintAsked(
+        imprint.code,
+        new Date(now.getTime() - WEEK_MS + DAY_MS),
+      );
+      continue;
     }
-    const { known, unknown } = sortComing(titles, series);
+    const { known, unknown } = sortComing(titles, series, window);
     for (const [name, books] of known)
-      saved += await saveFoundBooks(
+      saved += await saveComingBooks(
         { name, seriesKey: trustedSeriesKey(name) },
         books,
-        NOTHING_ANSWERED,
       );
     await noteUnknownReleases(
       unknown

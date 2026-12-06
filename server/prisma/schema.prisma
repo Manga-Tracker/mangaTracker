@@ -865,6 +865,9 @@ model ReleaseSource {
   prhCodes   String[] @default([]) @map("prh_codes")
   // null: not looked for yet; 0: looked for, none shares its books
   annId      Int?     @map("ann_id")
+  // when ANN was last searched for it (an entry not found: searched again
+  // monthly, not weekly)
+  annSearchedAt DateTime? @map("ann_searched_at") @db.Timestamptz(6)
   blurbHolds Json     @default("{}") @map("blurb_holds")
   checkedAt  DateTime @default(now()) @map("checked_at") @db.Timestamptz(6)
 

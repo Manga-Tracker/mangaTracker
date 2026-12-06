@@ -3,6 +3,7 @@
 // catalogs, and what was found, saved as trusted books (trusted_books) under
 // the fill's own sources only (releaseRecords.ts FOUND_SOURCES).
 import { prisma } from "../config/prisma.js";
+import { trustedSeriesKey } from "../prices/trustedBooks.js";
 import { Prisma } from "../../generated/prisma/client.js";
 import {
   ANN_SOURCE,
@@ -28,6 +29,8 @@ export type ReleaseSourceRow = {
   name: string;
   prhCodes: string[];
   annId: number | null;
+  // when ANN was last searched for it
+  annSearchedAt: Date | null;
   // each book whose PRH page was read, by ISBN, and the volumes it says it
   // collects ([]: none, or no edition book)
   blurbHolds: Record<string, number[]>;
@@ -57,6 +60,7 @@ export const saveReleaseSource = (
     name: row.name,
     prhCodes: row.prhCodes,
     annId: row.annId,
+    annSearchedAt: row.annSearchedAt,
     blurbHolds: row.blurbHolds as Prisma.InputJsonValue,
     checkedAt,
   };
@@ -84,7 +88,27 @@ function detailsOf(book: FoundBook) {
     ...(book.pages ? { pages: book.pages } : {}),
     ...(book.listCents ? { listCents: book.listCents } : {}),
     ...(book.description ? { description: book.description } : {}),
-    ...(book.coverUrl ? { coverUrl: book.coverUrl } : {}),
+    // (an address too long for its column is none)
+    ...(book.coverUrl && book.coverUrl.length <= 300
+      ? { coverUrl: book.coverUrl }
+      : {}),
+  };
+}
+
+// a found book as a trusted row, its words cut to their columns' sizes (a
+// row that can't be saved would stop its series' look every run)
+function rowOf(series: { name: string; seriesKey: string }, book: FoundBook) {
+  return {
+    source: book.source,
+    trust: book.trust,
+    series: series.name.slice(0, 200),
+    seriesKey: series.seriesKey.slice(0, 200),
+    kind: book.kind,
+    volume: book.kind === "single" ? book.number : null,
+    holds: book.holds,
+    title: book.title.slice(0, 300),
+    publisher: book.publisher?.slice(0, 120) ?? null,
+    published: book.published?.slice(0, 10) ?? null,
   };
 }
 
@@ -144,19 +168,7 @@ export async function saveFoundBooks(
         });
       continue;
     }
-    const data = {
-      ...details,
-      source: book.source,
-      trust: book.trust,
-      series: series.name,
-      seriesKey: series.seriesKey,
-      kind: book.kind,
-      volume: book.kind === "single" ? book.number : null,
-      holds: book.holds,
-      title: book.title,
-      publisher: book.publisher,
-      published: book.published,
-    };
+    const data = { ...details, ...rowOf(series, book) };
     await prisma.trustedBook.upsert({
       where: { isbn13: book.isbn13 },
       create: { isbn13: book.isbn13, ...data },
@@ -176,7 +188,65 @@ export async function saveFoundBooks(
   return saved;
 }
 
+// a series' look marked done at `at` without changing what it found (a
+// look that failed: `at` set so it's due again in a day)
+export const markReleaseChecked = (seriesKey: string, name: string, at: Date) =>
+  prisma.releaseSource.upsert({
+    where: { seriesKey },
+    create: { seriesKey, name: name.slice(0, 200), checkedAt: at },
+    update: { checkedAt: at },
+  });
+
+// the series on readers' shelves, by their trusted key (looked at first)
+export async function shelfSeriesKeys(): Promise<Set<string>> {
+  const rows = await prisma.manga.findMany({
+    where: { userId: { not: null }, lightNovel: false },
+    select: { name: true },
+    distinct: ["name"],
+  });
+  return new Set(rows.map((row) => trustedSeriesKey(row.name)));
+}
+
 // ---------- PRH's manga publishers and their coming books ----------
+
+// The calendar's coming books of one series (releaseCalendar.ts): a new one
+// is saved as the fill's; one saved before keeps what it is (its kind,
+// volumes, source and trust: the weekly fill knows more) and takes only
+// PRH's day and details; a collector's or readers' is left alone
+export async function saveComingBooks(
+  series: { name: string; seriesKey: string },
+  books: FoundBook[],
+): Promise<number> {
+  const rows = await prisma.trustedBook.findMany({
+    where: { isbn13: { in: books.map((book) => book.isbn13) } },
+    select: { isbn13: true, source: true },
+  });
+  const before = new Map(rows.map((row) => [row.isbn13.trim(), row.source]));
+  let saved = 0;
+  for (const book of books) {
+    const source = before.get(book.isbn13);
+    if (source && !FOUND_SOURCES.includes(source)) continue;
+    const details = {
+      ...detailsOf(book),
+      ...(book.published ? { published: book.published } : {}),
+    };
+    if (source)
+      await prisma.trustedBook.update({
+        where: { isbn13: book.isbn13 },
+        data: details,
+      });
+    else
+      await prisma.trustedBook.create({
+        data: {
+          ...rowOf(series, book),
+          ...details,
+          isbn13: book.isbn13,
+        },
+      });
+    saved++;
+  }
+  return saved;
+}
 
 // the manga publishers PRH's books came from, noted (or seen again)
 export async function notePrhImprints(
@@ -186,8 +256,8 @@ export async function notePrhImprints(
   for (const [code, name] of once)
     await prisma.prhImprint.upsert({
       where: { code },
-      create: { code, name },
-      update: { name, seenAt: new Date() },
+      create: { code: code.slice(0, 10), name: name.slice(0, 120) },
+      update: { name: name.slice(0, 120), seenAt: new Date() },
     });
 }
 

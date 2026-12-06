@@ -6,7 +6,10 @@
 import {
   imprintsDue,
   markImprintAsked,
+  markReleaseChecked,
   notePrhImprints,
+  releaseCheckedAt,
+  saveComingBooks,
   saveFoundBooks,
 } from "../../models/releaseSources.js";
 import {
@@ -261,4 +264,100 @@ test("PRH's manga publishers: noted as seen, each due weekly", async () => {
   await markImprintAsked(code);
   expect((await imprintsDue(weekAgo)).map((i) => i.code)).not.toContain(code);
   await prisma.prhImprint.deleteMany({ where: { code } });
+});
+
+test("the calendar only adds: a book saved before keeps its volumes and source", async () => {
+  await clean();
+  // the weekly fill knew what the edition book holds (its back cover)
+  await saveFoundBooks(series, [grimoire(1, [1, 2, 3])], BOTH_ANSWERED);
+  await saveComingBooks(series, [
+    { ...grimoire(1, []), source: "prh", trust: 1, published: "2026-06-02" },
+    single(2),
+  ]);
+  const rows = await prisma.trustedBook.findMany({
+    where: { seriesKey: series.seriesKey },
+    select: {
+      isbn13: true,
+      holds: true,
+      source: true,
+      trust: true,
+      published: true,
+    },
+    orderBy: { isbn13: "asc" },
+  });
+  expect(rows).toEqual([
+    {
+      isbn13: ISBN(2),
+      holds: [],
+      source: "prh",
+      trust: 1,
+      published: "2020-02-01",
+    },
+    // (PRH's day taken, nothing else)
+    {
+      isbn13: ISBN(10),
+      holds: [1, 2, 3],
+      source: "prh+ann",
+      trust: 2,
+      published: "2026-06-02",
+    },
+  ]);
+  await clean();
+});
+
+test("a collector's book is left alone by the calendar", async () => {
+  await clean();
+  await prisma.trustedBook.create({
+    data: {
+      series: NAME,
+      seriesKey: series.seriesKey,
+      isbn13: ISBN(1),
+      kind: "single",
+      volume: 1,
+      holds: [],
+      title: "theirs",
+      source: "collector",
+      trust: 3,
+      published: "2020-01-01",
+    },
+  });
+  expect(
+    await saveComingBooks(series, [single(1, { published: "2026-01-01" })]),
+  ).toBe(0);
+  expect(
+    (await prisma.trustedBook.findUnique({ where: { isbn13: ISBN(1) } }))
+      ?.published,
+  ).toBe("2020-01-01");
+  await clean();
+});
+
+test("text too long for its column is cut, never failing the save", async () => {
+  await clean();
+  await saveFoundBooks(
+    series,
+    [
+      single(1, {
+        publisher: "P".repeat(300),
+        title: "T".repeat(500),
+        coverUrl: "https://x/" + "c".repeat(400),
+      }),
+    ],
+    BOTH_ANSWERED,
+  );
+  const row = await prisma.trustedBook.findUnique({
+    where: { isbn13: ISBN(1) },
+  });
+  expect(row?.publisher).toHaveLength(120);
+  expect(row?.title).toHaveLength(300);
+  expect(row?.coverUrl).toBeNull();
+  await clean();
+});
+
+test("a failed look is marked to come round again in a day", async () => {
+  const key = series.seriesKey;
+  await prisma.releaseSource.deleteMany({ where: { seriesKey: key } });
+  const at = new Date(Date.now() - 6 * 86_400_000);
+  await markReleaseChecked(key, NAME, at);
+  expect((await releaseCheckedAt()).get(key)?.getTime()).toBe(at.getTime());
+  await prisma.releaseSource.deleteMany({ where: { seriesKey: key } });
 });

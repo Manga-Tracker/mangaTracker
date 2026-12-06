@@ -21,8 +21,10 @@ import priceQueries from "../models/priceQueries.js";
 import {
   type Answered,
   releaseCheckedAt,
+  markReleaseChecked,
   notePrhImprints,
   releaseSourceOf,
+  shelfSeriesKeys,
   saveFoundBooks,
   saveReleaseSource,
 } from "../models/releaseSources.js";
@@ -44,6 +46,7 @@ import {
 } from "./releaseRecords.js";
 import {
   claimPenguinCall,
+  notPenguins,
   penguinAskable,
   penguinPageOf,
   type PenguinPage,
@@ -73,6 +76,11 @@ const WEEK_MS = 7 * 24 * 60 * 60 * 1000;
 const MOST_PAGES = 40;
 // ISBNs an ANN entry must share with the series to be its
 const SHARED_TO_MATCH = 2;
+// a series ANN has no entry for is searched again after this long
+const ANN_SEARCH_AGAIN_MS = 30 * 24 * 60 * 60 * 1000;
+const DAY_MS = 24 * 60 * 60 * 1000;
+// a look that failed is due again in a day (checked "six days ago")
+const againInADay = (now: Date) => new Date(now.getTime() - WEEK_MS + DAY_MS);
 
 const today = () => new Date().toISOString().slice(0, 10);
 const claimPenguin = () => claimPenguinCall(today());
@@ -82,13 +90,17 @@ class OutOfCalls extends Error {}
 
 // ---------- the queue ----------
 
-// the manga series not looked at this week, the most popular first (one
-// with no saved list too: what's found waits for its list)
+// the manga series not looked at this week: the ones on readers' shelves
+// first, then the most popular (one with no saved list too: what's found
+// waits for its list)
 export async function releaseQueue(now = Date.now()): Promise<SeriesInfo[]> {
-  const [series, checked] = await Promise.all([
+  const [series, checked, shelf] = await Promise.all([
     knownSeries(),
     releaseCheckedAt(),
+    shelfSeriesKeys(),
   ]);
+  const onShelf = (one: SeriesInfo) =>
+    Number(shelf.has(trustedSeriesKey(one.name)));
   return series
     .filter((one) => !isNovelName(one.name))
     .filter((one) => {
@@ -96,7 +108,9 @@ export async function releaseQueue(now = Date.now()): Promise<SeriesInfo[]> {
       return !at || now - at.getTime() >= WEEK_MS;
     })
     .sort(
-      (a, b) => (a.popularityRank ?? Infinity) - (b.popularityRank ?? Infinity),
+      (a, b) =>
+        onShelf(b) - onShelf(a) ||
+        (a.popularityRank ?? Infinity) - (b.popularityRank ?? Infinity),
     );
 }
 
@@ -132,6 +146,13 @@ type Looked = {
   answered: Answered;
   // the manga publishers PRH's books came from (releaseCalendar.ts)
   imprints: { code: string; name: string }[];
+  // when ANN was last searched for it
+  annSearchedAt: Date | null;
+  // a source failed (down, refused): the series is looked at again in a
+  // day, not a week
+  failed: boolean;
+  // ANN failed: not asked again this run
+  annFailed: boolean;
 };
 
 // What the sources say of one series' books. `listed`: the ISBNs of its
@@ -146,10 +167,16 @@ export async function lookAtSeries(
     // its ANN entry, already asked for with the run's others (null: ANN
     // has none by its id); undefined: not asked yet
     annEntry?: AnnManga | null;
+    // ANN failed earlier in the run: not asked again till the next
+    annDown?: boolean;
+    annSearchedAt?: Date | null;
   },
+  now = new Date(),
 ): Promise<Looked> {
   const ours = new Set(listed);
   const answered: Answered = { prh: false, ann: false };
+  let failed = false;
+  let annFailed = false;
 
   // PRH: the series and its editions' series (the ones found before kept:
   // a long series' can fall out of a search's answers), each one's books.
@@ -178,16 +205,24 @@ export async function lookAtSeries(
       console.error("Releases: PRH stopped:", (e as Error).message);
       // (half an answer isn't matched or merged: its books stay as saved)
       titles.length = 0;
+      failed = true;
     }
   }
   for (const t of titles) ours.add(t.isbn13);
 
-  // ANN: its entry, by id once known (0, none found yet: searched again,
-  // as ANN may add it)
+  // ANN: its entry, by id once known. One not found (0) is searched again
+  // monthly, as ANN may add it; a series with no ISBN to match one by
+  // isn't searched at all
   let annId = known.annId;
+  let annSearchedAt = known.annSearchedAt ?? null;
   let entry: AnnManga | null = null;
+  const searchDue =
+    ours.size > 0 &&
+    (!annSearchedAt ||
+      now.getTime() - annSearchedAt.getTime() >= ANN_SEARCH_AGAIN_MS);
   try {
-    if (annId) {
+    if (known.annDown) failed = true;
+    else if (annId) {
       // (the run asked for its series' entries together: fillReleases)
       if (known.annEntry !== undefined) entry = known.annEntry;
       else {
@@ -198,8 +233,9 @@ export async function lookAtSeries(
       // books: it's searched for again next week
       if (entry) answered.ann = true;
       else annId = 0;
-    } else {
+    } else if (searchDue) {
       if (!(await claimAnn())) throw new OutOfCalls();
+      annSearchedAt = now;
       entry = pickAnnEntry(await annSearch(name), ours);
       // none by its main name: by its other names ("The Apothecary
       // Diaries" is ANN's "Apothecary Diaries")
@@ -217,6 +253,8 @@ export async function lookAtSeries(
   } catch (e) {
     if (e instanceof OutOfCalls) throw e;
     console.error("Releases: ANN stopped:", (e as Error).message);
+    failed = true;
+    annFailed = true;
   }
   const fromAnnBooks = (entry?.releases ?? []).flatMap(
     (release) => fromAnn(name, release) ?? [],
@@ -238,8 +276,16 @@ export async function lookAtSeries(
     book.kind === "edition" &&
     !book.holds.length &&
     !annHolds.get(book.isbn13)?.length;
+  // (each book once; never one of a publisher PRH doesn't sell)
+  const once = new Set<string>();
   const unread = [...penguinBooks, ...fromAnnBooks]
-    .filter((book) => !(book.isbn13 in pagesRead))
+    .filter(
+      (book) =>
+        !(book.isbn13 in pagesRead) &&
+        !notPenguins(book.isbn13) &&
+        !once.has(book.isbn13) &&
+        Boolean(once.add(book.isbn13)),
+    )
     .sort(
       (a, b) =>
         Number(needsVolumes(b)) - Number(needsVolumes(a)) ||
@@ -248,20 +294,43 @@ export async function lookAtSeries(
   const pages = new Map<string, PenguinPage>();
   let asked = 0;
   for (const book of unread) {
-    if (pages.has(book.isbn13) || !penguinAskable()) continue;
+    if (!penguinAskable()) break;
     if (asked >= MOST_PAGES || !(await claimPenguin())) break;
     asked++;
-    const page = await penguinPageOf(book.isbn13).catch(() => undefined);
-    // (one PRH couldn't answer is asked again next week)
-    if (page === undefined) continue;
+    const page = await penguinPageOf(book.isbn13).catch((e: Error) => e);
+    // PRH not answering: none of this series' other pages this time (each
+    // would wait out the same), and the series is looked at again in a day
+    if (page instanceof Error) {
+      console.error("Releases: PRH pages stopped:", page.message);
+      failed = true;
+      break;
+    }
     if (page) pages.set(book.isbn13, page);
+    // read for good: PRH has no page for it, or gave its cover, or it's out
+    // (a coming book with no cover yet is read again next week)
     const coming = !book.published || book.published > today();
-    if (page?.coverUrl || !coming)
+    if (!page || page.coverUrl || !coming)
       pagesRead[book.isbn13] = holdsFromBlurb(page?.words);
   }
+  // the same volumes read off the pages of two edition books with different
+  // numbers: the series' blurb, said of every book, not what one holds.
+  // Neither is taken (the hardcover and paperback of one book are one)
+  const numbersSaying = new Map<string, Set<number | null>>();
+  for (const book of [...penguinBooks, ...fromAnnBooks]) {
+    const said = pagesRead[book.isbn13]?.join();
+    if (book.kind !== "edition" || !said) continue;
+    numbersSaying.set(
+      said,
+      (numbersSaying.get(said) ?? new Set()).add(book.number),
+    );
+  }
+  const saidTwice = new Set(
+    [...numbersSaying].filter(([, n]) => n.size > 1).map(([said]) => said),
+  );
   const withPage = (book: FoundBook): FoundBook => {
     const page = pages.get(book.isbn13);
-    const said = pagesRead[book.isbn13] ?? holdsFromBlurb(page?.words);
+    const read = pagesRead[book.isbn13] ?? holdsFromBlurb(page?.words);
+    const said = saidTwice.has(read.join()) ? [] : read;
     return {
       ...book,
       ...(page
@@ -282,6 +351,9 @@ export async function lookAtSeries(
         ? [{ code: t.imprintCode, name: t.publisher }]
         : [],
     ),
+    annSearchedAt,
+    failed,
+    annFailed,
   };
 }
 
@@ -289,7 +361,7 @@ export async function lookAtSeries(
 export async function fillSeries(
   series: SeriesInfo,
   now = new Date(),
-  annEntries?: Map<number, AnnManga>,
+  annEntries?: Map<number, AnnManga> | "down",
 ) {
   const seriesKey = trustedSeriesKey(series.name);
   const [saved, known] = await Promise.all([
@@ -298,12 +370,21 @@ export async function fillSeries(
   ]);
   const listed = (saved?.volumes ?? []).map((v) => v.isbn13.trim());
   const annId = known?.annId ?? null;
-  const looked = await lookAtSeries(series.name, listed, {
-    annId,
-    blurbHolds: known?.blurbHolds ?? {},
-    prhCodes: known?.prhCodes ?? [],
-    ...(annId && annEntries ? { annEntry: annEntries.get(annId) ?? null } : {}),
-  });
+  const looked = await lookAtSeries(
+    series.name,
+    listed,
+    {
+      annId,
+      annSearchedAt: known?.annSearchedAt ?? null,
+      blurbHolds: known?.blurbHolds ?? {},
+      prhCodes: known?.prhCodes ?? [],
+      annDown: annEntries === "down",
+      ...(annId && annEntries instanceof Map
+        ? { annEntry: annEntries.get(annId) ?? null }
+        : {}),
+    },
+    now,
+  );
   const count = await saveFoundBooks(
     { name: series.name, seriesKey },
     looked.books,
@@ -316,11 +397,13 @@ export async function fillSeries(
       name: series.name,
       prhCodes: looked.prhCodes,
       annId: looked.annId,
+      annSearchedAt: looked.annSearchedAt,
       blurbHolds: looked.blurbHolds,
     },
-    now,
+    // (a source that failed: looked at again in a day)
+    looked.failed ? againInADay(now) : now,
   );
-  return count;
+  return { count, annFailed: looked.annFailed };
 }
 
 // one run: the next few series due
@@ -336,18 +419,28 @@ export async function fillReleases(howMany = SERIES_PER_RUN) {
       queue.map((one) => releaseSourceOf(trustedSeriesKey(one.name))),
     )
   ).flatMap((row) => (row?.annId ? [row.annId] : []));
-  let annEntries: Map<number, AnnManga> | undefined;
+  // (ANN failing that one: down for the rest of the run, not asked again
+  // by each series)
+  let annEntries: Map<number, AnnManga> | "down" | undefined;
   if (ids.length && (await claimAnn()))
     annEntries = await annMangas(ids).catch((e: Error) => {
       console.error("Releases: ANN stopped:", e.message);
-      return undefined;
+      return "down" as const;
     });
   for (const series of queue) {
+    const now = new Date();
     try {
-      await fillSeries(series, new Date(), annEntries);
+      const done = await fillSeries(series, now, annEntries);
+      if (done.annFailed) annEntries = "down";
     } catch (e) {
       if (e instanceof OutOfCalls) return;
       console.error(`Releases: ${series.name}:`, (e as Error).message);
+      // looked at again in a day, not first in every run's queue
+      await markReleaseChecked(
+        trustedSeriesKey(series.name),
+        series.name,
+        againInADay(now),
+      ).catch(() => {});
     }
   }
 }

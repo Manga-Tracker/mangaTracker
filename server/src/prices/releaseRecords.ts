@@ -305,7 +305,7 @@ export function mergeFound(
 // no hardcover (a hardcover beside a paperback is a special printing); when
 // that can't be told (two paperbacks, or no format said), neither is kept,
 // and the list's own stands
-function withoutTwins(books: FoundBook[]) {
+export function withoutTwins(books: FoundBook[]) {
   const byNumber = new Map<number, FoundBook[]>();
   for (const book of books)
     if (book.kind === "single" && book.number != null)

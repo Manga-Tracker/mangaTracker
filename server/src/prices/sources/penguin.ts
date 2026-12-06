@@ -18,6 +18,7 @@
 // The key goes in the address, so an address is never logged or thrown.
 import config from "../../config/config.js";
 import { claimApiCall } from "../../models/apiAllowance.js";
+import { isPrhCover } from "../coverHosts.js";
 
 const BASE =
   "https://api.penguinrandomhouse.com/resources/v2/title/domains/PRH.US";
@@ -117,20 +118,37 @@ export function penguinTitle(t: TitleRecord): PenguinTitle | null {
     manga: t.graphicCategory === "Manga",
   };
 }
+// every record PRH says there is came back (an answer cut short isn't
+// taken as all of them)
+const wholeAnswer = (answer: TitlesAnswer) =>
+  answer.recordCount == null ||
+  (answer.data?.titles?.length ?? 0) >= answer.recordCount;
 const titlesOf = (answer: TitlesAnswer | null) =>
   (answer?.data?.titles ?? []).flatMap((t) => penguinTitle(t) ?? []);
 
 // Many books at once (up to BATCH ISBNs a call). A book PRH doesn't have
-// is simply not in the answer
+// is simply not in the answer; `complete`: the answer holds every record
+// PRH found, so one missing from it is one PRH doesn't have
 export const BATCH = 20;
-export async function penguinBooksOf(isbns: string[]): Promise<PenguinTitle[]> {
-  if (!isbns.length) return [];
-  const query = isbns
-    .slice(0, BATCH)
-    .map((isbn) => `isbn=${isbn}`)
-    .join("&");
-  return titlesOf(await penguinGet<TitlesAnswer>(`/titles?${query}`));
+export async function penguinBooksOf(
+  isbns: string[],
+): Promise<{ titles: PenguinTitle[]; complete: boolean }> {
+  if (!isbns.length) return { titles: [], complete: true };
+  const asked = isbns.slice(0, BATCH);
+  const query = asked.map((isbn) => `isbn=${isbn}`).join("&");
+  const answer = await penguinGet<TitlesAnswer>(
+    `/titles?${query}&rows=${asked.length}`,
+  );
+  if (!answer) return { titles: [], complete: true };
+  return { titles: titlesOf(answer), complete: wholeAnswer(answer) };
 }
+
+// ISBN blocks of manga publishers PRH doesn't distribute: VIZ Media
+// (978-1-4215, 978-1-9747, 978-1-56931, through Simon & Schuster) and Yen
+// Press (978-1-9753, 978-0-316, through Hachette). Never asked of PRH
+const NOT_PENGUINS = ["9781421", "9781974", "97815693", "9781975", "9780316"];
+export const notPenguins = (isbn13: string) =>
+  NOT_PENGUINS.some((block) => isbn13.startsWith(block));
 
 // ---------- a series' books ----------
 
@@ -166,7 +184,7 @@ export async function penguinTitlesOf(
     `/series/${encodeURIComponent(code)}/titles?rows=0&ignoreFormatFamily=Ebook`,
   );
   if (!answer) return { titles: [], complete: false, gone: true };
-  return { titles: titlesOf(answer), complete: true };
+  return { titles: titlesOf(answer), complete: wholeAnswer(answer) };
 }
 
 // ---------- a book's page ----------
@@ -174,6 +192,7 @@ export async function penguinTitlesOf(
 type PageAnswer = {
   data?: {
     frontlistiestTitle?: {
+      isbn?: string | number;
       aboutTheBook?: string | null;
       positioning?: string | null;
       keynote?: string | null;
@@ -186,7 +205,7 @@ type PageAnswer = {
 export type PenguinPage = {
   // the publisher's description of this book, plain
   description: string | null;
-  // every word PRH gives about it, for what it says it collects
+  // its own words (keynote, about), for what it says it collects
   // (releaseRecords.ts holdsFromBlurb)
   words: string;
   // its cover's address, when PRH has the picture
@@ -202,20 +221,23 @@ export async function penguinPageOf(
     `/titles/${isbn13}/views/product-display`,
   );
   const book = answer?.data?.frontlistiestTitle;
-  if (!book) return null;
+  // (PRH may answer with another printing of the same work: its cover and
+  // words aren't this book's)
+  if (!book || String(book.isbn ?? "").trim() !== isbn13) return null;
   // (the keynote is this book's own: "CROSSING PATHS. The true
   // mastermind..."; the about and positioning are often the series')
   const description =
     plainText(book.keynote || book.aboutTheBook || book.positioning || "") ||
     null;
-  const words = [book.keynote, book.aboutTheBook, book.positioning]
+  // (the book's own words only: the positioning is the series')
+  const words = [book.keynote, book.aboutTheBook]
     .map((text) => plainText(text ?? ""))
     .join(" ");
   const icon = book._links?.find((link) => link.rel === "icon")?.href;
   return {
     description,
     words,
-    coverUrl: book.hasCoverImage && icon?.startsWith("https://") ? icon : null,
+    coverUrl: book.hasCoverImage && isPrhCover(icon) ? icon! : null,
   };
 }
 

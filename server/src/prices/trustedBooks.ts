@@ -55,9 +55,15 @@ export type TrustedRow = {
 // never takes the place of the listed one: that takes both agreeing (trust
 // 2). Other trusted books swap as they always have (the ebook fixes
 // scripts/findWrongIsbns.ts saves at trust 1)
+// Swaps from the fill's books are off until RELEASE_SWAPS=on (Railway): a
+// swap moves readers' books and can't be undone, so the first ones are
+// looked over first (scripts/foundSwaps.ts lists what they'd be). Off, its
+// books still fill missing volumes, days, covers and details
 export const SWAP_TRUST = 2;
+export const foundSwapsOn = () => process.env.RELEASE_SWAPS === "on";
 const foundAlone = (row: TrustedRow) =>
-  FOUND_SOURCES.includes(row.source) && row.trust < SWAP_TRUST;
+  FOUND_SOURCES.includes(row.source) &&
+  (row.trust < SWAP_TRUST || !foundSwapsOn());
 
 export type Swap = { from: string; to: string; volume: number; source: string };
 

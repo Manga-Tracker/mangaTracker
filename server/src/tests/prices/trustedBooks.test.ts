@@ -374,13 +374,31 @@ describe("a book one source found automatically", () => {
     );
     expect(isbns(alone.volumes)).toEqual(["9798888770795", "9798894783482"]);
     expect(alone.swaps).toEqual([]);
-    const agreed = applyTrusted(
-      "Tropical Fish",
-      list,
-      [row(13, "9798888773307", { source: "prh+ann", trust: 2 })],
-      new Set(),
-    );
-    expect(isbns(agreed.volumes)).toEqual(["9798888770795", "9798888773307"]);
+    const agree = () =>
+      applyTrusted(
+        "Tropical Fish",
+        list,
+        [row(13, "9798888773307", { source: "prh+ann", trust: 2 })],
+        new Set(),
+      );
+    const before = process.env.RELEASE_SWAPS;
+    try {
+      // (only once switched on: RELEASE_SWAPS)
+      process.env.RELEASE_SWAPS = "on";
+      expect(isbns(agree().volumes)).toEqual([
+        "9798888770795",
+        "9798888773307",
+      ]);
+      delete process.env.RELEASE_SWAPS;
+      expect(agree().swaps).toEqual([]);
+      expect(isbns(agree().volumes)).toEqual([
+        "9798888770795",
+        "9798894783482",
+      ]);
+    } finally {
+      if (before === undefined) delete process.env.RELEASE_SWAPS;
+      else process.env.RELEASE_SWAPS = before;
+    }
   });
 });
 

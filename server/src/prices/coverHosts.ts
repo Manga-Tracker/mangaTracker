@@ -22,6 +22,10 @@ export const MANGAUPDATES_COVER =
 // Hardcover's, the host its API answers with (an edition's cover, by ISBN)
 export const HARDCOVER_COVER =
   /^https:\/\/assets\.hardcover\.app\/[\w./-]+\.(?:jpe?g|png|webp)$/i;
+// the publisher's own, through Penguin Random House (an edition's cover, by
+// ISBN: sources/penguin.ts penguinPageOf)
+export const PRH_COVER =
+  /^https:\/\/images\.penguinrandomhouse\.com\/cover\/97[89]\d{10}$/;
 // Google Books' (an edition's cover)
 export const GOOGLE_COVER = /^https:\/\/books\.google(?:usercontent)?\.com\//;
 // what a list import may set as a series' cover: the catalogs' own image
@@ -31,6 +35,8 @@ export const IMPORTABLE_COVER =
 
 export const isHardcoverCover = (url: string | null | undefined) =>
   Boolean(url && HARDCOVER_COVER.test(url));
+export const isPrhCover = (url: string | null | undefined) =>
+  Boolean(url && PRH_COVER.test(url));
 export const isGoogleCover = (url: string | null | undefined) =>
   Boolean(url && GOOGLE_COVER.test(url));
 // Kitsu's come at two kinds of address: the older

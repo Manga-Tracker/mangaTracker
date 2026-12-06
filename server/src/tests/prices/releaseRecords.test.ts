@@ -458,6 +458,32 @@ test("the calendar: coming books by the series we know, the rest noted", () => {
   expect(unknown.map((t) => t.title)).toEqual(["Kiss or Die Trying! 1"]);
 });
 
+test("the calendar keeps only the days asked for, and one book a volume", () => {
+  const titles = [
+    record(),
+    // the same volume as a hardcover: the paperback is the list's
+    record({
+      isbn: 9798888779799,
+      format: { code: "HC", description: "Hardcover" },
+    }),
+    // past the days asked for
+    record({
+      isbn: 9798888779805,
+      title: "Witch Hat Atelier 16",
+      seriesNumber: 16,
+      onsale: "2027-09-01",
+    }),
+  ].map((r) => penguinTitle(r)!);
+  const { known } = sortComing(
+    titles,
+    [{ name: "Witch Hat Atelier", altNames: [] }],
+    { from: "2026-12-01", to: "2027-03-31" },
+  );
+  expect(known.get("Witch Hat Atelier")!.map((b) => b.isbn13)).toEqual([
+    "9798888779781",
+  ]);
+});
+
 test("PRH's (Manga) tag: Square Enix's and Seven Seas' titles read as the manga's", () => {
   const apothecary = fromPenguin(
     "The Apothecary Diaries",
