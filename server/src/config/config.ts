@@ -271,4 +271,25 @@ if (Boolean(config.SMTP_USER) !== Boolean(config.SMTP_PASS)) {
   );
 }
 export const isProd = config.ENV === "PROD";
+
+// The session secret, split: SECRET may be "new,old" while a new one settles
+// in. The first signs new cookies; every one is still read, so changing it
+// signs nobody out. On the live site the signing one must be long, or a
+// reader could guess it from their own cookie
+const SHORTEST_LIVE_SECRET = 32;
+export function secretsFrom(value: string, live: boolean): string[] {
+  const secrets = value
+    .split(",")
+    .map((secret) => secret.trim())
+    .filter(Boolean);
+  if (secrets.length === 0) throw new Error("SECRET is empty");
+  if (live && secrets[0]!.length < SHORTEST_LIVE_SECRET) {
+    throw new Error(
+      `SECRET must start with one of at least ${SHORTEST_LIVE_SECRET} characters (openssl rand -hex 32)`,
+    );
+  }
+  return secrets;
+}
+export const sessionSecrets = secretsFrom(config.SECRET, isProd);
+
 export default config;

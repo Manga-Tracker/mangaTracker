@@ -16,7 +16,7 @@
 import { AsyncLocalStorage } from "node:async_hooks";
 import { createHash } from "node:crypto";
 import type { Request } from "express";
-import config from "../config/config.js";
+import { sessionSecrets } from "../config/config.js";
 import { anyCallsLeft, claimApiCall } from "../models/apiAllowance.js";
 import { clientIp } from "../util/clientIp.js";
 
@@ -38,7 +38,7 @@ export function spenderOf(req: Request): Spender {
   if (req.session.userId) return { userId: req.session.userId };
   const userAgent = req.get("user-agent") ?? "";
   return {
-    visitor: visitorId(clientIp(req), userAgent, config.SECRET),
+    visitor: visitorId(clientIp(req), userAgent, sessionSecrets[0]!),
     userAgent: userAgent.slice(0, 300) || null,
   };
 }

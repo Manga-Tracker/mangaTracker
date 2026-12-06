@@ -11,7 +11,7 @@ import cors from "cors";
 import helmet from "helmet";
 import session from "express-session";
 import connectPgSimple from "connect-pg-simple";
-import config, { isProd } from "./config/config.js";
+import config, { isProd, sessionSecrets } from "./config/config.js";
 import { pool } from "./config/prisma.js";
 import { authRouter, prefsRouter } from "./routes/authRouter.js";
 import {
@@ -63,7 +63,7 @@ const PgStore = connectPgSimple(session);
 app.use(
   session({
     store: new PgStore({ pool, tableName: "session" }),
-    secret: config.SECRET,
+    secret: sessionSecrets,
     resave: false,
     saveUninitialized: false,
     cookie: {
