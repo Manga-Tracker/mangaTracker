@@ -407,6 +407,14 @@ test("what's left, one by one: the volumes catchUp counts, with their days", () 
   expect(leftBooks(third, [priced(22)])).toEqual([]);
   // no day known for any of them: nothing listed either
   expect(leftBooks(third, [priced(21), priced(22)])).toEqual([]);
+  // fewer than half dated (Berserk: 1 of 15): nothing listed
+  expect(
+    leftBooks(third, [
+      { ...priced(21), published: "2023-11-21" },
+      priced(22),
+      priced(23),
+    ]),
+  ).toEqual([]);
 });
 
 test("more shows: most genres in common first, then the nearest in popularity", () => {
