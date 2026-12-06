@@ -1,0 +1,118 @@
+// volume_days: a book's release day as one more source has it, one row a
+// source (prices/volumeDays.ts says which and why). Part of the price
+// queries, beside volume_details.
+import { prisma } from "../config/prisma.js";
+import { VOLUMES_KEY_VERSION } from "../prices/volumesKey.js";
+
+export type DaySource = "prh" | "openlibrary";
+
+// each source's day for many books at once, by ISBN; only days, never the
+// "had none" rows
+export async function savedSourceDays(isbns: string[]) {
+  const days: Record<DaySource, Map<string, string>> = {
+    prh: new Map(),
+    openlibrary: new Map(),
+  };
+  if (!isbns.length) return days;
+  const rows = await prisma.volumeDay.findMany({
+    where: { isbn13: { in: isbns }, published: { not: null } },
+    select: { isbn13: true, source: true, published: true },
+  });
+  for (const row of rows)
+    if (row.published && (row.source === "prh" || row.source === "openlibrary"))
+      days[row.source].set(row.isbn13.trim(), row.published);
+  return days;
+}
+
+// what a source said of a book; null: it had none, and is asked again
+// after a while (dayFill's queues)
+export const saveVolumeDay = (
+  isbn13: string,
+  source: DaySource,
+  published: string | null,
+) =>
+  prisma.volumeDay.upsert({
+    where: { isbn13_source: { isbn13, source } },
+    create: { isbn13, source, published },
+    update: { published, askedAt: new Date() },
+  });
+
+// Books on the saved series lists that PRH hasn't been asked about (or had
+// nothing for, before `askAgainBefore`), and no collector's list dates: the
+// pages people opened first. Asked whatever Google says, as PRH's day comes
+// first (prices/volumeDetails.ts dayOf)
+export async function booksForPenguin(limit: number, askAgainBefore: Date) {
+  const rows = await prisma.$queryRaw<{ isbn13: string }[]>`
+    WITH listed AS (
+      SELECT DISTINCT trim(v->>'isbn13') AS isbn13
+      FROM series_volumes sv, jsonb_array_elements(sv.volumes) v
+      WHERE sv.key LIKE ${`${VOLUMES_KEY_VERSION}%:final`}
+    )
+    SELECT l.isbn13
+    FROM listed l
+    LEFT JOIN books b ON b.isbn13 = l.isbn13
+    WHERE l.isbn13 ~ '^97[89][0-9]{10}$'
+      AND NOT EXISTS (
+        SELECT 1 FROM trusted_books t
+        WHERE t.isbn13 = l.isbn13 AND t.published IS NOT NULL
+      )
+      AND NOT EXISTS (
+        SELECT 1 FROM volume_days d
+        WHERE d.isbn13 = l.isbn13 AND d.source = 'prh'
+          AND (d.published IS NOT NULL OR d.asked_at > ${askAgainBefore})
+      )
+    ORDER BY b.opened_at DESC NULLS LAST, l.isbn13
+    LIMIT ${limit}
+  `;
+  return rows.map((r) => r.isbn13);
+}
+
+// Books on the saved series lists with no day from any better source: no
+// collector's list, no PRH, no Google. Only once PRH has been asked about
+// them (`penguinOn`: when it can be asked at all), so its exact day isn't
+// beaten to it by a month
+export async function booksForOpenLibrary(
+  limit: number,
+  askAgainBefore: Date,
+  penguinOn: boolean,
+) {
+  const rows = await prisma.$queryRaw<{ isbn13: string }[]>`
+    WITH listed AS (
+      SELECT DISTINCT trim(v->>'isbn13') AS isbn13
+      FROM series_volumes sv, jsonb_array_elements(sv.volumes) v
+      WHERE sv.key LIKE ${`${VOLUMES_KEY_VERSION}%:final`}
+    )
+    SELECT l.isbn13
+    FROM listed l
+    LEFT JOIN books b ON b.isbn13 = l.isbn13
+    WHERE l.isbn13 ~ '^97[89][0-9]{10}$'
+      AND NOT EXISTS (
+        SELECT 1 FROM trusted_books t
+        WHERE t.isbn13 = l.isbn13 AND t.published IS NOT NULL
+      )
+      AND NOT EXISTS (
+        SELECT 1 FROM volume_details g
+        WHERE g.isbn13 = l.isbn13 AND g.published IS NOT NULL
+      )
+      AND NOT EXISTS (
+        SELECT 1 FROM volume_days p
+        WHERE p.isbn13 = l.isbn13 AND p.source = 'prh'
+          AND p.published IS NOT NULL
+      )
+      AND (
+        ${!penguinOn}
+        OR EXISTS (
+          SELECT 1 FROM volume_days p
+          WHERE p.isbn13 = l.isbn13 AND p.source = 'prh'
+        )
+      )
+      AND NOT EXISTS (
+        SELECT 1 FROM volume_days d
+        WHERE d.isbn13 = l.isbn13 AND d.source = 'openlibrary'
+          AND (d.published IS NOT NULL OR d.asked_at > ${askAgainBefore})
+      )
+    ORDER BY b.opened_at DESC NULLS LAST, l.isbn13
+    LIMIT ${limit}
+  `;
+  return rows.map((r) => r.isbn13);
+}

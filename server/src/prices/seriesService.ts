@@ -56,6 +56,7 @@ import {
   seriesVolumesCache,
 } from "./seriesCache.js";
 import { deliveredCents, isEbayStore } from "./shipping.js";
+import { knownDaysOf, withDaysFilled } from "./volumeDetails.js";
 
 export { FINAL, finalKey } from "./seriesCache.js";
 
@@ -1080,6 +1081,7 @@ export async function getSeriesWithVolumes(
     animeAnswer,
     reviews,
     sightings,
+    days,
   ] = await Promise.all([
     priceQueries.getKnownPrices(isbns, country),
     // each volume's cheapest used copy in stock now, for what collecting it
@@ -1105,7 +1107,11 @@ export async function getSeriesWithVolumes(
     priceQueries
       .getNewSightings(isbns, country)
       .catch(() => new Map<string, NewSightings>()),
+    // the days the volumes' own pages know, for those the list has none
+    // (volumeDetails.ts withDaysFilled)
+    knownDaysOf(isbns).catch(() => new Map<string, string>()),
   ]);
+  const dated = withDaysFilled(volumes, days);
   const ratingOf = new Map(
     (reviews?.volumes ?? []).map((rated) => [rated.isbn13, rated.average]),
   );
@@ -1140,7 +1146,7 @@ export async function getSeriesWithVolumes(
       trusted.endsAt != null && volumes.at(-1)?.volume === trusted.endsAt
         ? trusted.endsAt
         : null,
-    volumes: volumes.map((v) => ({
+    volumes: dated.map((v) => ({
       isbn13: v.isbn13,
       title: v.title,
       volume: v.volume,

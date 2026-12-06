@@ -4,6 +4,7 @@
 // (prices/volumeDetails.ts). Part of the price queries.
 import { prisma } from "../config/prisma.js";
 import { VOLUMES_KEY_VERSION } from "../prices/volumesKey.js";
+import { savedSourceDays } from "./volumeDays.js";
 
 export type VolumeDetails = {
   isbn13: string;
@@ -84,6 +85,29 @@ export async function saveVolumeDetails(
       },
     });
   }
+}
+
+// Many books' release days at once, as every saved source has them: a
+// trusted source's (a collector's list: prices/trustedBooks.ts), PRH's and
+// Open Library's (volume_days) and Google's (volume_details). Which one wins
+// is prices/volumeDetails.ts dayOf
+export async function savedDaysOf(isbns: string[]) {
+  const ids = [...new Set(isbns.map((isbn) => isbn.trim()))];
+  const trusted = new Map<string, string>();
+  const google = new Map<string, string>();
+  if (!ids.length) return { trusted, google, ...(await savedSourceDays([])) };
+  const where = { isbn13: { in: ids }, published: { not: null } };
+  const select = { isbn13: true, published: true };
+  const [fromTrusted, fromGoogle, fromSources] = await Promise.all([
+    prisma.trustedBook.findMany({ where, select }),
+    prisma.volumeDetail.findMany({ where, select }),
+    savedSourceDays(ids),
+  ]);
+  for (const row of fromTrusted)
+    if (row.published) trusted.set(row.isbn13.trim(), row.published);
+  for (const row of fromGoogle)
+    if (row.published) google.set(row.isbn13.trim(), row.published);
+  return { trusted, google, ...fromSources };
 }
 
 export const volumeDetailsOf = (isbn13: string) =>

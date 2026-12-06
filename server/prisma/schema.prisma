@@ -835,6 +835,22 @@ model VolumeDetail {
   @@map("volume_details")
 }
 
+// A book's English release day as one more source has it (prices/
+// volumeDays.ts): Penguin Random House ("prh": the distributor's own day,
+// for Kodansha, Dark Horse and the rest it sells) or Open Library
+// ("openlibrary": the month only). One row a source, saved empty when it
+// had none, so each source is asked once (again after a while: dayFill.ts)
+model VolumeDay {
+  isbn13    String   @db.Char(13)
+  source    String   @db.VarChar(20)
+  // "2019-11-12", or "2019-11" when only the month is kept; null: none
+  published String?  @db.VarChar(10)
+  askedAt   DateTime @default(now()) @map("asked_at") @db.Timestamptz(6)
+
+  @@id([isbn13, source])
+  @@map("volume_days")
+}
+
 // An iPhone's App Attest key, once Apple has vouched for it (app/appPass.ts):
 // its public key, and how many times it has signed, which only goes up, so
 // an old signature can't be played again

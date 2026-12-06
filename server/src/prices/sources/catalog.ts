@@ -477,6 +477,8 @@ type Edition = {
   publishers?: string[];
   languages?: { key?: string }[];
   number_of_pages?: number;
+  // as the record writes it: "Jul 23, 2024", "2024-07-23", "2025"
+  publish_date?: string;
 };
 
 // several searches can ask about the same work; failures aren't kept
@@ -1027,6 +1029,14 @@ export async function ownTitleOf(isbn13: string): Promise<string | null> {
   return said && !JAPANESE.test(said) ? withBookDigits(said) : null;
 }
 export const isJapaneseTitle = (title: string) => JAPANESE.test(title);
+
+// The release date Open Library's own record for an ISBN gives, as written
+// ("Jul 23, 2024"); null when it has no record or no date. Throws when it
+// can't be asked (prices/volumeDays.ts keeps only the month)
+export async function openLibraryDateOf(isbn13: string) {
+  const record = await ownRecord(isbn13);
+  return record?.publish_date?.trim() || null;
+}
 
 // Open Library's own record for an ISBN; null when it has none. Unreachable
 // or failing: thrown, never read as "no such book"

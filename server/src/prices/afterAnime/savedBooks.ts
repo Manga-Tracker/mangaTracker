@@ -10,6 +10,7 @@ import { notOutYet } from "../preorder.js";
 import { isWellKnown, shopName } from "../volumeNames.js";
 import { volumesKey } from "../volumesKey.js";
 import { finalKey } from "../seriesCache.js";
+import { withKnownDays } from "../volumeDetails.js";
 
 // one volume that's out. Its price is null when none is saved
 export type SavedBook = {
@@ -39,7 +40,10 @@ export async function savedBooksOf(
   // series page shows)
   const out = new Map<number, string>();
   const publishedOf = new Map<number, string | null>();
-  for (const book of saved?.volumes ?? []) {
+  // with the days the volumes' own pages know (a collector's list, Google's
+  // details), where the list has none
+  const books = await withKnownDays(saved?.volumes ?? []);
+  for (const book of books) {
     const isWhole = book.volume !== null && Number.isInteger(book.volume);
     if (!isWhole || out.has(book.volume!) || notOutYet(book.published))
       continue;

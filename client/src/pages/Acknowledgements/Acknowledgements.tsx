@@ -47,7 +47,7 @@ const DATA = [
   {
     name: "Open Library",
     url: "https://openlibrary.org",
-    body: "Volume details and cover images.",
+    body: "Volume details, release months, and cover images.",
   },
   {
     name: "Hardcover",
@@ -58,6 +58,11 @@ const DATA = [
     name: "Google Books",
     url: "https://books.google.com",
     body: "New and upcoming volumes, their release dates, covers neither Open Library nor Hardcover has, and ebook prices.",
+  },
+  {
+    name: "Penguin Random House",
+    url: "https://developer.penguinrandomhouse.com",
+    body: "Release dates of the books it publishes and distributes.",
   },
 ];
 

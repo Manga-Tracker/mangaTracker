@@ -162,6 +162,10 @@ const schema = z.object({
 
   // Open Library allows 3 requests a second instead of 1 with a contact email
   EMAIL_FOR_OPEN_LIB: optional,
+  // Penguin Random House's title API (developer.penguinrandomhouse.com,
+  // Resources API v2): release days of the books it sells (Kodansha, Dark
+  // Horse...). Without it they're not asked (prices/sources/penguin.ts)
+  PENGUIN_KEY: optional,
 
   // the one account that may review readers' corrections (after the anime)
   ADMIN_USERNAME: optional,

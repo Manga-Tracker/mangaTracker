@@ -15,6 +15,7 @@ import { startScoreFiller } from "./collector/scoreFiller.js";
 import { loadSwaps } from "./prices/trustedBooks.js";
 import { startReaderBooks } from "./prices/readerBooks.js";
 import { startDetailsFill } from "./prices/volumeDetails.js";
+import { startDayFill } from "./prices/volumeDays.js";
 import { startGoogleBooksReport } from "./prices/callLog.js";
 import { startPageWarmer } from "./prices/pagesService.js";
 
@@ -30,6 +31,7 @@ app.listen(config.PORT, () => {
   // descriptions, pages and release dates for volume pages, a few Google
   // lookups a day (same switch as the fills)
   startDetailsFill();
+  startDayFill();
   // yesterday's Google Books calls by job, in the log: where its quota went
   startGoogleBooksReport();
   // the deals page and the price home's rows, ready before anyone asks
