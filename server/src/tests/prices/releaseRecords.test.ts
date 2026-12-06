@@ -11,7 +11,11 @@ import {
 } from "../../prices/releaseRecords.js";
 import { readAnnXml } from "../../prices/sources/ann.js";
 import { pickAnnEntry } from "../../prices/releaseFill.js";
-import { penguinTitle, plainText } from "../../prices/sources/penguin.js";
+import {
+  penguinTitle,
+  plainText,
+  type PenguinTitle,
+} from "../../prices/sources/penguin.js";
 import { holdsFromTitle } from "../../prices/releaseRecords.js";
 import { seriesNameOf, sortComing } from "../../prices/releaseCalendar.js";
 
@@ -22,13 +26,17 @@ const prh = (
   number: number,
   onsale: string,
   format = "TR",
-) => ({
+): PenguinTitle => ({
   isbn13,
   title,
   number,
   onsale,
   format,
   publisher: "Kodansha Comics",
+  imprintCode: "KM",
+  pages: null,
+  usCents: null,
+  manga: true,
 });
 const ann = (isbn13: string, title: string, date: string) => ({
   isbn13,
