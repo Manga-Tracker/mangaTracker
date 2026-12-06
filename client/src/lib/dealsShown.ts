@@ -1,7 +1,6 @@
 // Deals on volumes a reader owns already: left out, since they have the book.
 // The home row fills their places from the next deals down; the Deals page
-// shows them again when asked ("Include ones I own"). (Pure: the app's src/core
-// copies it)
+// leaves them out too. (Pure: the app's src/core copies it)
 import type { DealCard } from "./types";
 
 // how many covers the home page's deals row shows
