@@ -56,7 +56,7 @@ import {
   seriesVolumesCache,
 } from "./seriesCache.js";
 import { deliveredCents, isEbayStore } from "./shipping.js";
-import { knownDaysOf, withDaysFilled } from "./volumeDetails.js";
+import { knownDaysOf, withDaysFilled, type KnownDay } from "./volumeDetails.js";
 
 export { FINAL, finalKey } from "./seriesCache.js";
 
@@ -1107,9 +1107,9 @@ export async function getSeriesWithVolumes(
     priceQueries
       .getNewSightings(isbns, country)
       .catch(() => new Map<string, NewSightings>()),
-    // the days the volumes' own pages know, for those the list has none
-    // (volumeDetails.ts withDaysFilled)
-    knownDaysOf(isbns).catch(() => new Map<string, string>()),
+    // every source's saved day, for the list (volumeDetails.ts
+    // withDaysFilled: a day it lacks, or a more exact one)
+    knownDaysOf(isbns).catch(() => new Map<string, KnownDay>()),
   ]);
   const dated = withDaysFilled(volumes, days);
   const ratingOf = new Map(

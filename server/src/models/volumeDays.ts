@@ -2,6 +2,7 @@
 // source (prices/volumeDays.ts says which and why). Part of the price
 // queries, beside volume_details.
 import { prisma } from "../config/prisma.js";
+import { Prisma } from "../../generated/prisma/client.js";
 import { VOLUMES_KEY_VERSION } from "../prices/volumesKey.js";
 
 export type DaySource = "prh" | "openlibrary";
@@ -37,6 +38,14 @@ export const saveVolumeDay = (
     update: { published, askedAt: new Date() },
   });
 
+// the saved lists whose books get days: each series' own list, and its
+// omnibus and deluxe lines (a book of one, its ISBN where it has one)
+const singlesKeys = `${VOLUMES_KEY_VERSION}%:final`;
+const editionsKeys = `${VOLUMES_KEY_VERSION}%:editions`;
+// a JSON value as an array to read, or none (a line saved without books)
+const anArray = (json: Prisma.Sql) =>
+  Prisma.sql`CASE WHEN jsonb_typeof(${json}) = 'array' THEN ${json} ELSE '[]'::jsonb END`;
+
 // Books on the saved series lists that PRH hasn't been asked about (or had
 // nothing for, before `askAgainBefore`), and no collector's list dates: the
 // pages people opened first. Asked whatever Google says, as PRH's day comes
@@ -44,9 +53,15 @@ export const saveVolumeDay = (
 export async function booksForPenguin(limit: number, askAgainBefore: Date) {
   const rows = await prisma.$queryRaw<{ isbn13: string }[]>`
     WITH listed AS (
-      SELECT DISTINCT trim(v->>'isbn13') AS isbn13
+      SELECT trim(v->>'isbn13') AS isbn13
       FROM series_volumes sv, jsonb_array_elements(sv.volumes) v
-      WHERE sv.key LIKE ${`${VOLUMES_KEY_VERSION}%:final`}
+      WHERE sv.key LIKE ${singlesKeys}
+      UNION
+      SELECT trim(b->>'isbn13')
+      FROM series_volumes sv,
+        jsonb_array_elements(${anArray(Prisma.sql`sv.volumes`)}) line,
+        jsonb_array_elements(${anArray(Prisma.sql`line->'books'`)}) b
+      WHERE sv.key LIKE ${editionsKeys}
     )
     SELECT l.isbn13
     FROM listed l
@@ -78,9 +93,15 @@ export async function booksForOpenLibrary(
 ) {
   const rows = await prisma.$queryRaw<{ isbn13: string }[]>`
     WITH listed AS (
-      SELECT DISTINCT trim(v->>'isbn13') AS isbn13
+      SELECT trim(v->>'isbn13') AS isbn13
       FROM series_volumes sv, jsonb_array_elements(sv.volumes) v
-      WHERE sv.key LIKE ${`${VOLUMES_KEY_VERSION}%:final`}
+      WHERE sv.key LIKE ${singlesKeys}
+      UNION
+      SELECT trim(b->>'isbn13')
+      FROM series_volumes sv,
+        jsonb_array_elements(${anArray(Prisma.sql`sv.volumes`)}) line,
+        jsonb_array_elements(${anArray(Prisma.sql`line->'books'`)}) b
+      WHERE sv.key LIKE ${editionsKeys}
     )
     SELECT l.isbn13
     FROM listed l

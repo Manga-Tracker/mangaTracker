@@ -21,7 +21,11 @@ import {
 import { fillSwitchOn, startEvery } from "../collector/fillShared.js";
 import { googleDetailsOf } from "./sources/googleBooksCatalog.js";
 import { trustedAbout } from "./trustedBooks.js";
-import { notOutYet } from "./preorder.js";
+import { surelyOut } from "./preorder.js";
+import priceQueries from "../models/priceQueries.js";
+import { finalKey } from "./seriesCache.js";
+import { editionsKey } from "./volumesKey.js";
+import type { EditionLine } from "./editionLines.js";
 
 export type VolumeAbout = {
   published: string | null;
@@ -34,9 +38,10 @@ export type VolumeAbout = {
 // first: a collector's list (trustedBooks.ts), then Penguin Random House's
 // own on-sale day (the distributor: Google has reprint days for some Dark
 // Horse books), then Google's, then Open Library's month (volumeDays.ts).
-// The one rule for it: the volume's page (volumeAbout) and the series' lists
-// (withKnownDays) both read it, so a volume never has a day on its page and
-// none in its list
+// The one rule for it, withDaysFilled: the series' lists (withKnownDays),
+// the edition lines (linesWithKnownDays) and a volume's own page
+// (volumeAbout, which asks its list) all read it, so a volume's page and
+// its list never say two different days
 export type SourceDays = {
   trusted?: string | null;
   prh?: string | null;
@@ -46,29 +51,46 @@ export type SourceDays = {
 export const dayOf = (days: SourceDays) =>
   days.trusted ?? days.prh ?? days.google ?? days.openlibrary ?? null;
 
+// A book's saved day, and whether it's exact: a collector's list's or PRH's,
+// which correct a day the list has (a list's days are Google's, some of
+// them a reprint's)
+export type KnownDay = { day: string; exact: boolean };
+export function knownDayOf(days: SourceDays): KnownDay | null {
+  const day = knownDay(dayOf(days));
+  if (!day) return null;
+  return { day, exact: Boolean(days.trusted ?? days.prh) };
+}
+
 type Dated = {
   isbn13: string;
   volume?: number | null;
   published?: string | null;
 };
 
-// The volumes, each the catalog left without a day given its saved one.
-// Only a day already past: whether a volume is out is the series list's
-// call (preorder.ts). And never a day later than a later volume's: that's a
-// reprint's (Berserk vol. 29 reprinted in 2023), not when it came out. A
-// day the list already has is never replaced
+// The volumes with their saved days:
+//   a day the list lacks (or a year alone): the saved one, once it's surely out (a month only
+//     once it's over: preorder.ts surelyOut). Whether a volume is still to
+//     come is the list's call
+//   a day the list has: kept, unless the saved one is exact and both are
+//     out (Google's 2023 reprint day for Berserk 29 gives way to PRH's)
+//   never a day later than a later volume's: that's a reprint's, not when
+//     it came out. Then the list's own (or none) stays
 export function withDaysFilled<T extends Dated>(
   volumes: T[],
-  days: Map<string, string>,
+  days: Map<string, KnownDay>,
   now = new Date(),
 ): T[] {
-  const filled = new Set<number>();
+  const changed = new Set<number>();
   const result = volumes.map((v, i) => {
-    if (v.published) return v;
-    const day = knownDay(days.get(v.isbn13.trim()));
-    if (!day || notOutYet(day, now)) return v;
-    filled.add(i);
-    return { ...v, published: day };
+    const known = days.get(v.isbn13.trim());
+    if (!known || !surelyOut(known.day, now) || known.day === v.published)
+      return v;
+    const corrects = known.exact && surelyOut(v.published, now);
+    // (a year alone, as some edition books have, is no day: any source's
+    // day or month says more)
+    if (knownDay(v.published) && !corrects) return v;
+    changed.add(i);
+    return { ...v, published: known.day };
   });
   // from the last volume back: the earliest day of any volume after this one
   const order = result
@@ -77,58 +99,126 @@ export function withDaysFilled<T extends Dated>(
     .sort((a, b) => b.v.volume! - a.v.volume!);
   let earliestAfter: string | null = null;
   for (const { v, i } of order) {
-    if (filled.has(i) && earliestAfter && v.published! > earliestAfter) {
+    if (changed.has(i) && earliestAfter && v.published! > earliestAfter) {
       result[i] = volumes[i]!;
       continue;
     }
-    if (v.published && (!earliestAfter || v.published < earliestAfter))
-      earliestAfter = v.published;
+    const day = result[i]!.published;
+    if (day && (!earliestAfter || day < earliestAfter)) earliestAfter = day;
   }
   return result;
 }
 
-// the saved days of many books at once, by ISBN (dayOf's order)
+// the saved days of many books at once, by ISBN (knownDayOf)
 export async function knownDaysOf(isbns: string[]) {
   const saved = await savedDaysOf(isbns);
-  const days = new Map<string, string>();
+  const days = new Map<string, KnownDay>();
   const all = new Set(
     [saved.trusted, saved.prh, saved.google, saved.openlibrary].flatMap((m) => [
       ...m.keys(),
     ]),
   );
   for (const isbn of all) {
-    const day = dayOf({
+    const known = knownDayOf({
       trusted: saved.trusted.get(isbn),
       prh: saved.prh.get(isbn),
       google: saved.google.get(isbn),
       openlibrary: saved.openlibrary.get(isbn),
     });
-    if (day) days.set(isbn, day);
+    if (known) days.set(isbn, known);
   }
   return days;
 }
 
-// a series' volumes with their saved days filled in (withDaysFilled); as
-// they were when the database can't be read
+const noDays = () => new Map<string, KnownDay>();
+
+// a series' volumes with their saved days (withDaysFilled); as they were
+// when the database can't be read
 export async function withKnownDays<T extends Dated>(volumes: T[]) {
-  const days = await knownDaysOf(volumes.map((v) => v.isbn13)).catch(
-    () => new Map<string, string>(),
-  );
+  const days = await knownDaysOf(volumes.map((v) => v.isbn13)).catch(noDays);
   return withDaysFilled(volumes, days);
 }
 
-// one book's "About this volume", or null when nothing is known
-export async function volumeAbout(isbn13: string): Promise<VolumeAbout | null> {
-  const [trusted, catalog, days] = await Promise.all([
-    trustedAbout(isbn13).catch(() => null),
-    volumeDetailsOf(isbn13).catch(() => null),
-    // its day from every source, in dayOf's order
-    knownDaysOf([isbn13]).catch(() => new Map<string, string>()),
+// An edition line's books as a list of volumes: numbered as the edition
+// numbers them, so a book's neighbours are the line's
+const asVolumes = (line: EditionLine) =>
+  line.books.map((book) => ({
+    isbn13: book.isbn13 ?? "",
+    volume: book.number,
+    published: book.published ?? null,
+  }));
+
+// Omnibus and deluxe lines with their books' saved days, by the same rule
+// as a series' volumes. For the pages that show them (the series page's
+// editions, /editions, a series' crawler text). Never for alerts: those
+// read the lines as saved (collector/shelfSeries.ts), as they read the
+// singles' lists
+export const lineIsbns = (lines: EditionLine[]) =>
+  lines.flatMap((line) => line.books.flatMap((book) => book.isbn13 ?? []));
+export async function linesWithKnownDays<L extends EditionLine>(lines: L[]) {
+  const isbns = lineIsbns(lines);
+  if (!isbns.length) return lines;
+  return linesWithDays(lines, await knownDaysOf(isbns).catch(noDays));
+}
+// the same, given the days (many series' lines at once: /editions)
+export function linesWithDays<L extends EditionLine>(
+  lines: L[],
+  days: Map<string, KnownDay>,
+) {
+  return lines.map((line) => {
+    const dated = withDaysFilled(asVolumes(line), days);
+    return {
+      ...line,
+      books: line.books.map((book, i) =>
+        dated[i]!.published === (book.published ?? null)
+          ? book
+          : { ...book, published: dated[i]!.published },
+      ),
+    };
+  });
+}
+
+// The list a book is in, as saved: its series' volumes, or the edition
+// line holding it. For its page's day, so the page says what the list says
+async function savedListOf(
+  seriesName: string,
+  isbn13: string,
+): Promise<Dated[] | null> {
+  const [singles, editions] = await Promise.all([
+    priceQueries.getSeriesVolumes(finalKey(seriesName)).catch(() => null),
+    priceQueries.getSeriesVolumes(editionsKey(seriesName)).catch(() => null),
   ]);
-  const published = days.get(isbn13.trim()) ?? null;
+  const holds = (list: Dated[]) => list.some((v) => v.isbn13.trim() === isbn13);
+  if (singles && holds(singles.volumes)) return singles.volumes;
+  const lines = (editions?.volumes ?? []) as unknown as EditionLine[];
+  const line = Array.isArray(lines)
+    ? lines.find((l) => l.books?.some((b) => b.isbn13?.trim() === isbn13))
+    : null;
+  return line ? asVolumes(line) : null;
+}
+
+// One book's "About this volume", or null when nothing is known. Its day
+// as its series' saved list (or edition line) shows it, given every
+// source's (withDaysFilled); a book in neither, its saved day alone
+export async function volumeAbout(
+  isbn13: string,
+  seriesName?: string | null,
+): Promise<VolumeAbout | null> {
+  const isbn = isbn13.trim();
+  const list = (seriesName && (await savedListOf(seriesName, isbn))) || [
+    { isbn13: isbn },
+  ];
+  const [trusted, catalog, days] = await Promise.all([
+    trustedAbout(isbn).catch(() => null),
+    volumeDetailsOf(isbn).catch(() => null),
+    knownDaysOf(list.map((v) => v.isbn13)).catch(noDays),
+  ]);
+  const published =
+    withDaysFilled(list, days).find((v) => v.isbn13.trim() === isbn)
+      ?.published ?? null;
   const about = {
-    // "Out in English" only once it is: a preorder has its own line
-    published: published && !notOutYet(published) ? published : null,
+    // "Out in English" only once it surely is: a preorder has its own line
+    published: surelyOut(published) ? published : null,
     pages: trusted?.pages ?? catalog?.pages ?? null,
     description: trusted?.description ?? catalog?.description ?? null,
     listCents: trusted?.listCents ?? null,

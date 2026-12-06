@@ -659,7 +659,8 @@ export async function getVolumePrices(
   const [history, about, siblings, answered, sightings, cardNew, cardUsed] =
     await Promise.all([
       priceQueries.getPriceHistory(isbn13, usual),
-      volumeAbout(book.isbn13.trim()).catch(() => null),
+      // (its day as its list shows it)
+      volumeAbout(book.isbn13.trim(), series.name).catch(() => null),
       inLine
         ? restOfLine(series.info?.name ?? series.name, inLine, country)
         : otherBooksOf(series.volumes, book.isbn13),

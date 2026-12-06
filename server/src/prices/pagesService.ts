@@ -10,7 +10,14 @@ import { genreOf } from "../util/shelf/pickGenre.js";
 import { affiliateOfferUrl, isAffiliateUrl } from "./stores/storeLinks.js";
 import { owns } from "../util/shelf/ownedList.js";
 import { publicReviews } from "../reviews/reviews.js";
-import { volumeAbout } from "./volumeDetails.js";
+import {
+  knownDaysOf,
+  lineIsbns,
+  linesWithDays,
+  linesWithKnownDays,
+  volumeAbout,
+  type KnownDay,
+} from "./volumeDetails.js";
 import {
   volumeHeading,
   titleVolume,
@@ -147,12 +154,19 @@ async function readEditionsIndex() {
   const linesByKey = new Map(
     rows.map((row) => [row.key, row.volumes as unknown as EditionLine[]]),
   );
+  // every book's saved day, in one read
+  const days = await knownDaysOf(
+    [...linesByKey.values()].flatMap((lines) =>
+      Array.isArray(lines) ? lineIsbns(lines) : [],
+    ),
+  ).catch(() => new Map<string, KnownDay>());
   const entries = [];
   for (const info of series) {
     const stored = linesByKey.get(editionsKey(info.name));
     if (!Array.isArray(stored)) continue;
     // as every page shows them (util/shelf/editionReports.ts shownLines)
-    const saved = shownLines(counted, info.name, stored);
+    // with their books' saved days (volumeDetails.ts linesWithKnownDays)
+    const saved = linesWithDays(shownLines(counted, info.name, stored), days);
     const lines: EditionsEntryLine[] = [];
     for (const line of saved) {
       // a line nothing lists or vouches for isn't shown at all
@@ -213,7 +227,8 @@ export async function getVolumeSummary(isbn13: string) {
     getSeriesInfo(seriesOfBook(book.title)).catch(() => null),
     priceQueries.getSavedVolume(isbn13).catch(() => null),
     priceQueries.getCoverIds([isbn13]).catch(() => []),
-    volumeAbout(isbn13).catch(() => null),
+    // its day as its list shows it, as on its own page (volumeService.ts)
+    volumeAbout(isbn13, seriesOfBook(book.title)).catch(() => null),
   ]);
   const seriesLabel = series?.name ?? seriesOfBook(book.title);
   return {
@@ -364,12 +379,16 @@ export async function getSeriesSummary(asked: string) {
     })
     .catch(() => null);
   // as every page shows them (util/shelf/editionReports.ts shownLines)
-  const editions = shownLines(
-    await countedBooks().catch(() => new Map()),
-    info.name,
-    Array.isArray(savedLines?.volumes)
-      ? (savedLines.volumes as unknown as EditionLine[])
-      : [],
+  const editions = (
+    await linesWithKnownDays(
+      shownLines(
+        await countedBooks().catch(() => new Map()),
+        info.name,
+        Array.isArray(savedLines?.volumes)
+          ? (savedLines.volumes as unknown as EditionLine[])
+          : [],
+      ),
+    )
   )
     .map((line) => ({
       key: line.key,

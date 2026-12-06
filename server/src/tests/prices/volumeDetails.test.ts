@@ -39,15 +39,30 @@ test("named and numbered entities read as their characters", () => {
 
 // ---------- a series' list given the days its volumes' pages know ----------
 // (prices/volumeDetails.ts withDaysFilled)
-import { dayOf, withDaysFilled } from "../../prices/volumeDetails.js";
+import {
+  dayOf,
+  knownDayOf,
+  linesWithDays,
+  withDaysFilled,
+  type KnownDay,
+} from "../../prices/volumeDetails.js";
+import { surelyOut } from "../../prices/preorder.js";
+import type { EditionBook, EditionLine } from "../../prices/editionLines.js";
 
 const vol = (volume: number, published?: string) => ({
   isbn13: `978150670${String(1000 + volume)}`,
   volume,
   ...(published ? { published } : {}),
 });
-const daysFor = (pairs: [number, string][]) =>
-  new Map(pairs.map(([volume, day]) => [vol(volume).isbn13, day]));
+// a source's day for each volume: Google's or Open Library's unless `exact`
+// (a collector's list or PRH)
+const daysFor = (pairs: [number, string][], exact = false) =>
+  new Map<string, KnownDay>(
+    pairs.map(([volume, day]) => [vol(volume).isbn13, { day, exact }]),
+  );
+// the real clock's month, and last year's
+const thisMonth = new Date().toISOString().slice(0, 7);
+const lastYear = `${new Date().getFullYear() - 1}-06-15`;
 // a day a year from now, from the real clock
 const nextYear = `${new Date().getFullYear() + 1}-03-01`;
 
@@ -99,5 +114,91 @@ test("a reprint's day (later than a later volume's) is left out; a year alone to
     undefined,
     undefined,
     "2009-01-01",
+  ]);
+});
+
+test("only a collector's list or PRH is exact enough to correct a list's day", () => {
+  expect(knownDayOf({ prh: "2008-11-04", google: "2023-03-01" })).toEqual({
+    day: "2008-11-04",
+    exact: true,
+  });
+  expect(knownDayOf({ google: "2023-03-01" })).toEqual({
+    day: "2023-03-01",
+    exact: false,
+  });
+  expect(knownDayOf({ google: "2023" })).toBeNull();
+});
+
+test("PRH's day corrects a reprint day the list has from Google", () => {
+  const out = withDaysFilled(
+    [vol(28, "2008-03-01"), vol(29, "2023-03-01"), vol(30, "2009-01-01")],
+    daysFor([[29, "2008-11-04"]], true),
+  );
+  expect(out.map((v) => v.published)).toEqual([
+    "2008-03-01",
+    "2008-11-04",
+    "2009-01-01",
+  ]);
+  // Google's or Open Library's own day never replaces the list's
+  const [kept] = withDaysFilled(
+    [vol(29, "2023-03-01")],
+    daysFor([[29, "2008-11-04"]]),
+  );
+  expect(kept!.published).toBe("2023-03-01");
+});
+
+test("a list's day still to come is never corrected: it's the list's call", () => {
+  const [coming] = withDaysFilled(
+    [vol(43, nextYear)],
+    daysFor([[43, lastYear]], true),
+  );
+  expect(coming!.published).toBe(nextYear);
+});
+
+test("a month alone counts as out once it's over", () => {
+  expect(surelyOut(thisMonth)).toBe(false);
+  expect(surelyOut(lastYear.slice(0, 7))).toBe(true);
+  expect(surelyOut(lastYear)).toBe(true);
+  expect(surelyOut(nextYear)).toBe(false);
+  expect(surelyOut(null)).toBe(false);
+  const [now] = withDaysFilled([vol(44)], daysFor([[44, thisMonth]]));
+  expect(now!.published).toBeUndefined();
+});
+
+test("an edition line's books get days by the same rule, numbered as the line", () => {
+  const book = (
+    number: number,
+    isbn13: string | null,
+    published?: string,
+  ): EditionBook => ({
+    number,
+    volumes: [number * 3 - 2, number * 3 - 1, number * 3],
+    isbn13,
+    title: null,
+    listed: true,
+    ...(published ? { published } : {}),
+  });
+  const line: EditionLine = {
+    key: "omnibus",
+    kind: "omnibus",
+    label: "Omnibus",
+    books: [
+      book(1, "9781974700001", "2017-01-03"),
+      book(2, "9781974700002"),
+      book(3, null),
+      // a year alone is no day: Open Library's month says more
+      book(4, "9781974700004", "2018"),
+    ],
+  };
+  const days = new Map<string, KnownDay>([
+    ["9781974700002", { day: "2017-05-02", exact: true }],
+    ["9781974700004", { day: "2018-02", exact: false }],
+  ]);
+  const [dated] = linesWithDays([line], days);
+  expect(dated!.books.map((b) => b.published ?? null)).toEqual([
+    "2017-01-03",
+    "2017-05-02",
+    null,
+    "2018-02",
   ]);
 });

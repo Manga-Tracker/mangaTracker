@@ -12,6 +12,7 @@ import { isNovelName } from "../prices/lightNovel.js";
 import priceQueries, { countryOf } from "../models/priceQueries.js";
 import type { CatalogBook } from "../prices/types.js";
 import { editionLinesOf } from "../prices/editionSource.js";
+import { linesWithKnownDays } from "../prices/volumeDetails.js";
 import { findNovelsFor } from "../prices/novelFinder.js";
 import { baseName } from "../prices/lightNovel.js";
 import type { Request, Response } from "express";
@@ -343,11 +344,14 @@ const editions = [
     // a light novel has no omnibus lines of the manga's
     if (isNovelName(name)) return void res.json({ lines: [] });
     const data = await getSeries(name).catch(() => null);
-    const lines = await editionLinesOf(
-      data?.name ?? name,
-      (data?.volumes ?? []) as unknown as CatalogBook[],
-      // a crawler reads what's saved; only a visitor's page looks one up
-      !isCrawler(req.get("user-agent")),
+    // with their books' saved days (volumeDetails.ts linesWithKnownDays)
+    const lines = await linesWithKnownDays(
+      await editionLinesOf(
+        data?.name ?? name,
+        (data?.volumes ?? []) as unknown as CatalogBook[],
+        // a crawler reads what's saved; only a visitor's page looks one up
+        !isCrawler(req.get("user-agent")),
+      ),
     );
     // in the country they shop in, like every other price
     const country = countryOf(req.query.country);

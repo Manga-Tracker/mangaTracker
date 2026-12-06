@@ -10,6 +10,17 @@ export function notOutYet(published?: string | null, now = new Date()) {
   return new Date(Date.UTC(y, m - 1, d || 1)) > now ? published : null;
 }
 
+// Out for certain: a day already past, or a month already over ("2026-12"
+// only once December is). For a day a list didn't have and another source
+// gives (volumeDetails.ts withDaysFilled): a month alone may still be to come
+export function surelyOut(published?: string | null, now = new Date()) {
+  if (!published) return false;
+  const [y, m, d] = published.split("-").map(Number);
+  if (!y || !m) return false;
+  const day = d ? Date.UTC(y, m - 1, d) : Date.UTC(y, m, 0);
+  return day <= now.getTime();
+}
+
 // A date still to come on a volume that later volumes have already passed
 // is a new printing of that volume, not its release: Blue Lock's vol. 16
 // was listed for December 2026 with vols. 17 to 37 long out, and every page

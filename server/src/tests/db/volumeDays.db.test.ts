@@ -11,11 +11,14 @@ import {
 import { knownDaysOf } from "../../prices/volumeDetails.js";
 import { savedBooksOf } from "../../prices/afterAnime/savedBooks.js";
 import { finalKey } from "../../prices/seriesCache.js";
+import { editionsKey } from "../../prices/volumesKey.js";
+import { volumeAbout } from "../../prices/volumeDetails.js";
 import { closeDb, prisma } from "./testDb.js";
 
 const SERIES = "Zzvolume Days Series";
 const ISBN = (n: number) => `978199999700${n}`;
-const ALL = [1, 2, 3, 4].map(ISBN);
+const ALL = [1, 2, 3, 4, 5].map(ISBN);
+// an omnibus of the series: its book 1 is ISBN 5
 const DAY_MS = 24 * 60 * 60 * 1000;
 // asked longer ago than this is asked again: here, a day before now
 const askAgainBefore = () => new Date(Date.now() - DAY_MS);
@@ -31,7 +34,9 @@ const listed = (n: number) => ({
 });
 
 const clean = async () => {
-  await prisma.seriesVolumes.deleteMany({ where: { key: finalKey(SERIES) } });
+  await prisma.seriesVolumes.deleteMany({
+    where: { key: { in: [finalKey(SERIES), editionsKey(SERIES)] } },
+  });
   await prisma.volumeDay.deleteMany({ where: { isbn13: { in: ALL } } });
   await prisma.volumeDetail.deleteMany({ where: { isbn13: { in: ALL } } });
   await prisma.trustedBook.deleteMany({ where: { isbn13: { in: ALL } } });
@@ -107,10 +112,10 @@ test("each book's day from the most exact source that has one", async () => {
   await saveVolumeDay(ISBN(3), "openlibrary", "2020-05");
   await saveVolumeDay(ISBN(4), "prh", null);
   const days = await knownDaysOf(ALL);
-  expect(days.get(ISBN(1))).toBe("2020-01-07");
+  expect(days.get(ISBN(1))).toEqual({ day: "2020-01-07", exact: true });
   // PRH's own day over Google's
-  expect(days.get(ISBN(2))).toBe("2020-03-10");
-  expect(days.get(ISBN(3))).toBe("2020-05");
+  expect(days.get(ISBN(2))).toEqual({ day: "2020-03-10", exact: true });
+  expect(days.get(ISBN(3))).toEqual({ day: "2020-05", exact: false });
   expect(days.has(ISBN(4))).toBe(false);
 });
 
@@ -123,4 +128,56 @@ test("the after-the-anime list shows them", async () => {
     "2020-05",
     null,
   ]);
+});
+
+test("an omnibus book is asked about too", async () => {
+  await prisma.seriesVolumes.create({
+    data: {
+      key: editionsKey(SERIES),
+      volumes: [
+        {
+          key: "omnibus",
+          kind: "omnibus",
+          label: "Omnibus",
+          books: [
+            {
+              number: 1,
+              volumes: [1, 2, 3],
+              isbn13: ISBN(5),
+              title: null,
+              listed: true,
+            },
+            {
+              number: 2,
+              volumes: [4, 5, 6],
+              isbn13: null,
+              title: null,
+              listed: false,
+            },
+          ],
+        },
+      ],
+    },
+  });
+  expect(ours(await booksForPenguin(500, askAgainBefore()))).toEqual(
+    [2, 3, 4, 5].map(ISBN),
+  );
+});
+
+test("a volume's page says the day its list says", async () => {
+  // vol. 3: a reprint's day, later than vol. 4's. The list leaves it out,
+  // and so does the page
+  await saveVolumeDay(ISBN(3), "openlibrary", "2024-05");
+  await saveVolumeDay(ISBN(4), "prh", "2020-07-07");
+  const books = await savedBooksOf(SERIES);
+  expect(books.map((b) => b.published)).toEqual([
+    "2020-01-07",
+    "2020-03-03",
+    null,
+    "2020-07-07",
+  ]);
+  expect((await volumeAbout(ISBN(3), SERIES))?.published ?? null).toBeNull();
+  expect((await volumeAbout(ISBN(4), SERIES))?.published).toBe("2020-07-07");
+  // asked without its series: its saved day alone
+  expect((await volumeAbout(ISBN(3)))?.published).toBe("2024-05");
 });
