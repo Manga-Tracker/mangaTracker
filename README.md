@@ -182,7 +182,7 @@ sequenceDiagram
 ### Install
 
 ```bash
-git clone https://github.com/Shriyashzzz/mangaTracker.git
+git clone https://github.com/Manga-Tracker/mangaTracker.git
 cd mangaTracker
 npm run install:all          # root, server and client dependencies
 ```
