@@ -90,6 +90,7 @@ flowchart LR
   subgraph ext["External services"]
     anilist["AniList<br/>series data"]
     ol["Open Library<br/>ISBNs · covers"]
+    releases["Penguin Random House · Anime News Network<br/>release days · editions"]
     stores["SerpApi · Google Books<br/>eBay · Walmart · Keepa"]
   end
 
@@ -102,6 +103,7 @@ flowchart LR
   orm --> db
   engine --> anilist
   engine --> ol
+  engine --> releases
   engine --> stores
 ```
 
@@ -248,6 +250,8 @@ Price checking works without any store keys: series, volumes and covers come fro
 | `RATE_ASK_EVERY_DAYS` | no | how rarely a series page asks "How was vol. 9?" after a volume is finished: at most once in this many days per reader (default 30; 0 asks every time) |
 | `BETTER_WORLD_BOOKS_LINK` | no | Your impact.com tracking link for Better World Books, in full (`https://betterworldbooks.pxf.io/c/<account>/<ad>/<campaign>`). Store links to it then earn |
 | `ADMIN_USERNAME` | no | The one account that may review readers' fixes at `/after-the-anime/review` |
+| `PENGUIN_KEY` | no | Penguin Random House's title API (Resources API v2): release days, pages, list prices, covers and coming books for the publishers PRH distributes (Kodansha, Dark Horse, Seven Seas, Square Enix...). Without it the release fill uses Anime News Network alone. Never logged |
+| `RELEASE_SWAPS` | no | `on` lets the release fill's books (PRH and Anime News Network agreeing) replace a listed ISBN no store ever priced, moving readers' To buy items with it. Off by default; preview with `npx tsx scripts/foundSwaps.ts` (read only) |
 
 ### Site (`client/`)
 

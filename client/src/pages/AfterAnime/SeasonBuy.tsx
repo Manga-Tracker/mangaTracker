@@ -1,25 +1,17 @@
 // What to buy after one season: the one volume to carry on with (BuyRow),
-// the volume after it for someone who has that one, or why there's nothing
-// to buy yet. Shown in the page's ticket for the latest season and in each
+// or why there's nothing to buy yet. Shown in the page's ticket for the latest season and in each
 // earlier season's panel, so both say it the same way.
 import { NavLink } from "react-router";
 import type { VolumeOffers } from "../../lib/afterAnime";
 import {
   buyVolume,
   keepNumbers,
-  volumeAfter,
   whyThisVolume,
   type AnimeStop,
 } from "../../lib/afterAnimeText";
-import { seriesCanonicalPath, volumePath } from "../../lib/prices";
+import { seriesCanonicalPath } from "../../lib/prices";
 import type { SeriesVolume } from "../../lib/types";
-import {
-  bookAfter,
-  bookFor,
-  bookShort,
-  noBook,
-  type ListState,
-} from "./bookFor";
+import { bookFor, noBook, type ListState } from "./bookFor";
 import BuyRow from "./BuyRow";
 import { ALL_VOLUMES, ALL_VOLUMES_SHORT } from "./words";
 import { afterAnimeStyles as styles } from "./styles";
@@ -52,12 +44,6 @@ export default function SeasonBuy({
 }) {
   const toBuy = buyVolume(stop);
   const book = toBuy !== null && volumes ? bookFor(volumes, toBuy) : null;
-  const after = volumeAfter(stop);
-  // the one after it: the next volume, or the next book of two
-  const next =
-    after !== null && toBuy !== null && volumes
-      ? bookAfter(volumes, toBuy)
-      : null;
   // no one book to point at: why, and the way to every volume
   const why = noBook(stop, volumes, list);
   const whyWords = {
@@ -90,20 +76,6 @@ export default function SeasonBuy({
             lead={lead}
           />
         </ul>
-      )}
-      {/* for someone who already has the pick */}
-      {book && next && (
-        <p className={styles.volumesNote}>
-          Already have{" "}
-          {book.inBook ? bookShort(book, toBuy!) : `volume ${toBuy}`}?{" "}
-          <NavLink
-            to={volumePath(next.isbn13, next.title)}
-            className={styles.link}
-            viewTransition
-          >
-            {next.inBook ? bookShort(next, after!) : `Volume ${after}`} is next
-          </NavLink>
-        </p>
       )}
       {/* why there's no book: in the page's ticket, said large over the
           button (the ticket's one job is the way on); in an earlier season,

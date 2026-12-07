@@ -112,7 +112,6 @@ export const afterAnimeStyles = {
   // beside the words and the fix link on a laptop, between them on a phone
   volumes:
     "col-start-2 row-span-2 row-start-1 flex flex-col gap-3 upto-860:col-start-1 upto-860:row-span-1 upto-860:row-start-auto",
-  volumesNote: "text-[0.85rem] text-muted",
   // why a season has no book to point at: in the ticket, large over its
   // button; in an earlier season, one line with the link at its end
   noBookLead:
