@@ -371,6 +371,13 @@ export async function bookFromListing(listing: {
   };
 }
 
+// Open Library refuses a search under 3 characters (422 "Query too short",
+// since 2026-12): "X", or a Japanese name like マギ or 銃夢. Such a search is
+// never sent
+export const OPEN_LIBRARY_SHORTEST = 3;
+export const openLibraryTakes = (query: string) =>
+  [...query.trim()].length >= OPEN_LIBRARY_SHORTEST;
+
 // Open Library is free but uneven: the same query can take half a second or
 // time out. A failed attempt is retried once after a short pause
 async function search(

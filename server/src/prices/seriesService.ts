@@ -29,7 +29,7 @@ import priceQueries, {
   type Country,
 } from "../models/priceQueries.js";
 import { canadaBoxSetLinks, canadaOfferLink } from "./canada/canadaLinks.js";
-import { searchVolumesDetailed } from "./sources/catalog.js";
+import { openLibraryTakes, searchVolumesDetailed } from "./sources/catalog.js";
 import { getSeriesInfo, knownSeriesName } from "./sources/anilist.js";
 import {
   isSingleVolume,
@@ -436,12 +436,15 @@ export const rebuildsDone = () => Promise.all([...rebuilding.values()]);
 // mostly go by the manga's name ("Overlord, Vol. 3"), so the quoted one is
 // the base name either way. A novel also gets "<name> novel": "… Light Novel"
 // alone can come back as junk (Solo Leveling's did), yet it finds some the
-// other misses (two of Spice & Wolf's)
-function catalogQueries(name: string, searchAs: string | undefined) {
-  if (searchAs) return [searchAs];
+// other misses (two of Spice & Wolf's). One Open Library refuses as too
+// short is left out: "X" is found by its quoted title alone
+export function catalogQueries(name: string, searchAs: string | undefined) {
+  if (searchAs) return [searchAs].filter(openLibraryTakes);
   const quotedTitle = `title:"${baseName(name).replace(/"/g, "")}"`;
-  if (isNovelName(name)) return [name, `${baseName(name)} novel`, quotedTitle];
-  return [name, quotedTitle];
+  const queries = isNovelName(name)
+    ? [name, `${baseName(name)} novel`, quotedTitle]
+    : [name, quotedTitle];
+  return queries.filter(openLibraryTakes);
 }
 
 // asks Google Books, or Open Library with each query, and gathers the books.
@@ -807,10 +810,14 @@ async function askEveryCatalog(name: string) {
     );
     // its Japanese name too, when it has one in Japanese script (MONSTER's
     // or PLUTO's would only find unrelated books). Manga only: a novel's
-    // Japanese name is its manga's too
+    // Japanese name is its manga's too. Not one too short for Open Library
+    // (マギ, 銃夢)
     const japaneseName = info?.nativeName;
     const searchJapanese =
-      japaneseName && JAPANESE_SCRIPT.test(japaneseName) && !isNovelName(name);
+      japaneseName &&
+      JAPANESE_SCRIPT.test(japaneseName) &&
+      openLibraryTakes(japaneseName) &&
+      !isNovelName(name);
     if (searchJapanese)
       lookups.push(seriesVolumes(name, { searchAs: japaneseName }));
     return Promise.all(lookups);

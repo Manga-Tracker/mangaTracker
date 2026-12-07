@@ -1,5 +1,6 @@
 import {
   backgroundRetryMs,
+  catalogQueries,
   failedLately,
   forgetFailedLookups,
   isSequelName,
@@ -14,6 +15,7 @@ import { mergeVolumes, needsGoogleShopping } from "../../prices/service.js";
 import {
   isbnsToListUnder,
   isbnToListUnder,
+  openLibraryTakes,
   saysComic,
 } from "../../prices/sources/catalog.js";
 import { seriesOf } from "../../prices/stores/match.js";
@@ -392,4 +394,23 @@ describe("a failed lookup, kept so it isn't asked again at once", () => {
     expect(failedLately("k", now + 1, true)).toBeNull();
     expect(failedLately("k", now + 1, false)).toBeNull();
   });
+});
+
+// Open Library refuses a search under 3 characters (422): none is sent
+test("searches too short for Open Library are left out", () => {
+  expect(openLibraryTakes("X")).toBe(false);
+  expect(openLibraryTakes("マギ")).toBe(false);
+  expect(openLibraryTakes("銃夢")).toBe(false);
+  expect(openLibraryTakes("ワンピース")).toBe(true);
+  expect(openLibraryTakes("Magi: The Labyrinth of Magic")).toBe(true);
+  // "X" is found by its quoted title alone
+  expect(catalogQueries("X", undefined)).toEqual(['title:"X"']);
+  expect(catalogQueries("Berserk", undefined)).toEqual([
+    "Berserk",
+    'title:"Berserk"',
+  ]);
+  expect(catalogQueries("Magi", "マギ")).toEqual([]);
+  expect(catalogQueries("Vinland Saga", "ヴィンランド・サガ")).toEqual([
+    "ヴィンランド・サガ",
+  ]);
 });
