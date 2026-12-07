@@ -88,6 +88,12 @@ const claimPenguin = () => claimPenguinCall(today());
 const claimAnn = () => claimApiCall(`ann:${today()}`, ANN_DAILY);
 // a day's share used: the run stops there, nothing saved as "none"
 class OutOfCalls extends Error {}
+// ANN's share of the day used: ANN counts as down for the rest of the run
+// (PRH still asked, the series looked at again in a day), never the run's
+// end: PRH's work goes on while ANN waits for its new day
+class AnnUsedUp extends Error {}
+// the day "ANN's day used up" was last said
+let usedUpSaid = "";
 
 // ---------- the queue ----------
 
@@ -154,6 +160,8 @@ type Looked = {
   failed: boolean;
   // ANN failed: not asked again this run
   annFailed: boolean;
+  // ANN's share of the day was used up (said once a run: fillReleases)
+  annUsedUp: boolean;
 };
 
 // The volumes read off the pages of two edition books with different
@@ -203,6 +211,7 @@ export async function lookAtSeries(
   const answered: Answered = { prh: false, ann: false };
   let failed = false;
   let annFailed = false;
+  let annUsedUp = false;
 
   // PRH: the series and its editions' series (the ones found before kept:
   // a long series' can fall out of a search's answers), each one's books.
@@ -254,7 +263,7 @@ export async function lookAtSeries(
       // (the run asked for its series' entries together: fillReleases)
       if (known.annEntry !== undefined) entry = known.annEntry;
       else {
-        if (!(await claimAnn())) throw new OutOfCalls();
+        if (!(await claimAnn())) throw new AnnUsedUp();
         entry = await annManga(annId);
       }
       // an entry ANN no longer has (merged, taken down) says nothing of the
@@ -266,15 +275,15 @@ export async function lookAtSeries(
         annSearchedAt = null;
       }
     } else if (searchDue) {
-      if (!(await claimAnn())) throw new OutOfCalls();
+      if (!(await claimAnn())) throw new AnnUsedUp();
       entry = pickAnnEntry(await annSearch(name), ours);
       // none by its main name: by its other names ("The Apothecary
       // Diaries" is ANN's "Apothecary Diaries")
       if (!entry) {
-        if (!(await claimAnn())) throw new OutOfCalls();
+        if (!(await claimAnn())) throw new AnnUsedUp();
         const ids = await annOtherNames(name);
         if (ids.length) {
-          if (!(await claimAnn())) throw new OutOfCalls();
+          if (!(await claimAnn())) throw new AnnUsedUp();
           entry = pickAnnEntry([...(await annMangas(ids)).values()], ours);
         }
       }
@@ -285,7 +294,9 @@ export async function lookAtSeries(
     }
   } catch (e) {
     if (e instanceof OutOfCalls) throw e;
-    console.error("Releases: ANN stopped:", (e as Error).message);
+    // (used up is no error: said once a run, by fillReleases)
+    if (e instanceof AnnUsedUp) annUsedUp = true;
+    else console.error("Releases: ANN stopped:", (e as Error).message);
     failed = true;
     annFailed = true;
   }
@@ -373,6 +384,7 @@ export async function lookAtSeries(
     annSearchedAt,
     failed,
     annFailed,
+    annUsedUp,
   };
 }
 
@@ -422,7 +434,11 @@ export async function fillSeries(
     // (a source that failed: looked at again in a day)
     looked.failed ? againInADay(now) : now,
   );
-  return { count, annFailed: looked.annFailed };
+  return {
+    count,
+    annFailed: looked.annFailed,
+    annUsedUp: looked.annUsedUp,
+  };
 }
 
 // one run: the next few series due
@@ -450,6 +466,11 @@ export async function fillReleases(howMany = SERIES_PER_RUN) {
     const now = new Date();
     try {
       const done = await fillSeries(series, now, annEntries);
+      // (said once a day, not on each run till ANN's count resets)
+      if (done.annUsedUp && usedUpSaid !== today()) {
+        usedUpSaid = today();
+        console.log("Releases: ANN's day used up, PRH alone till it resets");
+      }
       if (done.annFailed) annEntries = "down";
     } catch (e) {
       if (e instanceof OutOfCalls) return;

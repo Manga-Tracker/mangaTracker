@@ -416,6 +416,12 @@ describe("the day a list keeps (listDay)", () => {
     expect(listDay(null, prh(null))).toBeNull();
   });
 
+  test("a day the list lacks is ANN's too, out or coming (the saved list keeps it)", () => {
+    // (the shelf, alerts and To buy read the saved list, not the ranking)
+    expect(listDay(null, ann(past))).toBe(past);
+    expect(listDay(null, ann(coming))).toBe(coming);
+  });
+
   test("a coming day moves to the exact source's; ANN alone only sharpens a month", () => {
     expect(listDay(coming, prh(moved))).toBe(moved);
     expect(listDay(coming, ann(moved))).toBe(coming);

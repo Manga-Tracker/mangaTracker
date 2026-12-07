@@ -342,13 +342,12 @@ export async function pricedIsbns(isbns: string[]): Promise<Set<string>> {
   return new Set(rows.map((r) => r.isbn13.trim()));
 }
 
-// A series' finished list with its trusted books in. Failing, the list as
-// it was: trusted books never hold a page up
-export async function withTrustedBooks(
+// a list with its trusted books applied (applyTrusted), and the rows read
+async function trustedApplied(
   name: string,
   info: SeriesInfo | null,
   volumes: ListedBook[],
-): Promise<{ volumes: ListedBook[]; swaps: Swap[]; endsAt: number | null }> {
+) {
   const isbns = volumes.map((v) => v.isbn13);
   const [trusted, priced] = await Promise.all([
     trustedBooksFor(seriesKeysOf(name, info), isbns),
@@ -357,6 +356,34 @@ export async function withTrustedBooks(
   const lastVolume =
     info?.status === "FINISHED" && info.volumes ? info.volumes : null;
   const applied = applyTrusted(name, volumes, trusted, priced, lastVolume);
+  return { trusted, applied };
+}
+
+// The volume numbers the series' trusted books would fill or replace in this
+// list, by applyTrusted's own rule: asking Google for one of them (the gap
+// lookups, seriesService.ts gapVolumes) would be a call spent for nothing
+export async function trustedVolumesIn(
+  name: string,
+  info: SeriesInfo | null,
+  volumes: ListedBook[],
+): Promise<Set<number>> {
+  const { applied } = await trustedApplied(name, info, volumes);
+  const listed = new Map(volumes.map((v) => [v.volume, v.isbn13.trim()]));
+  return new Set(
+    applied.volumes
+      .filter((v) => listed.get(v.volume) !== v.isbn13.trim())
+      .map((v) => v.volume),
+  );
+}
+
+// A series' finished list with its trusted books in. Failing, the list as
+// it was: trusted books never hold a page up
+export async function withTrustedBooks(
+  name: string,
+  info: SeriesInfo | null,
+  volumes: ListedBook[],
+): Promise<{ volumes: ListedBook[]; swaps: Swap[]; endsAt: number | null }> {
+  const { trusted, applied } = await trustedApplied(name, info, volumes);
   return {
     volumes: applied.volumes,
     swaps: applied.swaps,

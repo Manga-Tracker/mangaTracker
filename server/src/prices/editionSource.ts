@@ -265,6 +265,10 @@ export async function findEditionLines(
         fromGoogle.value.whole &&
         !googleLookupsPaused(),
       store: !asked || fromStore.status === "fulfilled",
+      // the trusted books (the release fill's, collectors' lists): a read
+      // that failed leaves them out, so the lines are a half answer, asked
+      // again in an hour rather than kept a week without them
+      trusted: fromTrusted.status === "fulfilled",
     },
   };
 }
@@ -361,7 +365,10 @@ async function savedOrBuiltLines(
       // (the store counts only when it was asked: a failed CJ search is a
       // half answer like a catalog's, though its kept books were used)
       const everyoneAnswered =
-        answered.openLibrary && answered.google && answered.store;
+        answered.openLibrary &&
+        answered.google &&
+        answered.store &&
+        answered.trusted;
       // the lines saved are a whole answer: none marked, or the marker says
       // a whole one was kept
       const hadWhole =

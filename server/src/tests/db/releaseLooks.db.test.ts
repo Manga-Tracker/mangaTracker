@@ -6,8 +6,18 @@
 // fails is asked again in a day. No source is called: fetch is faked.
 import { jest } from "@jest/globals";
 import config from "../../config/config.js";
-import { notePrhImprints, seriesKeyFits } from "../../models/releaseSources.js";
+import {
+  notePrhImprints,
+  saveComingBooks,
+  seriesKeyFits,
+} from "../../models/releaseSources.js";
+import {
+  trustedSeriesKey,
+  trustedVolumesIn,
+} from "../../prices/trustedBooks.js";
 import { lookAtSeries, seriesBlurbs } from "../../prices/releaseFill.js";
+import { gapVolumes } from "../../prices/seriesService.js";
+import { volumesKey } from "../../prices/volumesKey.js";
 import type { FoundBook } from "../../prices/releaseRecords.js";
 import { fillCalendar } from "../../prices/releaseCalendar.js";
 import { closeDb, prisma } from "./testDb.js";
@@ -186,4 +196,185 @@ test("one book counted once: ANN's range (no number) and PRH's number 1", () => 
   expect(
     seriesBlurbs([edition("A", null), edition("B", null)], read).size,
   ).toBe(0);
+});
+
+test("ANN's day used up: ANN counts as down, the run goes on with PRH", async () => {
+  const provider = `ann:${new Date().toISOString().slice(0, 10)}`;
+  const month = new Date(new Date().toISOString().slice(0, 7) + "-01");
+  const had = await prisma.apiUsage.findUnique({
+    where: { provider_month: { provider, month } },
+  });
+  try {
+    await prisma.apiUsage.upsert({
+      where: { provider_month: { provider, month } },
+      create: { provider, month, calls: 600 },
+      update: { calls: 600 },
+    });
+    global.fetch = jest.fn() as unknown as typeof fetch;
+    const looked = await look({ annId: null, blurbHolds: {} });
+    expect(global.fetch).not.toHaveBeenCalled();
+    expect(looked.failed).toBe(true);
+    expect(looked.annFailed).toBe(true);
+    // (never counted as a search: tried again once ANN has its new day)
+    expect(looked.annSearchedAt).toBeNull();
+  } finally {
+    if (had)
+      await prisma.apiUsage.update({
+        where: { provider_month: { provider, month } },
+        data: { calls: had.calls },
+      });
+    else
+      await prisma.apiUsage.delete({
+        where: { provider_month: { provider, month } },
+      });
+  }
+});
+
+const GAP = "Zzgap Series";
+const gapIsbn = (n: number) => `97819999930${String(n).padStart(2, "0")}`;
+const listedVol = (n: number) => ({
+  isbn13: gapIsbn(n),
+  title: `${GAP}, Vol. ${n}`,
+  authors: null,
+  publisher: null,
+  year: 2020,
+  volume: n,
+  coverUrl: "",
+});
+
+test("Google's gap lookups skip the volumes trusted books fill", async () => {
+  const seriesKey = trustedSeriesKey(GAP);
+  const row = (n: number, isbn13: string) => ({
+    isbn13,
+    source: "prh",
+    trust: 1,
+    series: GAP,
+    seriesKey,
+    kind: "single",
+    volume: n,
+    holds: [],
+    title: `${GAP}, Vol. ${n}`,
+  });
+  await prisma.trustedBook.deleteMany({ where: { seriesKey } });
+  try {
+    await prisma.trustedBook.createMany({
+      // vol. 2 from the list's own publisher block; vol. 4 from another
+      data: [row(2, gapIsbn(2)), row(4, "9784999990004")],
+    });
+    const filled = await trustedVolumesIn(GAP, null, [
+      listedVol(1),
+      listedVol(3),
+    ]);
+    expect([...filled]).toEqual([2]);
+  } finally {
+    await prisma.trustedBook.deleteMany({ where: { seriesKey } });
+  }
+});
+
+test("the calendar's PRH day reaches a book ANN alone vouches for, and is kept as PRH's", async () => {
+  const isbn13 = "9781999993099";
+  const seriesKey = trustedSeriesKey(GAP);
+  await prisma.trustedBook.deleteMany({ where: { isbn13 } });
+  await prisma.volumeDay.deleteMany({ where: { isbn13 } });
+  try {
+    await prisma.trustedBook.create({
+      data: {
+        isbn13,
+        source: "ann",
+        trust: 1,
+        series: GAP,
+        seriesKey,
+        kind: "single",
+        volume: 9,
+        holds: [],
+        title: `${GAP}, Vol. 9`,
+        published: "2027-03",
+      },
+    });
+    await saveComingBooks({ name: GAP, seriesKey }, [
+      {
+        isbn13,
+        kind: "single",
+        number: 9,
+        holds: [],
+        title: `${GAP}, Vol. 9`,
+        publisher: "Kodansha Comics",
+        published: "2027-03-16",
+        source: "prh",
+        trust: 1,
+      },
+    ]);
+    // the row takes PRH's exact day (the saved list reads it: listDay), and
+    // the day is kept as PRH's too, ranked above ANN's
+    const kept = await prisma.trustedBook.findUnique({ where: { isbn13 } });
+    expect(kept).toMatchObject({ source: "ann", published: "2027-03-16" });
+    const day = await prisma.volumeDay.findUnique({
+      where: { isbn13_source: { isbn13, source: "prh" } },
+    });
+    expect(day?.published).toBe("2027-03-16");
+  } finally {
+    await prisma.trustedBook.deleteMany({ where: { isbn13 } });
+    await prisma.volumeDay.deleteMany({ where: { isbn13 } });
+  }
+});
+
+test("ANN used up with PRH on: PRH is still asked, ANN never", async () => {
+  setKey("test-key");
+  const provider = `ann:${new Date().toISOString().slice(0, 10)}`;
+  const month = new Date(new Date().toISOString().slice(0, 7) + "-01");
+  const had = await prisma.apiUsage.findUnique({
+    where: { provider_month: { provider, month } },
+  });
+  const asked: string[] = [];
+  try {
+    await prisma.apiUsage.upsert({
+      where: { provider_month: { provider, month } },
+      create: { provider, month, calls: 600 },
+      update: { calls: 600 },
+    });
+    global.fetch = jest.fn(async (url: unknown) => {
+      asked.push(String(url));
+      return Response.json({ data: { results: [] } });
+    }) as unknown as typeof fetch;
+    const looked = await look({ annId: null, blurbHolds: {} });
+    expect(asked.some((u) => u.includes("penguinrandomhouse"))).toBe(true);
+    expect(asked.some((u) => u.includes("animenewsnetwork"))).toBe(false);
+    expect(looked).toMatchObject({
+      failed: true,
+      annFailed: true,
+      annUsedUp: true,
+      answered: { ann: false },
+    });
+  } finally {
+    if (had)
+      await prisma.apiUsage.update({
+        where: { provider_month: { provider, month } },
+        data: { calls: had.calls },
+      });
+    else
+      await prisma.apiUsage.delete({
+        where: { provider_month: { provider, month } },
+      });
+  }
+});
+
+test("gaps all filled by trusted books: checked once a day, Google never asked", async () => {
+  const key = `${volumesKey(GAP)}:gaps`;
+  await prisma.seriesVolumes.deleteMany({ where: { key } });
+  try {
+    const byNumber = new Map([
+      [1, listedVol(1)],
+      [3, listedVol(3)],
+    ]);
+    const publisher = { odd: new Set<string>(), fits: () => true };
+    const filled = jest.fn(async () => new Set([2]));
+    global.fetch = jest.fn() as unknown as typeof fetch;
+    await gapVolumes(GAP, byNumber as never, publisher as never, filled);
+    await gapVolumes(GAP, byNumber as never, publisher as never, filled);
+    // (the second build of the day reads the saved check, nothing more)
+    expect(filled).toHaveBeenCalledTimes(1);
+    expect(global.fetch).not.toHaveBeenCalled();
+  } finally {
+    await prisma.seriesVolumes.deleteMany({ where: { key } });
+  }
 });

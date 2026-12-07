@@ -277,7 +277,9 @@ export async function getVolumeSummary(isbn13: string) {
           known: isWellKnown(bestNew.store) ? shopName(bestNew.store) : null,
         }
       : null,
-    published: saved?.published ?? about?.published ?? null,
+    // the day the volume's own page shows (volumeAbout: ranked, and only
+    // once out); a preorder's coming day from its list
+    published: about?.published ?? saved?.published ?? null,
     pages: saved?.pages ?? about?.pages ?? null,
     // the publisher's description of this volume (a collector's list, or
     // Google's): the crawler text's own words, not only the series'

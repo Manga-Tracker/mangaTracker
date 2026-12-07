@@ -17,6 +17,7 @@ import { editionSoldToday, hasReissue } from "./reissue.js";
 import {
   recordSwaps,
   trustedSeriesKey,
+  trustedVolumesIn,
   withTrustedBooks,
 } from "./trustedBooks.js";
 import { titleVolume } from "./volumeNames.js";
@@ -656,11 +657,14 @@ const GAP_LOOKUPS_A_DAY = 150;
 const GAPS_ASKED_MS = 24 * 60 * 60 * 1000;
 const gapDay = () => new Date().toISOString().slice(0, 10);
 
-async function gapVolumes(
+export async function gapVolumes(
   name: string,
   byNumber: Map<number | null, CatalogBook>,
   // the series' publisher, as its volumes show it (publisherCheck)
   publisher: ReturnType<typeof publisherCheck>,
+  // the numbers its trusted books fill (trustedBooks.ts trustedVolumesIn):
+  // never asked of Google
+  trustedFill: () => Promise<Set<number>> = async () => new Set(),
 ): Promise<CatalogBook[]> {
   const key = `${volumesKey(name)}:gaps`;
   const saved = await priceQueries.getSeriesVolumes(key).catch(() => null);
@@ -684,6 +688,18 @@ async function gapVolumes(
     if ((!was || isSuspect) && !known.has(n)) gaps.push(n);
   }
   if (!gaps.length) return had;
+  // (asked only now, with gaps to ask about: a list with none reads nothing
+  // more. Failing, every gap is asked as before)
+  const filled = await trustedFill().catch(() => new Set<number>());
+  const open = gaps.filter((n) => !filled.has(n));
+  // (every gap filled: still marked asked today, so the check above isn't
+  // made again on every build of the list)
+  if (!open.length) {
+    await priceQueries.saveSeriesVolumes(key, had).catch(() => {});
+    return had;
+  }
+  gaps.length = 0;
+  gaps.push(...open);
   // a few a day, in turn, so a long series with many gaps (Detective Conan)
   // is worked through over the days rather than asking the same ones again
   const day = gapDay();
@@ -879,7 +895,23 @@ async function mergeIntoOneList(
   // volumes asked for one by one (saved a week, a few a series, under a
   // daily cap)
   if (!books.size) {
-    const found = await gapVolumes(info?.name || name, byNumber, publisher);
+    // (a reissue's list takes no trusted books: seriesService below)
+    const takesTrusted = !hasReissue([name, info?.name]);
+    const found = await gapVolumes(
+      info?.name || name,
+      byNumber,
+      publisher,
+      () =>
+        takesTrusted
+          ? trustedVolumesIn(
+              name,
+              info,
+              [...byNumber].flatMap(([n, b]) =>
+                n == null ? [] : [{ ...b, volume: n }],
+              ),
+            )
+          : Promise.resolve(new Set<number>()),
+    );
     // never an edition's book, nor a reissue dated after the later volumes
     for (const v of found)
       if (isOneVolume(v) && !reissueOfOldVolume(v, byNumber)) {

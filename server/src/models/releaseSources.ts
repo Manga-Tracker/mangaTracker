@@ -4,6 +4,7 @@
 // the fill's own sources only (releaseRecords.ts FOUND_SOURCES).
 import { prisma } from "../config/prisma.js";
 import { trustedSeriesKey } from "../prices/trustedBooks.js";
+import { saveVolumeDay } from "./volumeDays.js";
 import { Prisma } from "../../generated/prisma/client.js";
 import {
   ANN_SOURCE,
@@ -145,65 +146,72 @@ export async function saveFoundBooks(
   books: FoundBook[],
   answered: Answered,
 ): Promise<number> {
-  const isbns = books.map((book) => book.isbn13);
-  const [rows, ourRows] = await Promise.all([
-    prisma.trustedBook.findMany({
-      where: { isbn13: { in: isbns } },
-      select: { isbn13: true, source: true, trust: true },
-    }),
-    prisma.trustedBook.findMany({
-      where: { seriesKey: series.seriesKey, source: { in: FOUND_SOURCES } },
-      select: { isbn13: true },
-    }),
-  ]);
-  const swappedTo = new Set(
-    (
-      await prisma.isbnSwap.findMany({
-        where: {
-          toIsbn: { in: [...isbns, ...ourRows.map((row) => row.isbn13)] },
-        },
-        select: { toIsbn: true },
-      })
-    ).map((row) => row.toIsbn.trim()),
-  );
-  const before = new Map(rows.map((row) => [row.isbn13.trim(), row]));
-  const bothAnswered = answered.prh && answered.ann;
-  let saved = 0;
-  for (const book of books) {
-    const had = before.get(book.isbn13);
-    if (had && !FOUND_SOURCES.includes(had.source)) continue;
-    const details = detailsOf(book);
-    if (
-      had &&
-      had.trust > book.trust &&
-      (!bothAnswered || swappedTo.has(book.isbn13))
-    ) {
-      // kept as it was, with what PRH says of it now
-      if (Object.keys(details).length)
-        await prisma.trustedBook.update({
+  // one transaction: a series' page or line rebuilt meanwhile reads all of
+  // this save or none of it, never half
+  return prisma.$transaction(
+    async (db) => {
+      const isbns = books.map((book) => book.isbn13);
+      const [rows, ourRows] = await Promise.all([
+        db.trustedBook.findMany({
+          where: { isbn13: { in: isbns } },
+          select: { isbn13: true, source: true, trust: true },
+        }),
+        db.trustedBook.findMany({
+          where: { seriesKey: series.seriesKey, source: { in: FOUND_SOURCES } },
+          select: { isbn13: true },
+        }),
+      ]);
+      const swappedTo = new Set(
+        (
+          await db.isbnSwap.findMany({
+            where: {
+              toIsbn: { in: [...isbns, ...ourRows.map((row) => row.isbn13)] },
+            },
+            select: { toIsbn: true },
+          })
+        ).map((row) => row.toIsbn.trim()),
+      );
+      const before = new Map(rows.map((row) => [row.isbn13.trim(), row]));
+      const bothAnswered = answered.prh && answered.ann;
+      let saved = 0;
+      for (const book of books) {
+        const had = before.get(book.isbn13);
+        if (had && !FOUND_SOURCES.includes(had.source)) continue;
+        const details = detailsOf(book);
+        if (
+          had &&
+          had.trust > book.trust &&
+          (!bothAnswered || swappedTo.has(book.isbn13))
+        ) {
+          // kept as it was, with what PRH says of it now
+          if (Object.keys(details).length)
+            await db.trustedBook.update({
+              where: { isbn13: book.isbn13 },
+              data: details,
+            });
+          continue;
+        }
+        const data = { ...details, ...rowOf(series, book) };
+        await db.trustedBook.upsert({
           where: { isbn13: book.isbn13 },
-          data: details,
+          create: { isbn13: book.isbn13, ...data },
+          update: data,
         });
-      continue;
-    }
-    const data = { ...details, ...rowOf(series, book) };
-    await prisma.trustedBook.upsert({
-      where: { isbn13: book.isbn13 },
-      create: { isbn13: book.isbn13, ...data },
-      update: data,
-    });
-    saved++;
-  }
-  const gone = goneSources(answered);
-  if (gone.length)
-    await prisma.trustedBook.deleteMany({
-      where: {
-        seriesKey: series.seriesKey,
-        source: { in: gone },
-        isbn13: { notIn: [...isbns, ...swappedTo] },
-      },
-    });
-  return saved;
+        saved++;
+      }
+      const gone = goneSources(answered);
+      if (gone.length)
+        await db.trustedBook.deleteMany({
+          where: {
+            seriesKey: series.seriesKey,
+            source: { in: gone },
+            isbn13: { notIn: [...isbns, ...swappedTo] },
+          },
+        });
+      return saved;
+    },
+    { maxWait: 10_000, timeout: 60_000 },
+  );
 }
 
 // a series' look marked done at `at` without changing what it found (a
@@ -244,16 +252,21 @@ export async function saveComingBooks(
   for (const book of books) {
     const source = before.get(book.isbn13);
     if (source && !FOUND_SOURCES.includes(source)) continue;
+    // PRH's day on the row (the saved list takes it from there: listDay),
+    // and where PRH's days are kept too (volume_days, ranked as PRH's even
+    // on a row ANN alone vouches for; the day fill counts it as asked)
+    if (book.published) await saveVolumeDay(book.isbn13, "prh", book.published);
     const details = {
       ...detailsOf(book),
       ...(book.published ? { published: book.published } : {}),
     };
-    if (source)
-      await prisma.trustedBook.update({
-        where: { isbn13: book.isbn13 },
-        data: details,
-      });
-    else
+    if (source) {
+      if (Object.keys(details).length)
+        await prisma.trustedBook.update({
+          where: { isbn13: book.isbn13 },
+          data: details,
+        });
+    } else
       await prisma.trustedBook.create({
         data: {
           ...rowOf(series, book),

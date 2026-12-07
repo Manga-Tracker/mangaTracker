@@ -13,6 +13,7 @@ import { savedBooksOf } from "../../prices/afterAnime/savedBooks.js";
 import { finalKey } from "../../prices/seriesCache.js";
 import { editionsKey } from "../../prices/volumesKey.js";
 import { volumeAbout } from "../../prices/volumeDetails.js";
+import { getVolumeSummary } from "../../prices/pagesService.js";
 import { closeDb, prisma } from "./testDb.js";
 
 const SERIES = "Zzvolume Days Series";
@@ -180,6 +181,26 @@ test("a volume's page says the day its list says", async () => {
   expect((await volumeAbout(ISBN(4), SERIES))?.published).toBe("2020-07-07");
   // asked without its series: its saved day alone
   expect((await volumeAbout(ISBN(3)))?.published).toBe("2024-05");
+});
+
+test("a volume's crawler text says the day its own page says", async () => {
+  // the list says vol. 4 came out the 20th; PRH's exact day, the 7th,
+  // corrects it on the page, and the text search engines read says the same
+  await priceQueries.saveSeriesVolumes(finalKey(SERIES), [
+    ...[1, 2, 3].map(listed),
+    { ...listed(4), published: "2020-07-20" },
+  ]);
+  await saveVolumeDay(ISBN(4), "prh", "2020-07-07");
+  await prisma.book.deleteMany({ where: { isbn13: ISBN(4) } });
+  try {
+    await prisma.book.create({
+      data: { isbn13: ISBN(4), title: `${SERIES}, Vol. 4` },
+    });
+    expect((await volumeAbout(ISBN(4), SERIES))?.published).toBe("2020-07-07");
+    expect((await getVolumeSummary(ISBN(4)))?.published).toBe("2020-07-07");
+  } finally {
+    await prisma.book.deleteMany({ where: { isbn13: ISBN(4) } });
+  }
 });
 
 test("a day still to come is asked again after a week; nothing back keeps it", async () => {
