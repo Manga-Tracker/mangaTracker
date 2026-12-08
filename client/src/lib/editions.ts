@@ -5,7 +5,7 @@
 import type { NewBook, OwnedBook } from "./books";
 import { bookName } from "./bookName";
 import { rangesText } from "./ownedVolumes";
-import { nameKey } from "./searchText";
+import { APOSTROPHES, nameKey } from "./searchText";
 
 export type EditionBook = {
   number: number;
@@ -260,9 +260,17 @@ export function askedEdition(query: string): {
   series: string;
   edition: string | null;
 } {
+  // every apostrophe straight: a phone writes "collector’s"
+  const asked = query.replace(APOSTROPHES, "'");
   for (const [words, edition] of ASKED) {
-    if (!words.test(query)) continue;
-    const series = query.replace(words, " ").replace(/\s+/g, " ").trim();
+    if (!words.test(asked)) continue;
+    const series = asked
+      .replace(words, " ")
+      .replace(/\s+/g, " ")
+      .trim()
+      // "Monster: The Perfect Edition": "Monster", no "The" or ":" hanging
+      .replace(/[\s,:;–—-]+the$/i, "")
+      .replace(/[\s,:;–—-]+$/, "");
     // a name left, not only "the"
     const name = series.replace(/^(the|a|an)$/i, "");
     if (nameKey(name).length >= 2) return { series, edition };

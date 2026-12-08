@@ -39,3 +39,11 @@ test("edition words inside a name, or with no name left, aren't an edition", () 
   expect(askedEdition("one piece all in one").edition).toBe("allinone");
   expect(askedEdition("the complete collection").edition).toBeNull();
 });
+
+test("a phone's apostrophe and a hanging The don't lose the edition", () => {
+  expect(askedEdition("berserk collector’s edition")).toEqual({
+    series: "berserk",
+    edition: "collectors",
+  });
+  expect(askedEdition("Monster: The Perfect Edition").series).toBe("Monster");
+});

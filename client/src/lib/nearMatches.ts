@@ -1,3 +1,4 @@
+import { nameHas } from "./searchText";
 // A search box's answer to a typo, the same everywhere: a title that finds
 // nothing is searched again by its words, longest first ("one peice" by
 // "peice", then "one"), and a series found that way counts only when every
@@ -57,6 +58,22 @@ export const closeEnough = (query: string, title: string) => {
   const name = wordsOf(title);
   return wordsOf(query).every((typed) => nearWord(typed, name));
 };
+
+// the items whose name holds what was typed (searchText nameHas); none, and
+// long enough to be a word, those a slip of the finger away ("chainsw",
+// "spy family"). Every shelf's name filter, so they all find the same. A few
+// letters never guess: they're near anything
+export function byNameOrSlip<T>(
+  items: T[],
+  typed: string,
+  nameOf: (item: T) => string,
+): T[] {
+  const words = typed.trim();
+  if (!words) return items;
+  const found = items.filter((item) => nameHas(nameOf(item), words));
+  if (found.length || words.length < 4) return found;
+  return items.filter((item) => closeEnough(words.toLowerCase(), nameOf(item)));
+}
 
 // the closest known names searched for, at most
 const NAMES_TRIED = 2;

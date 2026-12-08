@@ -4,23 +4,11 @@
 // or made-up answer can't reach anyone else's import. Kept in step with the
 // client's by a test (tests/shelf/sharedMatches.test.ts)
 import { createHash } from "node:crypto";
+import { nameKey } from "../../prices/searchText.js";
 
-// names compared without case, spacing or punctuation. "×" is "x", "&" is
-// "and", a leading "The" or "A" doesn't count, and long vowels are spelt the
-// way AniList's romaji spells them: "Fushigi Yûgi" is "Fushigi Yuugi"
-export const plain = (name: string) =>
-  name
-    .normalize("NFKC")
-    .toLowerCase()
-    .replace(/[ûū]/g, "uu")
-    .replace(/[ôō]/g, "ou")
-    .normalize("NFKD")
-    .replace(/[̀-ͯ]/g, "")
-    .normalize("NFKC")
-    .replace(/×/g, "x")
-    .replace(/&/g, " and ")
-    .replace(/^\s*(the|a|an)\s+/, "")
-    .replace(/[^\p{L}\p{N}]+/gu, "");
+// names compared without case, spacing or punctuation: the shared key
+// (prices/searchText.ts nameKey, the same file the browser runs)
+export const plain = nameKey;
 
 const SHARED_AT_LEAST = 5;
 // a slash joins two names, it starts no subtitle (client/src/lib/anilist.ts)

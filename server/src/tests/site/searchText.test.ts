@@ -115,7 +115,7 @@ test("what's typed after a name is left out of the search", () => {
   // words that may be the name's: sent both ways
   expect(searchForms("Renai Manga")).toEqual(["Renai", "Renai Manga"]);
   expect(searchForms("Hamatora THE COMIC")).toEqual([
-    "Hamatora THE",
+    "Hamatora",
     "Hamatora THE COMIC",
   ]);
   expect(searchForms("demon slayer manga vol 3")).toEqual([
@@ -152,4 +152,41 @@ test("a name given picks exactly that one first, then by its key", () => {
   );
   // an empty key matches nothing
   expect(byName([{ name: "!!" }], "??", (s) => s.name)).toBeUndefined();
+});
+
+// found by an independent stress test (2026-12-08)
+test("a key matches from the start of a word, never from inside one", () => {
+  expect(nameHas("GTO: Great Teacher Onizuka", "hero")).toBe(false);
+  expect(nameHas("Delicious in Dungeon", "sin")).toBe(false);
+  expect(nameHas("Re:ZERO", "re zero")).toBe(true);
+  expect(nameHas("JoJo's Bizarre Adventure", "bizarre adv")).toBe(true);
+  expect(nameHas("Sailor Moon", "Re:")).toBe(false);
+  expect(nameHas("The Promised Neverland", "promised neverland vol 3")).toBe(
+    true,
+  );
+  expect(nameHas("Witch Hat Atelier", "witch hat atelier manga")).toBe(true);
+});
+
+test("a shop's title and other volume forms come off", () => {
+  expect(searchForms("One Piece, Vol. 1: Romance Dawn")).toEqual(["One Piece"]);
+  expect(searchForms("Naruto, Vol. 3 (3)")).toEqual(["Naruto"]);
+  expect(searchForms("naruto v3")).toEqual(["naruto"]);
+  expect(searchForms("naruto (vol 3)")).toEqual(["naruto"]);
+  expect(searchForms("naruto vol 3 manga")).toEqual(["naruto"]);
+  expect(searchForms("The Manga")).toEqual(["The Manga"]);
+  expect(searchForms("Hamatora THE COMIC")).toEqual([
+    "Hamatora",
+    "Hamatora THE COMIC",
+  ]);
+  expect(searchBase("nar​uto")).toBe("naruto");
+  expect(searchBase("I´m")).toBe("I'm");
+  // a giant paste stays quick
+  const started = Date.now();
+  searchForms("a ".repeat(50_000));
+  expect(Date.now() - started).toBeLessThan(500);
+});
+
+test("a name typed together still opens its series", () => {
+  const shelf = [{ name: "The Apothecary Diaries" }];
+  expect(byName(shelf, "TheApothecaryDiaries", (s) => s.name)).toBe(shelf[0]);
 });

@@ -14,8 +14,9 @@
 // Page addresses and saved keys are another job with their own rule
 // (slugify): they must never change, so they don't use these.
 
-// the marks people and catalogs use for an apostrophe: ' ’ ‘ ʼ
-const APOSTROPHES = /['’‘ʼ]/g;
+// the marks people and catalogs use for an apostrophe: ' ’ ‘ ʼ, and the
+// accent marks some keyboards give instead: ` ´
+export const APOSTROPHES = /['’‘ʼ`´]/g;
 
 // Latin accents only, so Japanese keeps its voiced marks (they're outside
 // this range)
@@ -31,10 +32,16 @@ const withoutAccents = (text: string) =>
 // kept
 export function searchBase(typed: string): string {
   return (
-    withoutAccents(typed.normalize("NFKC"))
-      // invisible characters pasted along with a name (a zero-width space from
-      // a web page, a tab or line break): a space, so words stay apart
-      .replace(/[\p{Cc}\p{Cf}]/gu, " ")
+    // a search box takes 100 letters: a giant paste is cut, never slow
+    // apostrophes first: NFKC turns "´" into a space and an accent
+    withoutAccents(
+      typed.slice(0, 500).replace(APOSTROPHES, "'").normalize("NFKC"),
+    )
+      // a tab or line break pasted along with a name: a space, so words stay
+      // apart. An invisible mark inside a word (a zero-width space, a soft
+      // hyphen) is dropped, so the word stays whole
+      .replace(/\p{Cc}/gu, " ")
+      .replace(/\p{Cf}/gu, "")
       .replace(/(\d)\s*×\s*(\d)/g, "$1x$2")
       .replace(/\s*×\s*/g, " x ")
       .replace(APOSTROPHES, "'")
@@ -44,25 +51,40 @@ export function searchBase(typed: string): string {
 }
 
 // What people type after a series' name. The volume ("vol 3", "volume 12",
-// "v. 3", "#3") is never part of a name: taken off. "Manga", "comic", "box
-// set" or "complete series" usually aren't, but some names end in them
-// ("Renai Manga", "Hamatora THE COMIC"): the search is sent both with and
-// without them. Taken off the end as often as they're there ("demon slayer
-// manga vol 3"), never down to nothing. A plain number stays: it's part of
-// many names ("Mob Psycho 100", "Kaiju No. 8", "86")
-const VOLUME = /\s+(?:vol(?:ume)?s?\.?|v\.|#)\s*\d+(?:\s*-\s*\d+)?$/i;
+// "v3", "#3", and all after it, as a shop's title has: "One Piece, Vol. 1:
+// Romance Dawn"; a closing "(3)") is never part of a name: taken off.
+// "Manga", "comic", "box set" or "complete series" usually aren't, but some
+// names end in them ("Renai Manga", "Hamatora THE COMIC"): the search is sent
+// both with and without them. Taken off as often as they're there ("demon
+// slayer manga vol 3"), never down to nothing or only "The". A plain number
+// stays: it's part of many names ("Mob Psycho 100", "Kaiju No. 8", "86")
+const VOLUME = [
+  /[\s,(]+(?:vol(?:ume)?s?\.?|v\.?|#)\s*\d+\b.*$/i,
+  /\s*\(\d+\)$/,
+];
 const MAYBE_NAME = [
   /\s+(?:manga|comics?|graphic novels?)$/i,
   /\s+(?:(?:complete\s+)?box\s*set|boxset)(?:\s*\d+)?$/i,
   /\s+complete\s+(?:series|set|collection)$/i,
 ];
+// what's left when words come off: no dangling comma, colon or "the"
+const tidyEnd = (text: string) =>
+  text
+    .replace(/[\s,:;–—-]+$/, "")
+    .replace(/\s+the$/i, "")
+    .trim();
+// letters of a name, not only "the", "a" or "an"
+const aNameLeft = (text: string) =>
+  /[\p{L}\p{N}]{2}/u.test(text.replace(/^(the|a|an)$/i, ""));
 function offTheEnd(typed: string, words: RegExp[]): string {
   let text = typed.trim();
   for (let changed = true; changed;) {
     changed = false;
     for (const word of words) {
-      const shorter = text.replace(word, "").trim();
-      if (shorter !== text && /[\p{L}\p{N}]{2}/u.test(shorter)) {
+      const cut = text.replace(word, "");
+      if (cut === text) continue;
+      const shorter = tidyEnd(cut);
+      if (aNameLeft(shorter)) {
         text = shorter;
         changed = true;
       }
@@ -70,9 +92,9 @@ function offTheEnd(typed: string, words: RegExp[]): string {
   }
   return text;
 }
-export const withoutVolume = (typed: string) => offTheEnd(typed, [VOLUME]);
+export const withoutVolume = (typed: string) => offTheEnd(typed, VOLUME);
 export const withoutExtraWords = (typed: string) =>
-  offTheEnd(typed, [VOLUME, ...MAYBE_NAME]);
+  offTheEnd(typed, [...VOLUME, ...MAYBE_NAME]);
 
 // what was typed, as one text: for a search with one try (MangaBaka) and for
 // reading it (a light novel asked for). The volume off
@@ -112,42 +134,61 @@ const keyOf = (name: string, dropArticle: boolean) =>
     .replace(/[^\p{L}\p{N}]+/gu, "");
 
 // Looser keys, for finding a name in what was typed: accents simply off
-// ("Yugi" for "Yûgi", where nameKey spells it "yuugi") and a leading "A" or
-// "The" kept ("ABride'sStory", typed without spaces, for "A Bride's Story");
-// one with "&" as "and" ("TheEarlandTheFairy"), one with "&" and the word
-// "and" both left out ("Assassin Cinderella" for "Assassin & Cinderella")
+// ("Yugi" for "Yûgi", where the key spells it "yuugi"); one with "&" as
+// "and" ("TheEarlandTheFairy"), one with "&" and the word "and" both left out
+// ("Assassin Cinderella" for "Assassin & Cinderella")
 const plainLetters = (name: string) =>
   withoutAccents(name.normalize("NFKC")).toLowerCase().replace(/×/g, "x");
 const letters = (text: string) => text.replace(/[^\p{L}\p{N}]+/gu, "");
-const looseKeys = (name: string) => {
-  const text = plainLetters(name);
-  return [
-    letters(text.replace(/&/g, "and")),
-    letters(text.replace(/&|\band\b/g, " ")),
-  ];
-};
+const LOOSE = [
+  (text: string) => letters(plainLetters(text).replace(/&/g, "and")),
+  (text: string) => letters(plainLetters(text).replace(/&|\band\b/g, " ")),
+];
+const exactKey = (text: string) => keyOf(text, false);
 
-// whether a name holds what was typed: as typed, by their keys ("jojos"
-// finds "JoJo's Bizarre Adventure", "pokemon" finds "Pokémon"), or by their
-// looser keys, each kind against its own kind. So it finds everything a
-// plain look did too. What was typed keeps its "The": "the g" is looked for
-// as "theg", never as "g" (which is in half the shelf), while the name is
-// tried with and without its own ("promised neverland" finds "The Promised
-// Neverland")
-export function nameHas(name: string, typed: string): boolean {
+// where a name's words part: spaces, dashes, colons, slashes, brackets, dots
+const WORD_GAP = /[\s\-–—:;,/~()[\]{}<>!?.]+/;
+
+// whether `wanted` (a key) is in the name from the start of one of its words,
+// maybe running on into the next ("bizarreadv" in "JoJo's Bizarre
+// Adventure"), never from inside a word ("hero" isn't in "teacHER Onizuka")
+function fromAWord(
+  name: string,
+  wanted: string,
+  key: (word: string) => string,
+): boolean {
+  if (!wanted) return false;
+  const words = name.split(WORD_GAP).map(key).filter(Boolean);
+  const joined = words.join("");
+  let at = 0;
+  for (const word of words) {
+    if (joined.startsWith(wanted, at)) return true;
+    at += word.length;
+  }
+  return false;
+}
+
+// whether a name holds what was typed: as typed, or by their keys from the
+// start of a word ("jojos" finds "JoJo's Bizarre Adventure", "pokemon"
+// "Pokémon", "promised neverland" "The Promised Neverland"), or by the looser
+// keys, each against its own kind
+function holds(name: string, typed: string): boolean {
   const asTyped = typed.trim().toLowerCase();
   if (asTyped && name.toLowerCase().includes(asTyped)) return true;
-  const wanted = keyOf(typed, false);
-  if (
-    wanted &&
-    (keyOf(name, true).includes(wanted) || keyOf(name, false).includes(wanted))
-  )
-    return true;
-  const names = looseKeys(name);
+  if (fromAWord(name, exactKey(typed), exactKey)) return true;
   // three letters at least: "and c", its "and" left out, isn't "c"
-  return looseKeys(typed).some(
-    (loosely, kind) => loosely.length >= 3 && names[kind]!.includes(loosely),
-  );
+  return LOOSE.some((key) => {
+    const wanted = key(typed);
+    return wanted.length >= 3 && fromAWord(name, wanted, key);
+  });
+}
+
+// whether a name holds what was typed; also without the volume or "manga"
+// after it ("frieren vol 3" finds "Frieren"), as a search leaves them out
+export function nameHas(name: string, typed: string): boolean {
+  if (holds(name, typed)) return true;
+  const shorter = withoutExtraWords(searchBase(typed));
+  return shorter !== typed.trim() && holds(name, shorter);
 }
 
 // the item a name means: the one called exactly that (case aside) first,
@@ -162,7 +203,12 @@ export function byName<T>(
   const exact = items.find((item) => nameOf(item).toLowerCase() === wanted);
   if (exact) return exact;
   const key = nameKey(name);
-  return key ? items.find((item) => nameKey(nameOf(item)) === key) : undefined;
+  if (!key) return undefined;
+  const sameKey = items.find((item) => nameKey(nameOf(item)) === key);
+  if (sameKey) return sameKey;
+  // "TheApothecaryDiaries", typed together: its "The" can't be told apart
+  const whole = exactKey(name);
+  return items.find((item) => exactKey(nameOf(item)) === whole);
 }
 
 // each list's first, then each one's second, and so on: one search's weaker

@@ -121,8 +121,8 @@ const isKind = (hit: BakaHit, novel: boolean) =>
 
 // It writes "×" where readers type "x" (HUNTER×HUNTER, SPY×FAMILY)
 const withX = (title: string) => title.replace(/\s*×\s*/g, " x ");
-// two titles are one when their keys are, as anilist.ts sameName compares
-// them (searchText.ts nameKey)
+// two titles are one when their keys are (searchText.ts nameKey), as
+// anilist.ts pickNamed's second try compares them
 const sameName = nameKey;
 
 const officialIn = (titles: Title[], language: string) =>

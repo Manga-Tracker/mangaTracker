@@ -558,8 +558,10 @@ export async function knownSeriesName(name: string): Promise<string> {
     ORDER BY fetched_at DESC
     LIMIT 1
   `.catch((e: Error) => {
-    // only a Postgres without normalize(): anything else is a real failure
-    if (!/normalize/i.test(e.message)) throw e;
+    // only a Postgres without normalize() (before 13: "function normalize
+    // does not exist", or no NFKD) or not in UTF8 ("Unicode normalization
+    // can only be..."): anything else is a real failure
+    if (!/normali[sz]|nfkd/i.test(e.message)) throw e;
     return withoutNormalize(slug);
   });
   return rows[0]?.name ?? name;
@@ -681,14 +683,23 @@ const COMIC_FORMATS = ["MANGA", "ONE_SHOT"];
 // AniList's answer for a series: a manga by its name, a light novel by its
 // base name, each picked from the top five found (pickNamed). Null when it
 // knows none
-async function askAniList(name: string): Promise<SeriesInfo | null> {
+// `before`: what was saved. A week's refresh keeps that same series while
+// AniList still lists it, so a change in how names are picked never moves a
+// saved series to another entry
+async function askAniList(
+  name: string,
+  before: SeriesInfo | null = null,
+): Promise<SeriesInfo | null> {
   const novel = isNovelName(name);
   const search = novel ? baseName(name) : name;
   const answer = await query<{ Page: { media: Media[] } }>(SERIES_QUERY, {
     search,
     formats: novel ? ["NOVEL"] : COMIC_FORMATS,
   });
-  const found = pickNamed(search, answer.Page.media);
+  const kept = answer.Page.media.find(
+    (m) => before?.anilistId != null && m.id === before.anilistId,
+  );
+  const found = kept ?? pickNamed(search, answer.Page.media);
   if (!found) return null;
   // a novel has no After the anime page: no banner asked for
   if (novel) return asNovel(toInfo(found));
@@ -746,7 +757,7 @@ async function askSeries(
   aniListOnly: boolean,
 ): Promise<Asked> {
   const facts = await firstFacts({
-    anilist: () => askAniList(name),
+    anilist: () => askAniList(name, before),
     mangabaka: async () =>
       aniListOnly ? null : await askMangaBaka(name, before),
   });
@@ -1102,7 +1113,12 @@ export async function searchSeries(
       },
       () => true,
     );
-    return withKnownNovels(found ?? []);
+    if (found?.length) return withKnownNovels(found);
+    // AniList has nothing ("jojos bizarre adventure", typed without its
+    // apostrophe): the series the site knows by that name, by the shared
+    // rules (seriesNames.ts), before a "did you mean"
+    const known = await knownSeriesHits(q).catch(() => []);
+    return known.length ? known : withKnownNovels(found ?? []);
   } catch (e) {
     // neither could answer: the series the site already knows, so a search
     // for one of them still finds it (seriesNames.ts). Nothing known by that

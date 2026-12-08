@@ -300,8 +300,9 @@ export function filterShelf(
         // by the name's key: "jojos" finds "JoJo's", "pokemon" "Pokémon"
         (m.name != null && nameHas(m.name, query)) ||
         m.genre?.toLowerCase().includes(q) ||
-        // "novel" or "light novel" finds the light novels
-        (m.lightNovel && "light novel".includes(q)),
+        // "novel" or "light novel" finds the light novels (the words, never
+        // a few letters of them: "n" isn't every novel)
+        (m.lightNovel && /^(light|light novels?|novels?|ln)$/.test(q)),
     );
     // nothing, and long enough to be a word: a slip of the finger
     // ("chainsw" finds Chainsaw Man), as every series search allows

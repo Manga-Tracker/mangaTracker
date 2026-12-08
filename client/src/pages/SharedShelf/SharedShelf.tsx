@@ -13,7 +13,8 @@
 // if they take up comparing do rows get "I have this"; the ones they mark
 // become the start of their own shelf when they sign up
 // (lib/sharePicks.ts). The page is its owner's, not a sign-up form. Its owner gets a line with the way to its settings
-import { byName, nameHas } from "../../lib/searchText";
+import { byNameOrSlip } from "../../lib/nearMatches";
+import { byName } from "../../lib/searchText";
 import { SortMenu } from "../Home/ShelfBar";
 import { useEffect, useMemo, useState } from "react";
 import {
@@ -200,9 +201,7 @@ export default function SharedShelfPage() {
   const hideMine = comparing && onlyNew;
 
   const groups = useMemo(() => {
-    const words = query.trim();
-    const found = (shelf?.manga ?? [])
-      .filter((m) => !words || nameHas(m.name, words))
+    const found = byNameOrSlip(shelf?.manga ?? [], query, (m) => m.name)
       .filter((m) => !genre || genreOf(m) === genre)
       .filter((m) => !hideMine || !isMine(m))
       .sort(SORTS[sort].order);
@@ -291,9 +290,7 @@ export default function SharedShelfPage() {
   const shared = comparing ? all.filter(isMine).length : 0;
   // the next volume to get for each series: found by name and put in order
   // like the lists
-  const words = query.trim();
-  const toGet = toGetOf(all)
-    .filter((m) => !words || nameHas(m.name, words))
+  const toGet = byNameOrSlip(toGetOf(all), query, (m) => m.name)
     .filter((m) => !genre || genreOf(m) === genre)
     .filter((m) => !hideMine || !isMine(m))
     .sort(SORTS[sort].order);
