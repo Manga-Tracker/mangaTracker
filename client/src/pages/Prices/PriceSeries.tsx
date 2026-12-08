@@ -392,7 +392,10 @@ export default function PriceSeries() {
             />
             {named.lightNovel && <LightNovelBand />}
             {/* its score as stars, hung on the cover's corner */}
-            <SeriesScoreBadge percent={info?.score} />
+            <SeriesScoreBadge
+              percent={info?.score}
+              overBand={named.lightNovel}
+            />
           </span>
         )}
         <div className={styles.seriesCopy}>
