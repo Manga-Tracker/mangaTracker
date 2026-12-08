@@ -9,6 +9,7 @@ import {
   nameKey,
   searchBase,
   searchForms,
+  searchText,
   withoutExtraWords,
 } from "../../prices/searchText.js";
 
@@ -111,6 +112,21 @@ test("what's typed after a name is left out of the search", () => {
   // never down to nothing
   expect(withoutExtraWords("manga")).toBe("manga");
   expect(searchForms("jujutsu kaisen vol 3")).toEqual(["jujutsu kaisen"]);
+  // words that may be the name's: sent both ways
+  expect(searchForms("Renai Manga")).toEqual(["Renai", "Renai Manga"]);
+  expect(searchForms("Hamatora THE COMIC")).toEqual([
+    "Hamatora THE",
+    "Hamatora THE COMIC",
+  ]);
+  expect(searchForms("demon slayer manga vol 3")).toEqual([
+    "demon slayer",
+    "demon slayer manga",
+  ]);
+  expect(withoutExtraWords("Naruto Box Set 1")).toBe("Naruto");
+  expect(withoutExtraWords("Dragon Ball Complete Box Set")).toBe("Dragon Ball");
+  // normalised first: full-width volume words come off too
+  expect(searchForms("Ｎａｒｕｔｏ ｖｏｌ ３")).toEqual(["Naruto"]);
+  expect(searchText("overlord light novel vol 3")).toBe("overlord light novel");
 });
 
 test("what was typed keeps its The: a few letters after it don't match everything", () => {
@@ -123,6 +139,8 @@ test("what was typed keeps its The: a few letters after it don't match everythin
   expect(nameHas("Assassin & Cinderella", "assassin cinderella")).toBe(true);
   expect(nameHas("The Earl and The Fairy", "TheEarlandTheFairy")).toBe(true);
   expect(nameHas("Fushigi Yûgi", "fushigi yugi")).toBe(true);
+  // "and c" isn't "c"
+  expect(nameHas("Black Clover", "and c")).toBe(false);
 });
 
 test("a name given picks exactly that one first, then by its key", () => {

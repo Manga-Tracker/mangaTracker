@@ -43,22 +43,25 @@ export function searchBase(typed: string): string {
   );
 }
 
-// What people type after a series' name, which no catalog's name has: the
-// volume ("vol 3", "volume 12", "v. 3", "#3"), "manga", or a set ("box set",
-// "complete series"). Taken off the end, as often as they're there ("demon
-// slayer manga vol 3"), unless that would leave nothing. A plain number stays:
-// it's part of many names ("Mob Psycho 100", "Kaiju No. 8", "86")
-const EXTRA_WORDS = [
-  /\s+(?:vol(?:ume)?s?\.?|v\.|#)\s*\d+(?:\s*-\s*\d+)?\s*$/i,
-  /\s+(?:manga|comics?|graphic novels?)\s*$/i,
-  /\s+(?:box\s*set|boxset|complete\s+(?:series|set|collection))\s*$/i,
+// What people type after a series' name. The volume ("vol 3", "volume 12",
+// "v. 3", "#3") is never part of a name: taken off. "Manga", "comic", "box
+// set" or "complete series" usually aren't, but some names end in them
+// ("Renai Manga", "Hamatora THE COMIC"): the search is sent both with and
+// without them. Taken off the end as often as they're there ("demon slayer
+// manga vol 3"), never down to nothing. A plain number stays: it's part of
+// many names ("Mob Psycho 100", "Kaiju No. 8", "86")
+const VOLUME = /\s+(?:vol(?:ume)?s?\.?|v\.|#)\s*\d+(?:\s*-\s*\d+)?$/i;
+const MAYBE_NAME = [
+  /\s+(?:manga|comics?|graphic novels?)$/i,
+  /\s+(?:(?:complete\s+)?box\s*set|boxset)(?:\s*\d+)?$/i,
+  /\s+complete\s+(?:series|set|collection)$/i,
 ];
-export function withoutExtraWords(typed: string): string {
+function offTheEnd(typed: string, words: RegExp[]): string {
   let text = typed.trim();
   for (let changed = true; changed;) {
     changed = false;
-    for (const words of EXTRA_WORDS) {
-      const shorter = text.replace(words, "").trim();
+    for (const word of words) {
+      const shorter = text.replace(word, "").trim();
       if (shorter !== text && /[\p{L}\p{N}]{2}/u.test(shorter)) {
         text = shorter;
         changed = true;
@@ -67,13 +70,24 @@ export function withoutExtraWords(typed: string): string {
   }
   return text;
 }
+export const withoutVolume = (typed: string) => offTheEnd(typed, [VOLUME]);
+export const withoutExtraWords = (typed: string) =>
+  offTheEnd(typed, [VOLUME, ...MAYBE_NAME]);
 
-// the texts to send a search: the base, and with an apostrophe also the same
-// with ’ (AniList keeps whichever the publisher used: "I’m in Love with the
-// Villainess"). One text when there's no apostrophe
+// what was typed, as one text: for a search with one try (MangaBaka) and for
+// reading it (a light novel asked for). The volume off
+export const searchText = (typed: string) => withoutVolume(searchBase(typed));
+
+// the texts to send a search: without the extra words, and with them when
+// they might be the name's; each also with ’ when it has an apostrophe
+// (AniList keeps whichever the publisher used: "I’m in Love with the
+// Villainess"). One text for most searches
 export function searchForms(typed: string): string[] {
-  const base = searchBase(withoutExtraWords(typed));
-  return base.includes("'") ? [base, base.replace(/'/g, "’")] : [base];
+  const base = searchBase(typed);
+  const texts = [...new Set([withoutExtraWords(base), withoutVolume(base)])];
+  return texts.flatMap((text) =>
+    text.includes("'") ? [text, text.replace(/'/g, "’")] : [text],
+  );
 }
 
 // A name reduced to what identifies it: case, spacing and punctuation gone,
@@ -130,8 +144,9 @@ export function nameHas(name: string, typed: string): boolean {
   )
     return true;
   const names = looseKeys(name);
+  // three letters at least: "and c", its "and" left out, isn't "c"
   return looseKeys(typed).some(
-    (loosely, kind) => Boolean(loosely) && names[kind]!.includes(loosely),
+    (loosely, kind) => loosely.length >= 3 && names[kind]!.includes(loosely),
   );
 }
 
@@ -179,7 +194,7 @@ export function mergedAnswers<T>(
   keyOf: (item: T) => unknown,
 ): T[] {
   const once = onceEach(interleaved(lists), keyOf);
-  const start = nameKey(typed);
+  const start = nameKey(searchText(typed));
   if (!start) return once;
   const starts = (item: T) => nameKey(nameOf(item)).startsWith(start);
   return [...once.filter(starts), ...once.filter((item) => !starts(item))];

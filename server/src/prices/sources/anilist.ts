@@ -16,6 +16,7 @@ import {
   nameKey,
   onceEach,
   searchBase,
+  searchText,
   searchForms,
 } from "../searchText.js";
 import { pickGenre, type Tag } from "../../util/shelf/pickGenre.js";
@@ -1132,8 +1133,8 @@ async function searchMangaBakaHits(
   const key = `mangabaka:${popular ? "popular:" : ""}${q.trim().toLowerCase()}`;
   const cached = searchCache.get(key);
   if (cached && Date.now() - cached.at < SEARCH_FRESH_MS) return cached.items;
-  // full-width "ｌｎ" is "ln" too
-  const { asked, novelsFirst } = searchedFor(searchBase(q));
+  // full-width "ｌｎ" is "ln" too, and "light novel vol 3" a novel
+  const { asked, novelsFirst } = searchedFor(searchText(q));
   const found = await searchMangaBakaAll(asked, {
     limit: 50,
     popular,
@@ -1279,12 +1280,12 @@ async function searchAniList(
   popular: boolean,
 ): Promise<SeriesHit[]> {
   // by the search's own form: "I'm", "I’m" and "Iʼm" ask the same searches
-  const key = `${popular ? "popular:" : ""}${searchBase(q).toLowerCase()}`;
+  const key = `${popular ? "popular:" : ""}${searchText(q).toLowerCase()}`;
   const hit = searchCache.get(key);
   if (hit && Date.now() - hit.at < SEARCH_FRESH_MS) return hit.items;
 
-  // full-width "ｌｎ" is "ln" too
-  const { asked, novelsFirst } = searchedFor(searchBase(q));
+  // full-width "ｌｎ" is "ln" too, and "light novel vol 3" a novel
+  const { asked, novelsFirst } = searchedFor(searchText(q));
   // sent as the search wants it (searchText.ts searchForms): full-width
   // letters plain, accents off ("pokémon" finds nothing on AniList), and with
   // an apostrophe both ' and ’ ("I'm in love with the" never finds "I’m in

@@ -6,7 +6,7 @@
 //   - the price search while AniList has asked us to wait: the series we
 //     know, matched here, so a search never comes back empty-handed for
 //     one the site has seen (sources/anilist.ts searchSeries)
-import { nameHas, nameKey } from "./searchText.js";
+import { nameHas, nameKey, searchText } from "./searchText.js";
 import { prisma } from "../config/prisma.js";
 import { closeEnough, slipsInName } from "../util/shelf/spelling.js";
 import { slugify } from "./stores/match.js";
@@ -67,7 +67,9 @@ async function knownSeries() {
 
 // the known names a typo is near, closest first: every word typed is a
 // word of the name, give or take a slip of the finger
-export async function nearSeriesNames(typed: string) {
+export async function nearSeriesNames(asked: string) {
+  // the volume off ("naurto vol 3"), as the search itself does
+  const typed = searchText(asked);
   // the words run together ("chainsawman", "kaguyasama"): a name whose key
   // starts with what was typed, put first. Five letters at least, so a few
   // letters don't start everything

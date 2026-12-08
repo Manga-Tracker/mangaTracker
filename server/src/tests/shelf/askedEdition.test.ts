@@ -33,3 +33,9 @@ test("every edition falls back to the API's kind for it", () => {
       edition.kind,
     ]);
 });
+
+test("edition words inside a name, or with no name left, aren't an edition", () => {
+  expect(askedEdition("All in One Piece").edition).toBeNull();
+  expect(askedEdition("one piece all in one").edition).toBe("allinone");
+  expect(askedEdition("the complete collection").edition).toBeNull();
+});

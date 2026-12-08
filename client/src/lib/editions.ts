@@ -5,6 +5,7 @@
 import type { NewBook, OwnedBook } from "./books";
 import { bookName } from "./bookName";
 import { rangesText } from "./ownedVolumes";
+import { nameKey } from "./searchText";
 
 export type EditionBook = {
   number: number;
@@ -244,7 +245,8 @@ const ASKED: [RegExp, string][] = [
   [/\bcolossal\s+edition\b/i, "colossal"],
   [/\blegendary\s+edition\b/i, "legendary"],
   [/\bgrimoire\s+edition\b/i, "grimoire"],
-  [/\ball\s*-?\s*in\s*-?\s*one(\s+edition)?\b/i, "allinone"],
+  // at the end only: "All in One Piece" isn't an all-in-one
+  [/\ball\s*-?\s*in\s*-?\s*one(\s+edition)?\s*$/i, "allinone"],
   [/\bvizbig(\s+edition)?\b/i, "vizbig"],
   [/\b4\s*-?\s*in\s*-?\s*1(\s+edition)?\b/i, "4in1"],
   [/\b3\s*-?\s*in\s*-?\s*1(\s+edition)?\b/i, "3in1"],
@@ -261,7 +263,9 @@ export function askedEdition(query: string): {
   for (const [words, edition] of ASKED) {
     if (!words.test(query)) continue;
     const series = query.replace(words, " ").replace(/\s+/g, " ").trim();
-    if (series.length >= 2) return { series, edition };
+    // a name left, not only "the"
+    const name = series.replace(/^(the|a|an)$/i, "");
+    if (nameKey(name).length >= 2) return { series, edition };
   }
   return { series: query, edition: null };
 }

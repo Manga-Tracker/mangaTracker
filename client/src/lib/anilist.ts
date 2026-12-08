@@ -9,8 +9,8 @@ import {
   mergedAnswers,
   nameKey,
   onceEach,
-  searchBase,
   searchForms,
+  searchText,
 } from "./searchText";
 import {
   MangaBakaBusy,
@@ -241,7 +241,7 @@ export const searchCovers = (
         (hit) => hit.id,
         popular,
       ),
-    () => mangaBakaCovers(searchBase(search), signal, perPage, popular),
+    () => mangaBakaCovers(searchText(search), signal, perPage, popular),
     () => true,
     signal,
     hasSome,
@@ -759,7 +759,7 @@ const searchManga = (
         (found) => found.id,
       ),
     () =>
-      mangaBakaCandidates(searchBase(search), signal, novel, (found) =>
+      mangaBakaCandidates(searchText(search), signal, novel, (found) =>
         Boolean(matchFrom(search, found, exactOnly)),
       ),
     (found) => Boolean(found && matchFrom(search, found, exactOnly)),
@@ -816,7 +816,7 @@ export const searchSeries = (
       ),
     async () => {
       const hits = (
-        await searchMangaBaka(searchBase(search), {
+        await searchMangaBaka(searchText(search), {
           limit: 8,
           popular,
           signal,
