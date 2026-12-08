@@ -10,6 +10,14 @@
 //   series_info table  a week per series (getSeriesInfo)
 //   memory             an hour per typed search, 6h for trending, the
 //                      server's life for Japanese -> English names
+import {
+  interleaved,
+  mergedAnswers,
+  nameKey,
+  onceEach,
+  searchBase,
+  searchForms,
+} from "../searchText.js";
 import { pickGenre, type Tag } from "../../util/shelf/pickGenre.js";
 import { prisma } from "../../config/prisma.js";
 import { seriesOf, slugify } from "../stores/match.js";
@@ -318,10 +326,13 @@ const SERIES_QUERY = `
     }
   }
 `;
-const sameName = (a: string) => a.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, "");
-// a name's words with one space between, for telling where a word ends
+// two names are one when their keys are (searchText.ts nameKey): case,
+// accents, long vowels, punctuation, "&", "×" and a leading "The" don't count
+const sameName = nameKey;
+// a name's words with one space between, for telling where a word ends,
+// accents off and every apostrophe the same
 const sameWords = (a: string) =>
-  a
+  searchBase(a)
     .toLowerCase()
     .replace(/[^\p{L}\p{N}]+/gu, " ")
     .trim();
@@ -517,6 +528,10 @@ const asNovel = (info: SeriesInfo): SeriesInfo => ({
   altNames: info.altNames.map(novelName),
 });
 
+// The SQL below is slugify (stores/match.ts) in Postgres, step for step:
+// lower, NFKD (so "Pokémon" is "poke-mon" in both, not "pok-mon"), every
+// run of other characters one dash, none at either end, cut to 80 and no dash
+// left at the cut. Kept in step by tests/db/knownSeriesName.db.test.ts
 // A series address can be just the slug of AniList's name
 // (/prices/series/frieren-beyond-journey-s-end), which reaches us as
 // "frieren beyond journey s end". If a series we've seen has that slug,
@@ -527,13 +542,27 @@ export async function knownSeriesName(name: string): Promise<string> {
   const rows = await prisma.$queryRaw<{ name: string }[]>`
     SELECT info->>'name' AS name FROM series_info
     WHERE info IS NOT NULL
-      AND left(trim(both '-' from
-        regexp_replace(lower(info->>'name'), '[^a-z0-9]+', '-', 'g')), 80) = ${slug}
+      AND rtrim(left(trim(both '-' from
+        regexp_replace(normalize(lower(info->>'name'), NFKD), '[^a-z0-9]+', '-', 'g')),
+        80), '-') = ${slug}
+    ORDER BY fetched_at DESC
+    LIMIT 1
+  `.catch(() => withoutNormalize(slug));
+  return rows[0]?.name ?? name;
+}
+
+// the same without NFKD, for a Postgres older than 13 (no normalize()):
+// accented names don't match there, as before, and nothing else breaks
+const withoutNormalize = (slug: string) =>
+  prisma.$queryRaw<{ name: string }[]>`
+    SELECT info->>'name' AS name FROM series_info
+    WHERE info IS NOT NULL
+      AND rtrim(left(trim(both '-' from
+        regexp_replace(lower(info->>'name'), '[^a-z0-9]+', '-', 'g')),
+        80), '-') = ${slug}
     ORDER BY fetched_at DESC
     LIMIT 1
   `;
-  return rows[0]?.name ?? name;
-}
 
 // every series we've looked up, once each (several searched names can lead
 // to the same AniList entry), newest answer first. Database only
@@ -1231,64 +1260,23 @@ async function withKnownNovels(items: SeriesHit[]): Promise<SeriesHit[]> {
   });
 }
 
-// what someone typed, and the same with its other apostrophe (' or ’), when
-// it has one
-// the marks people and catalogs use for one: ' ’ ‘ ʼ
-const APOSTROPHES = /['’‘ʼ]/g;
-
-export function apostropheForms(typed: string): string[] {
-  if (!typed.match(APOSTROPHES)) return [typed];
-  const straight = typed.replace(APOSTROPHES, "'");
-  const curly = typed.replace(APOSTROPHES, "’");
-  return [...new Set([typed, straight, curly])];
-}
-
-// each list's first, then each's second, and so on: one search's weaker
-// matches never push the other's best ones down
-export function interleaved<T>(lists: T[][]): T[] {
-  const longest = Math.max(0, ...lists.map((list) => list.length));
-  const out: T[] = [];
-  for (let at = 0; at < longest; at++)
-    for (const list of lists) if (at < list.length) out.push(list[at]!);
-  return out;
-}
-
-// apostrophes folded, for comparing names whichever one they use
-const folded = (text: string) =>
-  text.toLowerCase().replace(APOSTROPHES, "'").trim();
-
-// each series once (by its AniList id), the names starting with what was
-// typed first, otherwise in the order found
-export function startingFirst<T extends { id: number }>(
-  found: T[],
-  typed: string,
-  nameOf: (item: T) => string,
-): T[] {
-  const seen = new Set<number>();
-  const once = found.filter((item) => !seen.has(item.id) && seen.add(item.id));
-  const start = folded(typed);
-  const starts = (item: T) => folded(nameOf(item)).startsWith(start);
-  return [...once.filter(starts), ...once.filter((item) => !starts(item))];
-}
-
 async function searchAniList(
   q: string,
   popular: boolean,
 ): Promise<SeriesHit[]> {
-  // apostrophes folded: "I'm" and "I’m" ask the same two searches
-  const key = `${popular ? "popular:" : ""}${folded(q)}`;
+  // by the search's own form: "I'm", "I’m" and "Iʼm" ask the same searches
+  const key = `${popular ? "popular:" : ""}${searchBase(q).toLowerCase()}`;
   const hit = searchCache.get(key);
   if (hit && Date.now() - hit.at < SEARCH_FRESH_MS) return hit.items;
 
   const { asked, novelsFirst } = searchedFor(q);
-  // AniList matches ' and ’ only to themselves: "I'm in love with the" (a
-  // keyboard's apostrophe) never finds "I’m in Love with the Villainess". A
-  // search with one asks for both, and the names that start with what was
-  // typed lead
-  // one that fails (AniList busy) doesn't sink the other; all failing is a
+  // sent as the search wants it (searchText.ts searchForms): full-width
+  // letters plain, accents off ("pokémon" finds nothing on AniList), and with
+  // an apostrophe both ' and ’ ("I'm in love with the" never finds "I’m in
+  // Love with the Villainess"). One that fails (AniList busy) doesn't sink the other; all failing is a
   // failure, as one search's was
   const settled = await Promise.allSettled(
-    apostropheForms(asked).map((search) =>
+    searchForms(asked).map((search) =>
       query<Record<"manga" | "novel", { media: Media[] }>>(SEARCH_QUERY, {
         search,
         ...(popular ? { sort: ["POPULARITY_DESC"] } : {}),
@@ -1305,10 +1293,15 @@ async function searchAniList(
   // first, except for the most-read retry, which keeps popularity's order
   const merged = (kind: "manga" | "novel") => {
     if (answers.length === 1) return answers[0]![kind].media;
-    const mixed = interleaved(answers.map((answer) => answer[kind].media));
+    const lists = answers.map((answer) => answer[kind].media);
     return popular
-      ? startingFirst(mixed, "", () => "")
-      : startingFirst(mixed, asked, (m) => m.title.english ?? "");
+      ? onceEach(interleaved(lists), (m) => m.id)
+      : mergedAnswers(
+          lists,
+          asked,
+          (m) => m.title.english ?? "",
+          (m) => m.id,
+        );
   };
   const data = {
     manga: { media: merged("manga") },

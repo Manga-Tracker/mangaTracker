@@ -6,6 +6,7 @@
 //   - the price search while AniList has asked us to wait: the series we
 //     know, matched here, so a search never comes back empty-handed for
 //     one the site has seen (sources/anilist.ts searchSeries)
+import { nameHas } from "./searchText.js";
 import { prisma } from "../config/prisma.js";
 import { closeEnough, slipsInName } from "../util/shelf/spelling.js";
 import { slugify } from "./stores/match.js";
@@ -81,9 +82,9 @@ export async function nearSeriesNames(typed: string) {
 export async function knownSeriesHits(typed: string): Promise<SeriesHit[]> {
   const asked = typed.trim().toLowerCase();
   if (asked.length < 2) return [];
+  // by the name's key (searchText.ts): "jojos" finds "JoJo's"
   const matches = (name: string) =>
-    name.toLowerCase().includes(asked) ||
-    (asked.length >= 4 && closeEnough(asked, name));
+    nameHas(name, typed) || (asked.length >= 4 && closeEnough(asked, name));
   const found = (await knownSeries())
     .filter((s) => [s.name, ...s.altNames].some(matches))
     .sort(

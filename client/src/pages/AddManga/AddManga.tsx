@@ -1,4 +1,5 @@
 import { newBook } from "../../lib/books";
+import { nameKey } from "../../lib/searchText";
 import { saveBooks } from "../../lib/booksApi";
 import WatchedAnime from "../AfterAnime/WatchedAnime";
 import { SortMenu } from "../Home/ShelfBar";
@@ -218,9 +219,8 @@ export function AddManga() {
     // the price checker's title: its own match, picked for them
     onFound: (hits, query) => {
       if (!autoPick.current || query !== fromPrices.trim()) return;
-      const same = hits.find(
-        (h) => h.title.toLowerCase() === query.toLowerCase(),
-      );
+      // by the name's key: the price check's ' and AniList's ’ are one name
+      const same = hits.find((h) => nameKey(h.title) === nameKey(query));
       if (same) pickTitle(same);
     },
   });

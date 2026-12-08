@@ -13,6 +13,7 @@
 // if they take up comparing do rows get "I have this"; the ones they mark
 // become the start of their own shelf when they sign up
 // (lib/sharePicks.ts). The page is its owner's, not a sign-up form. Its owner gets a line with the way to its settings
+import { nameHas, nameKey } from "../../lib/searchText";
 import { SortMenu } from "../Home/ShelfBar";
 import { useEffect, useMemo, useState } from "react";
 import {
@@ -90,9 +91,11 @@ export default function SharedShelfPage() {
   const finished = state?.code === code;
   // the open series lives in the address, so its link opens it
   const [params, setParams] = useSearchParams();
-  const openName = params.get("series")?.toLowerCase();
+  // by the name's key, so a link's spelling of it still opens it
+  const openName = params.get("series");
   const open =
-    (openName && shelf?.manga.find((m) => m.name.toLowerCase() === openName)) ||
+    (openName &&
+      shelf?.manga.find((m) => nameKey(m.name) === nameKey(openName))) ||
     null;
   // opening is a step in the history, so Back (or a swipe) closes it again;
   // closing one that was opened here steps back, rather than adding another
@@ -199,9 +202,9 @@ export default function SharedShelfPage() {
   const hideMine = comparing && onlyNew;
 
   const groups = useMemo(() => {
-    const words = query.trim().toLowerCase();
+    const words = query.trim();
     const found = (shelf?.manga ?? [])
-      .filter((m) => !words || m.name.toLowerCase().includes(words))
+      .filter((m) => !words || nameHas(m.name, words))
       .filter((m) => !genre || genreOf(m) === genre)
       .filter((m) => !hideMine || !isMine(m))
       .sort(SORTS[sort].order);
@@ -290,9 +293,9 @@ export default function SharedShelfPage() {
   const shared = comparing ? all.filter(isMine).length : 0;
   // the next volume to get for each series: found by name and put in order
   // like the lists
-  const words = query.trim().toLowerCase();
+  const words = query.trim();
   const toGet = toGetOf(all)
-    .filter((m) => !words || m.name.toLowerCase().includes(words))
+    .filter((m) => !words || nameHas(m.name, words))
     .filter((m) => !genre || genreOf(m) === genre)
     .filter((m) => !hideMine || !isMine(m))
     .sort(SORTS[sort].order);

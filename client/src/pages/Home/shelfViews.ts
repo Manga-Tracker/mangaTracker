@@ -2,6 +2,7 @@
 // names them, what each side of the New tab is called, which series a view
 // shows and in what order, the counts on the tabs, and what a New card says.
 // Pure, so server/src/tests/shelf/shelfViews.test.ts can test it.
+import { nameHas } from "../../lib/searchText";
 import { chapterShelf } from "../../lib/chapterShelf";
 import { editionNews } from "../../lib/editionNews";
 import {
@@ -296,7 +297,8 @@ export function filterShelf(
   if (q) {
     const found = list.filter(
       (m) =>
-        m.name?.toLowerCase().includes(q) ||
+        // by the name's key: "jojos" finds "JoJo's", "pokemon" "Pokémon"
+        (m.name != null && nameHas(m.name, query)) ||
         m.genre?.toLowerCase().includes(q) ||
         // "novel" or "light novel" finds the light novels
         (m.lightNovel && "light novel".includes(q)),

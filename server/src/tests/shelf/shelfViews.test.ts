@@ -519,3 +519,23 @@ test("Hide on an edition's book hides that book alone; any other card, up to it"
   // nothing next: nothing to hide
   expect(hideOf(seen as never, {} as ReleaseStatus, "volumes")).toBeNull();
 });
+
+// by the name's key (lib/searchText.ts nameHas): accents, apostrophes and
+// punctuation don't stop a match, and what a plain look found still is
+test("the shelf search finds a name whatever its marks", () => {
+  const books = [
+    { ...shelf[0]!, id: 31, name: "JoJo's Bizarre Adventure" },
+    { ...shelf[0]!, id: 32, name: "Pokémon Adventures" },
+    { ...shelf[0]!, id: 33, name: "I’m in Love with the Villainess" },
+    { ...shelf[0]!, id: 34, name: "The Rose of Versailles" },
+    { ...shelf[0]!, id: 35, name: "SPY x FAMILY" },
+  ];
+  const search = (query: string) =>
+    filterShelf(books, {}, { ...view, query }).map((m) => m.id);
+  expect(search("jojos")).toEqual([31]);
+  expect(search("pokemon")).toEqual([32]);
+  expect(search("i'm in love")).toEqual([33]);
+  expect(search("spy×family")).toEqual([35]);
+  expect(search("rose of")).toEqual([34]);
+  expect(search("the rose")).toEqual([34]);
+});

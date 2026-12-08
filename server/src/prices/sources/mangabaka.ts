@@ -9,6 +9,7 @@
 // ../seriesSources.ts finds them elsewhere
 //
 // Limits, per server address: searches 30 a minute, everything else 180
+import { nameKey } from "../searchText.js";
 import { pickGenre, type Tag } from "../../util/shelf/pickGenre.js";
 import { politeFetch } from "../../util/politeFetch.js";
 import { inBackground } from "../callLog.js";
@@ -120,11 +121,9 @@ const isKind = (hit: BakaHit, novel: boolean) =>
 
 // It writes "×" where readers type "x" (HUNTER×HUNTER, SPY×FAMILY)
 const withX = (title: string) => title.replace(/\s*×\s*/g, " x ");
-// a title's letters and digits, as anilist.ts sameName compares them
-const sameName = (title: string) =>
-  withX(title)
-    .toLowerCase()
-    .replace(/[^\p{L}\p{N}]+/gu, "");
+// two titles are one when their keys are, as anilist.ts sameName compares
+// them (searchText.ts nameKey)
+const sameName = nameKey;
 
 const officialIn = (titles: Title[], language: string) =>
   titles.find((t) => t.language === language && t.traits.includes("official"))
