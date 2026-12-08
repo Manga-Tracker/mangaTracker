@@ -22,6 +22,7 @@ import {
   type BuyChapters,
 } from "./nextVolume.js";
 import { storedVolumeStarts } from "../../util/releases/releaseCache.js";
+import { wikipediaVolumeStarts } from "../../util/releases/wikipediaVolumeStarts.js";
 import type { Country } from "../../models/priceQueries.js";
 import { savedBooksOf } from "./savedBooks.js";
 
@@ -47,6 +48,20 @@ async function savedSeriesInfo(name: string) {
 
 // null when we don't know the series at all. `mayAsk` false reads the
 // database only (a crawler mustn't start lookups)
+// where each volume starts, for the volume the next chapter is in
+// (nextVolume.ts): the release check's saved list, or Wikipedia's when it
+// knows more volumes, never a mix (two lists can number the chapters
+// differently), as the release check itself picks. A series on nobody's
+// shelf has no release check, so Wikipedia's is often the only one
+// (collector/animeFiller.ts fills it). A crawler only reads what's saved
+async function volumeStartsOf(name: string, mayAsk: boolean) {
+  const [checked, wiki] = await Promise.all([
+    storedVolumeStarts(name),
+    wikipediaVolumeStarts(name, { lookUp: mayAsk }),
+  ]);
+  return wiki.length > checked.length ? wiki : checked;
+}
+
 export async function getAfterAnime(
   asked: string,
   mayAsk: boolean,
@@ -65,7 +80,7 @@ export async function getAfterAnime(
   const [saved, fixes, starts, books] = await Promise.all([
     novel ? null : animeLinesFor(info, mayAsk),
     acceptedFixes(slug),
-    novel ? [] : storedVolumeStarts(info.name),
+    novel ? [] : volumeStartsOf(info.name, mayAsk),
     novel ? [] : savedBooksOf(info.name, country),
   ]);
   // MangaUpdates names a first series after the manga ("Bleach", beside

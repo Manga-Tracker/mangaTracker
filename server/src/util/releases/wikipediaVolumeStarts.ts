@@ -41,8 +41,33 @@ function firstChapterIn(list: string): number | null {
 
 // Each volume in page order, while volumes and chapters keep going up: a
 // second table further down (a spin-off's, or a side story's) starts again
-// at vol. 1 and ends the list
+// at vol. 1 and ends the list. A series' own article can list its light
+// novels first ("I'm in Love with the Villainess": the novels' vol. 2 starts
+// at chapter 4, the manga's at 6), so when the page has a "Manga" section,
+// its table is the one read
 export function volumeStartsFromWikitext(text: string): VolumeStart[] {
+  const manga = mangaSection(text);
+  if (manga) {
+    const fromManga = startsIn(manga);
+    if (fromManga.length) return fromManga;
+  }
+  return startsIn(text);
+}
+
+// the text under a heading named just "Manga" (== Manga == or === Manga ===),
+// up to the next heading as high or higher; null when there's none
+function mangaSection(text: string): string | null {
+  const heading = /^(=+)\s*Manga\s*\1\s*$/im.exec(text);
+  if (!heading) return null;
+  const level = heading[1]!.length;
+  const rest = text.slice(heading.index + heading[0].length);
+  const next = new RegExp(`^={1,${level}}[^=].*?={1,${level}}\\s*$`, "m").exec(
+    rest,
+  );
+  return next ? rest.slice(0, next.index) : rest;
+}
+
+function startsIn(text: string): VolumeStart[] {
   const starts: VolumeStart[] = [];
   for (const block of text.split(/\{\{\s*Graphic novel list(?!\/)/i).slice(1)) {
     const volume = Number(block.match(/\|\s*VolumeNumber\s*=\s*(\d+)/i)?.[1]);
@@ -108,20 +133,43 @@ async function lookUp(name: string): Promise<VolumeStart[]> {
 
 // ---------- kept a week ----------
 
+const wikiKey = (name: string) => `wiki-starts:${name.toLowerCase().trim()}`;
+
+// whether a list (or "Wikipedia has none") was saved within the week
+export async function wikipediaStartsFresh(name: string): Promise<boolean> {
+  const saved = await prisma.seriesVolumes
+    .findUnique({ where: { key: wikiKey(name) }, select: { fetchedAt: true } })
+    .catch(() => null);
+  return Boolean(saved && Date.now() - saved.fetchedAt.getTime() < KEEP_MS);
+}
+
+// looks it up now and waits, for a background job that has a minute to
+// spare (the anime filler); the saved list after
+export async function fillWikipediaStarts(
+  name: string,
+): Promise<VolumeStart[]> {
+  const key = wikiKey(name);
+  lookUpLater(key, name);
+  await lookingUp.get(key);
+  return wikipediaVolumeStarts(name, { lookUp: false });
+}
+
 // Never waited on: a release check takes what's saved (even past its week)
 // and goes on, and a missing or old list is looked up in the background for
 // the next check. Waiting held every check in Wikipedia's one-a-second
 // queue, and a check that ran out of time showed nothing new at all
 const lookingUp = new Map<string, Promise<void>>();
 
+// `lookUp: false`: only what's saved, never a look-up (a crawler's visit)
 export async function wikipediaVolumeStarts(
   name: string,
+  { lookUp = true }: { lookUp?: boolean } = {},
 ): Promise<VolumeStart[]> {
-  const key = `wiki-starts:${name.toLowerCase().trim()}`;
+  const key = wikiKey(name);
   try {
     const saved = await prisma.seriesVolumes.findUnique({ where: { key } });
     const fresh = saved && Date.now() - saved.fetchedAt.getTime() < KEEP_MS;
-    if (!fresh) lookUpLater(key, name);
+    if (!fresh && lookUp) lookUpLater(key, name);
     return (saved?.volumes as unknown as VolumeStart[] | undefined) ?? [];
   } catch (e) {
     console.error("wikipedia volume starts failed:", (e as Error).message);

@@ -44,3 +44,38 @@ test("a page without volume tables has nothing", () => {
     [],
   );
 });
+
+// a series' own article can list its light novels first: the manga's table,
+// under its "Manga" heading, is the one read ("I'm in Love with the
+// Villainess": the novels' vol. 2 starts at chapter 4, the manga's at 6)
+test("an article with novels first reads the Manga section's table", () => {
+  const page = [
+    "== Media ==",
+    "=== Light novels ===",
+    volume(1, "*Chapter 1: The Strange Commoner and Me"),
+    volume(2, "*Chapter 4: The Courting Commoner and Me"),
+    "=== Manga ===",
+    volume(5, "\n* Chapter 21: Poesie Amour"),
+    volume(6, "\n* Chapter 26: Summer Break Plans"),
+    "==== Spin-off ====",
+    volume(1, "*Chapter 1: Something else"),
+    "=== Anime ===",
+  ].join("\n");
+  expect(volumeStartsFromWikitext(page)).toEqual([
+    { volume: 5, firstChapter: 21 },
+    { volume: 6, firstChapter: 26 },
+  ]);
+});
+
+test("a Manga section with no table leaves the whole page to be read", () => {
+  const page = [
+    volume(1, "*1. One"),
+    volume(2, "*6. Six"),
+    "=== Manga ===",
+    "Serialized in a magazine.",
+  ].join("\n");
+  expect(volumeStartsFromWikitext(page)).toEqual([
+    { volume: 1, firstChapter: 1 },
+    { volume: 2, firstChapter: 6 },
+  ]);
+});
