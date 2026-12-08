@@ -3,7 +3,7 @@
 // being answered, so a burst sent at once can't slip past
 import { EventEmitter } from "node:events";
 import type { Request, Response } from "express";
-import { rateLimit } from "../../middlewares/rateLimit.js";
+import { peopleAndCrawlers, rateLimit } from "../../middlewares/rateLimit.js";
 
 // a request from one place, and its response, which finishes when told
 function fakeRequest() {
@@ -59,4 +59,24 @@ test("a burst sent at once can't all get past", () => {
     through(limit, call),
   );
   expect(results).toEqual([true, true, false]);
+});
+
+test("crawlers are counted apart from people, with their own limit", () => {
+  const limit = peopleAndCrawlers(
+    rateLimit({ max: 1, windowMs: 60_000 }),
+    rateLimit({ max: 3, windowMs: 60_000 }),
+  );
+  const from = (agent: string) => {
+    const call = fakeRequest();
+    call.req.get = ((name: string) =>
+      name === "user-agent" ? agent : undefined) as Request["get"];
+    return call;
+  };
+  const person = "Mozilla/5.0 (iPhone)";
+  const google = "Mozilla/5.0 (compatible; Googlebot/2.1)";
+  expect(through(limit, from(person))).toBe(true);
+  expect(through(limit, from(person))).toBe(false);
+  // a person at their limit doesn't hold back a search engine
+  for (let i = 0; i < 3; i++) expect(through(limit, from(google))).toBe(true);
+  expect(through(limit, from(google))).toBe(false);
 });

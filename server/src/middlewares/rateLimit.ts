@@ -1,4 +1,5 @@
 import type { Request, RequestHandler } from "express";
+import { isCrawler } from "../prices/crawlers.js";
 import { limitKey } from "../util/clientIp.js";
 
 // tiny per-visitor limiter so one client can't burn through the free API
@@ -65,3 +66,16 @@ export function rateLimit({
 
 // counts a signed-in route by account, so a new address starts nothing afresh
 export const byAccount = (req: Request) => `account:${req.session.userId}`;
+
+// people and crawlers counted apart, each with its own limit: for a route
+// that only reads what's stored when a crawler asks (it never sets off an
+// outside or paid lookup for one), so crawlers can be given far more. A
+// search engine refused here sees a page as blank or gone. Faking a
+// crawler's name only gets the stored answer, which is cheap
+export function peopleAndCrawlers(
+  people: RequestHandler,
+  crawlers: RequestHandler,
+): RequestHandler {
+  return (req, res, next) =>
+    (isCrawler(req.get?.("user-agent")) ? crawlers : people)(req, res, next);
+}

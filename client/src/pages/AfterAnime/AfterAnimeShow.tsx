@@ -187,7 +187,7 @@ export default function AfterAnimeShow() {
 
   const offers = useBuyOffers(show, volumes ?? fromAnswer);
 
-  usePageMeta(showMeta(show, problem !== "", location.origin));
+  usePageMeta(showMeta(show, problem === "missing", location.origin));
 
   const name = show?.name ?? asked;
   // the season most people have just finished comes first

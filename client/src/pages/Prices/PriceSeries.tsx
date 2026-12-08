@@ -188,8 +188,9 @@ export default function PriceSeries() {
       editions.lines.find((line) => line.key === pathEdition)) ||
     null;
 
-  // couldn't open it (made up, or the lookup failed): never indexed, as the
-  // site server already says
+  // no such series: never indexed, as the site server already says. A
+  // lookup that failed (offline, "slow down") leaves the server's own tags,
+  // so a busy moment never marks a real series as one to drop
   // an edition's own page waiting for its lines says nothing yet, so the
   // tags the site server gave it (its own title and address) stay
   let meta: Parameters<typeof usePageMeta>[0] = null;
@@ -198,7 +199,9 @@ export default function PriceSeries() {
       ? editionPage
         ? editionMeta(series.data, editionPage)
         : seriesMeta(series.data)
-      : { title: "Series not found", noindex: true };
+      : series.missing
+        ? { title: "Series not found", noindex: true }
+        : null;
   usePageMeta(meta);
 
   if (series.loading) return <SeriesPageSkeleton />;

@@ -4,7 +4,7 @@
 //   useShelfMatch    the same series on their shelf, when signed in
 //   useBoxSetScan    box sets a fresh look at the free sources found
 import { useEffect, useState } from "react";
-import { getJson } from "../../lib/api";
+import { getJson, HttpError } from "../../lib/api";
 import { getSeries } from "../../lib/prices";
 import { findOnShelf } from "../../lib/shelf";
 import { humanQuery } from "../../lib/turnstile";
@@ -14,12 +14,19 @@ import { useAuth } from "../../store/auth";
 // the series and its volumes. `key` names the request an answer belongs to:
 // the series plus the attempt, so an answer for another series (or an
 // earlier try) is never shown
+// "no such thing" from the server (400: not even a valid name)
+const isMissing = (e: unknown) =>
+  e instanceof HttpError && (e.status === 404 || e.status === 400);
+
 export function useSeriesLoad(name: string, fromAddressOnly = false) {
   const [state, setState] = useState<{
     key: string | null;
     data: Series | null;
     error: string;
-  }>({ key: null, data: null, error: "" });
+    // the server said there's no such series (404), not merely that it
+    // couldn't answer now: only this may tell search engines it's gone
+    missing: boolean;
+  }>({ key: null, data: null, error: "", missing: false });
   // bumping this asks the server again ("Try again")
   const [attempt, setAttempt] = useState(0);
   const key = `${name}|${attempt}`;
@@ -29,10 +36,15 @@ export function useSeriesLoad(name: string, fromAddressOnly = false) {
     if (!name) return;
     const controller = new AbortController();
     getSeries(name, controller.signal, fromAddressOnly)
-      .then((data) => setState({ key, data, error: "" }))
+      .then((data) => setState({ key, data, error: "", missing: false }))
       .catch((e) => {
         if (e.name !== "AbortError") {
-          setState({ key, data: null, error: e.message });
+          setState({
+            key,
+            data: null,
+            error: e.message,
+            missing: isMissing(e),
+          });
         }
       });
     return () => controller.abort();
@@ -47,6 +59,7 @@ export function useSeriesLoad(name: string, fromAddressOnly = false) {
     loading: !answered,
     data: answered ? state.data : null,
     error: answered ? state.error : "",
+    missing: answered && state.missing,
     retry: () => setAttempt((a) => a + 1),
     // asks again while the page stays as it is (a pull to refresh): the new
     // answer takes its place when it comes; a failure leaves it as it was
@@ -56,7 +69,9 @@ export function useSeriesLoad(name: string, fromAddressOnly = false) {
         () => null,
       );
       if (data)
-        setState((was) => (was.key === key ? { key, data, error: "" } : was));
+        setState((was) =>
+          was.key === key ? { key, data, error: "", missing: false } : was,
+        );
     },
   };
 }

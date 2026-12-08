@@ -15,6 +15,7 @@ import http from "node:http";
 import https from "node:https";
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
+import { answerOf, ApiBusy, RETRY_AFTER_SECONDS } from "./apiAnswer.ts";
 import { isAppPage } from "./pagePaths.ts";
 import { cloudflareProof, ORIGIN_HEADER, visitorIp } from "./visitorIp.ts";
 import { ratingMarkup, type MarkedReview } from "./src/lib/reviewMarkup.ts";
@@ -1205,8 +1206,9 @@ function render(
 // ---------- asking the API, briefly cached ----------
 
 // `missing`: the API said the page's volume or series doesn't exist (404).
-// Anything else it can't answer, it's treated as there, so a slow or broken
-// API never tells search engines a real page is gone
+// An answer it couldn't give right now ("slow down", an error, too slow)
+// throws ApiBusy, and the page goes out as 503 (apiAnswer.ts): never as a
+// blank or noindexed 200 that makes a real page look empty to search engines
 type Summary<T> = { data: T | null; missing: boolean };
 const cache = new Map<string, { at: number; answer: Summary<unknown> }>();
 
@@ -1215,27 +1217,32 @@ const cache = new Map<string, { at: number; answer: Summary<unknown> }>();
 async function summary<T>(path: string, ip?: string): Promise<Summary<T>> {
   const hit = cache.get(path);
   if (hit && Date.now() - hit.at < CACHE_MS) return hit.answer as Summary<T>;
-  const res = await fetch(API_URL + path, {
-    // marks us as a crawler, so the API never spends a paid price refresh
-    headers: {
-      "User-Agent": "mangatracker-preview/1.0",
-      ...(ip && { "X-Forwarded-For": ip }),
-    },
-    signal: AbortSignal.timeout(API_TIMEOUT_MS),
-  });
-  const answer: Summary<T> = {
-    // 204: it exists, with nothing stored to describe it yet
-    data: res.status === 200 ? ((await res.json()) as T) : null,
-    // 400: not even a valid ISBN or name, so there's no page either
-    missing: res.status === 404 || res.status === 400,
-  };
+  let res: globalThis.Response;
+  try {
+    res = await fetch(API_URL + path, {
+      // marks us as a crawler, so the API never spends a paid price refresh
+      headers: {
+        "User-Agent": "mangatracker-preview/1.0",
+        ...(ip && { "X-Forwarded-For": ip }),
+      },
+      signal: AbortSignal.timeout(API_TIMEOUT_MS),
+    });
+  } catch {
+    // too slow, or not reachable at all
+    throw new ApiBusy(path, "timeout");
+  }
+  const kind = answerOf(res.status);
   // a body nobody reads still holds its connection: let it go
   if (res.status !== 200) await res.body?.cancel().catch(() => {});
-  // only answers worth keeping: a failure is asked again next time
-  if ([200, 204, 400, 404].includes(res.status)) {
-    if (cache.size >= CACHE_MAX) cache.delete(cache.keys().next().value!);
-    cache.set(path, { at: Date.now(), answer });
-  }
+  // not asked again for a while, so a busy API isn't kept busy
+  if (kind === "busy") throw new ApiBusy(path, res.status);
+  const answer: Summary<T> = {
+    data: kind === "found" ? ((await res.json()) as T) : null,
+    missing: kind === "missing",
+  };
+  // only real answers are kept: a failure is asked again next time
+  if (cache.size >= CACHE_MAX) cache.delete(cache.keys().next().value!);
+  cache.set(path, { at: Date.now(), answer });
   return answer;
 }
 
@@ -1505,6 +1512,11 @@ const withTags =
         `preview tags failed for ${req.originalUrl}:`,
         (e as Error).message,
       );
+      // the API couldn't answer now: "come back later" to search engines,
+      // who keep the page as they last saw it. A reader still gets the app,
+      // which loads the page itself
+      if (e instanceof ApiBusy)
+        res.status(503).set("Retry-After", String(RETRY_AFTER_SECONDS));
       sendPage(res, template);
     }
   };

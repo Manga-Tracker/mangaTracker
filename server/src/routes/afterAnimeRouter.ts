@@ -2,13 +2,19 @@
 // public; so is suggesting a correction, a few at a time
 import { Router } from "express";
 import afterAnime from "../controllers/afterAnimeController.js";
-import { rateLimit } from "../middlewares/rateLimit.js";
+import { peopleAndCrawlers, rateLimit } from "../middlewares/rateLimit.js";
 
 const perMinute = (max: number) => rateLimit({ max, windowMs: 60_000 });
 
 export const afterAnimeRouter = Router();
 
-afterAnimeRouter.get("/", perMinute(40), afterAnime.show);
+// a crawler gets only what's stored (the controller's mayAsk), so search
+// engines reading every guide aren't cut off at a reader's 40 a minute
+afterAnimeRouter.get(
+  "/",
+  peopleAndCrawlers(perMinute(40), perMinute(600)),
+  afterAnime.show,
+);
 afterAnimeRouter.get("/index", perMinute(60), afterAnime.index);
 afterAnimeRouter.get("/buy", perMinute(60), afterAnime.buy);
 afterAnimeRouter.post(

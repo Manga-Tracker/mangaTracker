@@ -599,7 +599,9 @@ export const slugify = (name: string) =>
     .normalize("NFKD")
     .replace(/[^a-z0-9]+/g, "-")
     .replace(/^-+|-+$/g, "")
-    .slice(0, 80);
+    // cut to 80, then no dash left at the cut ("...aristocrat-")
+    .slice(0, 80)
+    .replace(/-+$/, "");
 
 // Google Shopping mixes in things that share a book's title: the anime on
 // disc ("Motto To Love Ru Vol. 2 Blu-ray CD Limited Edition"), figures and

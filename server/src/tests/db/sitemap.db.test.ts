@@ -2,7 +2,10 @@
 // volumes whose page still shows prices, so search engines' visits go to
 // pages worth indexing. No price search is made here.
 import { getSitemapEntries } from "../../models/coversAndSitemap.js";
-import { volumesWorthListing } from "../../controllers/seoController.js";
+import {
+  hasOwnPage,
+  volumesWorthListing,
+} from "../../controllers/seoController.js";
 import userQueries from "../../models/userQueries.js";
 import { closeDb, emptyDb, prisma } from "./testDb.js";
 
@@ -72,4 +75,13 @@ test("a priced volume nobody follows is left out, and listed once it's on a To b
   ))!;
   await prisma.toBuy.create({ data: { userId, isbn13: FRESH } });
   expect(await listed()).toContain(FRESH);
+});
+
+// every series route asks for a name of 2 letters or more: CLAMP's X has no
+// page at /prices/series/x, so it stays out of the sitemap
+test("a series whose address can't open isn't listed", () => {
+  expect(hasOwnPage("X")).toBe(false);
+  expect(hasOwnPage("X!")).toBe(false);
+  expect(hasOwnPage("Berserk")).toBe(true);
+  expect(hasOwnPage("NANA")).toBe(true);
 });

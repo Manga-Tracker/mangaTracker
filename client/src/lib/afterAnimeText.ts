@@ -582,15 +582,17 @@ export const showJsonLd = (show: ShowForMeta, origin: string) => ({
   ],
 });
 
-// a show's page; null while it loads. A page with no answer isn't one to
-// find in a search
+// a show's page; null while it loads, or when loading failed (the site
+// server's own tags stay). Only a show the server says doesn't exist
+// (`missing`) is marked as not one to find in a search: a busy moment
+// ("slow down", offline) must never tell search engines to drop a real page
 export function showMeta(
   show: ShowForMeta | null,
-  failed: boolean,
+  missing: boolean,
   origin: string,
   now = new Date(),
 ): ShowMeta | null {
-  if (failed) return { title: "After the anime", noindex: true };
+  if (missing) return { title: "After the anime", noindex: true };
   if (!show) return null;
   const title = showQuestion(show.name);
   const path = `/after-the-anime/${show.slug}`;

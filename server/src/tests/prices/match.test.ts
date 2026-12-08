@@ -108,3 +108,16 @@ test("an omnibus's volumes, from how its catalog title reads", () => {
   expect(omnibusVolumes("One Piece, Vol. 1")).toBeNull();
   expect(omnibusVolumes("Jujutsu Kaisen, Vol. 2 (Shonen Jump)")).toBeNull();
 });
+
+// cut at 80 letters, an address never ends in a dash, on the API and the
+// website alike (the sitemap and the page's canonical must agree)
+test("a long name's address doesn't end in a dash where it's cut", async () => {
+  const { slugify: siteSlugify } =
+    await import("../../../../client/src/lib/pricePaths.js");
+  const name =
+    "The World's Finest Assassin Gets Reincarnated in Another World as an Aristocrat: Cornered";
+  const slug = slugify(name);
+  expect(slug.length).toBeLessThanOrEqual(80);
+  expect(slug.endsWith("-")).toBe(false);
+  expect(siteSlugify(name)).toBe(slug);
+});
