@@ -81,6 +81,8 @@ export type SalePage = "home" | "series" | "volume";
 export type SaleSpot = "top" | "under" | "margin" | "bottom" | "note";
 
 export type Deal = {
+  // the sale's own id (missing from a server before 2026-12-07)
+  id?: number;
   store: string;
   text: string;
   code?: string;

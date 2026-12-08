@@ -26,22 +26,26 @@ const idParam = param("id").isInt(ROW_ID).toInt();
 const saleFields = [
   body("store")
     .isString()
+    .withMessage("Name the store (up to 60 letters).")
     .trim()
     .isLength({ min: 1, max: 60 })
     .withMessage("Name the store (up to 60 letters)."),
   body("text")
     .isString()
+    .withMessage("Say what the sale is (up to 120 letters).")
     .trim()
     .isLength({ min: 1, max: 120 })
     .withMessage("Say what the sale is (up to 120 letters)."),
   body("code")
     .optional({ values: "null" })
     .isString()
+    .withMessage("A code is up to 40 letters.")
     .trim()
     .isLength({ max: 40 })
     .withMessage("A code is up to 40 letters."),
   body("url")
     .isString()
+    .withMessage("Paste the full link, starting with https://")
     .trim()
     .isURL({ protocols: ["http", "https"], require_protocol: true })
     .withMessage("Paste the full link, starting with https://"),
@@ -49,7 +53,9 @@ const saleFields = [
   body("ends")
     .optional({ values: "falsy" })
     .isString()
+    .withMessage("Pick a real last day, or leave it empty.")
     .matches(/^\d{4}-\d{2}-\d{2}$/)
+    .withMessage("Pick a real last day, or leave it empty.")
     .isISO8601({ strict: true })
     .withMessage("Pick a real last day, or leave it empty."),
   body("pages")

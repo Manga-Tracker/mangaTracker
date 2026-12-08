@@ -10,10 +10,15 @@
 //   spot="margin"  only where a page has its own margin column (the price
 //                  home's, beside What's new); pass `margin={false}` to its
 //                  top strip
-// Nothing at all when there's no sale on. Closing one hides the sales in it,
-// for good; a new sale shows.
+// Nothing at all when there's no sale on. Closing one hides the sales showing
+// in it, for good, on every strip at once; a new sale shows. The phone note
+// takes its turn with Kenji's notes (lib/notes.ts): when another has had
+// this visit, its sale shows in the top strip instead.
 import clsx from "clsx";
-import { useEffect, useId, useState } from "react";
+import { useEffect, useId, useState, useSyncExternalStore } from "react";
+import { createPortal } from "react-dom";
+import { PHONE_LAYOUT } from "../../lib/bottomBar";
+import { claimNote, noteFree } from "../../lib/notes";
 import { inCanada } from "../../lib/country";
 import { CloseIcon } from "../icons/Icons";
 import { marginColumn } from "../whatsNew/styles";
@@ -29,11 +34,36 @@ import { noteStoreClick } from "../../lib/support";
 import { toastBox } from "../toast/toastStyles";
 import { dealsStyles as styles } from "./styles";
 
-// the sales closed, one per line (before 2026-12-07, the set showing when
-// it was closed: the same lines)
+// a sale's own id from the server; one from before ids, by what it says
+const idOf = (d: Deal) =>
+  d.id ? `sale:${d.id}` : `${d.store}|${d.text}|${d.ends}`;
+
+// the sales closed, one per line, shared by every strip on the page so
+// closing one updates them all
 const HIDDEN_KEY = "dealsHidden";
-const idOf = (d: Deal) => `${d.store}|${d.text}|${d.ends}`;
 const readHidden = () => new Set((readLocal(HIDDEN_KEY) ?? "").split("\n"));
+let hiddenNow = readHidden();
+const listeners = new Set<() => void>();
+const hiddenStore = {
+  subscribe: (listener: () => void) => {
+    listeners.add(listener);
+    return () => listeners.delete(listener);
+  },
+  get: () => hiddenNow,
+};
+const hide = (closing: Deal[]) => {
+  const next = new Set(readHidden());
+  for (const d of closing) next.add(idOf(d));
+  next.delete("");
+  writeLocal(HIDDEN_KEY, [...next].sort().join("\n"));
+  hiddenNow = next;
+  for (const listener of listeners) listener();
+};
+
+// the screen as it is now: a margin beside the page, a bottom bar
+const WIDE = "(min-width: 1500px)";
+const matches = (query: string) =>
+  typeof window !== "undefined" && window.matchMedia(query).matches;
 
 // asked once per visit and shared by every strip on every price page
 let asked: Promise<Deal[]> | null = null;
@@ -70,7 +100,9 @@ export default function DealsStrip({
   className,
 }: Props) {
   const [deals, setDeals] = useState<Deal[]>([]);
-  const [hidden, setHidden] = useState(readHidden);
+  const hidden = useSyncExternalStore(hiddenStore.subscribe, hiddenStore.get);
+  // another note had this visit: the note's sale goes in the top strip
+  const [noteTaken] = useState(() => !noteFree("sale"));
 
   useEffect(() => {
     let live = true;
@@ -88,20 +120,25 @@ export default function DealsStrip({
   const here = deals.filter(
     (d) => !hidden.has(idOf(d)) && pagesOf(d).includes(page),
   );
-  const at = (where: SaleSpot) => here.filter((d) => spotOf(d) === where);
+  const spotHere = (d: Deal): SaleSpot =>
+    spotOf(d) === "note" && noteTaken ? "top" : spotOf(d);
+  const at = (where: SaleSpot) => here.filter((d) => spotHere(d) === where);
 
-  const close = (closing: Deal[]) => {
-    const next = new Set(readHidden());
-    for (const d of closing) next.add(idOf(d));
-    next.delete("");
-    writeLocal(HIDDEN_KEY, [...next].sort().join("\n"));
-    setHidden(next);
-  };
+  // only what the reader can see now: in the top strip, the margin's and
+  // the note's sales are there only where their own spot isn't on screen
+  const close = (closing: Deal[]) =>
+    hide(
+      closing.filter(
+        (d) =>
+          !(spotHere(d) === "margin" && matches(WIDE)) &&
+          !(spotHere(d) === "note" && matches(PHONE_LAYOUT)),
+      ),
+    );
 
   if (spot === "margin")
-    return <Strip deals={at("margin")} onClose={close} inMargin />;
+    return <Strip deals={at("margin")} onClose={hide} inMargin />;
   if (spot !== "top")
-    return <Strip deals={at(spot)} onClose={close} className={className} />;
+    return <Strip deals={at(spot)} onClose={hide} className={className} />;
 
   // the top: its own sales, then the margin's and the note's where those
   // spots aren't on screen
@@ -117,6 +154,7 @@ export default function DealsStrip({
   const strip = (
     <Strip
       deals={[...own, ...fallbacks]}
+      spotOf={spotHere}
       onClose={close}
       className={stripHidden}
     />
@@ -130,13 +168,13 @@ export default function DealsStrip({
         <div className="relative">
           {strip}
           <div className={marginColumn}>
-            <Strip deals={inMargin} onClose={close} inMargin />
+            <Strip deals={inMargin} onClose={hide} inMargin />
           </div>
         </div>
       ) : (
         strip
       )}
-      <Note deals={at("note")} onClose={close} />
+      <Note deals={at("note")} onClose={hide} />
     </>
   );
 }
@@ -146,9 +184,17 @@ type StripProps = {
   onClose: (deals: Deal[]) => void;
   className?: string;
   inMargin?: boolean;
+  // where each sale stands here (the top strip's own reading)
+  spotOf?: (d: Deal) => SaleSpot;
 };
 
-function Strip({ deals, onClose, className, inMargin }: StripProps) {
+function Strip({
+  deals,
+  onClose,
+  className,
+  inMargin,
+  spotOf: spotHere = spotOf,
+}: StripProps) {
   const titleId = useId();
   const [copied, setCopied] = useState<string | null>(null);
   if (!deals.length) return null;
@@ -196,7 +242,7 @@ function Strip({ deals, onClose, className, inMargin }: StripProps) {
               styles.deal,
               inMargin && styles.dealMargin,
               // in the top strip only where its own spot isn't on screen
-              !inMargin && FALLBACK_HIDDEN[spotOf(d)],
+              !inMargin && FALLBACK_HIDDEN[spotHere(d)],
             )}
           >
             <a
@@ -230,7 +276,8 @@ function Strip({ deals, onClose, className, inMargin }: StripProps) {
 }
 
 // a phone's note above the bottom bar: the first sale, the way the shelf's
-// "Deleted · Undo" note looks. Closed, it's gone for good
+// "Deleted · Undo" note looks, on <body> like the other notes so a page's
+// fade can't carry it. It takes this visit's turn. Closed, it's gone for good
 function Note({
   deals,
   onClose,
@@ -239,8 +286,12 @@ function Note({
   onClose: (deals: Deal[]) => void;
 }) {
   const d = deals[0];
+  const shown = Boolean(d);
+  useEffect(() => {
+    if (shown && matches(PHONE_LAYOUT)) claimNote("sale");
+  }, [shown]);
   if (!d) return null;
-  return (
+  return createPortal(
     <aside
       className={clsx(toastBox, styles.note)}
       aria-label={`Sale: ${d.store} ${d.text}`}
@@ -269,6 +320,7 @@ function Note({
       >
         <CloseIcon className="size-4" />
       </button>
-    </aside>
+    </aside>,
+    document.body,
   );
 }

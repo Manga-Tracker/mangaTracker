@@ -19,6 +19,8 @@ export type SalePage = (typeof SALE_PAGES)[number];
 export type SaleSpot = (typeof SALE_SPOTS)[number];
 
 export type Deal = {
+  // the sale's row, so readers' closing one never closes a twin
+  id?: number;
   store: string;
   text: string;
   code?: string;

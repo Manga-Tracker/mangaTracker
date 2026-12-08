@@ -4,7 +4,8 @@
 
 const KEY = "noteThisVisit";
 
-type NoteName = "release" | "view" | "support" | "weekly" | "alerts";
+// "sale": a store's sale placed as a phone note (components/deals)
+type NoteName = "release" | "view" | "support" | "weekly" | "alerts" | "sale";
 
 const shownThisVisit = () => {
   try {

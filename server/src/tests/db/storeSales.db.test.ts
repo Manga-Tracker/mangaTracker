@@ -62,6 +62,7 @@ test("a sale the owner adds is on the readers' strip, link tagged", async () => 
   // the same shape the price pages and the app have always read
   expect(await readersSee()).toEqual([
     {
+      id: added.id,
       store: "Books-A-Million",
       text: "25% off all manga",
       url: "https://www.anrdoezrs.net/links/101919606/type/dlg/https://www.booksamillion.com/manga",
@@ -117,6 +118,17 @@ test("editing changes it; deleting removes it", async () => {
   await owner.delete(`/api/collector/sales/${id}`).expect(404);
   await owner.put(`/api/collector/sales/${id}`).send(sale).expect(404);
   expect(await readersSee()).toEqual([]);
+});
+
+test("a mistyped sale says what to fix", async () => {
+  const owner = await signedIn("theowner");
+  const sent = await owner
+    .post("/api/collector/sales")
+    .send({ ...sale, ends: "soon" })
+    .expect(400);
+  expect(sent.body.error[0].msg).toBe(
+    "Pick a real last day, or leave it empty.",
+  );
 });
 
 test("a sale has to make sense before it's saved", async () => {

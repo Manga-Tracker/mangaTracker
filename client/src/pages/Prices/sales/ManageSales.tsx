@@ -24,6 +24,7 @@ import {
   type SaleDraft,
 } from "../../../lib/storeSales";
 import { formStyles as form } from "../../../styles/form";
+import { HttpError } from "../../../lib/api";
 import ErrorPage from "../../Error/Error";
 import { SortMenu } from "../../Home/ShelfBar";
 import { pricesStyles } from "../styles";
@@ -73,7 +74,11 @@ function placedText(sale: OwnerSale) {
 export default function ManageSales() {
   usePrivatePage("Store sales");
   const [sales, setSales] = useState<OwnerSale[] | null>(null);
+  // not the owner (the server says there's nothing here), or the list
+  // didn't load (offline, the server down): one to retry
   const [refused, setRefused] = useState(false);
+  const [loadFailed, setLoadFailed] = useState(false);
+  const [attempt, setAttempt] = useState(0);
   // the form: a new sale, or the one being changed
   const [draft, setDraft] = useState<SaleDraft>(BLANK);
   const [editing, setEditing] = useState<number | null>(null);
@@ -89,12 +94,17 @@ export default function ManageSales() {
   useEffect(() => {
     const controller = new AbortController();
     getSales(controller.signal)
-      .then(setSales)
+      .then((list) => {
+        setLoadFailed(false);
+        setSales(list);
+      })
       .catch((e: Error) => {
-        if (e.name !== "AbortError") setRefused(true);
+        if (e.name === "AbortError") return;
+        if (e instanceof HttpError && e.status === 404) setRefused(true);
+        else setLoadFailed(true);
       });
     return () => controller.abort();
-  }, []);
+  }, [attempt]);
 
   const replace = (sale: OwnerSale) =>
     setSales((before) =>
@@ -169,6 +179,21 @@ export default function ManageSales() {
   };
 
   if (refused) return <ErrorPage />;
+  if (loadFailed)
+    return (
+      <div className={styles.page}>
+        <p className={styles.sub} role="alert">
+          The sales didn't load. Check your connection and try again.
+        </p>
+        <button
+          type="button"
+          className="btn self-start"
+          onClick={() => setAttempt((n) => n + 1)}
+        >
+          Try again
+        </button>
+      </div>
+    );
   if (!sales) return <div className="skeleton h-56" aria-busy="true" />;
 
   const live = sales.filter((one) => one.state === "live").length;
@@ -301,6 +326,9 @@ export default function ManageSales() {
           />
           <span className={styles.hint}>
             {SALE_SPOTS.find((one) => one.value === draft.spot)?.where}
+          </span>
+          <span className={styles.hint}>
+            The app shows every sale at the top until its next update.
           </span>
         </div>
         {problems.length > 0 && (

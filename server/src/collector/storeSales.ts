@@ -82,7 +82,7 @@ export async function runningSales(now = new Date()): Promise<Deal[]> {
   return liveDeals(
     rows.map((row) => {
       const { code, ...rest } = asDraft(row);
-      return code ? { ...rest, code } : rest;
+      return code ? { id: row.id, ...rest, code } : { id: row.id, ...rest };
     }),
     now,
   );
