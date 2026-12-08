@@ -10,6 +10,15 @@
 //   series_info table  a week per series (getSeriesInfo)
 //   memory             an hour per typed search, 6h for trending, the
 //                      server's life for Japanese -> English names
+import {
+  interleaved,
+  mergedAnswers,
+  nameKey,
+  onceEach,
+  searchBase,
+  searchText,
+  searchForms,
+} from "../searchText.js";
 import { pickGenre, type Tag } from "../../util/shelf/pickGenre.js";
 import { prisma } from "../../config/prisma.js";
 import { seriesOf, slugify } from "../stores/match.js";
@@ -318,10 +327,12 @@ const SERIES_QUERY = `
     }
   }
 `;
+// two names are one when their letters are: case and punctuation don't count
 const sameName = (a: string) => a.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, "");
-// a name's words with one space between, for telling where a word ends
+// a name's words with one space between, for telling where a word ends,
+// accents off and every apostrophe the same
 const sameWords = (a: string) =>
-  a
+  searchBase(a)
     .toLowerCase()
     .replace(/[^\p{L}\p{N}]+/gu, " ")
     .trim();
@@ -347,8 +358,18 @@ export function pickNamed<
   // is loose, so its first hit for "ORV Light Novel" was another series
   firstWhenNoneNamed = true,
 ): M | null {
-  const isName = (name: string | null) =>
+  // exactly the name (case and punctuation aside) first; then by the key
+  // (searchText.ts nameKey: accents, long vowels, "&", "×" and a leading
+  // "The" don't count), so "Boxer" stays "Boxer" when there's one, not the
+  // better-read "The Boxer". Never by an empty key (only punctuation)
+  const isExactly = (name: string | null) =>
     Boolean(name) && sameName(name!) === sameName(search);
+  const key = nameKey(search);
+  const isKeyed = (name: string | null) =>
+    Boolean(name && key) && nameKey(name!) === key;
+  const titledBy = (is: (name: string | null) => boolean) =>
+    media.filter((m) => is(m.title.english) || is(m.title.romaji));
+  const isName = (name: string | null) => isExactly(name) || isKeyed(name);
   const readers = (m: M) => m.popularity ?? 0;
   // AniList's first of them, or the most read when that's far more read
   const meant = (found: M[]) => {
@@ -361,9 +382,9 @@ export function pickNamed<
       : first;
   };
 
-  const titled = media.filter(
-    (m) => isName(m.title.english) || isName(m.title.romaji),
-  );
+  const exactly = titledBy(isExactly);
+  if (exactly.length) return meant(exactly);
+  const titled = titledBy(isKeyed);
   if (titled.length) return meant(titled);
   const alsoCalled = media.filter((m) => (m.synonyms ?? []).some(isName));
   if (alsoCalled.length) return meant(alsoCalled);
@@ -517,6 +538,10 @@ const asNovel = (info: SeriesInfo): SeriesInfo => ({
   altNames: info.altNames.map(novelName),
 });
 
+// The SQL below is slugify (stores/match.ts) in Postgres, step for step:
+// lower, NFKD (so "Pokémon" is "poke-mon" in both, not "pok-mon"), every
+// run of other characters one dash, none at either end, cut to 80 and no dash
+// left at the cut. Kept in step by tests/db/knownSeriesName.db.test.ts
 // A series address can be just the slug of AniList's name
 // (/prices/series/frieren-beyond-journey-s-end), which reaches us as
 // "frieren beyond journey s end". If a series we've seen has that slug,
@@ -527,13 +552,33 @@ export async function knownSeriesName(name: string): Promise<string> {
   const rows = await prisma.$queryRaw<{ name: string }[]>`
     SELECT info->>'name' AS name FROM series_info
     WHERE info IS NOT NULL
-      AND left(trim(both '-' from
-        regexp_replace(lower(info->>'name'), '[^a-z0-9]+', '-', 'g')), 80) = ${slug}
+      AND rtrim(left(trim(both '-' from
+        regexp_replace(normalize(lower(info->>'name'), NFKD), '[^a-z0-9]+', '-', 'g')),
+        80), '-') = ${slug}
+    ORDER BY fetched_at DESC
+    LIMIT 1
+  `.catch((e: Error) => {
+    // only a Postgres without normalize() (before 13: "function normalize
+    // does not exist", or no NFKD) or not in UTF8 ("Unicode normalization
+    // can only be..."): anything else is a real failure
+    if (!/normali[sz]|nfkd/i.test(e.message)) throw e;
+    return withoutNormalize(slug);
+  });
+  return rows[0]?.name ?? name;
+}
+
+// the same without NFKD, for a Postgres older than 13 (no normalize()):
+// accented names don't match there, as before, and nothing else breaks
+const withoutNormalize = (slug: string) =>
+  prisma.$queryRaw<{ name: string }[]>`
+    SELECT info->>'name' AS name FROM series_info
+    WHERE info IS NOT NULL
+      AND rtrim(left(trim(both '-' from
+        regexp_replace(lower(info->>'name'), '[^a-z0-9]+', '-', 'g')),
+        80), '-') = ${slug}
     ORDER BY fetched_at DESC
     LIMIT 1
   `;
-  return rows[0]?.name ?? name;
-}
 
 // every series we've looked up, once each (several searched names can lead
 // to the same AniList entry), newest answer first. Database only
@@ -638,14 +683,23 @@ const COMIC_FORMATS = ["MANGA", "ONE_SHOT"];
 // AniList's answer for a series: a manga by its name, a light novel by its
 // base name, each picked from the top five found (pickNamed). Null when it
 // knows none
-async function askAniList(name: string): Promise<SeriesInfo | null> {
+// `before`: what was saved. A week's refresh keeps that same series while
+// AniList still lists it, so a change in how names are picked never moves a
+// saved series to another entry
+async function askAniList(
+  name: string,
+  before: SeriesInfo | null = null,
+): Promise<SeriesInfo | null> {
   const novel = isNovelName(name);
   const search = novel ? baseName(name) : name;
   const answer = await query<{ Page: { media: Media[] } }>(SERIES_QUERY, {
     search,
     formats: novel ? ["NOVEL"] : COMIC_FORMATS,
   });
-  const found = pickNamed(search, answer.Page.media);
+  const kept = answer.Page.media.find(
+    (m) => before?.anilistId != null && m.id === before.anilistId,
+  );
+  const found = kept ?? pickNamed(search, answer.Page.media);
   if (!found) return null;
   // a novel has no After the anime page: no banner asked for
   if (novel) return asNovel(toInfo(found));
@@ -703,7 +757,7 @@ async function askSeries(
   aniListOnly: boolean,
 ): Promise<Asked> {
   const facts = await firstFacts({
-    anilist: () => askAniList(name),
+    anilist: () => askAniList(name, before),
     mangabaka: async () =>
       aniListOnly ? null : await askMangaBaka(name, before),
   });
@@ -1059,7 +1113,12 @@ export async function searchSeries(
       },
       () => true,
     );
-    return withKnownNovels(found ?? []);
+    if (found?.length) return withKnownNovels(found);
+    // AniList has nothing ("jojos bizarre adventure", typed without its
+    // apostrophe): the series the site knows by that name, by the shared
+    // rules (seriesNames.ts), before a "did you mean"
+    const known = await knownSeriesHits(q).catch(() => []);
+    return known.length ? known : withKnownNovels(found ?? []);
   } catch (e) {
     // neither could answer: the series the site already knows, so a search
     // for one of them still finds it (seriesNames.ts). Nothing known by that
@@ -1090,7 +1149,8 @@ async function searchMangaBakaHits(
   const key = `mangabaka:${popular ? "popular:" : ""}${q.trim().toLowerCase()}`;
   const cached = searchCache.get(key);
   if (cached && Date.now() - cached.at < SEARCH_FRESH_MS) return cached.items;
-  const { asked, novelsFirst } = searchedFor(q);
+  // full-width "ｌｎ" is "ln" too, and "light novel vol 3" a novel
+  const { asked, novelsFirst } = searchedFor(searchText(q));
   const found = await searchMangaBakaAll(asked, {
     limit: 50,
     popular,
@@ -1231,64 +1291,24 @@ async function withKnownNovels(items: SeriesHit[]): Promise<SeriesHit[]> {
   });
 }
 
-// what someone typed, and the same with its other apostrophe (' or ’), when
-// it has one
-// the marks people and catalogs use for one: ' ’ ‘ ʼ
-const APOSTROPHES = /['’‘ʼ]/g;
-
-export function apostropheForms(typed: string): string[] {
-  if (!typed.match(APOSTROPHES)) return [typed];
-  const straight = typed.replace(APOSTROPHES, "'");
-  const curly = typed.replace(APOSTROPHES, "’");
-  return [...new Set([typed, straight, curly])];
-}
-
-// each list's first, then each's second, and so on: one search's weaker
-// matches never push the other's best ones down
-export function interleaved<T>(lists: T[][]): T[] {
-  const longest = Math.max(0, ...lists.map((list) => list.length));
-  const out: T[] = [];
-  for (let at = 0; at < longest; at++)
-    for (const list of lists) if (at < list.length) out.push(list[at]!);
-  return out;
-}
-
-// apostrophes folded, for comparing names whichever one they use
-const folded = (text: string) =>
-  text.toLowerCase().replace(APOSTROPHES, "'").trim();
-
-// each series once (by its AniList id), the names starting with what was
-// typed first, otherwise in the order found
-export function startingFirst<T extends { id: number }>(
-  found: T[],
-  typed: string,
-  nameOf: (item: T) => string,
-): T[] {
-  const seen = new Set<number>();
-  const once = found.filter((item) => !seen.has(item.id) && seen.add(item.id));
-  const start = folded(typed);
-  const starts = (item: T) => folded(nameOf(item)).startsWith(start);
-  return [...once.filter(starts), ...once.filter((item) => !starts(item))];
-}
-
 async function searchAniList(
   q: string,
   popular: boolean,
 ): Promise<SeriesHit[]> {
-  // apostrophes folded: "I'm" and "I’m" ask the same two searches
-  const key = `${popular ? "popular:" : ""}${folded(q)}`;
+  // by the search's own form: "I'm", "I’m" and "Iʼm" ask the same searches
+  const key = `${popular ? "popular:" : ""}${searchText(q).toLowerCase()}`;
   const hit = searchCache.get(key);
   if (hit && Date.now() - hit.at < SEARCH_FRESH_MS) return hit.items;
 
-  const { asked, novelsFirst } = searchedFor(q);
-  // AniList matches ' and ’ only to themselves: "I'm in love with the" (a
-  // keyboard's apostrophe) never finds "I’m in Love with the Villainess". A
-  // search with one asks for both, and the names that start with what was
-  // typed lead
-  // one that fails (AniList busy) doesn't sink the other; all failing is a
+  // full-width "ｌｎ" is "ln" too, and "light novel vol 3" a novel
+  const { asked, novelsFirst } = searchedFor(searchText(q));
+  // sent as the search wants it (searchText.ts searchForms): full-width
+  // letters plain, accents off ("pokémon" finds nothing on AniList), and with
+  // an apostrophe both ' and ’ ("I'm in love with the" never finds "I’m in
+  // Love with the Villainess"). One that fails (AniList busy) doesn't sink the other; all failing is a
   // failure, as one search's was
   const settled = await Promise.allSettled(
-    apostropheForms(asked).map((search) =>
+    searchForms(asked).map((search) =>
       query<Record<"manga" | "novel", { media: Media[] }>>(SEARCH_QUERY, {
         search,
         ...(popular ? { sort: ["POPULARITY_DESC"] } : {}),
@@ -1298,17 +1318,28 @@ async function searchAniList(
   const answers = settled.flatMap((one) =>
     one.status === "fulfilled" ? [one.value] : [],
   );
-  if (!answers.length)
-    throw (settled[0] as PromiseRejectedResult).reason as Error;
+  // with nothing found, a failure is the answer (AniList busy), never "no
+  // such series": the search falls back as one failing search always did
+  const failed = settled.find((one) => one.status === "rejected");
+  if (
+    failed &&
+    !answers.some((one) => one.manga.media.length || one.novel.media.length)
+  )
+    throw (failed as PromiseRejectedResult).reason as Error;
   // one search (no apostrophe): AniList's own order, as it always was. Two:
   // taken in turn by rank, once each; names starting with what was typed
   // first, except for the most-read retry, which keeps popularity's order
   const merged = (kind: "manga" | "novel") => {
     if (answers.length === 1) return answers[0]![kind].media;
-    const mixed = interleaved(answers.map((answer) => answer[kind].media));
+    const lists = answers.map((answer) => answer[kind].media);
     return popular
-      ? startingFirst(mixed, "", () => "")
-      : startingFirst(mixed, asked, (m) => m.title.english ?? "");
+      ? onceEach(interleaved(lists), (m) => m.id)
+      : mergedAnswers(
+          lists,
+          asked,
+          (m) => m.title.english ?? "",
+          (m) => m.id,
+        );
   };
   const data = {
     manga: { media: merged("manga") },

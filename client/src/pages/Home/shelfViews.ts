@@ -11,7 +11,7 @@ import {
   ownsAny,
 } from "../../lib/ownedVolumes";
 import { chaptersText, readsByChapterOnly } from "../../lib/chapterWords";
-import { closeEnough } from "../../lib/nearMatches";
+import { byNameFirst, closeEnough } from "../../lib/nearMatches";
 import {
   countNew,
   knowsNextVolume,
@@ -294,12 +294,16 @@ export function filterShelf(
 
   const q = query.trim().toLowerCase();
   if (q) {
+    // by the name's key: "jojos" finds "JoJo's", "pokemon" "Pokémon"; as
+    // typed first, else without "vol 3" or an edition's words (nearMatches)
+    const named = new Set(byNameFirst(list, query, (m) => m.name ?? ""));
     const found = list.filter(
       (m) =>
-        m.name?.toLowerCase().includes(q) ||
+        named.has(m) ||
         m.genre?.toLowerCase().includes(q) ||
-        // "novel" or "light novel" finds the light novels
-        (m.lightNovel && "light novel".includes(q)),
+        // "novel" or "light novel" finds the light novels (the words, never
+        // a few letters of them: "n" isn't every novel)
+        (m.lightNovel && /^(light|light novels?|novels?|ln)$/.test(q)),
     );
     // nothing, and long enough to be a word: a slip of the finger
     // ("chainsw" finds Chainsaw Man), as every series search allows

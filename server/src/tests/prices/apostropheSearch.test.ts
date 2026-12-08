@@ -1,36 +1,10 @@
-// AniList matches ' and ’ only to themselves, so a search typed with a
-// keyboard's apostrophe asks for both forms (prices/sources/anilist.ts)
-import {
-  apostropheForms,
-  interleaved,
-  startingFirst,
-} from "../../prices/sources/anilist.js";
+// The price search asks AniList with every form of what was typed
+// (prices/searchText.ts searchForms), the forms' answers merged; the rules
+// themselves are tested in tests/site/searchText.test.ts. Here: what the
+// popular retry keeps, as prices/sources/anilist.ts merges it
+import { interleaved, onceEach } from "../../prices/searchText.js";
 
-test("a search with an apostrophe is asked both ways", () => {
-  expect(apostropheForms("I'm in love with the")).toEqual([
-    "I'm in love with the",
-    "I’m in love with the",
-  ]);
-  expect(apostropheForms("I’m in love")).toEqual([
-    "I’m in love",
-    "I'm in love",
-  ]);
-  expect(apostropheForms("Berserk")).toEqual(["Berserk"]);
-});
-
-test("each series once, names starting with what was typed first", () => {
-  const found = [
-    { id: 1, name: "Nae Choeaeneun Agyeogyeongae" },
-    { id: 2, name: "I’m in Love with the Villainess" },
-    { id: 1, name: "Nae Choeaeneun Agyeogyeongae" },
-    { id: 3, name: "I'm in Love with the Older Girl Next Door" },
-  ];
-  const ordered = startingFirst(found, "I'm in love with the", (s) => s.name);
-  expect(ordered.map((s) => s.id)).toEqual([2, 3, 1]);
-});
-
-// one search's weaker matches never push the other's best ones down
-test("two searches' answers are taken in turn by rank", () => {
+test("two searches' answers are taken in turn by rank, each once", () => {
   expect(
     interleaved([
       [1, 2, 3],
@@ -38,4 +12,5 @@ test("two searches' answers are taken in turn by rank", () => {
     ]),
   ).toEqual([1, 9, 2, 8, 3]);
   expect(interleaved([[], [4]])).toEqual([4]);
+  expect(onceEach([1, 9, 1, 8], (n) => n)).toEqual([1, 9, 8]);
 });

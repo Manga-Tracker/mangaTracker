@@ -6,6 +6,7 @@
 //   - the price search while AniList has asked us to wait: the series we
 //     know, matched here, so a search never comes back empty-handed for
 //     one the site has seen (sources/anilist.ts searchSeries)
+import { nameHas, nameKey, searchText } from "./searchText.js";
 import { prisma } from "../config/prisma.js";
 import { closeEnough, slipsInName } from "../util/shelf/spelling.js";
 import { slugify } from "./stores/match.js";
@@ -66,11 +67,22 @@ async function knownSeries() {
 
 // the known names a typo is near, closest first: every word typed is a
 // word of the name, give or take a slip of the finger
-export async function nearSeriesNames(typed: string) {
+export async function nearSeriesNames(asked: string) {
+  // the volume off ("naurto vol 3"), as the search itself does
+  const typed = searchText(asked);
+  // the words run together ("chainsawman", "kaguyasama"): a name whose key
+  // starts with what was typed, put first. Five letters at least, so a few
+  // letters don't start everything
+  const runTogether = nameKey(typed);
+  const startsIt = (name: string) =>
+    runTogether.length >= 5 && nameKey(name).startsWith(runTogether);
   return (await knownSeries())
     .map((series) => series.name)
-    .filter((name) => closeEnough(typed, name))
-    .map((name) => ({ name, slips: slipsInName(typed, name) }))
+    .filter((name) => startsIt(name) || closeEnough(typed, name))
+    .map((name) => ({
+      name,
+      slips: startsIt(name) ? -1 : slipsInName(typed, name),
+    }))
     .sort((a, b) => a.slips - b.slips || a.name.length - b.name.length)
     .slice(0, MOST)
     .map((near) => near.name);
@@ -81,9 +93,9 @@ export async function nearSeriesNames(typed: string) {
 export async function knownSeriesHits(typed: string): Promise<SeriesHit[]> {
   const asked = typed.trim().toLowerCase();
   if (asked.length < 2) return [];
+  // by the name's key (searchText.ts): "jojos" finds "JoJo's"
   const matches = (name: string) =>
-    name.toLowerCase().includes(asked) ||
-    (asked.length >= 4 && closeEnough(asked, name));
+    nameHas(name, typed) || (asked.length >= 4 && closeEnough(asked, name));
   const found = (await knownSeries())
     .filter((s) => [s.name, ...s.altNames].some(matches))
     .sort(

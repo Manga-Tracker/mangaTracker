@@ -1,3 +1,11 @@
+import { askedEdition } from "./editions";
+import {
+  nameHas,
+  nameHasAsTyped,
+  searchBase,
+  withoutExtraWords,
+  withoutVolume,
+} from "./searchText";
 // A search box's answer to a typo, the same everywhere: a title that finds
 // nothing is searched again by its words, longest first ("one peice" by
 // "peice", then "one"), and a series found that way counts only when every
@@ -53,10 +61,63 @@ const nearWord = (typed: string, name: string[]) =>
   name.some((word) => slipsBetween(typed, word) <= (typed.length >= 7 ? 2 : 1));
 
 // every word they typed is one of the name's, give or take a slip
+// (a search with no letters, "🔥🔥" or "????", is near nothing)
 export const closeEnough = (query: string, title: string) => {
   const name = wordsOf(title);
-  return wordsOf(query).every((typed) => nearWord(typed, name));
+  const typed = wordsOf(query);
+  return typed.length > 0 && typed.every((word) => nearWord(word, name));
 };
+
+// whether a shelf name holds what was typed (searchText nameHas), also
+// with an edition's words left out ("berserk deluxe" for "Berserk"), as the
+// price search leaves them out (editions.ts askedEdition)
+function shelfNameHas(name: string, typed: string): boolean {
+  if (nameHas(name, typed)) return true;
+  const { series, edition } = askedEdition(typed);
+  return edition !== null && nameHas(name, series);
+}
+
+// the items whose name holds what was typed, taking off the end as little
+// as finds something: as typed ("series 03"), then without the volume
+// ("series 03 vol 3"), then without "manga", a number or an edition's words
+// too ("naruto 3", "berserk deluxe")
+export function byNameFirst<T>(
+  items: T[],
+  typed: string,
+  nameOf: (item: T) => string,
+): T[] {
+  // the first 100 letters, worked out once for the whole list
+  const asked = typed.slice(0, 100);
+  const noVolume = withoutVolume(searchBase(asked));
+  const tries = [
+    (name: string) => nameHasAsTyped(name, asked),
+    (name: string) => nameHasAsTyped(name, noVolume),
+    (name: string) => shelfNameHas(name, asked),
+  ];
+  for (const fits of tries) {
+    const found = items.filter((item) => fits(nameOf(item)));
+    if (found.length) return found;
+  }
+  return [];
+}
+
+// the items whose name holds what was typed (searchText nameHas); none, and
+// long enough to be a word, those a slip of the finger away ("chainsw",
+// "spy family"). Every shelf's name filter, so they all find the same. A few
+// letters never guess: they're near anything
+export function byNameOrSlip<T>(
+  items: T[],
+  typed: string,
+  nameOf: (item: T) => string,
+): T[] {
+  const words = typed.trim();
+  if (!words) return items;
+  const found = byNameFirst(items, words, nameOf);
+  if (found.length || words.length < 4) return found;
+  // the slip looked for in the name alone, not in "vol 3" after it
+  const name = withoutExtraWords(searchBase(words)).toLowerCase();
+  return items.filter((item) => closeEnough(name, nameOf(item)));
+}
 
 // the closest known names searched for, at most
 const NAMES_TRIED = 2;

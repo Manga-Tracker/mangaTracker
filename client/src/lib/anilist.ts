@@ -5,6 +5,14 @@
 // come from listCovers.
 // AniList's public GraphQL API: free, no key, ~30-90 requests a minute
 import {
+  interleaved,
+  mergedAnswers,
+  nameKey,
+  onceEach,
+  searchForms,
+  searchText,
+} from "./searchText";
+import {
   MangaBakaBusy,
   aniListIdOf,
   formatOf,
@@ -225,8 +233,15 @@ export const searchCovers = (
   popular = false,
 ): Promise<CoverHit[]> =>
   aniListFirst(
-    () => aniListCovers(search, signal, perPage, popular),
-    () => mangaBakaCovers(search, signal, perPage, popular),
+    () =>
+      eachForm(
+        search,
+        (form) => aniListCovers(form, signal, perPage, popular),
+        (hit) => hit.title,
+        (hit) => hit.id,
+        popular,
+      ),
+    () => mangaBakaCovers(searchText(search), signal, perPage, popular),
     () => true,
     signal,
     hasSome,
@@ -360,19 +375,7 @@ export type MatchCandidate = {
 // names compared without case, spacing or punctuation. "×" is "x", "&" is
 // "and", a leading "The" or "A" doesn't count, and long vowels are spelt the
 // way AniList's romaji spells them: "Fushigi Yûgi" is "Fushigi Yuugi"
-export const plain = (name: string) =>
-  name
-    .normalize("NFKC")
-    .toLowerCase()
-    .replace(/[ûū]/g, "uu")
-    .replace(/[ôō]/g, "ou")
-    .normalize("NFKD")
-    .replace(/[\u0300-\u036f]/g, "")
-    .normalize("NFKC")
-    .replace(/×/g, "x")
-    .replace(/&/g, " and ")
-    .replace(/^\s*(the|a|an)\s+/, "")
-    .replace(/[^\p{L}\p{N}]+/gu, "");
+export const plain = nameKey;
 
 // a guess is only trusted when one name starts with the other, and they share
 // at least this much: "Crying Freeman: Portrait of a Killer" is Crying Freeman,
@@ -613,12 +616,38 @@ export class AniListBusy extends Error {
   }
 }
 
-// Latin accents only, so Japanese keeps its voiced marks
-const withoutAccents = (text: string) =>
-  text
-    .normalize("NFKD")
-    .replace(/[\u0300-\u036f]/g, "")
-    .normalize("NFKC");
+// Every search below sends what was typed through searchForms
+// (lib/searchText.ts): full-width letters plain, accents off (AniList finds
+// "Fushigi Yugi" but nothing for "Fushigi Yûgi"), and with an apostrophe both
+// ' and ’, as AniList matches only the one the publisher used
+// `keepOrder`: the most-read retry, whose order is AniList's popularity
+export async function eachForm<T>(
+  typed: string,
+  ask: (form: string) => Promise<T[] | null>,
+  nameOf: (item: T) => string,
+  keyOf: (item: T) => unknown,
+  keepOrder = false,
+): Promise<T[]> {
+  const forms = searchForms(typed);
+  if (forms.length === 1) return (await ask(forms[0]!)) ?? [];
+  const settled = await Promise.allSettled(forms.map(ask));
+  const answers = settled.flatMap((one) =>
+    one.status === "fulfilled" ? [one.value ?? []] : [],
+  );
+  // one that failed (AniList busy) doesn't sink another's finds; but with
+  // nothing found, a failure is the answer, never "not on AniList": the
+  // import waits and asks again, and AniList is rested (aniListFirst)
+  const failed = settled.find((one) => one.status === "rejected");
+  if (failed && !answers.some((list) => list.length))
+    throw (failed as PromiseRejectedResult).reason;
+  return keepOrder
+    ? onceEach(interleaved(answers), keyOf)
+    : mergedAnswers(answers, typed, nameOf, keyOf);
+}
+
+// how many AniList searches a typed text costs (one per form): an import
+// waits that many turns after it, so it keeps to AniList's pace
+export const searchCost = (typed: string) => searchForms(typed).length;
 // a long vowel the way AniList's romaji often spells it: "Sajō" is "Sajou".
 // Only a second try, as plenty are spelt without it ("Tokyo", "Ookami")
 const LONG_VOWEL = /[ōôūûŌÔŪÛ]/;
@@ -722,9 +751,15 @@ const searchManga = (
   exactOnly = false,
 ): Promise<MatchCandidate[] | null> =>
   aniListFirst<MatchCandidate[] | null>(
-    () => searchOnce(withoutAccents(search), signal, novel),
     () =>
-      mangaBakaCandidates(withoutAccents(search), signal, novel, (found) =>
+      eachForm(
+        search,
+        (form) => searchOnce(form, signal, novel),
+        (found) => found.title.english ?? found.title.romaji ?? "",
+        (found) => found.id,
+      ),
+    () =>
+      mangaBakaCandidates(searchText(search), signal, novel, (found) =>
         Boolean(matchFrom(search, found, exactOnly)),
       ),
     (found) => Boolean(found && matchFrom(search, found, exactOnly)),
@@ -771,10 +806,17 @@ export const searchSeries = (
   popular = false,
 ): Promise<SeriesHit[]> =>
   aniListFirst(
-    () => aniListSeries(search, signal, popular),
+    () =>
+      eachForm(
+        search,
+        (form) => aniListSeries(form, signal, popular),
+        (hit) => hit.name,
+        (hit) => hit.anilistId,
+        popular,
+      ),
     async () => {
       const hits = (
-        await searchMangaBaka(withoutAccents(search), {
+        await searchMangaBaka(searchText(search), {
           limit: 8,
           popular,
           signal,
@@ -828,7 +870,7 @@ async function aniListSeries(
   const data = await askAniList<{ Page?: { media?: Media[] } }>(
     PICK_QUERY,
     {
-      search: withoutAccents(search),
+      search,
       ...(popular ? { sort: ["POPULARITY_DESC"] } : {}),
     },
     signal,
@@ -871,10 +913,11 @@ export async function findManga(
   // nothing by "Sajo": AniList may spell it "Sajou"
   await wait(aniListGapMs());
   if (signal?.aborted) return null;
-  const again = await searchOnce(
-    withoutAccents(withLongVowels(search)),
-    signal,
-    novel,
+  const again = await eachForm(
+    withLongVowels(search),
+    (form) => searchOnce(form, signal, novel),
+    (found) => found.title.english ?? found.title.romaji ?? "",
+    (found) => found.id,
   );
   return matchFrom(search, again ?? [], exactOnly);
 }

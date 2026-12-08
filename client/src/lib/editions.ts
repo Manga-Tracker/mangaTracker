@@ -5,6 +5,7 @@
 import type { NewBook, OwnedBook } from "./books";
 import { bookName } from "./bookName";
 import { rangesText } from "./ownedVolumes";
+import { APOSTROPHES, nameKey } from "./searchText";
 
 export type EditionBook = {
   number: number;
@@ -223,15 +224,31 @@ export function onlyLineInEnglish(
 // ---------- asking for an edition by name ----------
 
 // the words a search uses for an edition, and the line they mean
+// every edition the API knows by name (server util/shelf/editionNames.ts,
+// the same keys; tests/shelf/askedEdition.test.ts checks none is missing),
+// most specific first, each also with "Edition" after it
 const ASKED: [RegExp, string][] = [
   [/\bdeluxe(\s+edition)?\b/i, "deluxe"],
   [/\bperfect\s+edition\b/i, "perfect"],
   [/\bcollector'?s\s+edition\b/i, "collectors"],
+  [/\bmaster'?s\s+edition\b/i, "masters"],
   [/\bmaster\s+edition\b/i, "master"],
   [/\bfullmetal\s+edition\b/i, "fullmetal"],
+  [/\bdefinitive\s+edition\b/i, "definitive"],
+  [/\beternal\s+edition\b/i, "eternal"],
+  [/\bcomplete\s+(edition|collection)\b/i, "complete"],
+  [/\b(\d+(st|nd|rd|th)\s+)?anniversary\s+edition\b/i, "anniversary"],
+  [/\bhardcover\s+edition\b/i, "hardcover"],
+  [/\bkanzenban(\s+edition)?\b/i, "kanzenban"],
   [/\bblack\s+edition\b/i, "black"],
   [/\bultimate\s+edition\b/i, "ultimate"],
+  [/\bcolossal\s+edition\b/i, "colossal"],
+  [/\blegendary\s+edition\b/i, "legendary"],
+  [/\bgrimoire\s+edition\b/i, "grimoire"],
+  // at the end only: "All in One Piece" isn't an all-in-one
+  [/\ball\s*-?\s*in\s*-?\s*one(\s+edition)?\s*$/i, "allinone"],
   [/\bvizbig(\s+edition)?\b/i, "vizbig"],
+  [/\b4\s*-?\s*in\s*-?\s*1(\s+edition)?\b/i, "4in1"],
   [/\b3\s*-?\s*in\s*-?\s*1(\s+edition)?\b/i, "3in1"],
   [/\b2\s*-?\s*in\s*-?\s*1(\s+edition)?\b/i, "2in1"],
   [/\bomnibus(\s+edition)?\b/i, "omnibus"],
@@ -243,27 +260,51 @@ export function askedEdition(query: string): {
   series: string;
   edition: string | null;
 } {
+  // every apostrophe straight: a phone writes "collector’s"
+  const asked = query.replace(APOSTROPHES, "'");
   for (const [words, edition] of ASKED) {
-    if (!words.test(query)) continue;
-    const series = query.replace(words, " ").replace(/\s+/g, " ").trim();
-    if (series.length >= 2) return { series, edition };
+    if (!words.test(asked)) continue;
+    const series = asked
+      .replace(words, " ")
+      // "Naruto (3-in-1 Edition), Vol. 1": no empty brackets left
+      .replace(/\(\s*\)/g, " ")
+      .replace(/\s+,/g, ",")
+      .replace(/\s+/g, " ")
+      .trim()
+      // "Monster: The Perfect Edition": "Monster", no "The" or ":" hanging
+      .replace(/[\s,:;–—-]+the$/i, "")
+      .replace(/[\s,:;–—-]+$/, "");
+    // a name left, not only "the"
+    const name = series.replace(/^(the|a|an)$/i, "");
+    if (nameKey(name).length >= 2) return { series, edition };
   }
   return { series: query, edition: null };
 }
 
 // the line an asked-for edition means: its own, or else one of its kind
 // ("omnibus" finds a series' 3-in-1 books)
+// (every deluxe edition the API knows: util/shelf/editionNames.ts kind; the
+// rest are omnibus. tests/shelf/askedEdition.test.ts keeps them in step)
 const KIND_OF: Record<string, EditionLine["kind"]> = {
   deluxe: "deluxe",
   perfect: "deluxe",
   collectors: "deluxe",
   master: "deluxe",
   fullmetal: "deluxe",
+  definitive: "deluxe",
+  eternal: "deluxe",
+  complete: "deluxe",
+  anniversary: "deluxe",
+  hardcover: "deluxe",
+  kanzenban: "deluxe",
+  grimoire: "deluxe",
 };
+export const askedKindOf = (key: string): EditionLine["kind"] =>
+  KIND_OF[key] ?? "omnibus";
 export function lineFor(lines: EditionLine[], asked: string | null) {
   if (!asked) return null;
   const itsOwn = lines.find((line) => line.key === asked);
   if (itsOwn) return itsOwn;
-  const kind = KIND_OF[asked] ?? "omnibus";
+  const kind = askedKindOf(asked);
   return lines.find((line) => line.kind === kind) ?? null;
 }

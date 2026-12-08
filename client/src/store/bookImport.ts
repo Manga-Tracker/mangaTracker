@@ -7,6 +7,7 @@ import { create } from "zustand";
 import {
   AniListBusy,
   aniListGapMs,
+  searchCost,
   findManga,
   isNamedFor,
   plain,
@@ -138,6 +139,10 @@ const OLD_MATCHES_KEYS = [
   "bookImportMatches.v3",
 ];
 const MATCH_FRESH_MS = 30 * 24 * 60 * 60 * 1000;
+// the search rules changed (lib/searchText.ts): a name remembered as not on AniList
+// before this device ran them is asked again, once, as the new search may
+// find it ("jojos bizarre adventure", "Pokémon"). Matches found are kept
+const SEARCH_RULES_KEY = "bookImportMatches.v4.searchRules2";
 
 export type ImportFile = { name: string; books: Book[] };
 
@@ -202,8 +207,13 @@ const rememberedMatches = () => {
     // nothing from older versions is kept around
     OLD_MATCHES_KEYS.forEach((k) => write(k, null));
     const now = Date.now();
+    const rulesSeen = read<boolean>(SEARCH_RULES_KEY) === true;
+    write(SEARCH_RULES_KEY, true);
     remembered = Object.fromEntries(
-      Object.entries(saved).filter(([, r]) => now - r.at < MATCH_FRESH_MS),
+      Object.entries(saved).filter(
+        ([, r]) =>
+          now - r.at < MATCH_FRESH_MS && (r.match !== null || rulesSeen),
+      ),
     );
     write(MATCHES_KEY, remembered);
   }
@@ -466,7 +476,9 @@ async function lookUp(list: BookSeries[]) {
         });
         if (toTell.length >= TELL_EVERY) tell();
       }
-      await sleep(aniListGapMs(), signal);
+      // a name with an apostrophe is asked two ways (lib/searchText.ts): two
+      // turns of AniList's pace
+      await sleep(aniListGapMs() * searchCost(name), signal);
       if (answer === "failed") {
         // couldn't check this one: the next name won't fare better now
         failed = true;

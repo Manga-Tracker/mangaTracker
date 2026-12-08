@@ -17,6 +17,7 @@ import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { answerOf, ApiBusy, RETRY_AFTER_SECONDS } from "./apiAnswer.ts";
 import { isAppPage } from "./pagePaths.ts";
+import { byName } from "./src/lib/searchText.ts";
 // every address the same as the app's links and the API's sitemap: one rule
 // (a copy here once kept a dash at the 80-letter cut after the others lost it)
 import {
@@ -1092,7 +1093,8 @@ function shelfTags(
   const path = `/u/${encodeURIComponent(code)}`;
   const one =
     seriesName &&
-    shelf.manga.find((m) => m.name.toLowerCase() === seriesName.toLowerCase());
+    // as the page itself opens it (SharedShelf.tsx)
+    byName(shelf.manga, seriesName, (m) => m.name);
   if (one) {
     const owned = ownedOf(one);
     const where = one.status ? "finished" : one.planned ? "to read" : "reading";
