@@ -2,6 +2,7 @@
 // keyboard's apostrophe asks for both forms (prices/sources/anilist.ts)
 import {
   apostropheForms,
+  interleaved,
   startingFirst,
 } from "../../prices/sources/anilist.js";
 
@@ -26,4 +27,15 @@ test("each series once, names starting with what was typed first", () => {
   ];
   const ordered = startingFirst(found, "I'm in love with the", (s) => s.name);
   expect(ordered.map((s) => s.id)).toEqual([2, 3, 1]);
+});
+
+// one search's weaker matches never push the other's best ones down
+test("two searches' answers are taken in turn by rank", () => {
+  expect(
+    interleaved([
+      [1, 2, 3],
+      [9, 8],
+    ]),
+  ).toEqual([1, 9, 2, 8, 3]);
+  expect(interleaved([[], [4]])).toEqual([4]);
 });
