@@ -8,7 +8,9 @@ export const slugify = (name: string) =>
     .normalize("NFKD")
     .replace(/[^a-z0-9]+/g, "-")
     .replace(/^-+|-+$/g, "")
-    .slice(0, 80);
+    // cut to 80, then no dash left at the cut ("...aristocrat-")
+    .slice(0, 80)
+    .replace(/-+$/, "");
 
 // links a series page; the name rides along because slugs lose punctuation
 // the name goes along so a series we haven't stored yet is still found. Any

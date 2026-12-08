@@ -530,3 +530,12 @@ test("a show with no answer says why, and only what's certain", async () => {
     "We have no answer for Vagabond yet.",
   );
 });
+
+// a guide that failed to load (offline, "slow down") keeps the site server's
+// tags: only one the server says doesn't exist is marked noindex
+test("a guide that failed to load isn't marked noindex", () => {
+  expect(showMeta(null, false, "https://example.com")).toBeNull();
+  expect(showMeta(null, true, "https://example.com")).toMatchObject({
+    noindex: true,
+  });
+});

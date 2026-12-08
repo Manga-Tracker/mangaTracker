@@ -30,6 +30,11 @@ const escapeXml = (text: string) =>
 
 // the same addresses the pages name as their canonical ones
 const seriesPath = (name: string) => `/prices/series/${slugify(name)}`;
+
+// a series whose address its page can open: every series route asks for a
+// name of 2 letters or more, so a one-letter one (CLAMP's X, /prices/series/x)
+// only ever answers 404 and is left out of the sitemap
+export const hasOwnPage = (name: string) => slugify(name).length >= 2;
 // an edition's own page (client/src/lib/pricePaths.ts editionCanonicalPath)
 const editionPath = (name: string, key: string) =>
   `${seriesPath(name)}/${encodeURIComponent(key)}`;
@@ -91,7 +96,9 @@ const sitemap = async (_req: Request, res: Response) => {
     ]);
   // a series with no volumes known yet is a near-empty page: it joins once
   // its list is built (by a visit, or prices/seriesFiller.ts)
-  const withVolumes = series.filter((s) => bySeries.get(slugify(s.name))?.size);
+  const withVolumes = series.filter(
+    (s) => hasOwnPage(s.name) && bySeries.get(slugify(s.name))?.size,
+  );
   const listed = new Set(withVolumes.map((s) => slugify(s.name)));
   const volumes = await volumesWorthListing(priced);
   const urls = [
