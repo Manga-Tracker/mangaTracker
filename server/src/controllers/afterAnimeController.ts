@@ -4,6 +4,7 @@
 import { countryOf } from "../models/priceQueries.js";
 import type { Request, Response } from "express";
 import { body, matchedData, param, query } from "express-validator";
+import { seriesNameIn } from "../middlewares/seriesName.js";
 import { AppError, NotFoundError } from "../errors/AppError.js";
 import { requireOwnerOfSite } from "../middlewares/ownerOfSite.js";
 import { ROW_ID, rejectInvalid } from "../middlewares/validate.js";
@@ -21,13 +22,7 @@ import { isCrawler } from "../prices/crawlers.js";
 
 const CACHE_10_MIN = "public, max-age=600";
 
-const seriesName = [
-  query("name")
-    .trim()
-    .isLength({ min: 2, max: 120 })
-    .withMessage("Which series?"),
-  rejectInvalid,
-];
+const seriesName = [seriesNameIn("query"), rejectInvalid];
 
 // GET /?name=  a series' seasons and where each leaves the manga
 const show = [
@@ -90,10 +85,7 @@ const optionalNumber = (field: string, max: number) =>
     .toFloat();
 
 const fixRules = [
-  body("name")
-    .trim()
-    .isLength({ min: 2, max: 120 })
-    .withMessage("Which series?"),
+  seriesNameIn("body"),
   body("label")
     .trim()
     .isLength({ min: 1, max: 60 })
