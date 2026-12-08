@@ -18,3 +18,19 @@ test("every shelf finds what the home shelf finds", () => {
   expect(find("chx")).toEqual([]);
   expect(find("  ")).toEqual(shelf);
 });
+
+test("no letters matches nothing; edition words come off", () => {
+  expect(find("????")).toEqual([]);
+  expect(find("🔥🔥🔥🔥")).toEqual([]);
+  expect(find("vinland saga deluxe")).toEqual(["Vinland Saga"]);
+  expect(find("chainsaw man vol 3")).toEqual(["Chainsaw Man"]);
+});
+
+test("names holding the text as typed come first: a number stays", () => {
+  const numbered = ["Series 01", "Series 02", "Series 03"];
+  expect(byNameOrSlip(numbered, "series 03", (n) => n)).toEqual(["Series 03"]);
+  // none holds "vol 3": the name without it
+  expect(byNameOrSlip(numbered, "series 03 vol 3", (n) => n)).toEqual([
+    "Series 03",
+  ]);
+});

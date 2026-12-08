@@ -37,10 +37,15 @@ export function slipsBetween(a: string, b: string) {
 const allowed = (typed: string) => (typed.length >= 7 ? 2 : 1);
 
 // every word typed is one of the name's, give or take a slip
+// (a search with no letters, "🔥🔥" or "????", is near nothing)
 export function closeEnough(typed: string, name: string) {
   const words = wordsOf(name);
-  return wordsOf(typed).every((word) =>
-    words.some((w) => slipsBetween(word, w) <= allowed(word)),
+  const asked = wordsOf(typed);
+  return (
+    asked.length > 0 &&
+    asked.every((word) =>
+      words.some((w) => slipsBetween(word, w) <= allowed(word)),
+    )
   );
 }
 

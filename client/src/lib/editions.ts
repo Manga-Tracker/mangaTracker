@@ -266,6 +266,9 @@ export function askedEdition(query: string): {
     if (!words.test(asked)) continue;
     const series = asked
       .replace(words, " ")
+      // "Naruto (3-in-1 Edition), Vol. 1": no empty brackets left
+      .replace(/\(\s*\)/g, " ")
+      .replace(/\s+,/g, ",")
       .replace(/\s+/g, " ")
       .trim()
       // "Monster: The Perfect Edition": "Monster", no "The" or ":" hanging

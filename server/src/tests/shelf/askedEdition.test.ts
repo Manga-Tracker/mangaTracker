@@ -47,3 +47,9 @@ test("a phone's apostrophe and a hanging The don't lose the edition", () => {
   });
   expect(askedEdition("Monster: The Perfect Edition").series).toBe("Monster");
 });
+
+test("a shop's edition in brackets leaves no empty brackets", () => {
+  expect(askedEdition("Naruto (3-in-1 Edition), Vol. 1").series).toBe(
+    "Naruto, Vol. 1",
+  );
+});

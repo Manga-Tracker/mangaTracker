@@ -11,6 +11,7 @@ import {
   searchForms,
   searchText,
   withoutExtraWords,
+  withoutVolume,
 } from "../../prices/searchText.js";
 
 test("the API's copy of the search rules is the website's", () => {
@@ -106,8 +107,8 @@ test("what's typed after a name is left out of the search", () => {
   expect(withoutExtraWords("one piece box set")).toBe("one piece");
   expect(withoutExtraWords("death note complete series")).toBe("death note");
   // a number that's part of the name stays
-  expect(withoutExtraWords("Mob Psycho 100")).toBe("Mob Psycho 100");
-  expect(withoutExtraWords("Kaiju No. 8")).toBe("Kaiju No. 8");
+  expect(withoutVolume("Mob Psycho 100")).toBe("Mob Psycho 100");
+  expect(withoutVolume("Kaiju No. 8")).toBe("Kaiju No. 8");
   expect(withoutExtraWords("86")).toBe("86");
   // never down to nothing
   expect(withoutExtraWords("manga")).toBe("manga");
@@ -189,4 +190,45 @@ test("a shop's title and other volume forms come off", () => {
 test("a name typed together still opens its series", () => {
   const shelf = [{ name: "The Apothecary Diaries" }];
   expect(byName(shelf, "TheApothecaryDiaries", (s) => s.name)).toBe(shelf[0]);
+});
+
+// found by the second independent stress test (2026-12-08)
+test("a volume being typed, or a bare number, still finds the series", () => {
+  expect(searchForms("naruto vol")).toEqual(["naruto"]);
+  expect(searchForms("naruto v")).toEqual(["naruto"]);
+  expect(searchForms("naruto 3")).toEqual(["naruto", "naruto 3"]);
+  expect(searchForms("Mob Psycho 100")).toEqual([
+    "Mob Psycho",
+    "Mob Psycho 100",
+  ]);
+  expect(searchForms("86")).toEqual(["86"]);
+  expect(searchForms("death note (manga)")).toEqual([
+    "death note",
+    "death note (manga)",
+  ]);
+  expect(nameHas("Naruto", "naruto vol")).toBe(true);
+  expect(nameHas("Witch Hat Atelier", "Witch Hat Atelier 12")).toBe(true);
+  expect(searchForms("hellʹs paradise")).toEqual([
+    "hell's paradise",
+    "hell’s paradise",
+  ]);
+  // no extra search for a name ending "—The"
+  expect(searchForms("One Piece: Ace's Story—The Manga")).toEqual([
+    "One Piece: Ace's Story",
+    "One Piece: Ace’s Story",
+    "One Piece: Ace's Story—The Manga",
+    "One Piece: Ace’s Story—The Manga",
+  ]);
+});
+
+test("a typed The finds a name without one, when letters follow it", () => {
+  expect(nameHas("Apothecary Diaries", "the apothecary diaries")).toBe(true);
+  expect(nameHas("Bride's Story", "a bride's story")).toBe(true);
+  expect(nameHas("Gantz", "the g")).toBe(false);
+});
+
+test("a giant paste in a shelf search stays quick", () => {
+  const started = Date.now();
+  nameHas("One Piece", "x".repeat(5_000));
+  expect(Date.now() - started).toBeLessThan(200);
 });

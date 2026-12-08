@@ -15,8 +15,8 @@
 // (slugify): they must never change, so they don't use these.
 
 // the marks people and catalogs use for an apostrophe: ' ’ ‘ ʼ, and the
-// accent marks some keyboards give instead: ` ´
-export const APOSTROPHES = /['’‘ʼ`´]/g;
+// marks some keyboards give instead: ` ´ ʹ
+export const APOSTROPHES = /['’‘ʼ`´ʹ]/g;
 
 // Latin accents only, so Japanese keeps its voiced marks (they're outside
 // this range)
@@ -32,8 +32,8 @@ const withoutAccents = (text: string) =>
 // kept
 export function searchBase(typed: string): string {
   return (
-    // a search box takes 100 letters: a giant paste is cut, never slow
-    // apostrophes first: NFKC turns "´" into a space and an accent
+    // a giant paste is cut at 500 letters, so it's never slow. Apostrophes
+    // first: NFKC turns "´" into a space and an accent
     withoutAccents(
       typed.slice(0, 500).replace(APOSTROPHES, "'").normalize("NFKC"),
     )
@@ -52,18 +52,20 @@ export function searchBase(typed: string): string {
 
 // What people type after a series' name. The volume ("vol 3", "volume 12",
 // "v3", "#3", and all after it, as a shop's title has: "One Piece, Vol. 1:
-// Romance Dawn"; a closing "(3)") is never part of a name: taken off.
-// "Manga", "comic", "box set" or "complete series" usually aren't, but some
-// names end in them ("Renai Manga", "Hamatora THE COMIC"): the search is sent
-// both with and without them. Taken off as often as they're there ("demon
-// slayer manga vol 3"), never down to nothing or only "The". A plain number
-// stays: it's part of many names ("Mob Psycho 100", "Kaiju No. 8", "86")
+// Romance Dawn"; a closing "(3)"; "vol" still being typed) is never part of
+// a name: taken off. A number at the end ("naruto 3"), "manga" or "(manga)",
+// "comic", "box set" or "complete series" usually aren't, but some names end
+// in them ("Mob Psycho 100", "86", "Renai Manga", "Hamatora THE COMIC"): the
+// search is sent both with and without them. Taken off as often as they're
+// there ("demon slayer manga vol 3"), never down to nothing or only "The"
 const VOLUME = [
   /[\s,(]+(?:vol(?:ume)?s?\.?|v\.?|#)\s*\d+\b.*$/i,
   /\s*\(\d+\)$/,
+  /[\s,(]+(?:vol(?:ume)?s?\.?|v\.?)$/i,
 ];
 const MAYBE_NAME = [
-  /\s+(?:manga|comics?|graphic novels?)$/i,
+  /(?:\s+|\s*\()(?:manga|comics?|graphic novels?|paperback)\)?$/i,
+  /\s+\d{1,4}$/,
   /\s+(?:(?:complete\s+)?box\s*set|boxset)(?:\s*\d+)?$/i,
   /\s+complete\s+(?:series|set|collection)$/i,
 ];
@@ -71,7 +73,8 @@ const MAYBE_NAME = [
 const tidyEnd = (text: string) =>
   text
     .replace(/[\s,:;–—-]+$/, "")
-    .replace(/\s+the$/i, "")
+    .replace(/[\s–—-]+the$/i, "")
+    .replace(/[\s,:;–—-]+$/, "")
     .trim();
 // letters of a name, not only "the", "a" or "an"
 const aNameLeft = (text: string) =>
@@ -183,12 +186,35 @@ function holds(name: string, typed: string): boolean {
   });
 }
 
+// what was typed without a leading "The", "A" or "An", when enough letters
+// follow it to mean something ("the apothecary diaries" for a shelf's
+// "Apothecary Diaries"; never "the g")
+function withoutArticle(typed: string): string | null {
+  const bare = typed.trim().replace(/^(the|a|an)\s+/i, "");
+  return bare !== typed.trim() && exactKey(bare).length >= 4 ? bare : null;
+}
+
 // whether a name holds what was typed; also without the volume or "manga"
-// after it ("frieren vol 3" finds "Frieren"), as a search leaves them out
+// after it ("frieren vol 3" finds "Frieren"), as a search leaves them out,
+// and without a "The" the name doesn't have. A shelf search box takes any
+// length: the first 100 letters count, so a giant paste is never slow
 export function nameHas(name: string, typed: string): boolean {
-  if (holds(name, typed)) return true;
-  const shorter = withoutExtraWords(searchBase(typed));
-  return shorter !== typed.trim() && holds(name, shorter);
+  const asked = typed.slice(0, 100);
+  return (
+    nameHasAsTyped(name, asked) ||
+    nameHasAsTyped(name, withoutExtraWords(searchBase(asked)))
+  );
+}
+
+// whether a name holds the text as typed, without taking anything off the
+// end: a list that has names holding it shows only those ("series 03" is
+// "Series 03", not every "Series 0…" as "series" would be)
+export function nameHasAsTyped(name: string, typed: string): boolean {
+  const asked = typed.slice(0, 100);
+  if (holds(name, asked)) return true;
+  // from the start of a word only: "the rose" isn't in "Primrose"
+  const bare = withoutArticle(asked);
+  return bare !== null && fromAWord(name, exactKey(bare), exactKey);
 }
 
 // the item a name means: the one called exactly that (case aside) first,
