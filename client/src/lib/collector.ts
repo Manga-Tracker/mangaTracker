@@ -73,14 +73,27 @@ export type CalendarVolume = {
 };
 export type CalendarMonth = { month: string; volumes: CalendarVolume[] };
 
+// the price pages a store's sale can be on, and where on them (server
+// collector/deals.ts): the top, under the prices, the margin beside the page
+// (wide screens; the top on others), the bottom, or a note above a phone's
+// bottom bar (the top on others)
+export type SalePage = "home" | "series" | "volume";
+export type SaleSpot = "top" | "under" | "margin" | "bottom" | "note";
+
 export type Deal = {
+  // the sale's own id (missing from a server before 2026-12-07)
+  id?: number;
   store: string;
   text: string;
   code?: string;
   url: string;
-  ends: string;
+  // the last day; null: until the owner turns it off
+  ends: string | null;
   // the link pays us (the server's rule)
   affiliate?: boolean;
+  // missing from a server older than them: every page, at the top
+  pages?: SalePage[];
+  spot?: SaleSpot;
 };
 
 export const getShelfTools = (signal?: AbortSignal) =>

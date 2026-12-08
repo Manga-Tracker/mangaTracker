@@ -300,10 +300,13 @@ export default function SeriesSearchBox({
                     {novelParts(s.name).title}
                   </span>
                   <span className={styles.suggestMeta}>
+                    {/* the thumbnail's novel band is too small to read here */}
                     {[
                       s.year,
+                      novelParts(s.name).lightNovel && "Light novel",
+                      // short, as the app has it, so a phone's line fits
                       s.volumes &&
-                        `${s.volumes} volume${s.volumes === 1 ? "" : "s"}`,
+                        `${s.volumes} vol${s.volumes === 1 ? "" : "s"}`,
                       s.score && `★ ${starsOf(s.score)}`,
                     ]
                       .filter(Boolean)

@@ -13,6 +13,11 @@ const PAGES = [
     name: "Readers' fixes",
     what: "After the anime corrections",
   },
+  {
+    to: "/sales/manage",
+    name: "Store sales",
+    what: "the Sales right now strip",
+  },
 ];
 
 // the services the site runs on

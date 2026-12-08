@@ -5,6 +5,7 @@
 import type { ReactNode } from "react";
 import { NavLink } from "react-router";
 import TakeTourButton from "../tour/TakeTourButton";
+import { inkStamp, marginColumn } from "./styles";
 
 // the newest big ones only; the rest are on /updates
 const ITEMS = [
@@ -22,19 +23,18 @@ const ITEMS = [
   },
 ];
 
-// children sit above the list, in the same margin column
+// children sit above the list, in the same margin column (the stores'
+// sales placed in the margin)
 export default function WhatsNew({ children }: { children?: ReactNode }) {
   return (
-    // as wide as the margin allows: half the space beside the page's content,
-    // less the gap either side
-    <div className="absolute top-0 left-full ml-4 flex w-[min(250px,calc((100vw_-_var(--container-page)_+_2_*_var(--gutter))_/_2_-_28px))] flex-col gap-4 max-[1499px]:hidden">
+    <div className={marginColumn}>
       {children}
       <aside
         className="relative border-[2.5px] border-dashed border-line bg-card px-3 py-3"
         aria-labelledby="whats-new-title"
       >
         <span
-          className="absolute -top-[0.95rem] -right-1 rotate-6 font-brand text-[1.35rem] tracking-[0.03em] text-accent uppercase [-webkit-text-stroke:1.2px_var(--line)] [paint-order:stroke_fill]"
+          className={`${inkStamp} -top-[0.95rem] -right-1 rotate-6 text-[1.35rem]`}
           aria-hidden
         >
           New!

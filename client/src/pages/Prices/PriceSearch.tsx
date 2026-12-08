@@ -158,7 +158,7 @@ export default function PriceSearch() {
           <span className={styles.homeHit}>priced</span>.
         </h1>
       )}
-      {!searching && <DealsStrip />}
+      {!searching && <DealsStrip page="home" spot="top" margin={false} />}
       <div className={styles.front}>
         <div className={guest ? styles.halves : undefined}>
           {guest && (
@@ -267,7 +267,11 @@ export default function PriceSearch() {
           </NavLink>
         )}
 
-        {!searching && <WhatsNew />}
+        {!searching && (
+          <WhatsNew>
+            <DealsStrip page="home" spot="margin" />
+          </WhatsNew>
+        )}
       </div>
 
       {loading && (
@@ -354,6 +358,7 @@ export default function PriceSearch() {
       {!searching && <Highlights />}
       {/* someone new: what it does that a price list doesn't */}
       {!searching && guest && <WhyCollectors />}
+      {!searching && <DealsStrip page="home" spot="bottom" />}
       <ReleaseTip enabled={!searching} />
     </div>
   );
@@ -457,6 +462,9 @@ function Highlights() {
           </ul>
         </section>
       )}
+
+      {/* under the deals, where a sale is placed under the prices */}
+      <DealsStrip page="home" spot="under" />
 
       {!canada && recent.length > 0 && (
         <section aria-labelledby="recent-title">

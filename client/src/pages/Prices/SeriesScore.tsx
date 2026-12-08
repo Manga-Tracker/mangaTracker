@@ -10,11 +10,23 @@ import { StarIcon } from "../../components/icons/Icons";
 import { starsOf } from "./reviews/reviewText";
 import { pricesStyles as styles } from "./styles";
 
-export function SeriesScoreBadge({ percent }: { percent?: number | null }) {
+// `overBand`: a light novel's cover, whose "Novel" band runs across its
+// foot: the stars sit above it, so they don't cover the word
+export function SeriesScoreBadge({
+  percent,
+  overBand = false,
+}: {
+  percent?: number | null;
+  overBand?: boolean;
+}) {
   if (!percent) return null;
   const said = `Rated ${starsOf(percent)} out of 5`;
   return (
-    <span className={styles.seriesScore} aria-label={said} title={said}>
+    <span
+      className={`${styles.seriesScore} ${overBand ? "bottom-9!" : ""}`}
+      aria-label={said}
+      title={said}
+    >
       <StarIcon filled aria-hidden />
       {starsOf(percent)}
     </span>
