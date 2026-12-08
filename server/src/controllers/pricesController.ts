@@ -17,6 +17,7 @@ import { findNovelsFor } from "../prices/novelFinder.js";
 import { baseName } from "../prices/lightNovel.js";
 import type { Request, Response } from "express";
 import { matchedData, param, query } from "express-validator";
+import { seriesNameIn } from "../middlewares/seriesName.js";
 import { NotFoundError, UpstreamError } from "../errors/AppError.js";
 import { rejectInvalid } from "../middlewares/validate.js";
 import userQueries from "../models/userQueries.js";
@@ -105,13 +106,7 @@ const searchQuery = [
   rejectInvalid,
 ];
 
-const seriesName = [
-  query("name")
-    .trim()
-    .isLength({ min: 2, max: 120 })
-    .withMessage("Which series?"),
-  rejectInvalid,
-];
+const seriesName = [seriesNameIn("query"), rejectInvalid];
 
 // runs an upstream call, turning its failure into a 502 with `message`
 async function upstream<T>(
