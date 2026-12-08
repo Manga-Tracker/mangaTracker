@@ -175,6 +175,8 @@ test("a season ending on a volume's last chapter names the next volume, from Wik
       volumes: [
         { volume: 12, firstChapter: 89 },
         { volume: 13, firstChapter: 98 },
+        // the start of the one after, so vol. 13 is sure (nextVolume.ts)
+        { volume: 14, firstChapter: 106 },
       ],
     },
     update: {},

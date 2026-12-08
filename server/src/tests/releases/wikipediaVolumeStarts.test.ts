@@ -1,6 +1,9 @@
 // Reading where each volume starts from a Wikipedia chapter list page
 // (util/releases/wikipediaVolumeStarts.ts), in the ways those pages write it
-import { volumeStartsFromWikitext } from "../../util/releases/wikipediaVolumeStarts.js";
+import {
+  pageMayBe,
+  volumeStartsFromWikitext,
+} from "../../util/releases/wikipediaVolumeStarts.js";
 
 const volume = (n: number, chapterList: string) =>
   `{{Graphic novel list\n| VolumeNumber = ${n}\n| ChapterList = ${chapterList}\n}}`;
@@ -73,6 +76,44 @@ test("a Manga section with no table leaves the whole page to be read", () => {
     volume(2, "*6. Six"),
     "=== Manga ===",
     "Serialized in a magazine.",
+  ].join("\n");
+  expect(volumeStartsFromWikitext(page)).toEqual([
+    { volume: 1, firstChapter: 1 },
+    { volume: 2, firstChapter: 6 },
+  ]);
+});
+
+// a page is the series' only when its title has the name's first word of four
+// letters or more: "A Silent Voice" once matched "List of Berserk chapters"
+// through its first word, "a"
+test("a page is matched by a real word of the name, never by A, I or The", () => {
+  expect(pageMayBe("A Silent Voice", "List of Berserk chapters")).toBe(false);
+  expect(pageMayBe("A Silent Voice", "A Silent Voice (manga)")).toBe(true);
+  expect(
+    pageMayBe("Frieren: Beyond Journey's End", "List of Frieren chapters"),
+  ).toBe(true);
+  expect(pageMayBe("[Oshi no Ko]", "List of Oshi no Ko chapters")).toBe(true);
+  expect(pageMayBe("[Oshi no Ko]", "List of Death Note chapters")).toBe(false);
+  expect(
+    pageMayBe(
+      "I’m in Love with the Villainess",
+      "I'm in Love with the Villainess",
+    ),
+  ).toBe(true);
+});
+
+test("a prose-only Manga section is skipped for the one with the table", () => {
+  const page = [
+    "== Production ==",
+    "=== Manga ===",
+    "The author drew it at night.",
+    "== Media ==",
+    "=== Light novels ===",
+    volume(1, "*Chapter 1: Novel"),
+    volume(2, "*Chapter 4: Novel"),
+    "=== Manga ===",
+    volume(1, "*1. One"),
+    volume(2, "*6. Six"),
   ].join("\n");
   expect(volumeStartsFromWikitext(page)).toEqual([
     { volume: 1, firstChapter: 1 },

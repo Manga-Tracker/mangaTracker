@@ -1,7 +1,9 @@
 // The volume a season's next chapter is in, from the saved volume starts,
 // when MangaUpdates doesn't say (prices/afterAnime/nextVolume.ts)
 import {
+  agreeingStarts,
   buyChaptersOf,
+  startsAgree,
   withNextVolumes,
 } from "../../prices/afterAnime/nextVolume.js";
 
@@ -87,4 +89,49 @@ test("a season ending on a volume's last chapter names the next volume", () => {
     nextChapter: 26,
   };
   expect(withNextVolumes([anime], villainess)[0]!.nextVolume).toBe(6);
+});
+
+// past the last volume a list knows, a chapter would count as in it: that's a
+// guess, so the next volume stays unknown
+test("a list that stops at the season's volume doesn't name the next one", () => {
+  const stopsEarly = [
+    { volume: 13, firstChapter: 87 },
+    { volume: 14, firstChapter: 94 },
+  ];
+  expect(withNextVolumes([season2], stopsEarly)[0]!.nextVolume).toBeNull();
+});
+
+// a list is believed only if every season it can check ends where
+// MangaUpdates says; each list is judged on its own
+test("a list must agree with every season, and a wrong longer one loses", () => {
+  const season1 = {
+    ...season2,
+    label: "Season 1",
+    endVolume: 8,
+    endChapter: 54,
+    nextChapter: 55,
+  };
+  const right = [
+    { volume: 8, firstChapter: 50 },
+    { volume: 9, firstChapter: 57 },
+    { volume: 14, firstChapter: 94 },
+    { volume: 15, firstChapter: 101 },
+    { volume: 16, firstChapter: 108 },
+  ];
+  // agrees on season 2, not season 1 (it puts chapter 54 in vol. 9)
+  const wrong = [
+    { volume: 7, firstChapter: 40 },
+    { volume: 8, firstChapter: 45 },
+    { volume: 9, firstChapter: 52 },
+    { volume: 10, firstChapter: 60 },
+    { volume: 14, firstChapter: 94 },
+    { volume: 15, firstChapter: 101 },
+    { volume: 16, firstChapter: 108 },
+  ];
+  expect(startsAgree([season1, season2], right)).toBe(true);
+  expect(startsAgree([season1, season2], wrong)).toBe(false);
+  expect(agreeingStarts([season1, season2], [right, wrong])).toBe(right);
+  expect(agreeingStarts([season1, season2], [wrong])).toEqual([]);
+  // nothing it can check: not believed
+  expect(startsAgree([season2], [{ volume: 1, firstChapter: 1 }])).toBe(false);
 });

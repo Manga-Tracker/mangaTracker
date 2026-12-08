@@ -15,26 +15,78 @@ import type { VolumeStart } from "../../util/releases/volumeStarts.js";
 import type { ShownStop } from "./animeFixes.js";
 import type { AnimeStop } from "./animeLines.js";
 
+// a season whose next chapter's volume nothing has named: it ends in a
+// known volume and the chapter after it is known
+export const needsNextVolume = (stop: AnimeStop) =>
+  stop.nextVolume == null && stop.endVolume != null && stop.nextChapter != null;
+
+// the volume a chapter is in, only when the list also knows where the volume
+// after it starts: sure of both ends. Past the last known start a chapter
+// would otherwise count as in that volume for up to 15 chapters, a guess
+function surelyIn(chapter: number, starts: VolumeStart[]): number | null {
+  const volume = volumeOfChapter(chapter, starts);
+  if (volume == null) return null;
+  return starts.some((s) => s.volume === volume + 1) ? volume : null;
+}
+
+// Whether a list of volume starts can be believed for this series: every
+// season it can check ends in the volume MangaUpdates (or a reader's fix)
+// says, and a named next volume holds the next chapter, with at least one
+// such check made. A Wikipedia page is found by name and can be another
+// series' ("A Silent Voice" once matched Berserk's chapter list), or number
+// the chapters otherwise: one point agreeing by chance isn't enough
+export function startsAgree(stops: ShownStop[], starts: VolumeStart[]) {
+  let checked = 0;
+  for (const stop of stops) {
+    if (stop.endVolume != null && stop.endChapter != null) {
+      const endsIn = volumeOfChapter(stop.endChapter, starts);
+      if (endsIn != null) {
+        if (endsIn !== stop.endVolume) return false;
+        checked++;
+      }
+    }
+    if (stop.nextVolume != null && stop.nextChapter != null) {
+      const holds = volumeOfChapter(stop.nextChapter, starts);
+      if (holds != null) {
+        if (holds !== stop.nextVolume) return false;
+        checked++;
+      }
+    }
+  }
+  return checked > 0;
+}
+
+// of the lists there are (the release check's, Wikipedia's), each judged on
+// its own, never mixed: the longest that agrees with the seasons; none when
+// none does (a guide then keeps its safe answer)
+export function agreeingStarts(
+  stops: ShownStop[],
+  lists: VolumeStart[][],
+): VolumeStart[] {
+  return lists
+    .filter((list) => list.length > 0 && startsAgree(stops, list))
+    .reduce<VolumeStart[]>(
+      (best, list) => (list.length > best.length ? list : best),
+      [],
+    );
+}
+
+// `starts` must already agree with the seasons (agreeingStarts)
 export function withNextVolumes<S extends ShownStop>(
   stops: S[],
   starts: VolumeStart[],
 ): S[] {
   if (!starts.length) return stops;
   return stops.map((stop) => {
-    if (
-      stop.nextVolume != null ||
-      stop.nextChapter == null ||
-      stop.endVolume == null
-    )
-      return stop;
-    const holds = volumeOfChapter(stop.nextChapter, starts);
+    if (!needsNextVolume(stop)) return stop;
+    const holds = surelyIn(stop.nextChapter!, starts);
     const endsIn =
       stop.endChapter == null
         ? stop.endVolume
         : volumeOfChapter(stop.endChapter, starts);
     const agrees =
       endsIn === stop.endVolume &&
-      (holds === stop.endVolume || holds === stop.endVolume + 1);
+      (holds === stop.endVolume || holds === stop.endVolume! + 1);
     return agrees ? { ...stop, nextVolume: holds } : stop;
   });
 }

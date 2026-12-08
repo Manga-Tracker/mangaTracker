@@ -17,7 +17,9 @@ import { reachesTheEnd, readAnimeStops, type MangaEnd } from "./animeLines.js";
 import { animeLinesFor } from "./animeSource.js";
 import { acceptedFixes, slugsWithFixes } from "./fixStore.js";
 import {
+  agreeingStarts,
   buyChaptersOf,
+  needsNextVolume,
   withNextVolumes,
   type BuyChapters,
 } from "./nextVolume.js";
@@ -46,20 +48,6 @@ async function savedSeriesInfo(name: string) {
   return info?.name ? info : null;
 }
 
-// where each volume starts, for the volume the next chapter is in
-// (nextVolume.ts): the release check's saved list, or Wikipedia's when it
-// knows more volumes, never a mix (two lists can number the chapters
-// differently), as the release check itself picks. A series on nobody's
-// shelf has no release check, so Wikipedia's is often the only one
-// (collector/animeFiller.ts fills it). A crawler only reads what's saved
-async function volumeStartsOf(name: string, mayAsk: boolean) {
-  const [checked, wiki] = await Promise.all([
-    storedVolumeStarts(name),
-    wikipediaVolumeStarts(name, { lookUp: mayAsk }),
-  ]);
-  return wiki.length > checked.length ? wiki : checked;
-}
-
 // null when we don't know the series at all. `mayAsk` false reads the
 // database only (a crawler mustn't start lookups)
 export async function getAfterAnime(
@@ -77,10 +65,15 @@ export async function getAfterAnime(
   // MangaUpdates would be asked about the manga, and a novel's volumes and
   // chapters aren't the manga's
   const novel = isNovelName(info.name);
-  const [saved, fixes, starts, books] = await Promise.all([
+  // where each volume starts, for the volume a season's next chapter is in
+  // (nextVolume.ts): the release check's saved list and Wikipedia's, only
+  // what's saved (a series on nobody's shelf has no release check, so
+  // Wikipedia's is often the only one; collector/animeFiller.ts fills it)
+  const [saved, fixes, checkedStarts, wikiStarts, books] = await Promise.all([
     novel ? null : animeLinesFor(info, mayAsk),
     acceptedFixes(slug),
-    novel ? [] : volumeStartsOf(info.name, mayAsk),
+    novel ? [] : storedVolumeStarts(info.name),
+    novel ? [] : wikipediaVolumeStarts(info.name, { lookUp: false }),
     novel ? [] : savedBooksOf(info.name, country),
   ]);
   // MangaUpdates names a first series after the manga ("Bleach", beside
@@ -94,8 +87,16 @@ export async function getAfterAnime(
       : stop,
   );
   // a reader's fix first; then, where nothing says which volume the next
-  // chapter is in, the saved volume starts (nextVolume.ts)
-  const stops = withNextVolumes(withFixes(read, fixes), starts);
+  // chapter is in, the saved volume starts (nextVolume.ts): a list only when
+  // it agrees with every season, each list judged on its own
+  const fixed = withFixes(read, fixes);
+  const starts = agreeingStarts(fixed, [checkedStarts, wikiStarts]);
+  const stops = withNextVolumes(fixed, starts);
+  // a person's visit to a show that needs Wikipedia's list and has none
+  // agreeing asks for it, in the background, for the next visit. Only then:
+  // every price page view comes through here (learnAnimeAnswer)
+  if (mayAsk && !starts.length && fixed.some(needsNextVolume))
+    void wikipediaVolumeStarts(info.name);
   const manga: MangaEnd = {
     finished: info.status === "FINISHED",
     volumes: info.volumes,

@@ -46,25 +46,29 @@ function firstChapterIn(list: string): number | null {
 // at chapter 4, the manga's at 6), so when the page has a "Manga" section,
 // its table is the one read
 export function volumeStartsFromWikitext(text: string): VolumeStart[] {
-  const manga = mangaSection(text);
-  if (manga) {
-    const fromManga = startsIn(manga);
+  // the first "Manga" section with a table (one may be prose only, as under
+  // Production)
+  for (const section of mangaSections(text)) {
+    const fromManga = startsIn(section);
     if (fromManga.length) return fromManga;
   }
   return startsIn(text);
 }
 
-// the text under a heading named just "Manga" (== Manga == or === Manga ===),
-// up to the next heading as high or higher; null when there's none
-function mangaSection(text: string): string | null {
-  const heading = /^(=+)\s*Manga\s*\1\s*$/im.exec(text);
-  if (!heading) return null;
-  const level = heading[1]!.length;
-  const rest = text.slice(heading.index + heading[0].length);
-  const next = new RegExp(`^={1,${level}}[^=].*?={1,${level}}\\s*$`, "m").exec(
-    rest,
-  );
-  return next ? rest.slice(0, next.index) : rest;
+// the text under each heading named just "Manga" (== Manga == or === Manga
+// ===), each up to the next heading as high or higher
+function mangaSections(text: string): string[] {
+  const sections: string[] = [];
+  for (const heading of text.matchAll(/^(=+)\s*Manga\s*\1\s*$/gim)) {
+    const level = heading[1]!.length;
+    const rest = text.slice(heading.index! + heading[0].length);
+    const next = new RegExp(
+      `^={1,${level}}[^=].*?={1,${level}}\\s*$`,
+      "m",
+    ).exec(rest);
+    sections.push(next ? rest.slice(0, next.index) : rest);
+  }
+  return sections;
 }
 
 function startsIn(text: string): VolumeStart[] {
@@ -94,11 +98,24 @@ const wikiGet = async (params: Record<string, string>) => {
   return res.json();
 };
 
+// whether a page's title can be the series': it has the name's first word
+// of four letters or more, or the whole name when it has none (CLAMP's "X")
+export function pageMayBe(name: string, title: string): boolean {
+  const words = name
+    .toLowerCase()
+    .split(/[^\p{L}\p{N}]+/u)
+    .filter(Boolean);
+  const mark = words.find((word) => word.length >= 4) ?? name.toLowerCase();
+  return title.toLowerCase().includes(mark);
+}
+
 // The pages that may list its volumes, best first: its "List of … chapters"
 // page, a "List of … volumes" page, then the series' own article (shorter
 // series keep the table there: Mob Psycho 100, Kagurabachi). Only pages whose
-// name shares the series' first word ("Frieren" for "Frieren: Beyond
-// Journey's End"), and never a list of episodes or characters
+// name has the series' first word of four letters or more ("Frieren" for
+// "Frieren: Beyond Journey's End", "Silent" for "A Silent Voice": a first
+// word like "A", "I" or "The" let "List of Berserk chapters" through), and
+// never a list of episodes or characters
 async function candidatePages(name: string): Promise<string[]> {
   const data = await wikiGet({
     action: "query",
@@ -106,10 +123,9 @@ async function candidatePages(name: string): Promise<string[]> {
     srsearch: `List of ${name} chapters`,
     srlimit: "6",
   });
-  const firstWord = name.toLowerCase().split(/[^\p{L}\p{N}]+/u)[0] ?? "";
   const titles: string[] = (data.query?.search ?? [])
     .map((hit: { title: string }) => hit.title)
-    .filter((title: string) => title.toLowerCase().includes(firstWord));
+    .filter((title: string) => pageMayBe(name, title));
   const chapters = titles.filter((t) => /^List of .+ chapters/i.test(t));
   const volumes = titles.filter((t) => /^List of .+ volumes/i.test(t));
   const article = titles.filter((t) => !/^List of /i.test(t)).slice(0, 1);
@@ -188,8 +204,15 @@ export async function wikipediaVolumeStarts(
 }
 
 // one background look-up a series at a time, saved when it's done
+// a look-up that failed (Wikipedia busy, a timeout) saves nothing: it waits an
+// hour before another, so every page view doesn't ask again
+const failedAt = new Map<string, number>();
+const FAILED_WAIT_MS = 60 * 60_000;
+
 function lookUpLater(key: string, name: string) {
   if (lookingUp.has(key)) return;
+  const failed = failedAt.get(key);
+  if (failed && Date.now() - failed < FAILED_WAIT_MS) return;
   const job = lookUp(name)
     .then(async (starts) => {
       const data = { volumes: starts, fetchedAt: new Date() };
@@ -199,9 +222,11 @@ function lookUpLater(key: string, name: string) {
         update: data,
       });
     })
-    .catch((e: Error) =>
-      console.error("wikipedia volume starts failed:", e.message),
-    )
+    .catch((e: Error) => {
+      failedAt.set(key, Date.now());
+      if (failedAt.size > 1000) failedAt.delete(failedAt.keys().next().value!);
+      console.error("wikipedia volume starts failed:", e.message);
+    })
     .finally(() => lookingUp.delete(key));
   lookingUp.set(key, job);
 }

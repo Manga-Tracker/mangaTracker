@@ -16,6 +16,7 @@
 import { prisma } from "../config/prisma.js";
 import { animeLinesFor } from "../prices/afterAnime/animeSource.js";
 import { readAnimeStops } from "../prices/afterAnime/animeLines.js";
+import { needsNextVolume } from "../prices/afterAnime/nextVolume.js";
 import {
   fillWikipediaStarts,
   wikipediaStartsFresh,
@@ -85,16 +86,6 @@ export async function fillOneAnime(
 const triedStarts = triedLately();
 export const resetStartsFiller = () => triedStarts.clear();
 
-// a season that needs its next volume worked out: it ends in a known
-// volume, the chapter after it is known, and nothing named its volume
-const needsNextVolume = (startLine: string | null, endLine: string | null) =>
-  readAnimeStops(startLine, endLine).some(
-    (stop) =>
-      stop.nextVolume == null &&
-      stop.endVolume != null &&
-      stop.nextChapter != null,
-  );
-
 // the shows with such a season, most popular first. Database only
 export async function startsQueue(): Promise<string[]> {
   const [everySeries, rows] = await Promise.all([
@@ -109,7 +100,9 @@ export async function startsQueue(): Promise<string[]> {
   );
   const place = (name: string) => rank.get(slugify(name)) ?? Infinity;
   return rows
-    .filter((row) => needsNextVolume(row.startLine, row.endLine))
+    .filter((row) =>
+      readAnimeStops(row.startLine, row.endLine).some(needsNextVolume),
+    )
     .map((row) => row.name)
     .sort((one, other) => place(one) - place(other));
 }
