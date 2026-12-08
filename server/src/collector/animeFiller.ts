@@ -119,9 +119,10 @@ export async function fillOneVolumeStarts(
   now = Date.now(),
 ): Promise<"off" | "nothing" | { looked: string; volumes: number }> {
   if (!fillSwitchOn()) return "off";
-  for (const name of await startsQueue()) {
-    if (!triedStarts.isDue(slugify(name), now)) continue;
-    if (await wikipediaStartsFresh(name)) continue;
+  const waiting = await startsQueue();
+  const fresh = await wikipediaStartsFresh(waiting);
+  for (const name of waiting) {
+    if (fresh.has(name) || !triedStarts.isDue(slugify(name), now)) continue;
     triedStarts.mark(slugify(name), now);
     const starts = await fillWikipediaStarts(name);
     return { looked: name, volumes: starts.length };

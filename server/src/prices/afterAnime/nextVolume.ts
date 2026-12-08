@@ -5,9 +5,11 @@
 // opens vol. 15. Without it the page buys the volume the season ends in,
 // the safe pick, while New and Buy next (which do know) say the next one.
 //
-// Only an answer that agrees with MangaUpdates is taken: the volume the
-// season ends in, or the one after it. Anything else means the two number
-// the chapters differently, and the safe pick stays
+// Only an answer that agrees with MangaUpdates is taken: the season's last
+// chapter is in the volume it says the season ends in, and the next chapter
+// is in that volume or the one after. Anything else means the two number the
+// chapters differently (or the list is another series': Wikipedia's page is
+// found by name), and the safe pick stays
 import { volumeOfChapter } from "../../util/releases/volumeStarts.js";
 import type { VolumeStart } from "../../util/releases/volumeStarts.js";
 import type { ShownStop } from "./animeFixes.js";
@@ -26,7 +28,13 @@ export function withNextVolumes<S extends ShownStop>(
     )
       return stop;
     const holds = volumeOfChapter(stop.nextChapter, starts);
-    const agrees = holds === stop.endVolume || holds === stop.endVolume + 1;
+    const endsIn =
+      stop.endChapter == null
+        ? stop.endVolume
+        : volumeOfChapter(stop.endChapter, starts);
+    const agrees =
+      endsIn === stop.endVolume &&
+      (holds === stop.endVolume || holds === stop.endVolume + 1);
     return agrees ? { ...stop, nextVolume: holds } : stop;
   });
 }

@@ -135,12 +135,22 @@ async function lookUp(name: string): Promise<VolumeStart[]> {
 
 const wikiKey = (name: string) => `wiki-starts:${name.toLowerCase().trim()}`;
 
-// whether a list (or "Wikipedia has none") was saved within the week
-export async function wikipediaStartsFresh(name: string): Promise<boolean> {
-  const saved = await prisma.seriesVolumes
-    .findUnique({ where: { key: wikiKey(name) }, select: { fetchedAt: true } })
-    .catch(() => null);
-  return Boolean(saved && Date.now() - saved.fetchedAt.getTime() < KEEP_MS);
+// of these names, the ones whose list (or "Wikipedia has none") was saved
+// within the week, in one query
+export async function wikipediaStartsFresh(
+  names: string[],
+): Promise<Set<string>> {
+  const rows = await prisma.seriesVolumes
+    .findMany({
+      where: {
+        key: { in: names.map(wikiKey) },
+        fetchedAt: { gte: new Date(Date.now() - KEEP_MS) },
+      },
+      select: { key: true },
+    })
+    .catch(() => []);
+  const fresh = new Set(rows.map((row) => row.key));
+  return new Set(names.filter((name) => fresh.has(wikiKey(name))));
 }
 
 // looks it up now and waits, for a background job that has a minute to

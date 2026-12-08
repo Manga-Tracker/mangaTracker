@@ -46,8 +46,6 @@ async function savedSeriesInfo(name: string) {
   return info?.name ? info : null;
 }
 
-// null when we don't know the series at all. `mayAsk` false reads the
-// database only (a crawler mustn't start lookups)
 // where each volume starts, for the volume the next chapter is in
 // (nextVolume.ts): the release check's saved list, or Wikipedia's when it
 // knows more volumes, never a mix (two lists can number the chapters
@@ -62,6 +60,8 @@ async function volumeStartsOf(name: string, mayAsk: boolean) {
   return wiki.length > checked.length ? wiki : checked;
 }
 
+// null when we don't know the series at all. `mayAsk` false reads the
+// database only (a crawler mustn't start lookups)
 export async function getAfterAnime(
   asked: string,
   mayAsk: boolean,

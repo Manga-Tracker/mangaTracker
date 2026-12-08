@@ -57,3 +57,34 @@ test("no range when the starts number the chapters another way", () => {
     buyChaptersOf({ ...season2, nextVolume: 15, nextChapter: 150 }, starts),
   ).toBeNull();
 });
+
+// Wikipedia's page is found by name, so a list can be another series'. It's
+// taken only when it also puts the season's last chapter in the volume
+// MangaUpdates says the season ends in
+test("a list that disagrees on where the season ends is not used", () => {
+  // these starts put chapter 100 in vol. 15, not vol. 14
+  const elsewhere = [
+    { volume: 14, firstChapter: 90 },
+    { volume: 15, firstChapter: 96 },
+    { volume: 16, firstChapter: 104 },
+  ];
+  expect(withNextVolumes([season2], elsewhere)[0]!.nextVolume).toBeNull();
+});
+
+// "I'm in Love with the Villainess": the anime ends at chapter 25, the last of
+// vol. 5, so chapter 26 is in vol. 6
+test("a season ending on a volume's last chapter names the next volume", () => {
+  const villainess = [
+    { volume: 5, firstChapter: 21 },
+    { volume: 6, firstChapter: 26 },
+    { volume: 7, firstChapter: 31 },
+  ];
+  const anime = {
+    ...season2,
+    label: "The anime",
+    endVolume: 5,
+    endChapter: 25,
+    nextChapter: 26,
+  };
+  expect(withNextVolumes([anime], villainess)[0]!.nextVolume).toBe(6);
+});
