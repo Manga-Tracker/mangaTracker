@@ -349,6 +349,38 @@ export default function PriceSeries() {
     scrollToVolumes();
   };
 
+  // the volume ranges' pager, above the covers and again under them, so a
+  // long series' next range is there at either end (website only: the app
+  // shows every volume in one list). The same pager twice, so the two agree
+  const manyPages = (toGetShown ? toGet.length : lastNumber) > PAGE_SIZE;
+  const pagerAt = (where: "top" | "end") =>
+    app ? null : toGetShown ? (
+      <RangePager
+        total={toGet.length}
+        pageSize={PAGE_SIZE}
+        page={toGetPage}
+        onChange={(index) => {
+          setToGetPageIndex(index);
+          scrollToVolumes();
+        }}
+        label={`Volumes not on your shelf${where === "end" ? ", end of list" : ""}`}
+        // by the volume numbers each page holds, gaps and all
+        labelFor={(start, end) =>
+          `${toGet[start]?.volume}–${toGet[end]?.volume}`
+        }
+      />
+    ) : (
+      <RangePager
+        total={lastNumber}
+        pageSize={PAGE_SIZE}
+        page={pageIndex}
+        onChange={changePage}
+        label={`Volume ranges${where === "end" ? ", end of list" : ""}`}
+        // short, so a phone's row of them isn't cut off mid-word
+        labelFor={(start, end) => `${start + 1}–${end + 1}`}
+      />
+    );
+
   // a light novel's series is "Overlord Light Novel": shown as Overlord, tagged
   const named = novelParts(info?.name ?? data.name);
   return (
@@ -575,32 +607,7 @@ export default function PriceSeries() {
             {countInRow && <span className="ml-auto">{volumeCount}</span>}
           </div>
         )}
-        {app ? null : toGetShown ? (
-          <RangePager
-            total={toGet.length}
-            pageSize={PAGE_SIZE}
-            page={toGetPage}
-            onChange={(index) => {
-              setToGetPageIndex(index);
-              scrollToVolumes();
-            }}
-            label="Volumes not on your shelf"
-            // by the volume numbers each page holds, gaps and all
-            labelFor={(start, end) =>
-              `${toGet[start]?.volume}–${toGet[end]?.volume}`
-            }
-          />
-        ) : (
-          <RangePager
-            total={lastNumber}
-            pageSize={PAGE_SIZE}
-            page={pageIndex}
-            onChange={changePage}
-            label="Volume ranges"
-            // short, so a phone's row of them isn't cut off mid-word
-            labelFor={(start, end) => `${start + 1}–${end + 1}`}
-          />
-        )}
+        {pagerAt("top")}
         {!app && !toGetShown && volumes.length > 0 && shown.length === 0 && (
           <p className={styles.note}>
             The catalog doesn't have volumes {rangeStart}–
@@ -641,6 +648,8 @@ export default function PriceSeries() {
                 );
               })}
             </ul>
+            {/* the same pager again, so the next range is right here */}
+            {manyPages && <div className="mt-6">{pagerAt("end")}</div>}
             {app && grownCount < appList.length && (
               <GrowOnSight
                 key={grownCount}
