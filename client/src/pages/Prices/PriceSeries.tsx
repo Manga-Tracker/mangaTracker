@@ -375,7 +375,7 @@ export default function PriceSeries() {
           <span aria-current="page">{named.title}</span>
         )}
       </nav>
-      <DealsStrip />
+      <DealsStrip page="series" spot="top" />
 
       <header className={styles.seriesHead}>
         {/* the US edition's first volume; AniList's cover is the Japanese one */}
@@ -684,6 +684,7 @@ export default function PriceSeries() {
           </p>
         )}
       </section>
+      {!onEditions && <DealsStrip page="series" spot="under" />}
 
       {/* on the Volumes tab it's there, unseen: it fetches the lines the
           tabs and the header box need */}
@@ -703,6 +704,7 @@ export default function PriceSeries() {
       {!hasSets && !onEditions && (volumes.length > 0 || incomplete) && (
         <BoxSetSearch links={data.boxSetLinks ?? []} />
       )}
+      <DealsStrip page="series" spot="bottom" />
     </div>
   );
 }

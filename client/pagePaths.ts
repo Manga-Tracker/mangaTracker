@@ -19,6 +19,8 @@ const PAGES = [
   /^\/reviews\/reported\/?$/i,
   // the owner's list of books readers reported missing from an edition
   /^\/editions\/review\/?$/i,
+  // the owner's stores' sales
+  /^\/sales\/manage\/?$/i,
 ];
 
 export const isAppPage = (path: string) =>

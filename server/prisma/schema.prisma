@@ -910,3 +910,23 @@ model AppAttestKey {
 
   @@map("app_attest_keys")
 }
+
+// "Sales right now": a store's sale, kept by the site's owner on
+// /sales/manage (collector/storeSales.ts). Readers see it while it's shown
+// and its last day (ends_on, if it has one) isn't over, on the price pages
+// named in `pages`
+// at `spot` (the names in collector/deals.ts)
+model StoreSale {
+  id        Int      @id @default(autoincrement())
+  store     String   @db.VarChar(60)
+  text      String   @db.VarChar(120)
+  code      String?  @db.VarChar(40)
+  url       String
+  endsOn    DateTime? @map("ends_on") @db.Date
+  shown     Boolean  @default(true)
+  pages     String[] @default(["home", "series", "volume"])
+  spot      String   @default("top") @db.VarChar(10)
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  @@map("store_sales")
+}

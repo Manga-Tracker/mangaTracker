@@ -217,7 +217,7 @@ export default function PriceVolume() {
           {volume != null ? `Vol. ${volume}` : shownBook.title}
         </span>
       </nav>
-      <DealsStrip />
+      <DealsStrip page="volume" spot="top" />
 
       <article className={styles.volume}>
         <figure className={styles.volumeCover}>
@@ -507,6 +507,7 @@ export default function PriceVolume() {
               )}
             </section>
           )}
+          <DealsStrip page="volume" spot="under" />
 
           {history && (
             // open to start with; its heading still folds it away
@@ -623,6 +624,7 @@ export default function PriceVolume() {
           </ul>
         </section>
       )}
+      <DealsStrip page="volume" spot="bottom" className="mt-10 mb-6" />
     </div>
   );
 }
