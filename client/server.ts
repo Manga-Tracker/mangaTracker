@@ -17,6 +17,14 @@ import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { answerOf, ApiBusy, RETRY_AFTER_SECONDS } from "./apiAnswer.ts";
 import { isAppPage } from "./pagePaths.ts";
+// every address the same as the app's links and the API's sitemap: one rule
+// (a copy here once kept a dash at the 80-letter cut after the others lost it)
+import {
+  editionCanonicalPath as editionPath,
+  seriesCanonicalPath as seriesPath,
+  slugify,
+  volumePath,
+} from "./src/lib/pricePaths.ts";
 import { cloudflareProof, ORIGIN_HEADER, visitorIp } from "./visitorIp.ts";
 import { ratingMarkup, type MarkedReview } from "./src/lib/reviewMarkup.ts";
 import { WHY_COLLECTORS } from "./src/lib/whyCollectors.ts";
@@ -98,14 +106,6 @@ const clip = (text: string | null | undefined, max = 155) => {
   return `${flat.slice(0, max - 1).replace(/\s+\S*$/, "")}…`;
 };
 
-const slugify = (name: string) =>
-  name
-    .toLowerCase()
-    .normalize("NFKD")
-    .replace(/[^a-z0-9]+/g, "-")
-    .replace(/^-+|-+$/g, "")
-    .slice(0, 80);
-
 const usd = (cents: number) => `$${(cents / 100).toFixed(2)}`;
 // a total: "$1,560", or with cents when it's exact ("$1,357.35")
 const usdTotal = (cents: number, exact: boolean) =>
@@ -116,15 +116,6 @@ const usdTotal = (cents: number, exact: boolean) =>
 // /api/ covers are served through this site, so link previews can fetch them
 const apiImage = (url: string | null, origin: string) =>
   url?.startsWith("/api/") ? origin + url : url;
-
-const volumePath = (isbn13: string, title: string) => {
-  const slug = title ? slugify(title) : "";
-  return slug ? `/prices/${isbn13}/${slug}` : `/prices/${isbn13}`;
-};
-const seriesPath = (name: string) => `/prices/series/${slugify(name)}`;
-// an edition's own page (src/lib/pricePaths.ts editionCanonicalPath)
-const editionPath = (name: string, key: string) =>
-  `${seriesPath(name)}/${encodeURIComponent(key)}`;
 
 // what the API's /summary routes return (server/src/prices/service.ts)
 type VolumeSummary = {
