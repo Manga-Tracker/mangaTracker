@@ -6,7 +6,7 @@
 //   - the price search while AniList has asked us to wait: the series we
 //     know, matched here, so a search never comes back empty-handed for
 //     one the site has seen (sources/anilist.ts searchSeries)
-import { nameHas } from "./searchText.js";
+import { nameHas, nameKey } from "./searchText.js";
 import { prisma } from "../config/prisma.js";
 import { closeEnough, slipsInName } from "../util/shelf/spelling.js";
 import { slugify } from "./stores/match.js";
@@ -68,10 +68,19 @@ async function knownSeries() {
 // the known names a typo is near, closest first: every word typed is a
 // word of the name, give or take a slip of the finger
 export async function nearSeriesNames(typed: string) {
+  // the words run together ("chainsawman", "kaguyasama"): a name whose key
+  // starts with what was typed, put first. Five letters at least, so a few
+  // letters don't start everything
+  const runTogether = nameKey(typed);
+  const startsIt = (name: string) =>
+    runTogether.length >= 5 && nameKey(name).startsWith(runTogether);
   return (await knownSeries())
     .map((series) => series.name)
-    .filter((name) => closeEnough(typed, name))
-    .map((name) => ({ name, slips: slipsInName(typed, name) }))
+    .filter((name) => startsIt(name) || closeEnough(typed, name))
+    .map((name) => ({
+      name,
+      slips: startsIt(name) ? -1 : slipsInName(typed, name),
+    }))
     .sort((a, b) => a.slips - b.slips || a.name.length - b.name.length)
     .slice(0, MOST)
     .map((near) => near.name);

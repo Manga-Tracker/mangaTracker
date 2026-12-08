@@ -1,0 +1,35 @@
+// A search naming an edition ("attack on titan colossal edition") searches
+// the series and keeps the edition for its page (client lib/editions.ts
+// askedEdition). Its words are a copy of the API's list of editions
+// (util/shelf/editionNames.ts): every edition there must be heard here, by
+// the same key, or that search finds nothing
+import {
+  askedEdition,
+  askedKindOf,
+} from "../../../../client/src/lib/editions.js";
+import { EDITION_NAMES } from "../../util/shelf/editionNames.js";
+
+test("every edition the API knows is heard in a search, by its key", () => {
+  for (const edition of EDITION_NAMES) {
+    // as a title names it: the label, with "Edition" when the words need it
+    // ("Definitive" counts only as "Definitive Edition")
+    const named = edition.words.test(edition.label)
+      ? edition.label
+      : `${edition.label} Edition`;
+    const asked = askedEdition(`attack on titan ${named}`);
+    expect([edition.key, asked.series]).toEqual([
+      asked.edition,
+      "attack on titan",
+    ]);
+  }
+});
+
+// with no line of its own, an asked edition falls back to one of its kind:
+// the same kind the API gives it
+test("every edition falls back to the API's kind for it", () => {
+  for (const edition of EDITION_NAMES)
+    expect([edition.key, askedKindOf(edition.key)]).toEqual([
+      edition.key,
+      edition.kind,
+    ]);
+});

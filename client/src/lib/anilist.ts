@@ -4,7 +4,14 @@
 // (prices/seriesSources.ts). Covers are never MangaBaka's: its matches'
 // come from listCovers.
 // AniList's public GraphQL API: free, no key, ~30-90 requests a minute
-import { mergedAnswers, nameKey, searchBase, searchForms } from "./searchText";
+import {
+  interleaved,
+  mergedAnswers,
+  nameKey,
+  onceEach,
+  searchBase,
+  searchForms,
+} from "./searchText";
 import {
   MangaBakaBusy,
   aniListIdOf,
@@ -232,6 +239,7 @@ export const searchCovers = (
         (form) => aniListCovers(form, signal, perPage, popular),
         (hit) => hit.title,
         (hit) => hit.id,
+        popular,
       ),
     () => mangaBakaCovers(searchBase(search), signal, perPage, popular),
     () => true,
@@ -612,23 +620,34 @@ export class AniListBusy extends Error {
 // (lib/searchText.ts): full-width letters plain, accents off (AniList finds
 // "Fushigi Yugi" but nothing for "Fushigi Yûgi"), and with an apostrophe both
 // ' and ’, as AniList matches only the one the publisher used
-async function eachForm<T>(
+// `keepOrder`: the most-read retry, whose order is AniList's popularity
+export async function eachForm<T>(
   typed: string,
   ask: (form: string) => Promise<T[] | null>,
   nameOf: (item: T) => string,
   keyOf: (item: T) => unknown,
+  keepOrder = false,
 ): Promise<T[]> {
   const forms = searchForms(typed);
   if (forms.length === 1) return (await ask(forms[0]!)) ?? [];
-  // one that fails (AniList busy) doesn't sink the other; all failing is a
-  // failure, as one search's was
   const settled = await Promise.allSettled(forms.map(ask));
   const answers = settled.flatMap((one) =>
     one.status === "fulfilled" ? [one.value ?? []] : [],
   );
-  if (!answers.length) throw (settled[0] as PromiseRejectedResult).reason;
-  return mergedAnswers(answers, typed, nameOf, keyOf);
+  // one that failed (AniList busy) doesn't sink another's finds; but with
+  // nothing found, a failure is the answer, never "not on AniList": the
+  // import waits and asks again, and AniList is rested (aniListFirst)
+  const failed = settled.find((one) => one.status === "rejected");
+  if (failed && !answers.some((list) => list.length))
+    throw (failed as PromiseRejectedResult).reason;
+  return keepOrder
+    ? onceEach(interleaved(answers), keyOf)
+    : mergedAnswers(answers, typed, nameOf, keyOf);
 }
+
+// how many AniList searches a typed text costs (one per form): an import
+// waits that many turns after it, so it keeps to AniList's pace
+export const searchCost = (typed: string) => searchForms(typed).length;
 // a long vowel the way AniList's romaji often spells it: "Sajō" is "Sajou".
 // Only a second try, as plenty are spelt without it ("Tokyo", "Ookami")
 const LONG_VOWEL = /[ōôūûŌÔŪÛ]/;
@@ -793,6 +812,7 @@ export const searchSeries = (
         (form) => aniListSeries(form, signal, popular),
         (hit) => hit.name,
         (hit) => hit.anilistId,
+        popular,
       ),
     async () => {
       const hits = (

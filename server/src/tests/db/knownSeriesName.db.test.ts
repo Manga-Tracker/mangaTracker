@@ -10,6 +10,8 @@ const NAMES = [
   "Zzslug Pokémon Adventures",
   "Zzslug The World's Finest Assassin Gets Reincarnated in Another World as an Aristocrat Light Novel",
   "Zzslug Hunter × Hunter",
+  // an uppercase accented letter: lower() and NFKD must agree with slugify
+  "Zzslug Ōoku: The Inner Chambers",
 ];
 const clean = () =>
   prisma.seriesInfo.deleteMany({

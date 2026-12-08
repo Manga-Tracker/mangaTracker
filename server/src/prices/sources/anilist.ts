@@ -326,9 +326,8 @@ const SERIES_QUERY = `
     }
   }
 `;
-// two names are one when their keys are (searchText.ts nameKey): case,
-// accents, long vowels, punctuation, "&", "×" and a leading "The" don't count
-const sameName = nameKey;
+// two names are one when their letters are: case and punctuation don't count
+const sameName = (a: string) => a.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, "");
 // a name's words with one space between, for telling where a word ends,
 // accents off and every apostrophe the same
 const sameWords = (a: string) =>
@@ -358,8 +357,18 @@ export function pickNamed<
   // is loose, so its first hit for "ORV Light Novel" was another series
   firstWhenNoneNamed = true,
 ): M | null {
-  const isName = (name: string | null) =>
+  // exactly the name (case and punctuation aside) first; then by the key
+  // (searchText.ts nameKey: accents, long vowels, "&", "×" and a leading
+  // "The" don't count), so "Boxer" stays "Boxer" when there's one, not the
+  // better-read "The Boxer". Never by an empty key (only punctuation)
+  const isExactly = (name: string | null) =>
     Boolean(name) && sameName(name!) === sameName(search);
+  const key = nameKey(search);
+  const isKeyed = (name: string | null) =>
+    Boolean(name && key) && nameKey(name!) === key;
+  const titledBy = (is: (name: string | null) => boolean) =>
+    media.filter((m) => is(m.title.english) || is(m.title.romaji));
+  const isName = (name: string | null) => isExactly(name) || isKeyed(name);
   const readers = (m: M) => m.popularity ?? 0;
   // AniList's first of them, or the most read when that's far more read
   const meant = (found: M[]) => {
@@ -372,9 +381,9 @@ export function pickNamed<
       : first;
   };
 
-  const titled = media.filter(
-    (m) => isName(m.title.english) || isName(m.title.romaji),
-  );
+  const exactly = titledBy(isExactly);
+  if (exactly.length) return meant(exactly);
+  const titled = titledBy(isKeyed);
   if (titled.length) return meant(titled);
   const alsoCalled = media.filter((m) => (m.synonyms ?? []).some(isName));
   if (alsoCalled.length) return meant(alsoCalled);
@@ -547,7 +556,11 @@ export async function knownSeriesName(name: string): Promise<string> {
         80), '-') = ${slug}
     ORDER BY fetched_at DESC
     LIMIT 1
-  `.catch(() => withoutNormalize(slug));
+  `.catch((e: Error) => {
+    // only a Postgres without normalize(): anything else is a real failure
+    if (!/normalize/i.test(e.message)) throw e;
+    return withoutNormalize(slug);
+  });
   return rows[0]?.name ?? name;
 }
 
@@ -1119,7 +1132,8 @@ async function searchMangaBakaHits(
   const key = `mangabaka:${popular ? "popular:" : ""}${q.trim().toLowerCase()}`;
   const cached = searchCache.get(key);
   if (cached && Date.now() - cached.at < SEARCH_FRESH_MS) return cached.items;
-  const { asked, novelsFirst } = searchedFor(q);
+  // full-width "ｌｎ" is "ln" too
+  const { asked, novelsFirst } = searchedFor(searchBase(q));
   const found = await searchMangaBakaAll(asked, {
     limit: 50,
     popular,
@@ -1269,7 +1283,8 @@ async function searchAniList(
   const hit = searchCache.get(key);
   if (hit && Date.now() - hit.at < SEARCH_FRESH_MS) return hit.items;
 
-  const { asked, novelsFirst } = searchedFor(q);
+  // full-width "ｌｎ" is "ln" too
+  const { asked, novelsFirst } = searchedFor(searchBase(q));
   // sent as the search wants it (searchText.ts searchForms): full-width
   // letters plain, accents off ("pokémon" finds nothing on AniList), and with
   // an apostrophe both ' and ’ ("I'm in love with the" never finds "I’m in
@@ -1286,8 +1301,14 @@ async function searchAniList(
   const answers = settled.flatMap((one) =>
     one.status === "fulfilled" ? [one.value] : [],
   );
-  if (!answers.length)
-    throw (settled[0] as PromiseRejectedResult).reason as Error;
+  // with nothing found, a failure is the answer (AniList busy), never "no
+  // such series": the search falls back as one failing search always did
+  const failed = settled.find((one) => one.status === "rejected");
+  if (
+    failed &&
+    !answers.some((one) => one.manga.media.length || one.novel.media.length)
+  )
+    throw (failed as PromiseRejectedResult).reason as Error;
   // one search (no apostrophe): AniList's own order, as it always was. Two:
   // taken in turn by rank, once each; names starting with what was typed
   // first, except for the most-read retry, which keeps popularity's order

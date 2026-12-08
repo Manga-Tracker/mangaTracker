@@ -7,6 +7,7 @@ import { create } from "zustand";
 import {
   AniListBusy,
   aniListGapMs,
+  searchCost,
   findManga,
   isNamedFor,
   plain,
@@ -466,7 +467,9 @@ async function lookUp(list: BookSeries[]) {
         });
         if (toTell.length >= TELL_EVERY) tell();
       }
-      await sleep(aniListGapMs(), signal);
+      // a name with an apostrophe is asked two ways (lib/searchText.ts): two
+      // turns of AniList's pace
+      await sleep(aniListGapMs() * searchCost(name), signal);
       if (answer === "failed") {
         // couldn't check this one: the next name won't fare better now
         failed = true;

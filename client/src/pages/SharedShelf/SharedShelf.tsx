@@ -13,7 +13,7 @@
 // if they take up comparing do rows get "I have this"; the ones they mark
 // become the start of their own shelf when they sign up
 // (lib/sharePicks.ts). The page is its owner's, not a sign-up form. Its owner gets a line with the way to its settings
-import { nameHas, nameKey } from "../../lib/searchText";
+import { byName, nameHas } from "../../lib/searchText";
 import { SortMenu } from "../Home/ShelfBar";
 import { useEffect, useMemo, useState } from "react";
 import {
@@ -94,9 +94,7 @@ export default function SharedShelfPage() {
   // by the name's key, so a link's spelling of it still opens it
   const openName = params.get("series");
   const open =
-    (openName &&
-      shelf?.manga.find((m) => nameKey(m.name) === nameKey(openName))) ||
-    null;
+    (openName && byName(shelf?.manga ?? [], openName, (m) => m.name)) || null;
   // opening is a step in the history, so Back (or a swipe) closes it again;
   // closing one that was opened here steps back, rather than adding another
   const location = useLocation();

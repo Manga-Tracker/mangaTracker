@@ -20,24 +20,59 @@ const APOSTROPHES = /['’‘ʼ]/g;
 // Latin accents only, so Japanese keeps its voiced marks (they're outside
 // this range)
 const withoutAccents = (text: string) =>
-  text.normalize("NFKD").replace(/[̀-ͯ]/g, "").normalize("NFKC");
+  text
+    .normalize("NFKD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .normalize("NFKC");
 
 // what was typed, as a search wants it: full-width letters as plain ones
-// (NFKC), "×" as " x " ("SPY×FAMILY" is "SPY x FAMILY" in every catalog),
-// accents off, every apostrophe straight, spaces single. Case kept
+// (NFKC), "×" as " x " ("SPY×FAMILY" is "SPY x FAMILY" in every catalog) but
+// "3×3" as "3x3", accents off, every apostrophe straight, spaces single. Case
+// kept
 export function searchBase(typed: string): string {
-  return withoutAccents(typed.normalize("NFKC"))
-    .replace(/\s*×\s*/g, " x ")
-    .replace(APOSTROPHES, "'")
-    .replace(/\s+/g, " ")
-    .trim();
+  return (
+    withoutAccents(typed.normalize("NFKC"))
+      // invisible characters pasted along with a name (a zero-width space from
+      // a web page, a tab or line break): a space, so words stay apart
+      .replace(/[\p{Cc}\p{Cf}]/gu, " ")
+      .replace(/(\d)\s*×\s*(\d)/g, "$1x$2")
+      .replace(/\s*×\s*/g, " x ")
+      .replace(APOSTROPHES, "'")
+      .replace(/\s+/g, " ")
+      .trim()
+  );
+}
+
+// What people type after a series' name, which no catalog's name has: the
+// volume ("vol 3", "volume 12", "v. 3", "#3"), "manga", or a set ("box set",
+// "complete series"). Taken off the end, as often as they're there ("demon
+// slayer manga vol 3"), unless that would leave nothing. A plain number stays:
+// it's part of many names ("Mob Psycho 100", "Kaiju No. 8", "86")
+const EXTRA_WORDS = [
+  /\s+(?:vol(?:ume)?s?\.?|v\.|#)\s*\d+(?:\s*-\s*\d+)?\s*$/i,
+  /\s+(?:manga|comics?|graphic novels?)\s*$/i,
+  /\s+(?:box\s*set|boxset|complete\s+(?:series|set|collection))\s*$/i,
+];
+export function withoutExtraWords(typed: string): string {
+  let text = typed.trim();
+  for (let changed = true; changed;) {
+    changed = false;
+    for (const words of EXTRA_WORDS) {
+      const shorter = text.replace(words, "").trim();
+      if (shorter !== text && /[\p{L}\p{N}]{2}/u.test(shorter)) {
+        text = shorter;
+        changed = true;
+      }
+    }
+  }
+  return text;
 }
 
 // the texts to send a search: the base, and with an apostrophe also the same
 // with ’ (AniList keeps whichever the publisher used: "I’m in Love with the
 // Villainess"). One text when there's no apostrophe
 export function searchForms(typed: string): string[] {
-  const base = searchBase(typed);
+  const base = searchBase(withoutExtraWords(typed));
   return base.includes("'") ? [base, base.replace(/'/g, "’")] : [base];
 }
 
@@ -45,29 +80,74 @@ export function searchForms(typed: string): string[] {
 // "×" is "x", "&" is "and", a leading "The", "A" or "An" doesn't count, and
 // long vowels spelt as AniList's romaji spells them ("Fushigi Yûgi" is
 // "fushigiyuugi"). Two names are the same series' when their keys are equal
-export const nameKey = (name: string) =>
+export const nameKey = (name: string) => keyOf(name, true);
+
+// the key, with or without a leading "The", "A" or "An"
+const keyOf = (name: string, dropArticle: boolean) =>
   name
     .normalize("NFKC")
     .toLowerCase()
     .replace(/[ûū]/g, "uu")
     .replace(/[ôō]/g, "ou")
     .normalize("NFKD")
-    .replace(/[̀-ͯ]/g, "")
+    .replace(/[\u0300-\u036f]/g, "")
     .normalize("NFKC")
     .replace(/×/g, "x")
     .replace(/&/g, " and ")
-    .replace(/^\s*(the|a|an)\s+/, "")
+    .replace(dropArticle ? /^\s*(the|a|an)\s+/ : /^$/, "")
     .replace(/[^\p{L}\p{N}]+/gu, "");
 
-// whether a name holds what was typed: by their keys ("jojos" finds "JoJo's
-// Bizarre Adventure", "pokemon" finds "Pokémon"), or as typed, so it finds
-// everything a plain look did too ("the" still finds "The Rose of
-// Versailles", whose key leaves "The" out)
+// Looser keys, for finding a name in what was typed: accents simply off
+// ("Yugi" for "Yûgi", where nameKey spells it "yuugi") and a leading "A" or
+// "The" kept ("ABride'sStory", typed without spaces, for "A Bride's Story");
+// one with "&" as "and" ("TheEarlandTheFairy"), one with "&" and the word
+// "and" both left out ("Assassin Cinderella" for "Assassin & Cinderella")
+const plainLetters = (name: string) =>
+  withoutAccents(name.normalize("NFKC")).toLowerCase().replace(/×/g, "x");
+const letters = (text: string) => text.replace(/[^\p{L}\p{N}]+/gu, "");
+const looseKeys = (name: string) => {
+  const text = plainLetters(name);
+  return [
+    letters(text.replace(/&/g, "and")),
+    letters(text.replace(/&|\band\b/g, " ")),
+  ];
+};
+
+// whether a name holds what was typed: as typed, by their keys ("jojos"
+// finds "JoJo's Bizarre Adventure", "pokemon" finds "Pokémon"), or by their
+// looser keys, each kind against its own kind. So it finds everything a
+// plain look did too. What was typed keeps its "The": "the g" is looked for
+// as "theg", never as "g" (which is in half the shelf), while the name is
+// tried with and without its own ("promised neverland" finds "The Promised
+// Neverland")
 export function nameHas(name: string, typed: string): boolean {
   const asTyped = typed.trim().toLowerCase();
   if (asTyped && name.toLowerCase().includes(asTyped)) return true;
-  const wanted = nameKey(typed);
-  return Boolean(wanted) && nameKey(name).includes(wanted);
+  const wanted = keyOf(typed, false);
+  if (
+    wanted &&
+    (keyOf(name, true).includes(wanted) || keyOf(name, false).includes(wanted))
+  )
+    return true;
+  const names = looseKeys(name);
+  return looseKeys(typed).some(
+    (loosely, kind) => Boolean(loosely) && names[kind]!.includes(loosely),
+  );
+}
+
+// the item a name means: the one called exactly that (case aside) first,
+// else the one with the same key ("I’m" for "I'm"), never by an empty key
+// (a name that's only punctuation or emoji)
+export function byName<T>(
+  items: T[],
+  name: string,
+  nameOf: (item: T) => string,
+): T | undefined {
+  const wanted = name.trim().toLowerCase();
+  const exact = items.find((item) => nameOf(item).toLowerCase() === wanted);
+  if (exact) return exact;
+  const key = nameKey(name);
+  return key ? items.find((item) => nameKey(nameOf(item)) === key) : undefined;
 }
 
 // each list's first, then each one's second, and so on: one search's weaker

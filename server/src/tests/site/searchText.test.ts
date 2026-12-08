@@ -3,11 +3,13 @@
 // site's, character for character
 import { readFileSync } from "node:fs";
 import {
+  byName,
   mergedAnswers,
   nameHas,
   nameKey,
   searchBase,
   searchForms,
+  withoutExtraWords,
 } from "../../prices/searchText.js";
 
 test("the API's copy of the search rules is the website's", () => {
@@ -82,4 +84,54 @@ test("several searches' answers: in turn by rank, once each, names starting with
     (s) => s.id,
   );
   expect(merged.map((s) => s.id)).toEqual([3, 2, 1]);
+});
+
+test("a tab or line break pasted in keeps the words apart", () => {
+  expect(searchBase("One\tPiece")).toBe("One Piece");
+  expect(searchBase("Frieren:\nBeyond Journey's End")).toBe(
+    "Frieren: Beyond Journey's End",
+  );
+  expect(searchBase("​one piece")).toBe("one piece");
+  // digits keep their x: "3×3 Eyes" is "3x3 Eyes"
+  expect(searchBase("3×3 Eyes")).toBe("3x3 Eyes");
+});
+
+test("what's typed after a name is left out of the search", () => {
+  expect(withoutExtraWords("jujutsu kaisen vol 3")).toBe("jujutsu kaisen");
+  expect(withoutExtraWords("Jujutsu Kaisen Volume 12")).toBe("Jujutsu Kaisen");
+  expect(withoutExtraWords("naruto vols 1-3")).toBe("naruto");
+  expect(withoutExtraWords("berserk v. 2")).toBe("berserk");
+  expect(withoutExtraWords("demon slayer manga vol 3")).toBe("demon slayer");
+  expect(withoutExtraWords("one piece box set")).toBe("one piece");
+  expect(withoutExtraWords("death note complete series")).toBe("death note");
+  // a number that's part of the name stays
+  expect(withoutExtraWords("Mob Psycho 100")).toBe("Mob Psycho 100");
+  expect(withoutExtraWords("Kaiju No. 8")).toBe("Kaiju No. 8");
+  expect(withoutExtraWords("86")).toBe("86");
+  // never down to nothing
+  expect(withoutExtraWords("manga")).toBe("manga");
+  expect(searchForms("jujutsu kaisen vol 3")).toEqual(["jujutsu kaisen"]);
+});
+
+test("what was typed keeps its The: a few letters after it don't match everything", () => {
+  expect(nameHas("Gantz", "the g")).toBe(false);
+  expect(nameHas("Primrose", "the rose")).toBe(false);
+  expect(nameHas("The Rose of Versailles", "the rose")).toBe(true);
+  expect(nameHas("The Promised Neverland", "promised neverland")).toBe(true);
+  expect(nameHas("The Promised Neverland", "thepromisedneverland")).toBe(true);
+  expect(nameHas("A Bride's Story", "ABride'sStory")).toBe(true);
+  expect(nameHas("Assassin & Cinderella", "assassin cinderella")).toBe(true);
+  expect(nameHas("The Earl and The Fairy", "TheEarlandTheFairy")).toBe(true);
+  expect(nameHas("Fushigi Yûgi", "fushigi yugi")).toBe(true);
+});
+
+test("a name given picks exactly that one first, then by its key", () => {
+  const shelf = [{ name: "The Boxer" }, { name: "Boxer" }, { name: "!!" }];
+  expect(byName(shelf, "boxer", (s) => s.name)?.name).toBe("Boxer");
+  expect(byName(shelf, "the boxer", (s) => s.name)?.name).toBe("The Boxer");
+  expect(byName([{ name: "I’m Here" }], "I'm here", (s) => s.name)?.name).toBe(
+    "I’m Here",
+  );
+  // an empty key matches nothing
+  expect(byName([{ name: "!!" }], "??", (s) => s.name)).toBeUndefined();
 });
