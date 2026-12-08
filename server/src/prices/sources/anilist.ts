@@ -1231,6 +1231,32 @@ async function withKnownNovels(items: SeriesHit[]): Promise<SeriesHit[]> {
   });
 }
 
+// what someone typed, and the same with its other apostrophe (' or ’), when
+// it has one
+export function apostropheForms(typed: string): string[] {
+  if (!/['’]/.test(typed)) return [typed];
+  const straight = typed.replace(/’/g, "'");
+  const curly = typed.replace(/'/g, "’");
+  return straight === typed ? [typed, curly] : [typed, straight];
+}
+
+// apostrophes folded, for comparing names whichever one they use
+const folded = (text: string) => text.toLowerCase().replace(/’/g, "'").trim();
+
+// each series once (by its AniList id), the names starting with what was
+// typed first, otherwise in the order found
+export function startingFirst<T extends { id: number }>(
+  found: T[],
+  typed: string,
+  nameOf: (item: T) => string,
+): T[] {
+  const seen = new Set<number>();
+  const once = found.filter((item) => !seen.has(item.id) && seen.add(item.id));
+  const start = folded(typed);
+  const starts = (item: T) => folded(nameOf(item)).startsWith(start);
+  return [...once.filter(starts), ...once.filter((item) => !starts(item))];
+}
+
 async function searchAniList(
   q: string,
   popular: boolean,
@@ -1240,13 +1266,31 @@ async function searchAniList(
   if (hit && Date.now() - hit.at < SEARCH_FRESH_MS) return hit.items;
 
   const { asked, novelsFirst } = searchedFor(q);
-  const data = await query<Record<"manga" | "novel", { media: Media[] }>>(
-    SEARCH_QUERY,
-    {
-      search: asked,
-      ...(popular ? { sort: ["POPULARITY_DESC"] } : {}),
-    },
+  // AniList matches ' and ’ only to themselves: "I'm in love with the" (a
+  // keyboard's apostrophe) never finds "I’m in Love with the Villainess". A
+  // search with one asks for both, and the names that start with what was
+  // typed lead
+  const answers = await Promise.all(
+    apostropheForms(asked).map((search) =>
+      query<Record<"manga" | "novel", { media: Media[] }>>(SEARCH_QUERY, {
+        search,
+        ...(popular ? { sort: ["POPULARITY_DESC"] } : {}),
+      }),
+    ),
   );
+  // one search (no apostrophe): AniList's own order, as it always was
+  const merged = (kind: "manga" | "novel") =>
+    answers.length === 1
+      ? answers[0]![kind].media
+      : startingFirst(
+          answers.flatMap((answer) => answer[kind].media),
+          asked,
+          (m) => m.title.english ?? "",
+        );
+  const data = {
+    manga: { media: merged("manga") },
+    novel: { media: merged("novel") },
+  };
   // our readers are in the US: only series with an official English title. A
   // novel goes by its novel name (lightNovel.ts), so it leads to its own page
   const hits = (media: Media[], novel: boolean) =>
