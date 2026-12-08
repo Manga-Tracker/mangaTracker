@@ -161,3 +161,42 @@ test("only the site's owner reads or decides fixes: anyone else finds nothing th
   const [still] = await prisma.animeFix.findMany({ where: { slug } });
   expect(still?.status).toBe("pending");
 });
+
+// Season 2 ends at chapter 97, the last of vol. 12: with Wikipedia's saved
+// list of where each volume starts (a series on nobody's shelf has no other),
+// the page names vol. 13 for chapter 98, not the volume the season ends in.
+// A crawler only reads that list, never looks it up
+test("a season ending on a volume's last chapter names the next volume, from Wikipedia's list", async () => {
+  const key = `wiki-starts:${SERIES.toLowerCase()}`;
+  await prisma.seriesVolumes.upsert({
+    where: { key },
+    create: {
+      key,
+      volumes: [
+        { volume: 12, firstChapter: 89 },
+        { volume: 13, firstChapter: 98 },
+        // the start of the one after, so vol. 13 is sure (nextVolume.ts)
+        { volume: 14, firstChapter: 106 },
+      ],
+    },
+    update: {},
+  });
+  try {
+    const res = await request(app)
+      .get("/api/after-anime")
+      .query({ name: SERIES })
+      .set("User-Agent", CRAWLER)
+      .expect(200);
+    const season2 = res.body.stops.find(
+      (stop: { label: string }) => stop.label === "Season 2",
+    );
+    expect(season2).toMatchObject({
+      endVolume: 12,
+      endChapter: 97,
+      nextChapter: 98,
+      nextVolume: 13,
+    });
+  } finally {
+    await prisma.seriesVolumes.deleteMany({ where: { key } });
+  }
+});

@@ -6,7 +6,10 @@ import config from "../../config/config.js";
 import {
   animeQueue,
   fillOneAnime,
+  fillOneVolumeStarts,
   resetAnimeFiller,
+  resetStartsFiller,
+  startsQueue,
 } from "../../collector/animeFiller.js";
 import { slugify } from "../../prices/stores/match.js";
 import { closeDb, emptyDb, prisma } from "./testDb.js";
@@ -145,4 +148,61 @@ test("off by the switch, and outside production by default", async () => {
   config.PRICE_FILL = undefined;
   expect(await fillOneAnime()).toBe("off");
   expect(searches).toEqual([]);
+});
+
+// A show whose season ends with no named next volume gets Wikipedia's list of
+// where each volume starts, so its page can say the volume the next chapter
+// is in. Wikipedia is faked here too
+test("a show needing its next volume gets Wikipedia's volume list, once a week", async () => {
+  const SHOW = POPULAR;
+  await prisma.animeStops.create({
+    data: {
+      slug: slugify(SHOW),
+      name: SHOW,
+      startLine: "Vol 1, Chap 1",
+      endLine: "Vol 5, Chap 25",
+    },
+  });
+  // every other show that would need one already has this week's list
+  const others = (await startsQueue()).filter((name) => name !== SHOW);
+  const keyOf = (name: string) => `wiki-starts:${name.toLowerCase().trim()}`;
+  await prisma.seriesVolumes.createMany({
+    data: others.map((name) => ({ key: keyOf(name), volumes: [] })),
+    skipDuplicates: true,
+  });
+  const wikiCalls: string[] = [];
+  globalThis.fetch = (async (url: string | URL) => {
+    const u = String(url);
+    if (!u.includes("wikipedia.org")) throw new Error(`unexpected call: ${u}`);
+    wikiCalls.push(u);
+    if (u.includes("list=search"))
+      return new Response(
+        JSON.stringify({ query: { search: [{ title: SHOW }] } }),
+      );
+    const page = [
+      "=== Manga ===",
+      "{{Graphic novel list\n| VolumeNumber = 5\n| ChapterList = \n* Chapter 21: A\n}}",
+      "{{Graphic novel list\n| VolumeNumber = 6\n| ChapterList = \n* Chapter 26: B\n}}",
+    ].join("\n");
+    return new Response(JSON.stringify({ parse: { wikitext: { "*": page } } }));
+  }) as typeof fetch;
+  resetStartsFiller();
+  try {
+    expect(await fillOneVolumeStarts()).toEqual({ looked: SHOW, volumes: 2 });
+    const kept = await prisma.seriesVolumes.findUnique({
+      where: { key: keyOf(SHOW) },
+    });
+    expect(kept?.volumes).toEqual([
+      { volume: 5, firstChapter: 21 },
+      { volume: 6, firstChapter: 26 },
+    ]);
+    // kept for the week: not asked again
+    const calls = wikiCalls.length;
+    expect(await fillOneVolumeStarts()).toBe("nothing");
+    expect(wikiCalls.length).toBe(calls);
+  } finally {
+    await prisma.seriesVolumes.deleteMany({
+      where: { key: { in: [...others, SHOW].map(keyOf) } },
+    });
+  }
 });
