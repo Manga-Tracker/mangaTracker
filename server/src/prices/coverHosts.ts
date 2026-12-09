@@ -26,6 +26,12 @@ export const HARDCOVER_COVER =
 // ISBN: sources/penguin.ts penguinPageOf)
 export const PRH_COVER =
   /^https:\/\/images\.penguinrandomhouse\.com\/cover\/97[89]\d{10}$/;
+// a Japanese volume's cover on MangaDex, at the 256-wide size it makes
+// (util/releases/volumeDataFormatter.ts mangaDexCoverUrl): New's In Japan
+// cards. MangaDex doesn't let other sites show its pictures, so the cover
+// routes fetch and serve them
+export const MANGADEX_COVER =
+  /^https:\/\/uploads\.mangadex\.org\/covers\/[0-9a-f-]{36}\/[0-9a-f-]{36}\.(?:jpe?g|png|webp)\.256\.jpg$/;
 // Google Books' (an edition's cover)
 export const GOOGLE_COVER = /^https:\/\/books\.google(?:usercontent)?\.com\//;
 // what a list import may set as a series' cover: the catalogs' own image

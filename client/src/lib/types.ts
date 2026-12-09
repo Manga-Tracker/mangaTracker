@@ -194,6 +194,9 @@ export type ReleaseStatus = {
   outVolumes: { volume: number; isbn13?: string; title?: string }[];
   // the same for what's only out in Japan
   outJapanVolumes: number[];
+  // the cover of the Japanese volume an In Japan card is about (MangaDex's,
+  // server releaseStatus.ts japanCoverOf); missing from older answers
+  japanCover?: string | null;
   latestChapter: number | null;
   latestJapaneseVolume: number | null;
   // for the Chapters list (server releaseStatus.ts), when the chapter list

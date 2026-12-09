@@ -379,6 +379,21 @@ describe("each reader chooses what the New tab lists", () => {
     ).toBe(true);
   });
 
+  // In Japan isn't on the Volumes setting: it starts once they've caught up
+  // with English, whatever the setting (a stricter one used to list more)
+  test.each([
+    { mode: "next", within: 1 },
+    { mode: "within", within: 1 },
+    { mode: "within", within: 10 },
+  ] as const)("In Japan is the same with volumes set to %o", (volumes) => {
+    const japanFor = (owned: number) =>
+      getReleaseStatus(owns(owned), out, settings(volumes))
+        .hasNewJapaneseVolume;
+    expect(japanFor(20)).toBe(false);
+    expect(japanFor(24)).toBe(false);
+    expect(japanFor(25)).toBe(true);
+  });
+
   test("every volume past theirs is known, for the list a card opens", () => {
     const status = getReleaseStatus(owns(20), out);
     expect(status.outVolumes.map((v) => v.volume)).toEqual([
@@ -632,4 +647,31 @@ test("a chapter past every English volume is said to be in none yet", () => {
   // vol. 30 is still being collected (no start known after it): no volume
   // is said for ch. 303
   expect(status.readingVolume).toBeNull();
+});
+
+// a MangaDex cover's address, in the one shape our cover route fetches
+const SERIES = "1044287a-73df-48d0-b0b2-5327f32dd651";
+const md = (n: number) =>
+  `https://uploads.mangadex.org/covers/${SERIES}/00000000-0000-4000-8000-${String(n).padStart(12, "0")}.jpg.256.jpg`;
+
+// MangaDex files some extras as "10.1": no store sells one as a volume, so
+// In Japan counts whole volumes only, and its card's cover is that volume's
+// Japanese one. Its list is of covers: a volume with none (12) is still out
+test("In Japan counts whole volumes, with the shown one's Japanese cover", () => {
+  const dates = {
+    volume: [
+      { volume: "10.1", releaseDate: "Today", cover: md(1), locale: "ja" },
+      { volume: "11", releaseDate: "Today", cover: md(2), locale: "en" },
+      { volume: "11", releaseDate: "Today", cover: md(3), locale: "ja" },
+      { volume: "24.1", releaseDate: "Today", cover: md(4), locale: "ja" },
+      { volume: "13", releaseDate: "Today" },
+    ],
+  } as FormatedDates;
+  const status = getReleaseStatus(owns(10), {
+    dates,
+    englishVolumes: english(10),
+  });
+  expect(status.outJapanVolumes).toEqual([11, 12, 13]);
+  expect(status.latestJapaneseVolume).toBe(13);
+  expect(status.japanCover).toBe(md(3));
 });

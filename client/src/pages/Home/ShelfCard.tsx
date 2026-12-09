@@ -4,12 +4,11 @@ import MangaCard from "../../components/mangaCard/MangaCard";
 import type { Manga, ReleaseStatus } from "../../lib/types";
 import { useNextFor } from "../../lib/prefs";
 import { withGapFirst } from "../../lib/releaseMath";
-import { nextCoverOf } from "../../lib/editionNews";
-import { buyLinkFor, detailsSearchFor } from "./newTabLinks";
+import { buyLinkFor, cardCoverOf, detailsSearchFor } from "./newTabLinks";
 import {
   cardLineOf,
   newsFor,
-  opensAList,
+  tapOpensList,
   type ReleaseKind,
 } from "./shelfViews";
 import { homeStyles as styles } from "./styles";
@@ -50,8 +49,9 @@ export default function ShelfCard({
   onHide,
 }: Props) {
   // more than one volume out past theirs: the card opens their list
+  // (shelfViews tapOpensList)
   const opensList =
-    showingNew && !viewingHidden && opensAList(found, releaseKind);
+    showingNew && tapOpensList(found, releaseKind, viewingHidden);
 
   let wrapperClass: string = styles.cardWithSeen;
   if (rows) wrapperClass = styles.cardRowAlways;
@@ -76,11 +76,7 @@ export default function ShelfCard({
         onOpen={opensList ? onOpenReleases : undefined}
         japanFirst={showingNew && releaseKind === "japan"}
         // the book that's next, not the series' first
-        nextCover={
-          showingNew && releaseKind === "volumes"
-            ? nextCoverOf(shown)
-            : undefined
-        }
+        nextCover={showingNew ? cardCoverOf(shown, releaseKind) : undefined}
         detailsSearch={showingNew ? detailsSearchFor(releaseKind) : undefined}
         index={index}
         compact={rows}

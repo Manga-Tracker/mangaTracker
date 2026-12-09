@@ -9,6 +9,9 @@ import { slugify } from "../prices/stores/match.js";
 import { closeEnough } from "../util/shelf/spelling.js";
 import { scanBoxSets } from "../prices/boxSetScan.js";
 import { isNovelName } from "../prices/lightNovel.js";
+import { japaneseIsbn } from "../prices/japan/japaneseIsbn.js";
+import { MANGADEX_COVER } from "../prices/coverHosts.js";
+import { getSeriesInfo } from "../prices/sources/anilist.js";
 import priceQueries, { countryOf } from "../models/priceQueries.js";
 import type { CatalogBook } from "../prices/types.js";
 import { editionLinesOf } from "../prices/editionSource.js";
@@ -146,6 +149,28 @@ const seriesNear = [
   ...searchQuery,
   async (req: Request, res: Response) => {
     res.json({ names: await nearSeriesNames(matchedData(req).q) });
+  },
+];
+
+// GET /japan-volume?name=&volume=  a volume out in Japan, for its stores
+// (client lib/japanStores.ts): the series' Japanese name (AniList's, saved
+// with the series) and the volume's ISBN when the National Diet Library has
+// it (prices/japan/japaneseIsbn.ts). { nativeName, isbn13 }, either null
+const japanVolume = [
+  seriesNameIn("query"),
+  query("volume").isInt({ min: 1, max: 9999 }).toInt(),
+  rejectInvalid,
+  async (req: Request, res: Response) => {
+    const { name, volume } = matchedData(req) as {
+      name: string;
+      volume: number;
+    };
+    const info = await getSeriesInfo(name).catch(() => null);
+    const nativeName = info?.nativeName ?? null;
+    const isbn13 = nativeName
+      ? await japaneseIsbn(nativeName, volume, isNovelName(name))
+      : null;
+    res.json({ nativeName, isbn13 });
   },
 ];
 
@@ -715,10 +740,12 @@ const seriesCover = async (req: Request, res: Response) => {
     }
   }
   // none could be fetched from here: the saved picture itself, as the page
-  // would have asked AniList for it before
-  if (japanese.length) {
+  // would have asked AniList for it before. Never MangaDex's, which doesn't
+  // let other sites show its pictures straight from its own server
+  const last = japanese.at(-1);
+  if (last && !MANGADEX_COVER.test(last)) {
     res.set("Cache-Control", "no-store");
-    res.redirect(302, japanese.at(-1)!);
+    res.redirect(302, last);
     return;
   }
   // no cover known for it: said again for an hour, then looked at afresh
@@ -976,6 +1003,7 @@ const known = [
 export default {
   known,
   seriesNear,
+  japanVolume,
   stats,
   scan,
   editions,

@@ -117,18 +117,18 @@ model User {
 // a device that switched on alerts (src/push/): its push service's address
 // and the keys to encrypt for it
 model PushSubscription {
-  id        Int      @id @default(autoincrement())
-  userId    Int      @map("user_id")
-  endpoint  String   @unique @db.VarChar(1000)
-  p256dh    String   @db.VarChar(200)
-  auth      String   @db.VarChar(100)
+  id            Int      @id @default(autoincrement())
+  userId        Int      @map("user_id")
+  endpoint      String   @unique @db.VarChar(1000)
+  p256dh        String   @db.VarChar(200)
+  auth          String   @db.VarChar(100)
   // a phone whose app has the "Price drops" channel (push/expoPush.ts)
-  priceChannel Boolean @default(false) @map("price_channel")
+  priceChannel  Boolean  @default(false) @map("price_channel")
   // kinds muted in Android's settings on this phone (its channels)
-  mutedReleases Boolean @default(false) @map("muted_releases")
-  mutedPrices   Boolean @default(false) @map("muted_prices")
-  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
-  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  mutedReleases Boolean  @default(false) @map("muted_releases")
+  mutedPrices   Boolean  @default(false) @map("muted_prices")
+  createdAt     DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  user          User     @relation(fields: [userId], references: [id], onDelete: Cascade)
 
   @@index([userId])
   @@map("push_subscriptions")
@@ -279,22 +279,22 @@ model Book {
 
 // every price we ever fetch, so we can show the latest offers and the history
 model PriceSample {
-  id         BigInt   @id @default(autoincrement())
-  isbn13     String   @db.Char(13)
-  book       Book     @relation(fields: [isbn13], references: [isbn13], onDelete: Cascade, onUpdate: NoAction)
-  store      String   @db.VarChar(60)
-  format     String   @default("print") @db.VarChar(20)
-  condition  String   @default("new") @db.VarChar(20)
-  priceCents Int      @map("price_cents")
-  currency   String   @default("USD") @db.Char(3)
-  inStock    Boolean  @default(true) @map("in_stock")
-  url        String?
-  fetchedAt  DateTime @default(now()) @map("fetched_at") @db.Timestamptz(6)
+  id            BigInt   @id @default(autoincrement())
+  isbn13        String   @db.Char(13)
+  book          Book     @relation(fields: [isbn13], references: [isbn13], onDelete: Cascade, onUpdate: NoAction)
+  store         String   @db.VarChar(60)
+  format        String   @default("print") @db.VarChar(20)
+  condition     String   @default("new") @db.VarChar(20)
+  priceCents    Int      @map("price_cents")
+  currency      String   @default("USD") @db.Char(3)
+  inStock       Boolean  @default(true) @map("in_stock")
+  url           String?
+  fetchedAt     DateTime @default(now()) @map("fetched_at") @db.Timestamptz(6)
   // the source group that found it: ebay, shopping, amazon, ebooks, walmart
-  source     String?  @db.VarChar(20)
+  source        String?  @db.VarChar(20)
   // eBay's shipping on top of the price: 0 when free, null when eBay leaves
   // it to checkout or for any other store (its own shipping rules apply)
-  shippingCents Int? @map("shipping_cents")
+  shippingCents Int?     @map("shipping_cents")
 
   @@index([isbn13, fetchedAt(sort: Desc)], map: "price_samples_isbn_time")
   // the About page's count reads by time alone
@@ -499,18 +499,18 @@ model ApiUsage {
 // the Open Library cover of each US edition, found once and kept. A null
 // coverId means the edition has none; those are looked at again monthly
 model EditionCover {
-  isbn13            String    @id @db.Char(13)
-  coverId           Int?      @map("cover_id")
-  checkedAt         DateTime  @default(now()) @map("checked_at") @db.Timestamptz(6)
+  isbn13               String    @id @db.Char(13)
+  coverId              Int?      @map("cover_id")
+  checkedAt            DateTime  @default(now()) @map("checked_at") @db.Timestamptz(6)
   // the cover when Open Library has none (covers.ts fallbackCover):
   // Hardcover's, else Google Books'. A check time with no url: none there
-  fallbackUrl       String?   @map("fallback_url")
-  fallbackCheckedAt DateTime? @map("fallback_checked_at") @db.Timestamptz(6)
+  fallbackUrl          String?   @map("fallback_url")
+  fallbackCheckedAt    DateTime? @map("fallback_checked_at") @db.Timestamptz(6)
   // when Hardcover was asked for it by ISBN (before Google); its cover, if
   // any, is the fallbackUrl
-  hardcoverCheckedAt DateTime? @map("hardcover_checked_at") @db.Timestamptz(6)
+  hardcoverCheckedAt   DateTime? @map("hardcover_checked_at") @db.Timestamptz(6)
   // the Hardcover picture the cover route turned down: never saved again
-  hardcoverRejectedUrl String? @map("hardcover_rejected_url")
+  hardcoverRejectedUrl String?   @map("hardcover_rejected_url")
 
   @@map("edition_covers")
 }
@@ -528,20 +528,20 @@ model CaPriceCheck {
 
 // every Canadian price seen, in Canadian dollars
 model CaPriceSample {
-  id         BigInt   @id @default(autoincrement())
-  isbn13     String   @db.Char(13)
-  store      String   @db.VarChar(60)
-  format     String   @default("print") @db.VarChar(20)
-  condition  String   @default("new") @db.VarChar(20)
-  priceCents Int      @map("price_cents")
-  currency   String   @default("CAD") @db.Char(3)
-  inStock    Boolean  @default(true) @map("in_stock")
-  url        String?
-  fetchedAt  DateTime @default(now()) @map("fetched_at") @db.Timestamptz(6)
+  id            BigInt   @id @default(autoincrement())
+  isbn13        String   @db.Char(13)
+  store         String   @db.VarChar(60)
+  format        String   @default("print") @db.VarChar(20)
+  condition     String   @default("new") @db.VarChar(20)
+  priceCents    Int      @map("price_cents")
+  currency      String   @default("CAD") @db.Char(3)
+  inStock       Boolean  @default(true) @map("in_stock")
+  url           String?
+  fetchedAt     DateTime @default(now()) @map("fetched_at") @db.Timestamptz(6)
   // the source group that found it: ebay (eBay.ca's API) or shopping
-  source     String?  @db.VarChar(20)
+  source        String?  @db.VarChar(20)
   // eBay.ca's shipping, as on price_samples
-  shippingCents Int? @map("shipping_cents")
+  shippingCents Int?     @map("shipping_cents")
 
   @@index([isbn13, fetchedAt(sort: Desc)])
   @@index([fetchedAt])
@@ -860,16 +860,16 @@ model VolumeDay {
 // weekly look asks them straight. What PRH's back covers said each edition
 // book holds, by ISBN, so a book's is asked once
 model ReleaseSource {
-  seriesKey  String   @id @map("series_key") @db.VarChar(200)
-  name       String   @db.VarChar(200)
-  prhCodes   String[] @default([]) @map("prh_codes")
+  seriesKey     String    @id @map("series_key") @db.VarChar(200)
+  name          String    @db.VarChar(200)
+  prhCodes      String[]  @default([]) @map("prh_codes")
   // null: not looked for yet; 0: looked for, none shares its books
-  annId      Int?     @map("ann_id")
+  annId         Int?      @map("ann_id")
   // when ANN was last searched for it (an entry not found: searched again
   // monthly, not weekly)
   annSearchedAt DateTime? @map("ann_searched_at") @db.Timestamptz(6)
-  blurbHolds Json     @default("{}") @map("blurb_holds")
-  checkedAt  DateTime @default(now()) @map("checked_at") @db.Timestamptz(6)
+  blurbHolds    Json      @default("{}") @map("blurb_holds")
+  checkedAt     DateTime  @default(now()) @map("checked_at") @db.Timestamptz(6)
 
   @@map("release_sources")
 }
@@ -917,16 +917,32 @@ model AppAttestKey {
 // named in `pages`
 // at `spot` (the names in collector/deals.ts)
 model StoreSale {
-  id        Int      @id @default(autoincrement())
-  store     String   @db.VarChar(60)
-  text      String   @db.VarChar(120)
-  code      String?  @db.VarChar(40)
+  id        Int       @id @default(autoincrement())
+  store     String    @db.VarChar(60)
+  text      String    @db.VarChar(120)
+  code      String?   @db.VarChar(40)
   url       String
   endsOn    DateTime? @map("ends_on") @db.Date
-  shown     Boolean  @default(true)
-  pages     String[] @default(["home", "series", "volume"])
-  spot      String   @default("top") @db.VarChar(10)
-  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  shown     Boolean   @default(true)
+  pages     String[]  @default(["home", "series", "volume"])
+  spot      String    @default("top") @db.VarChar(10)
+  createdAt DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
 
   @@map("store_sales")
+}
+
+// A Japanese volume's ISBN, as the National Diet Library's catalogue has it
+// (prices/japan/japaneseIsbn.ts): by the series' Japanese name and the
+// volume's number. A null is an answer too (not catalogued yet: the
+// newest volumes come a few months late), asked again after a week
+model JapaneseVolume {
+  nativeName String   @map("native_name") @db.VarChar(200)
+  volume     Int
+  // a light novel's volume, not the manga's (they can share a name)
+  novel      Boolean  @default(false)
+  isbn13     String?  @db.Char(13)
+  askedAt    DateTime @default(now()) @map("asked_at") @db.Timestamptz(6)
+
+  @@id([nativeName, volume, novel])
+  @@map("japanese_volumes")
 }

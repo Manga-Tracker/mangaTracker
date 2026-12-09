@@ -100,8 +100,8 @@ const QUESTIONS = [
         New has an <b>In Japan</b> list too: volumes out in Japan that may not
         be in English yet.
         <span className={styles.nextLine}>
-          It works like the English lists, but we can't link to Japanese manga
-          or book stores yet.
+          Tap a card to see its volumes there. Each one opens CDJapan, Amazon
+          Japan and Rakuten Books.
         </span>
         <CardSketch
           cover="30"
@@ -269,8 +269,8 @@ export default function NewReleasesPage() {
               newest.
             </li>
             <li>
-              <b>In Japan:</b> the newest volume out in Japan, once you're
-              caught up with English.
+              <b>In Japan:</b> your next volume out in Japan, once you're caught
+              up with English.
             </li>
           </ul>
         </div>
@@ -351,8 +351,9 @@ export default function NewReleasesPage() {
                 may still be on its way in English.
               </li>
               <li>
-                In Japan: the covers on MangaDex. No chapters, because none of
-                these sites track Japanese ones.
+                In Japan: the covers on MangaDex, and each volume's ISBN from
+                the National Diet Library, so the stores open the right book. No
+                chapters, because none of these sites track Japanese ones.
               </li>
             </ul>
             <p>

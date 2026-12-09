@@ -172,6 +172,7 @@ async function getReleaseDates(
       volumeStartsFor(seriesId, mangaName),
     ]);
     const formatedDates = getFormatedDates(
+      seriesId,
       chaptherData,
       coverData,
       chapterEstimate,

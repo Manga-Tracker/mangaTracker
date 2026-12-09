@@ -12,7 +12,7 @@ const DATA = [
   {
     name: "MangaDex",
     url: "https://mangadex.org",
-    body: "Chapter and volume data behind the next release dates, and which chapters are in which volume.",
+    body: "Chapter and volume data behind the next release dates, which chapters are in which volume, and the covers of volumes out in Japan.",
   },
   {
     name: "MangaUpdates",
@@ -68,6 +68,11 @@ const DATA = [
     name: "Anime News Network",
     url: "https://www.animenewsnetwork.com/encyclopedia/",
     body: "English releases from its encyclopedia: volumes, edition books and what each holds, and release dates.",
+  },
+  {
+    name: "National Diet Library",
+    url: "https://ndlsearch.ndl.go.jp",
+    body: "The ISBNs of Japanese volumes, from its catalogue through the NDL Search API (CC BY 4.0), so the stores in Japan open the right book.",
   },
 ];
 

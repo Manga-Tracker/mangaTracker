@@ -85,7 +85,7 @@ const newestLine = (word: "vol." | "ch.", latest: number) =>
 const KINDS = {
   volumes: {
     title: "Volumes",
-    note: "English volumes.",
+    note: "English volumes. In Japan starts once you're caught up with English.",
     one: "volume",
     many: "volumes",
     newest: "newest",

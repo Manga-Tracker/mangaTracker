@@ -48,8 +48,9 @@ export const settingsPrint = (prefs: Prefs) =>
 // under the old ones aren't handed back after a deploy (they'd last up to
 // six hours). v2: a chapter reader with no books counts from the volume
 // their next chapter is in; a finished series shows the next chapter to a
-// reader behind
-const ANSWER_RULES = "v2";
+// reader behind. v3: In Japan lists every Japanese volume past theirs, whole
+// volumes only, with that volume's Japanese cover
+const ANSWER_RULES = "v3";
 
 const answerKey = (m: Keyed, prefs: Prefs) =>
   JSON.stringify([

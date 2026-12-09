@@ -9,6 +9,7 @@ import {
   volumeOfChapter,
   volumeSurelyHolding,
 } from "./volumeStarts.js";
+import { MANGADEX_COVER } from "../../prices/coverHosts.js";
 
 type InBook = { book: number; from: number; to: number };
 
@@ -121,6 +122,11 @@ export type ReleaseStatus = {
   gapVolumes: { volume: number; isbn13?: string; title?: string }[];
   // the same for what's only out in Japan
   outJapanVolumes: number[];
+  // the cover of the Japanese volume an In Japan card is about (the first
+  // past theirs, else the newest): MangaDex's Japanese cover for it, else
+  // any of its covers. Null when MangaDex has none, or the answer was saved
+  // before covers were kept
+  japanCover: string | null;
   latestChapter: number | null;
   latestJapaneseVolume: number | null;
   // for the Chapters list, when the chapter list is sure of it: the volume
@@ -221,6 +227,26 @@ type Sources = {
     | null;
 };
 
+// a Japanese volume's cover from MangaDex's list: the Japanese edition's
+// own ("ja") first, else any language's for that number
+export function japanCoverOf(
+  volumes: {
+    volume: string | null;
+    cover?: string | null;
+    locale?: string | null;
+  }[],
+  volume: number | null,
+): string | null {
+  if (volume == null) return null;
+  const its = volumes.filter(
+    (v) => v.cover && parseFloat(v.volume ?? "") === volume,
+  );
+  const cover = (its.find((v) => v.locale === "ja") ?? its[0])?.cover;
+  // only a picture our cover route will fetch (MangaDex doesn't let other
+  // sites show its pictures straight from its own server)
+  return cover && MANGADEX_COVER.test(cover) ? cover : null;
+}
+
 // "New" is what's next for this reader, as their settings ask: by default
 // the next volume and the next chapter once they've nearly caught up. A
 // blank shelf number can't say they've caught up, so it doesn't count (a
@@ -254,9 +280,11 @@ export function getReleaseStatus(
     bookmark < latestChapter
       ? Math.min(Math.floor(bookmark) + 1, latestChapter)
       : null;
+  // whole volumes only: MangaDex files some extras as "10.1" or "24.1",
+  // which no store sells as a volume
   const japanese = (dates?.volume ?? [])
     .map((v) => parseFloat(v.volume ?? ""))
-    .filter(Number.isFinite);
+    .filter(Number.isInteger);
   const latestJapaneseVolume = japanese.length ? Math.max(...japanese) : null;
   const starts = dates?.volumeStarts ?? [];
   // someone reading by the chapter with no books and no volume read: the
@@ -356,9 +384,12 @@ export function getReleaseStatus(
   const hasNewChapter = chapterListed && nextChapter! > (seenChapter ?? 0);
 
   const pastBoth = Math.max(currentVolume ?? 0, latestVolume ?? 0);
-  const outJapanVolumes = [...new Set(japanese)]
-    .filter((v) => v > pastBoth)
-    .sort((a, b) => a - b);
+  // every volume past theirs up to Japan's newest: MangaDex's list is of
+  // covers, and a volume it has no cover for is still out
+  const outJapanVolumes: number[] = [];
+  if (latestJapaneseVolume != null)
+    for (let v = pastBoth + 1; v <= latestJapaneseVolume; v++)
+      outJapanVolumes.push(v);
   const japanListed =
     // without the catalog we can't say it isn't out in English already
     englishVolumes != null &&
@@ -437,6 +468,10 @@ export function getReleaseStatus(
     outVolumes,
     gapVolumes,
     outJapanVolumes,
+    japanCover: japanCoverOf(
+      dates?.volume ?? [],
+      outJapanVolumes[0] ?? latestJapaneseVolume,
+    ),
     isNextVolumeOut,
     currentVolume,
     nextChapterVolume: bookmark

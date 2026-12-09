@@ -21,6 +21,7 @@ import {
 import {
   ANILIST_COVER,
   HARDCOVER_COVER,
+  MANGADEX_COVER,
   MANGAUPDATES_COVER,
 } from "../coverHosts.js";
 export { isGoogleCover, isHardcoverCover, isPrhCover } from "../coverHosts.js";
@@ -261,7 +262,11 @@ export function anilistSources(url: string, width: number): string[] {
 export function catalogSources(url: string, width: number): string[] {
   const anilist = anilistSources(url, width);
   if (anilist.length) return anilist;
-  return MANGAUPDATES_COVER.test(url) || HARDCOVER_COVER.test(url) ? [url] : [];
+  return MANGAUPDATES_COVER.test(url) ||
+    HARDCOVER_COVER.test(url) ||
+    MANGADEX_COVER.test(url)
+    ? [url]
+    : [];
 }
 
 // ---------- Hardcover, by ISBN, before Google ----------
