@@ -106,12 +106,16 @@
       // their shelf: go there before anything is drawn, so neither the
       // search engines' price text nor the Prices tab shows first. The note
       // is store/auth.ts's; without it pages/Prices/FrontDoor.tsx decides
-      // once the sign-in check answers. A shared search (?q=) keeps its search
+      // once the sign-in check answers. A shared search (?q=) keeps its search.
+      // Only a new visit: a refresh or the back button means they were on
+      // the price page already, so they stay (FrontDoor's backOnThisPage)
       try {
+        var opened = performance.getEntriesByType("navigation")[0];
         if (
           location.pathname === "/" &&
           !new URLSearchParams(location.search).has("q") &&
-          localStorage.getItem("signedInBefore") === "yes"
+          localStorage.getItem("signedInBefore") === "yes" &&
+          (!opened || opened.type === "navigate")
         ) {
           history.replaceState(
             history.state,
