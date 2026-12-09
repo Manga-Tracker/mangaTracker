@@ -19,6 +19,7 @@ import {
   SALE_PAGES,
   SALE_SPOTS,
   saveSale,
+  featureSale,
   showSale,
   type OwnerSale,
   type SaleDraft,
@@ -68,7 +69,8 @@ function placedText(sale: OwnerSale) {
           .map((one) => one.label)
           .join(", ");
   const spot = SALE_SPOTS.find((one) => one.value === sale.spot)?.label;
-  return `${pages} · ${spot}`;
+  const first = sale.featured ? " · First on All Deals" : "";
+  return `${pages} · ${spot}${first}`;
 }
 
 export default function ManageSales() {
@@ -167,6 +169,16 @@ export default function ManageSales() {
     replace(saved.sale);
   };
 
+  // first in All Deals' sales box, or back in line
+  const feature = async (sale: OwnerSale) => {
+    setBusy(sale.id);
+    setFailed(null);
+    const saved = await featureSale(sale.id, !sale.featured);
+    setBusy(null);
+    if ("problems" in saved) return setFailed(sale.id);
+    replace(saved.sale);
+  };
+
   const remove = async (sale: OwnerSale) => {
     setBusy(sale.id);
     setFailed(null);
@@ -207,8 +219,8 @@ export default function ManageSales() {
           {live
             ? `${live} live on the price pages and in the app.`
             : "Nothing live right now."}{" "}
-          Each one hides itself after its last day. A change takes up to 5
-          minutes to reach readers.
+          Each one hides itself after its last day. All Deals lists every live
+          one, featured first. A change takes up to 5 minutes to reach readers.
         </p>
       </header>
 
@@ -429,6 +441,16 @@ export default function ManageSales() {
                           {sale.shown ? "Turn off" : "Turn on"}
                         </button>
                       )}
+                      {/* an ended one too, so it doesn't come back featured
+                          when it's run again unless the owner wants it */}
+                      <button
+                        type="button"
+                        className="btn"
+                        disabled={busy === sale.id}
+                        onClick={() => feature(sale)}
+                      >
+                        {sale.featured ? "Unfeature" : "Feature"}
+                      </button>
                       <button
                         type="button"
                         className="btn"

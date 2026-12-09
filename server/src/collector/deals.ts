@@ -30,6 +30,8 @@ export type Deal = {
   ends: string | null;
   pages: SalePage[];
   spot: SaleSpot;
+  // the owner put it first in All Deals' sales box
+  featured: boolean;
 };
 
 // whether a sale is still running: through the whole of its last day,

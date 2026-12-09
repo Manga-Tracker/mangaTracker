@@ -23,6 +23,7 @@ import { useCountry } from "../../lib/prefs";
 import BoxSetNote from "./BoxSetNote";
 import { useEffect } from "react";
 import DealsStrip from "../../components/deals/DealsStrip";
+import { marginColumn } from "../../components/whatsNew/styles";
 import { noteStoreClick } from "../../lib/support";
 import { ChevronDownIcon } from "../../components/icons/Icons";
 import { NavLink, useLocation, useNavigate, useParams } from "react-router";
@@ -217,7 +218,15 @@ export default function PriceVolume() {
           {volume != null ? `Vol. ${volume}` : shownBook.title}
         </span>
       </nav>
-      <DealsStrip page="volume" spot="top" />
+      {/* the sales strip and the margin column beside it. The page is block
+          flow, so the strip's margins pass through this box: its top is the
+          strip's edge, or the article's when there's no strip */}
+      <div className="relative">
+        <DealsStrip page="volume" spot="top" />
+        <div className={marginColumn}>
+          <DealsStrip page="volume" spot="margin" />
+        </div>
+      </div>
 
       <article className={styles.volume}>
         <figure className={styles.volumeCover}>

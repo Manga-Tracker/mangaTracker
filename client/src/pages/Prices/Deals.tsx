@@ -3,12 +3,17 @@
 // so it never sets off a check; each card goes to the volume's page, where
 // every store's price is. Sorted, and narrowed by genre, by manga or light
 // novel, and (signed in) to series on the reader's shelf; the choices live
-// in the address, as on All series. 24 to a page (useUrlPages)
+// in the address, as on All series. 24 to a page (useUrlPages). The stores'
+// sales are in a box beside the page on wide screens, under the filters on
+// others (SalesBox.tsx)
 import AffiliateNote from "../../components/affiliateNote/AffiliateNote";
 import NoDealsPanel from "./NoDealsPanel";
 import { useEffect, useMemo, useState } from "react";
 import { NavLink, useSearchParams } from "react-router";
 import Mascot from "../../components/mascot/Mascot";
+import SalesBox from "../../components/deals/SalesBox";
+import { loadDeals } from "../../components/deals/loadDeals";
+import { marginColumn } from "../../components/whatsNew/styles";
 import RangePager from "../../components/rangePager/RangePager";
 import { useUrlPages } from "../../components/rangePager/useUrlPages";
 import SlowLoadQuote from "../../components/slowLoadQuote/SlowLoadQuote";
@@ -80,6 +85,20 @@ export default function Deals() {
     failed?: boolean;
   } | null>(null);
   const onShelf = shelf?.isbns ?? null;
+
+  // the stores' sales (SalesBox): with some on, a day without price drops
+  // is one quiet line under them, not the big "Zero deals" panel, which
+  // would say the opposite of the box above it. Null until they're known
+  const [storeSales, setStoreSales] = useState<boolean | null>(null);
+  useEffect(() => {
+    let live = true;
+    loadDeals().then((sales) => {
+      if (live) setStoreSales(sales.length > 0);
+    });
+    return () => {
+      live = false;
+    };
+  }, []);
 
   useEffect(() => {
     if (canada) return;
@@ -189,7 +208,7 @@ export default function Deals() {
         <span aria-hidden>/</span>
         <span aria-current="page">Deals</span>
       </nav>
-      <header className={styles.sectionHead}>
+      <header className={`${styles.sectionHead} relative`}>
         <h1 className={styles.title}>Manga deals</h1>
         {!canada && all && all.length > 0 && (
           <div className={styles.indexControls}>
@@ -251,7 +270,12 @@ export default function Deals() {
             )}
           </div>
         )}
+        {/* after the heading, so a screen reader meets the page first */}
+        <div className={marginColumn}>
+          <SalesBox inMargin />
+        </div>
       </header>
+      <SalesBox className="min-[1500px]:hidden" />
 
       {canada && (
         <div className={styles.empty}>
@@ -290,7 +314,10 @@ export default function Deals() {
       )}
 
       {/* nothing on sale: a manga panel and a joke, not a paragraph */}
-      {state.deals?.length === 0 && <NoDealsPanel />}
+      {state.deals?.length === 0 && storeSales === false && <NoDealsPanel />}
+      {state.deals?.length === 0 && storeSales && (
+        <p className={styles.sub}>No volumes under their usual price today.</p>
+      )}
 
       {all && all.length > 0 && shown?.length === 0 && (
         <div className={styles.empty}>

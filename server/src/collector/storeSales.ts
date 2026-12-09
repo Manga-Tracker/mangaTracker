@@ -28,6 +28,8 @@ export type SaleDraft = {
 export type OwnerSale = SaleDraft & {
   id: number;
   shown: boolean;
+  // first in All Deals' sales box
+  featured: boolean;
   state: "live" | "off" | "ended";
 };
 
@@ -58,6 +60,7 @@ const asOwnerSale = (row: Row, now = new Date()): OwnerSale => {
     id: row.id,
     ...asDraft(row),
     shown: row.shown,
+    featured: row.featured,
     state: !isRunning(ends, now) ? "ended" : row.shown ? "live" : "off",
   };
 };
@@ -82,7 +85,8 @@ export async function runningSales(now = new Date()): Promise<Deal[]> {
   return liveDeals(
     rows.map((row) => {
       const { code, ...rest } = asDraft(row);
-      return code ? { id: row.id, ...rest, code } : { id: row.id, ...rest };
+      const sale = { id: row.id, ...rest, featured: row.featured };
+      return code ? { ...sale, code } : sale;
     }),
     now,
   );
@@ -120,6 +124,18 @@ export async function showSale(
   const { count } = await prisma.storeSale.updateMany({
     where: { id },
     data: { shown },
+  });
+  return count ? saleById(id) : null;
+}
+
+// put first in All Deals' sales box, or not
+export async function featureSale(
+  id: number,
+  featured: boolean,
+): Promise<OwnerSale | null> {
+  const { count } = await prisma.storeSale.updateMany({
+    where: { id },
+    data: { featured },
   });
   return count ? saleById(id) : null;
 }

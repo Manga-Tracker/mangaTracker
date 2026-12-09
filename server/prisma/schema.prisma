@@ -924,6 +924,8 @@ model StoreSale {
   url       String
   endsOn    DateTime? @map("ends_on") @db.Date
   shown     Boolean   @default(true)
+  // first in All Deals' sales box (client lib/salesBox.ts)
+  featured  Boolean   @default(false)
   pages     String[]  @default(["home", "series", "volume"])
   spot      String    @default("top") @db.VarChar(10)
   createdAt DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)

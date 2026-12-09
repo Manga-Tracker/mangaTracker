@@ -69,6 +69,7 @@ test("a sale the owner adds is on the readers' strip, link tagged", async () => 
       ends: sale.ends,
       pages: ["home", "series", "volume"],
       spot: "top",
+      featured: false,
       affiliate: true,
     },
   ]);
@@ -91,6 +92,52 @@ test("turned off, it leaves the strip; back on, it returns", async () => {
     .send({ shown: true })
     .expect(200);
   expect(await readersSee()).toHaveLength(1);
+});
+
+test("featured, it says so to readers, and editing keeps it", async () => {
+  const owner = await signedIn("theowner");
+  const { id } = (await owner.post("/api/collector/sales").send(sale)).body;
+  const featured = await owner
+    .patch(`/api/collector/sales/${id}/featured`)
+    .send({ featured: true })
+    .expect(200);
+  expect(featured.body).toMatchObject({ featured: true, state: "live" });
+  expect((await readersSee())[0].featured).toBe(true);
+
+  // the form doesn't carry it, so saving the form leaves it be
+  await owner
+    .put(`/api/collector/sales/${id}`)
+    .send({ ...sale, text: "30% off all manga" })
+    .expect(200);
+  expect((await readersSee())[0]).toMatchObject({
+    text: "30% off all manga",
+    featured: true,
+  });
+
+  await owner
+    .patch(`/api/collector/sales/${id}/featured`)
+    .send({ featured: false })
+    .expect(200);
+  expect((await readersSee())[0].featured).toBe(false);
+});
+
+test("only the owner can feature a sale, and only a real one", async () => {
+  const owner = await signedIn("theowner");
+  const { id } = (await owner.post("/api/collector/sales").send(sale)).body;
+  const reader = await signedIn("reader");
+  await reader
+    .patch(`/api/collector/sales/${id}/featured`)
+    .send({ featured: true })
+    .expect(404);
+  await owner
+    .patch(`/api/collector/sales/${id}/featured`)
+    .send({ featured: "yes" })
+    .expect(400);
+  await owner
+    .patch(`/api/collector/sales/${id + 1000}/featured`)
+    .send({ featured: true })
+    .expect(404);
+  expect((await readersSee())[0].featured).toBe(false);
 });
 
 test("a sale past its last day is ended, not shown", async () => {

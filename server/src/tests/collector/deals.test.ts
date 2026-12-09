@@ -10,6 +10,7 @@ const deal = (ends: string): Deal => ({
   ends,
   pages: ["home"],
   spot: "top",
+  featured: false,
 });
 
 test("a deal runs through its whole last day, anywhere in the US", () => {

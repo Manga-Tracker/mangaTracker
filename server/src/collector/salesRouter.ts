@@ -1,5 +1,5 @@
 // /api/collector/sales/*  the site owner's stores' sales (storeSales.ts),
-// for /sales/manage: list, add, edit, turn off or on, delete. Only the
+// for /sales/manage: list, add, edit, turn off or on, feature, delete. Only the
 // owner's account (ADMIN_USERNAME); anyone else is told there's nothing here.
 // Readers get theirs from /api/collector/deals
 import { Router, type Request, type Response } from "express";
@@ -13,6 +13,7 @@ import {
   allSales,
   deleteSale,
   editSale,
+  featureSale,
   showSale,
   type SaleDraft,
 } from "./storeSales.js";
@@ -117,6 +118,20 @@ salesRouter.patch(
   async (req: Request, res: Response) => {
     const { id, shown } = matchedData(req);
     const sale = await showSale(id, shown);
+    if (!sale) return void sendError(res, 404, "That sale is gone.");
+    res.json(sale);
+  },
+);
+
+// PATCH /:id/featured  { featured }  first in All Deals' sales box, or not
+salesRouter.patch(
+  "/:id/featured",
+  idParam,
+  body("featured").isBoolean({ strict: true }).toBoolean(),
+  rejectInvalid,
+  async (req: Request, res: Response) => {
+    const { id, featured } = matchedData(req);
+    const sale = await featureSale(id, featured);
     if (!sale) return void sendError(res, 404, "That sale is gone.");
     res.json(sale);
   },
