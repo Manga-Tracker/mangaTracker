@@ -45,6 +45,8 @@ export const SALE_SPOTS: { value: SaleSpot; label: string; where: string }[] = [
 export type OwnerSale = SaleDraft & {
   id: number;
   shown: boolean;
+  // first in All Deals' sales box (lib/salesBox.ts)
+  featured: boolean;
   // live: readers see it; off: turned off; ended: past its last day
   state: "live" | "off" | "ended";
 };
@@ -76,6 +78,14 @@ export const showSale = (id: number, shown: boolean) =>
   apiFetch(`/api/collector/sales/${id}/shown`, {
     method: "PATCH",
     body: { shown },
+  })
+    .catch(() => null)
+    .then(sent);
+
+export const featureSale = (id: number, featured: boolean) =>
+  apiFetch(`/api/collector/sales/${id}/featured`, {
+    method: "PATCH",
+    body: { featured },
   })
     .catch(() => null)
     .then(sent);

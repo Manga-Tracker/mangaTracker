@@ -8,8 +8,10 @@ const closeButton =
   "tap grid size-9 place-items-center text-muted hover:text-ink focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-accent focus-visible:outline-dashed";
 
 export const dealsStyles = {
-  strip:
-    "relative border-2 border-dashed border-line bg-card pt-2.5 pr-11 pb-2 pl-4",
+  strip: "relative border-2 border-dashed border-line bg-card pt-2.5 pb-2",
+  // the sides: room on the right for the close button, where there is one
+  pad: "pr-11 pl-4",
+  padOpen: "px-4",
   // room above for the stamp, below for the page's next part (a page that
   // needs other room passes its own)
   space: "mt-4 mb-6",
@@ -23,10 +25,12 @@ export const dealsStyles = {
   // a coupon code, copied on a tap: set like a stamp label
   code: "tap border border-dashed border-line px-1.5 font-mono text-[0.8rem] tracking-[0.04em] uppercase hover:bg-accent-wash focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-accent focus-visible:outline-dashed",
   ends: "font-mono text-[0.75rem] text-muted",
+  // All Deals' box: the rest of its sales, behind a quiet link
+  more: "tap mt-0.5 mb-0.5 py-1 text-[0.82rem] font-medium text-ink underline decoration-accent decoration-2 underline-offset-3 hover:decoration-line focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent focus-visible:outline-dashed",
 
   // in the margin column, each sale on its own lines: level with the page's
   // top, with room under it for What's new's own stamp
-  stripMargin: "mb-2 pr-9 pl-3",
+  stripMargin: "mb-2",
   dealMargin: "flex-col items-start",
   linkMargin: "basis-auto text-[0.86rem]",
 

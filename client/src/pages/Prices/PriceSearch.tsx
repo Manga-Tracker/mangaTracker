@@ -158,115 +158,122 @@ export default function PriceSearch() {
           <span className={styles.homeHit}>priced</span>.
         </h1>
       )}
-      {!searching && <DealsStrip page="home" spot="top" margin={false} />}
-      <div className={styles.front}>
-        <div className={guest ? styles.halves : undefined}>
-          {guest && (
-            <section className={styles.trackHalf} aria-labelledby="track-title">
-              <span className={`printed ${styles.halfMascot}`} aria-hidden>
-                <Mascot mood="happy" />
-              </span>
-              <h2 id="track-title" className={styles.halfTitle}>
-                Track what you read
-              </h2>
-              <p className={styles.sub}>
-                <span className="upto-720:hidden">
-                  Save the last chapter you read, rate what you finish, and see
-                  which series have a new volume out.
+      {/* the sales strip and the front share one box, so the margin column
+          (the margin's sales, then What's new) starts level with the strip,
+          or with the front when there's no strip */}
+      <div className={styles.frontBand}>
+        {!searching && <DealsStrip page="home" spot="top" />}
+        <div className={styles.front}>
+          <div className={guest ? styles.halves : undefined}>
+            {guest && (
+              <section
+                className={styles.trackHalf}
+                aria-labelledby="track-title"
+              >
+                <span className={`printed ${styles.halfMascot}`} aria-hidden>
+                  <Mascot mood="happy" />
                 </span>
-                <span className="hidden upto-720:inline">
-                  Keep your place and see what's out.
-                </span>
-              </p>
-              <ul className={styles.trackGets}>
-                {[
-                  "Keep your place in every series",
-                  "Get notified when new volumes come out",
-                  "Find out how much the next volume costs",
-                ].map((line) => (
-                  <li key={line}>{line}</li>
-                ))}
-              </ul>
-              <div className={styles.halfActions}>
-                <NavLink
-                  to="/signup"
-                  className={`btn btn-primary ${styles.halfButton}`}
-                  viewTransition
-                >
-                  Start your shelf
-                </NavLink>
-                <TakeTourButton
-                  className={`btn btn-secondary ${styles.halfButton}`}
-                >
-                  Try the demo first →
-                </TakeTourButton>
-                <NavLink
-                  to="/signin"
-                  className={`btn btn-ghost ${styles.halfButton} upto-720:hidden`}
-                  viewTransition
-                >
-                  Sign in
-                </NavLink>
-              </div>
-            </section>
-          )}
-
-          <header className={styles.searchHead}>
-            {guest ? (
-              <h2 className={styles.halfTitle}>Find what it costs</h2>
-            ) : (
-              <h1 className={styles.title}>Price check</h1>
-            )}
-            <p className={styles.sub}>
-              Find a series, then see what{" "}
-              {country === "ca" ? "stores in Canada" : "US stores"} charge for
-              each volume.
-            </p>
-            {/* a div: the switch is a group of buttons, which a <p> can't hold */}
-            <div className="flex flex-wrap items-center gap-2 text-[0.9rem] text-ink-soft">
-              <CountrySwitch />
-            </div>
-
-            <SeriesSearchBox
-              initialQuery={query}
-              autoFocus={!query && !guest}
-            />
-
-            {!searching && (
-              <p className={styles.quick}>
-                <span>Try</span>
-                {QUICK_PICKS.map(({ name, only }) => (
+                <h2 id="track-title" className={styles.halfTitle}>
+                  Track what you read
+                </h2>
+                <p className={styles.sub}>
+                  <span className="upto-720:hidden">
+                    Save the last chapter you read, rate what you finish, and
+                    see which series have a new volume out.
+                  </span>
+                  <span className="hidden upto-720:inline">
+                    Keep your place and see what's out.
+                  </span>
+                </p>
+                <ul className={styles.trackGets}>
+                  {[
+                    "Keep your place in every series",
+                    "Get notified when new volumes come out",
+                    "Find out how much the next volume costs",
+                  ].map((line) => (
+                    <li key={line}>{line}</li>
+                  ))}
+                </ul>
+                <div className={styles.halfActions}>
                   <NavLink
-                    key={name}
-                    // short hand-picked names, not AniList's: found by name
-                    to={seriesPath(name)}
-                    className={only}
+                    to="/signup"
+                    className={`btn btn-primary ${styles.halfButton}`}
                     viewTransition
                   >
-                    {name}
+                    Start your shelf
                   </NavLink>
-                ))}
-              </p>
+                  <TakeTourButton
+                    className={`btn btn-secondary ${styles.halfButton}`}
+                  >
+                    Try the demo first →
+                  </TakeTourButton>
+                  <NavLink
+                    to="/signin"
+                    className={`btn btn-ghost ${styles.halfButton} upto-720:hidden`}
+                    viewTransition
+                  >
+                    Sign in
+                  </NavLink>
+                </div>
+              </section>
             )}
-          </header>
-        </div>
 
-        {/* a third way in, for someone coming from the anime: one bold
+            <header className={styles.searchHead}>
+              {guest ? (
+                <h2 className={styles.halfTitle}>Find what it costs</h2>
+              ) : (
+                <h1 className={styles.title}>Price check</h1>
+              )}
+              <p className={styles.sub}>
+                Find a series, then see what{" "}
+                {country === "ca" ? "stores in Canada" : "US stores"} charge for
+                each volume.
+              </p>
+              {/* a div: the switch is a group of buttons, which a <p> can't hold */}
+              <div className="flex flex-wrap items-center gap-2 text-[0.9rem] text-ink-soft">
+                <CountrySwitch />
+              </div>
+
+              <SeriesSearchBox
+                initialQuery={query}
+                autoFocus={!query && !guest}
+              />
+
+              {!searching && (
+                <p className={styles.quick}>
+                  <span>Try</span>
+                  {QUICK_PICKS.map(({ name, only }) => (
+                    <NavLink
+                      key={name}
+                      // short hand-picked names, not AniList's: found by name
+                      to={seriesPath(name)}
+                      className={only}
+                      viewTransition
+                    >
+                      {name}
+                    </NavLink>
+                  ))}
+                </p>
+              )}
+            </header>
+          </div>
+
+          {/* a third way in, for someone coming from the anime: one bold
             caption strip under the two panels, all of it a link */}
-        {!searching && (
-          <NavLink
-            to="/after-the-anime"
-            className={styles.animeDoor}
-            viewTransition
-          >
-            <span className={styles.animeDoorTitle}>Finished the anime?</span>
-            <span className={styles.animeDoorText}>
-              Find the chapter and volume of the manga to start from.
-            </span>
-            <span className={styles.animeDoorGo}>Find where to start →</span>
-          </NavLink>
-        )}
-
+          {!searching && (
+            <NavLink
+              to="/after-the-anime"
+              className={styles.animeDoor}
+              viewTransition
+            >
+              <span className={styles.animeDoorTitle}>Finished the anime?</span>
+              <span className={styles.animeDoorText}>
+                Find the chapter and volume of the manga to start from.
+              </span>
+              <span className={styles.animeDoorGo}>Find where to start →</span>
+            </NavLink>
+          )}
+        </div>
         {!searching && (
           <WhatsNew>
             <DealsStrip page="home" spot="margin" />

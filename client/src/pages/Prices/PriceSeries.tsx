@@ -27,6 +27,7 @@ import {
   useSearchParams,
 } from "react-router";
 import DealsStrip from "../../components/deals/DealsStrip";
+import { marginColumn } from "../../components/whatsNew/styles";
 import RangePager from "../../components/rangePager/RangePager";
 import ToReadButton from "../../components/toRead/ToReadButton";
 import { lineFor, type EditionLine } from "../../lib/editions";
@@ -410,80 +411,88 @@ export default function PriceSeries() {
           <span aria-current="page">{named.title}</span>
         )}
       </nav>
-      <DealsStrip page="series" spot="top" />
+      {/* the sales strip and the header share one box, so the margin column
+          beside them starts level with the strip, or with the header when
+          there's no strip (as the price home's frontBand) */}
+      <div className={styles.frontBand}>
+        <DealsStrip page="series" spot="top" />
 
-      <header className={styles.seriesHead}>
-        {/* the US edition's first volume; AniList's cover is the Japanese one */}
-        {(volumes[0]?.coverUrl || info?.coverUrl) && (
-          <span className={styles.seriesCoverBox}>
-            {/* if the volume's own cover won't load: AniList's, then
+        <header className={styles.seriesHead}>
+          {/* the US edition's first volume; AniList's cover is the Japanese one */}
+          {(volumes[0]?.coverUrl || info?.coverUrl) && (
+            <span className={styles.seriesCoverBox}>
+              {/* if the volume's own cover won't load: AniList's, then
                 nothing rather than a broken image */}
-            <Cover
-              className={styles.seriesCover}
-              url={volumes[0]?.coverUrl ?? info?.coverUrl}
-              fallbackUrl={volumes[0]?.coverUrl ? info?.coverUrl : null}
-              sizes="(max-width: 720px) 94px, 178px"
-              eager
-            />
-            {named.lightNovel && <LightNovelBand />}
-            {/* its score as stars, hung on the cover's corner */}
-            <SeriesScoreBadge
-              percent={info?.score}
-              overBand={named.lightNovel}
-            />
-          </span>
-        )}
-        <div className={styles.seriesCopy}>
-          <h1 className={styles.volumeTitle}>
-            {named.title}
-            {editionPage && (
-              <>
-                {" "}
-                <span className="whitespace-nowrap">{editionPage.label}</span>
-              </>
+              <Cover
+                className={styles.seriesCover}
+                url={volumes[0]?.coverUrl ?? info?.coverUrl}
+                fallbackUrl={volumes[0]?.coverUrl ? info?.coverUrl : null}
+                sizes="(max-width: 720px) 94px, 178px"
+                eager
+              />
+              {named.lightNovel && <LightNovelBand />}
+              {/* its score as stars, hung on the cover's corner */}
+              <SeriesScoreBadge
+                percent={info?.score}
+                overBand={named.lightNovel}
+              />
+            </span>
+          )}
+          <div className={styles.seriesCopy}>
+            <h1 className={styles.volumeTitle}>
+              {named.title}
+              {editionPage && (
+                <>
+                  {" "}
+                  <span className="whitespace-nowrap">{editionPage.label}</span>
+                </>
+              )}
+            </h1>
+            {info && (
+              <SeriesFacts
+                info={info}
+                completeInEnglish={data.completeInEnglish}
+                annUrl={data.annUrl}
+              />
             )}
-          </h1>
-          {info && (
-            <SeriesFacts
-              info={info}
-              completeInEnglish={data.completeInEnglish}
-              annUrl={data.annUrl}
-            />
-          )}
-          {/* on their shelf: a little shelf of it, by the edition on show;
+            {/* on their shelf: a little shelf of it, by the edition on show;
               else the To read button */}
-          {mine && !mine.planned ? (
-            <ShelfSpines
-              mangaId={mine.id}
-              total={shelfLength}
-              withZero={run.some((v) => v.volume === 0)}
-              owned={ownedOf(mine)}
-              recorded={recordedBooks}
-              line={
-                onEditions
-                  ? (lineFor(editionLines, askedEdition) ??
-                    editionLines[0] ??
-                    null)
-                  : null
-              }
-            />
-          ) : (
-            <ToReadButton
-              name={info?.name ?? data.name}
-              altNames={info?.altNames}
-              cover={info?.coverUrl ?? null}
-              genre={info?.genre}
-            />
-          )}
-        </div>
-        {/* beside the title: a whole run in one buy, its box sets (the
+            {mine && !mine.planned ? (
+              <ShelfSpines
+                mangaId={mine.id}
+                total={shelfLength}
+                withZero={run.some((v) => v.volume === 0)}
+                owned={ownedOf(mine)}
+                recorded={recordedBooks}
+                line={
+                  onEditions
+                    ? (lineFor(editionLines, askedEdition) ??
+                      editionLines[0] ??
+                      null)
+                    : null
+                }
+              />
+            ) : (
+              <ToReadButton
+                name={info?.name ?? data.name}
+                altNames={info?.altNames}
+                cover={info?.coverUrl ?? null}
+                genre={info?.genre}
+              />
+            )}
+          </div>
+          {/* beside the title: a whole run in one buy, its box sets (the
             editions are on the Editions tab) */}
-        <SetsBox
-          sets={boxSets}
-          links={data.boxSetLinks ?? []}
-          lines={editionLines}
-        />
-      </header>
+          <SetsBox
+            sets={boxSets}
+            links={data.boxSetLinks ?? []}
+            lines={editionLines}
+          />
+        </header>
+        <div className={marginColumn}>
+          <DealsStrip page="series" spot="margin" />
+        </div>
+      </div>
 
       {/* Cloudflare's question, if it asks before looking for box sets */}
       <HumanCheck />

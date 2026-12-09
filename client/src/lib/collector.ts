@@ -94,6 +94,9 @@ export type Deal = {
   // missing from a server older than them: every page, at the top
   pages?: SalePage[];
   spot?: SaleSpot;
+  // the owner put it first in All Deals' sales box (lib/salesBox.ts);
+  // missing from a server older than it
+  featured?: boolean;
 };
 
 export const getShelfTools = (signal?: AbortSignal) =>

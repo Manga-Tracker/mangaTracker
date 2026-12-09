@@ -36,7 +36,11 @@ const coverMark =
 export const pricesStyles = {
   // ---------- price home + search ----------
   page: "prices-page flex flex-col gap-8",
-  // the what's new list hangs off this, out in the page's right margin
+  // the sales strip and what follows it (the price home's front, a series'
+  // header): the margin column (the margin's sales, What's new) hangs off
+  // this, out in the page's right margin, level with whichever comes first.
+  // Its gap is the page's
+  frontBand: "group/band relative flex flex-col gap-8",
   front: "relative",
   // the two halves of the app, side by side for anyone new
   homeTitle:

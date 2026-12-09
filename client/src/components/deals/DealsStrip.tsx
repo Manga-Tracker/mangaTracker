@@ -3,32 +3,41 @@
 // sale names its pages and its spot; a page places a strip at each spot:
 //   spot="top"     the top of the page. It also carries the margin's sales
 //                  on screens without a margin, and the note's on screens
-//                  without a bottom bar, and draws the margin column and
-//                  the phone note themselves
+//                  without a bottom bar, and draws the phone note
 //   spot="under"   under the prices
 //   spot="bottom"  the end of the page
-//   spot="margin"  only where a page has its own margin column (the price
-//                  home's, beside What's new); pass `margin={false}` to its
-//                  top strip
+//   spot="margin"  in the page's margin column (marginColumn), which the
+//                  page places in a box with the top strip so the two line
+//                  up: the price home's and a series' frontBand, a volume's
+//                  plain box (block flow)
+// A closed strip folds away (lib/foldAway.ts) so the page doesn't jump.
 // Nothing at all when there's no sale on. Closing one hides the sales showing
 // in it, for good, on every strip at once; a new sale shows. The phone note
 // takes its turn with Kenji's notes (lib/notes.ts): when another has had
-// this visit, its sale shows in the top strip instead.
+// this visit, its sale shows in the top strip instead. All Deals lists every
+// sale, closed or not, in its own box (SalesBox.tsx).
 import clsx from "clsx";
-import { useEffect, useId, useState, useSyncExternalStore } from "react";
+import {
+  useEffect,
+  useId,
+  useRef,
+  useState,
+  useSyncExternalStore,
+  type ReactNode,
+} from "react";
 import { createPortal } from "react-dom";
 import { PHONE_LAYOUT } from "../../lib/bottomBar";
 import { claimNote, noteFree } from "../../lib/notes";
 import { inCanada } from "../../lib/country";
 import { CloseIcon } from "../icons/Icons";
-import { marginColumn } from "../whatsNew/styles";
+import { loadDeals } from "./loadDeals";
 import {
   dayName,
-  getDeals,
   type Deal,
   type SalePage,
   type SaleSpot,
 } from "../../lib/collector";
+import { focusAfter, foldAway } from "../../lib/foldAway";
 import { readLocal, writeLocal } from "../../lib/prefs";
 import { noteStoreClick } from "../../lib/support";
 import { toastBox } from "../toast/toastStyles";
@@ -65,14 +74,6 @@ const WIDE = "(min-width: 1500px)";
 const matches = (query: string) =>
   typeof window !== "undefined" && window.matchMedia(query).matches;
 
-// asked once per visit and shared by every strip on every price page
-let asked: Promise<Deal[]> | null = null;
-const loadDeals = () =>
-  (asked ??= getDeals().catch(() => {
-    asked = null;
-    return [];
-  }));
-
 // a server older than the spots: every page, at the top
 const pagesOf = (d: Deal) => d.pages ?? ["home", "series", "volume"];
 const spotOf = (d: Deal): SaleSpot => d.spot ?? "top";
@@ -87,18 +88,11 @@ const FALLBACK_HIDDEN: Partial<Record<SaleSpot, string>> = {
 type Props = {
   page: SalePage;
   spot: Exclude<SaleSpot, "note">;
-  // the top strip: draw the margin column too (not where the page has one)
-  margin?: boolean;
   // room the page needs around an under or bottom strip
   className?: string;
 };
 
-export default function DealsStrip({
-  page,
-  spot,
-  margin = true,
-  className,
-}: Props) {
+export default function DealsStrip({ page, spot, className }: Props) {
   const [deals, setDeals] = useState<Deal[]>([]);
   const hidden = useSyncExternalStore(hiddenStore.subscribe, hiddenStore.get);
   // another note had this visit: the note's sale goes in the top strip
@@ -126,14 +120,13 @@ export default function DealsStrip({
 
   // only what the reader can see now: in the top strip, the margin's and
   // the note's sales are there only where their own spot isn't on screen
-  const close = (closing: Deal[]) =>
-    hide(
-      closing.filter(
-        (d) =>
-          !(spotHere(d) === "margin" && matches(WIDE)) &&
-          !(spotHere(d) === "note" && matches(PHONE_LAYOUT)),
-      ),
+  const seenNow = (closing: Deal[]) =>
+    closing.filter(
+      (d) =>
+        !(spotHere(d) === "margin" && matches(WIDE)) &&
+        !(spotHere(d) === "note" && matches(PHONE_LAYOUT)),
     );
+  const close = (closing: Deal[]) => hide(seenNow(closing));
 
   if (spot === "margin")
     return <Strip deals={at("margin")} onClose={hide} inMargin />;
@@ -144,36 +137,28 @@ export default function DealsStrip({
   // spots aren't on screen
   const own = at("top");
   const fallbacks = [...at("margin"), ...at("note")];
+  // on screens with a margin: its own sales, or the note's (no bottom bar
+  // there); the margin's are beside it
+  const showsWhenWide = own.length > 0 || at("note").length > 0;
   // the strip itself hides where everything in it does
   const stripHidden = own.length
     ? undefined
     : clsx(
-        !at("note").length && "min-[1500px]:hidden",
+        !showsWhenWide && "min-[1500px]:hidden",
         !at("margin").length && "upto-720:hidden",
       );
-  const strip = (
-    <Strip
-      deals={[...own, ...fallbacks]}
-      spotOf={spotHere}
-      onClose={close}
-      className={stripHidden}
-    />
-  );
-  const inMargin = margin ? at("margin") : [];
+  // the page places the margin column (spot="margin") beside the strip
   return (
     <>
-      {inMargin.length ? (
-        // one box for the strip and the margin column beside it, so the
-        // page's gap between its parts comes once
-        <div className="relative">
-          {strip}
-          <div className={marginColumn}>
-            <Strip deals={inMargin} onClose={hide} inMargin />
-          </div>
-        </div>
-      ) : (
-        strip
-      )}
+      <Strip
+        deals={[...own, ...fallbacks]}
+        spotOf={spotHere}
+        onClose={close}
+        // the same room whatever it carries, so a margin column beside it
+        // lines up (marginColumn)
+        className={clsx(styles.space, stripHidden)}
+        showsWhenWide={showsWhenWide}
+      />
       <Note deals={at("note")} onClose={hide} />
     </>
   );
@@ -181,23 +166,56 @@ export default function DealsStrip({
 
 type StripProps = {
   deals: Deal[];
-  onClose: (deals: Deal[]) => void;
+  // none: no close button (All Deals' box, where closed sales come back)
+  onClose?: (deals: Deal[]) => void;
   className?: string;
   inMargin?: boolean;
   // where each sale stands here (the top strip's own reading)
   spotOf?: (d: Deal) => SaleSpot;
+  // under the list (the box's See more)
+  children?: ReactNode;
+  // a top strip that shows on screens with a margin: the margin column
+  // beside it starts level with its edge (marginColumn)
+  showsWhenWide?: boolean;
 };
 
-function Strip({
+export function Strip({
   deals,
   onClose,
   className,
   inMargin,
   spotOf: spotHere = spotOf,
+  children,
+  showsWhenWide,
 }: StripProps) {
   const titleId = useId();
   const [copied, setCopied] = useState<string | null>(null);
+  const box = useRef<HTMLElement>(null);
+  // folding: a second press (a key, a double click) does nothing
+  const closing = useRef(false);
   if (!deals.length) return null;
+
+  // folded away rather than gone at once, so the page doesn't jump up (the
+  // margin column beside it moves up with it, marginColumn). Focus goes on
+  // to the next thing on the page, not lost with the button, unless the
+  // reader has moved it somewhere else meanwhile
+  const close = () => {
+    const strip = box.current;
+    if (closing.current || !onClose || !strip) return;
+    closing.current = true;
+    // a keyboard's press only (a tap focuses the button too on Android)
+    const next = strip.querySelector(":focus-visible")
+      ? focusAfter(strip)
+      : null;
+    foldAway(strip, () => {
+      closing.current = false;
+      const stillHere =
+        strip.contains(document.activeElement) ||
+        document.activeElement === document.body;
+      onClose(deals);
+      if (next && stillHere) next.focus({ preventScroll: true });
+    });
+  };
 
   const copy = (code: string) => {
     navigator.clipboard
@@ -213,11 +231,14 @@ function Strip({
 
   return (
     <aside
+      ref={box}
       className={clsx(
         styles.strip,
         inMargin ? styles.stripMargin : (className ?? styles.space),
+        onClose ? styles.pad : styles.padOpen,
       )}
       aria-labelledby={titleId}
+      data-wide-strip={showsWhenWide || undefined}
     >
       {/* the stamp says it at a glance; the heading is for screen readers */}
       <span className={styles.stamp} aria-hidden>
@@ -226,14 +247,16 @@ function Strip({
       <h2 id={titleId} className="sr-only">
         Sales right now
       </h2>
-      <button
-        type="button"
-        className={styles.close}
-        aria-label="Hide these sales"
-        onClick={() => onClose(deals)}
-      >
-        <CloseIcon className="size-4" />
-      </button>
+      {onClose && (
+        <button
+          type="button"
+          className={styles.close}
+          aria-label="Hide these sales"
+          onClick={close}
+        >
+          <CloseIcon className="size-4" />
+        </button>
+      )}
       <ul className={styles.list}>
         {deals.map((d) => (
           <li
@@ -241,8 +264,9 @@ function Strip({
             className={clsx(
               styles.deal,
               inMargin && styles.dealMargin,
-              // in the top strip only where its own spot isn't on screen
-              !inMargin && FALLBACK_HIDDEN[spotHere(d)],
+              // in the top strip only where its own spot isn't on screen.
+              // Not in All Deals' box (no close button): it shows every sale
+              !inMargin && onClose && FALLBACK_HIDDEN[spotHere(d)],
             )}
           >
             <a
@@ -271,6 +295,7 @@ function Strip({
           </li>
         ))}
       </ul>
+      {children}
     </aside>
   );
 }
