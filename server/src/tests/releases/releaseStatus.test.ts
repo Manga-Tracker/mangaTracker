@@ -649,24 +649,29 @@ test("a chapter past every English volume is said to be in none yet", () => {
   expect(status.readingVolume).toBeNull();
 });
 
+// a MangaDex cover's address, in the one shape our cover route fetches
+const SERIES = "1044287a-73df-48d0-b0b2-5327f32dd651";
+const md = (n: number) =>
+  `https://uploads.mangadex.org/covers/${SERIES}/00000000-0000-4000-8000-${String(n).padStart(12, "0")}.jpg.256.jpg`;
+
 // MangaDex files some extras as "10.1": no store sells one as a volume, so
 // In Japan counts whole volumes only, and its card's cover is that volume's
-// Japanese one
+// Japanese one. Its list is of covers: a volume with none (12) is still out
 test("In Japan counts whole volumes, with the shown one's Japanese cover", () => {
   const dates = {
     volume: [
-      { volume: "10.1", releaseDate: "Today", cover: "x.jpg", locale: "ja" },
-      { volume: "11", releaseDate: "Today", cover: "11-en.jpg", locale: "en" },
-      { volume: "11", releaseDate: "Today", cover: "11-ja.jpg", locale: "ja" },
-      { volume: "24.1", releaseDate: "Today", cover: "y.jpg", locale: "ja" },
-      { volume: "12", releaseDate: "Today" },
+      { volume: "10.1", releaseDate: "Today", cover: md(1), locale: "ja" },
+      { volume: "11", releaseDate: "Today", cover: md(2), locale: "en" },
+      { volume: "11", releaseDate: "Today", cover: md(3), locale: "ja" },
+      { volume: "24.1", releaseDate: "Today", cover: md(4), locale: "ja" },
+      { volume: "13", releaseDate: "Today" },
     ],
   } as FormatedDates;
   const status = getReleaseStatus(owns(10), {
     dates,
     englishVolumes: english(10),
   });
-  expect(status.outJapanVolumes).toEqual([11, 12]);
-  expect(status.latestJapaneseVolume).toBe(12);
-  expect(status.japanCover).toBe("11-ja.jpg");
+  expect(status.outJapanVolumes).toEqual([11, 12, 13]);
+  expect(status.latestJapaneseVolume).toBe(13);
+  expect(status.japanCover).toBe(md(3));
 });

@@ -1,6 +1,7 @@
 // How a Japanese volume's ISBN is looked up (prices/japan/japaneseIsbn.ts):
 // kept answers first, a manga and its novel kept apart, one lookup for the
-// same volume at a time, at most 3 at once, a rest after the catalogue
+// same volume at a time, at most 3 waiting, the catalogue asked one request
+// at a time, a rest after the catalogue
 // fails (and not after a database slip). No site is called: the catalogue
 // is a fake whose answers the tests hold back and let go, and the database
 // a map. The order matters: the last test leaves the catalogue resting
@@ -66,6 +67,11 @@ const catalogue = (isbn: string, volume: number, ndc = "726.1") => `<rss>
 <dcndl:publicationPlace>JP</dcndl:publicationPlace></item></rss>`;
 // lets the queued requests start
 const settle = () => new Promise((r) => setTimeout(r, 0));
+// the next request the catalogue gets, once the one before has ended
+async function nextRequest() {
+  for (let i = 0; i < 20 && !pending.length; i++) await settle();
+  return pending.shift()!;
+}
 
 beforeEach(() => {
   rows.clear();
@@ -107,21 +113,25 @@ test("the same volume asked twice at once: one lookup, one answer", async () => 
   expect(await b).toBe("9780000000042");
 });
 
-test("past 3 lookups at once, the rest answer at once without asking", async () => {
+test("one request at a time; past 3 lookups the rest answer at once", async () => {
   const asked = [4, 5, 6].map((v) => japaneseIsbn("薬屋のひとりごと", v));
   await settle();
   // a fourth: no wait in line, no ISBN (the stores are searched instead)
   expect(await japaneseIsbn("薬屋のひとりごと", 7)).toBeNull();
-  expect(pending).toHaveLength(3);
-  for (const [i, p] of [...pending].entries())
-    p.answer(catalogue(`978000000010${i}`, 4 + i));
-  pending.length = 0;
-  await Promise.all(asked);
+  // the catalogue gets one at a time: the next goes once this one's answered
+  for (const [i, volume] of [4, 5, 6].entries()) {
+    expect(pending).toHaveLength(1);
+    (await nextRequest()).answer(catalogue(`978000000010${i}`, volume));
+    await settle();
+  }
+  expect(await Promise.all(asked)).toEqual([
+    "9780000000100",
+    "9780000000101",
+    "9780000000102",
+  ]);
   // the slots are free again
   const next = japaneseIsbn("薬屋のひとりごと", 7);
-  await settle();
-  expect(pending).toHaveLength(1);
-  pending.shift()!.answer(catalogue("9780000000059", 7));
+  (await nextRequest()).answer(catalogue("9780000000059", 7));
   expect(await next).toBe("9780000000059");
 });
 

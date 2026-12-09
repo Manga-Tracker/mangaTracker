@@ -113,16 +113,31 @@ test("a manga and the novel of one name are told apart", () => {
   ).toBe("9784091576927");
 });
 
+// a MangaDex cover's address, in the one shape our cover route fetches
+const SERIES = "1044287a-73df-48d0-b0b2-5327f32dd651";
+const md = (n: number) =>
+  `https://uploads.mangadex.org/covers/${SERIES}/00000000-0000-4000-8000-${String(n).padStart(12, "0")}.jpg.256.jpg`;
+
 test("a Japanese volume's cover: the Japanese edition's first", () => {
   const covers = [
-    { volume: "30", cover: "en.jpg", locale: "en" },
-    { volume: "30", cover: "ja.jpg", locale: "ja" },
-    { volume: "29", cover: "29.jpg", locale: "ja" },
+    { volume: "30", cover: md(1), locale: "en" },
+    { volume: "30", cover: md(2), locale: "ja" },
+    { volume: "29", cover: md(3), locale: "ja" },
   ];
-  expect(japanCoverOf(covers, 30)).toBe("ja.jpg");
-  expect(japanCoverOf(covers.slice(0, 1), 30)).toBe("en.jpg");
+  expect(japanCoverOf(covers, 30)).toBe(md(2));
+  expect(japanCoverOf(covers.slice(0, 1), 30)).toBe(md(1));
   expect(japanCoverOf(covers, 31)).toBeNull();
   expect(japanCoverOf(covers, null)).toBeNull();
+});
+
+test("only a cover our route fetches: never MangaDex's straight", () => {
+  const gif = md(4).replace(".jpg.256.jpg", ".gif.256.jpg");
+  expect(
+    japanCoverOf([{ volume: "5", cover: gif, locale: "ja" }], 5),
+  ).toBeNull();
+  expect(
+    japanCoverOf([{ volume: "5", cover: "https://example.com/5.jpg" }], 5),
+  ).toBeNull();
 });
 
 test("the stores open the book by its ISBN, or search for it", () => {

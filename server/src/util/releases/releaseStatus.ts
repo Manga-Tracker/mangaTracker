@@ -9,6 +9,7 @@ import {
   volumeOfChapter,
   volumeSurelyHolding,
 } from "./volumeStarts.js";
+import { MANGADEX_COVER } from "../../prices/coverHosts.js";
 
 type InBook = { book: number; from: number; to: number };
 
@@ -240,7 +241,10 @@ export function japanCoverOf(
   const its = volumes.filter(
     (v) => v.cover && parseFloat(v.volume ?? "") === volume,
   );
-  return (its.find((v) => v.locale === "ja") ?? its[0])?.cover ?? null;
+  const cover = (its.find((v) => v.locale === "ja") ?? its[0])?.cover;
+  // only a picture our cover route will fetch (MangaDex doesn't let other
+  // sites show its pictures straight from its own server)
+  return cover && MANGADEX_COVER.test(cover) ? cover : null;
 }
 
 // "New" is what's next for this reader, as their settings ask: by default
@@ -380,9 +384,12 @@ export function getReleaseStatus(
   const hasNewChapter = chapterListed && nextChapter! > (seenChapter ?? 0);
 
   const pastBoth = Math.max(currentVolume ?? 0, latestVolume ?? 0);
-  const outJapanVolumes = [...new Set(japanese)]
-    .filter((v) => v > pastBoth)
-    .sort((a, b) => a - b);
+  // every volume past theirs up to Japan's newest: MangaDex's list is of
+  // covers, and a volume it has no cover for is still out
+  const outJapanVolumes: number[] = [];
+  if (latestJapaneseVolume != null)
+    for (let v = pastBoth + 1; v <= latestJapaneseVolume; v++)
+      outJapanVolumes.push(v);
   const japanListed =
     // without the catalog we can't say it isn't out in English already
     englishVolumes != null &&

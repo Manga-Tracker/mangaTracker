@@ -21,10 +21,19 @@ const WAIT_MS = 4000;
 const REST_AFTER_FAILURE_MS = 5 * 60 * 1000;
 let failedAt = 0;
 // lookups waiting their turn or on their way: past this many the rest get
-// store searches at once rather than queue for a minute (one a second)
+// store searches at once rather than queue behind slow answers
 const MOST_ASKING = 3;
 // the same volume asked again while its lookup is on its way: that one
 const asking = new Map<string, Promise<string | null>>();
+// the catalogue asks for no requests at once: each waits for the one before
+// it to end, not just to start (politeFetch spaces their starts a second
+// apart, which a slow answer would overlap)
+let line: Promise<unknown> = Promise.resolve();
+function oneAtATime<T>(task: () => Promise<T>): Promise<T> {
+  const run = line.then(task, task);
+  line = run.catch(() => undefined);
+  return run;
+}
 
 // one book in the catalogue's answer
 export type CatalogBook = {
@@ -200,7 +209,9 @@ export async function japaneseIsbn(
     try {
       let isbn13: string | null;
       try {
-        isbn13 = await askCatalogue(nativeName, volume, novel);
+        isbn13 = await oneAtATime(() =>
+          askCatalogue(nativeName, volume, novel),
+        );
       } catch (e) {
         // the catalogue didn't answer: rested for a while (not for a
         // database slip below, which says nothing about the catalogue)

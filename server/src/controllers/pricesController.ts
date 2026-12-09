@@ -10,6 +10,7 @@ import { closeEnough } from "../util/shelf/spelling.js";
 import { scanBoxSets } from "../prices/boxSetScan.js";
 import { isNovelName } from "../prices/lightNovel.js";
 import { japaneseIsbn } from "../prices/japan/japaneseIsbn.js";
+import { MANGADEX_COVER } from "../prices/coverHosts.js";
 import { getSeriesInfo } from "../prices/sources/anilist.js";
 import priceQueries, { countryOf } from "../models/priceQueries.js";
 import type { CatalogBook } from "../prices/types.js";
@@ -739,10 +740,12 @@ const seriesCover = async (req: Request, res: Response) => {
     }
   }
   // none could be fetched from here: the saved picture itself, as the page
-  // would have asked AniList for it before
-  if (japanese.length) {
+  // would have asked AniList for it before. Never MangaDex's, which doesn't
+  // let other sites show its pictures straight from its own server
+  const last = japanese.at(-1);
+  if (last && !MANGADEX_COVER.test(last)) {
     res.set("Cache-Control", "no-store");
-    res.redirect(302, japanese.at(-1)!);
+    res.redirect(302, last);
     return;
   }
   // no cover known for it: said again for an hour, then looked at afresh
