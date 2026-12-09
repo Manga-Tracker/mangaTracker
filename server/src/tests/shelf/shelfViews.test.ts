@@ -6,7 +6,9 @@ import {
   newestOf,
   cardLineOf,
   newsFor,
+  japanVolumeOf,
   opensAList,
+  tapOpensList,
   shelfCounts,
   TAB_FROM_URL,
   URL_FROM_TAB,
@@ -538,4 +540,35 @@ test("the shelf search finds a name whatever its marks", () => {
   expect(search("spy×family")).toEqual([35]);
   expect(search("rose of")).toEqual([34]);
   expect(search("the rose")).toEqual([34]);
+});
+
+// an In Japan card opens its volumes there, each with its stores; its
+// stamp is the first past theirs
+test("an In Japan card opens its list, its stamp the first past theirs", () => {
+  expect(opensAList(found({ outJapanVolumes: [30, 31] }), "japan")).toBe(true);
+  expect(japanVolumeOf(found({ outJapanVolumes: [30, 31] }))).toBe(30);
+  expect(
+    japanVolumeOf(found({ outJapanVolumes: [], latestJapaneseVolume: 28 })),
+  ).toBe(28);
+  expect(
+    opensAList(
+      found({ outJapanVolumes: [], latestJapaneseVolume: null }),
+      "japan",
+    ),
+  ).toBe(false);
+});
+
+// on the hidden list a card goes to its prices, not a list; an In Japan
+// card has no price page, so it opens its stores there too
+test("a tap on the hidden list: prices, but In Japan's list", () => {
+  const several = found({
+    nextVolume: 5,
+    latestVolume: 7,
+    outVolumes: [{ volume: 5 }, { volume: 6 }, { volume: 7 }],
+  } as Partial<ReleaseStatus>);
+  expect(tapOpensList(several, "volumes", false)).toBe(true);
+  expect(tapOpensList(several, "volumes", true)).toBe(false);
+  const japan = found({ outJapanVolumes: [30, 31] });
+  expect(tapOpensList(japan, "japan", false)).toBe(true);
+  expect(tapOpensList(japan, "japan", true)).toBe(true);
 });

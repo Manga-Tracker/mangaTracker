@@ -34,7 +34,7 @@ import {
 } from "../../lib/prefs";
 import { SORT_OPTIONS, type ShelfSort } from "../../lib/shelf";
 import { withGapFirst } from "../../lib/releaseMath";
-import { editionReleases, nextCoverOf } from "../../lib/editionNews";
+import { editionReleases } from "../../lib/editionNews";
 import { ownsAny } from "../../lib/ownedVolumes";
 import { isDemo } from "../../lib/demo";
 import { fillCovers } from "../../lib/coverFill";
@@ -80,7 +80,7 @@ import {
   EARLY_CHECKS,
   filterShelf,
   newsFor,
-  opensAList,
+  tapOpensList,
   isHiddenAs,
   readSession,
   readSpot,
@@ -98,7 +98,12 @@ import { useShelfShortcuts } from "./useShelfShortcuts";
 import { usePileView } from "./usePileView";
 import { useReleaseProgress } from "./useReleaseProgress";
 import { useAddFlow } from "./useAddFlow";
-import { buyLinkFor, detailsSearchFor, stampFor } from "./newTabLinks";
+import {
+  buyLinkFor,
+  cardCoverOf,
+  detailsSearchFor,
+  stampFor,
+} from "./newTabLinks";
 import ShelfCard from "./ShelfCard";
 import {
   ChecksFailed,
@@ -185,6 +190,14 @@ function Library() {
     backToPiles,
     closePile,
   } = usePileView(showingNew, newOpensOn);
+  // New's address on the side they're on (?side=japan): the hidden list
+  // and the way back from it stay on that side, not the one New opens on
+  const onThisSide = (query: string) => {
+    const params = new URLSearchParams(query);
+    if (releaseKind !== newOpensOn) params.set("side", releaseKind);
+    const rest = params.toString();
+    return rest ? `/shelf?${rest}` : "/shelf";
+  };
   // compact rows or covers: the account's choice as it is now, so the
   // shelf and Kenji's compact-rows offer (ViewPeek) follow one arriving
   // after the shelf has drawn, or a change from the sort menu or Kenji
@@ -273,11 +286,12 @@ function Library() {
   const [sawHidden, setSawHidden] = useState(false);
   if (viewingHidden && !sawHidden) setSawHidden(true);
   if (!wantHidden && sawHidden) setSawHidden(false);
+  const newHome = onThisSide("");
   const leaveHidden =
     wantHidden && hiddenCount === 0 && (allChecked || sawHidden);
   useEffect(() => {
-    if (leaveHidden) navigator("/shelf", { replace: true });
-  }, [leaveHidden, navigator]);
+    if (leaveHidden) navigator(newHome, { replace: true });
+  }, [leaveHidden, navigator, newHome]);
 
   const listed = useMemo(
     () =>
@@ -502,7 +516,7 @@ function Library() {
     // collected as an edition: its next book's price page (buyLinkFor), or
     // the series' page; never a list of single volumes
     const inBooks = releaseKind === "volumes" && Boolean(found?.editionBooks);
-    const opensList = !viewingHidden && opensAList(found, releaseKind);
+    const opensList = tapOpensList(found, releaseKind, viewingHidden);
     // Japan being ahead isn't them being behind: no "3 behind" there
     const behind =
       releaseKind === "japan" ? 0 : volumesBehind(found, releaseKind);
@@ -511,8 +525,8 @@ function Library() {
       onOpen: opensList ? () => setOpenList(m.id) : undefined,
       stamp: stampFor(found, releaseKind),
       behind: behind > 0 ? behind : undefined,
-      // the next book's own cover: the edition's, or the single volume's
-      cover: releaseKind === "volumes" ? nextCoverOf(found) : null,
+      // the next book's own cover, or that Japanese volume's
+      cover: cardCoverOf(found, releaseKind),
       // "Book 7" on the stamp, volumes in the count: said so
       ...(releaseKind === "volumes" && found?.nextVolumeInBook && !inBooks
         ? { countWord: "vols" }
@@ -817,9 +831,9 @@ function Library() {
           <ReleaseLinks
             viewingHidden={viewingHidden}
             hiddenCount={hiddenCount}
-            onOpenHidden={() => navigator("/shelf?view=hidden")}
+            onOpenHidden={() => navigator(onThisSide("view=hidden"))}
             onUnhideAll={hideActions.unhideAll}
-            onBack={() => navigator("/shelf", { replace: true })}
+            onBack={() => navigator(newHome, { replace: true })}
             hideAllCount={visibleManga.length}
             onHideAll={hideActions.hideAll}
           />
@@ -852,7 +866,7 @@ function Library() {
             yours={
               newsFor(openManga, releases[openManga.id], releaseKind).yours
             }
-            kind={releaseKind === "chapters" ? "chapters" : "volumes"}
+            kind={releaseKind}
             onClose={() => setOpenList(null)}
           />
         )}

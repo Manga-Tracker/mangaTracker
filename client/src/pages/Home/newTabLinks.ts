@@ -1,5 +1,6 @@
 // Where a card on the New tab leads, and what its cover is stamped with.
 // Worked out from what the release check found for the series; pure, no state.
+import { nextCoverOf } from "../../lib/editionNews";
 import { volumePath } from "../../lib/pricePaths";
 import {
   knowsNextVolume,
@@ -7,7 +8,7 @@ import {
   nextVolumeNumber,
 } from "../../lib/releaseMath";
 import type { ReleaseStatus } from "../../lib/types";
-import type { ReleaseKind } from "./shelfViews";
+import { japanVolumeOf, type ReleaseKind } from "./shelfViews";
 
 type Found = ReleaseStatus | null | undefined;
 
@@ -39,12 +40,21 @@ export function buyLinkFor(found: Found, kind: ReleaseKind) {
   return volumePath(book.isbn13, book.title);
 }
 
+// the cover a New card shows, when it isn't the series' own: on Volumes the
+// next book's (VIZBIG 5's, vol. 37's: editionNews nextCoverOf), on In Japan
+// that Japanese volume's (MangaDex's, through the server). Null: the
+// series' cover
+export function cardCoverOf(found: Found, kind: ReleaseKind) {
+  if (kind === "volumes") return nextCoverOf(found);
+  if (kind === "japan") return found?.japanCover ?? null;
+  return null;
+}
+
 // which release a pile's cover is about: "Vol. 5", "Ch. 120"
 export function stampFor(found: Found, kind: ReleaseKind) {
   if (kind === "chapters")
     return `Ch. ${found?.nextChapter ?? found?.latestChapter ?? ""}`;
-  if (kind === "japan")
-    return `Vol. ${found?.outJapanVolumes[0] ?? found?.latestJapaneseVolume ?? ""}`;
+  if (kind === "japan") return `Vol. ${japanVolumeOf(found) ?? ""}`;
   // an edition's book: "Book 3", never a cut name like "Def. 3" (the card's
   // words say which edition, in full); past its end, maybe a single
   // volume: "Vol. 37"

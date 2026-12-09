@@ -33,10 +33,17 @@ export type CoverChoice = { url: string; width: number };
 const OUR_ROUTE = /^(\/api\/prices\/cover\/\d{13})(?:\?.*)?$/;
 // a series cover from a catalog the server resizes from (its covers.ts
 // catalogSources): AniList, MangaUpdates or Hardcover
+// the small MangaDex cover New's In Japan cards use (the server's
+// coverHosts.ts MANGADEX_COVER is the same shape)
+const MANGADEX_SMALL_COVER =
+  /^https:\/\/uploads\.mangadex\.org\/covers\/[0-9a-f-]{36}\/[0-9a-f-]{36}\.(?:jpe?g|png|webp)\.256\.jpg$/;
 const CATALOG_COVER = [
   /^https:\/\/s4\.anilist\.co\/file\/anilistcdn\/media\/manga\/cover\/(?:small|medium|large)\/[\w.-]+$/,
   /^https:\/\/cdn\.mangaupdates\.com\/image\/(?:thumb\/)?i\d+\.(?:jpe?g|png|gif|webp)$/i,
   /^https:\/\/assets\.hardcover\.app\/[\w./-]+\.(?:jpe?g|png|webp)$/i,
+  // a Japanese volume's MangaDex cover (New's In Japan cards): MangaDex
+  // doesn't let other sites show it, so it comes through the server
+  MANGADEX_SMALL_COVER,
 ];
 const isCatalogCover = (url: string) =>
   CATALOG_COVER.some((shape) => shape.test(url));
@@ -53,10 +60,14 @@ export type ForSeries = { name: string; japanFirst?: boolean };
 // edition's. Any other address is a
 // link they pasted themselves (the cover picker tells them apart the same
 // way)
+// (MangaDex: only the small cover New's In Japan cards use, so a MangaDex
+// link they paste stays theirs)
 const FROM_A_CATALOG =
   /anilist\.co|myanimelist|kitsu|mangaupdates\.com|hardcover\.app/i;
 export const isOwnPick = (url: string) =>
-  !FROM_A_CATALOG.test(url) && !OUR_ROUTE.test(url);
+  !FROM_A_CATALOG.test(url) &&
+  !MANGADEX_SMALL_COVER.test(url) &&
+  !OUR_ROUTE.test(url);
 
 const everyWidth = (address: string): CoverChoice[] =>
   COVER_WIDTHS.map((width) => ({ url: `${address}w=${width}`, width }));

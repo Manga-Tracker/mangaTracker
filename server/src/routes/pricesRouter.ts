@@ -16,6 +16,8 @@ pricesRouter.get("/ca/:isbn", perMinute(20), prices.canadaVolume);
 // typeahead: called as people type, so it gets a bigger allowance
 pricesRouter.get("/series-search", perMinute(120), prices.seriesSearch);
 pricesRouter.get("/series-near", perMinute(60), prices.seriesNear);
+// a volume out in Japan: its Japanese name and ISBN, for its stores
+pricesRouter.get("/japan-volume", perMinute(30), prices.japanVolume);
 // a search list's saved covers (client lib/anilist.ts listCovers)
 pricesRouter.get("/series-covers", perMinute(120), prices.seriesCovers);
 pricesRouter.get("/highlights", perMinute(60), prices.highlights);

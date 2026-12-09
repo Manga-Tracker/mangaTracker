@@ -3,7 +3,9 @@
 // edition, its books: "Definitive 3, 4, 5"). Each row leads to that book's
 // price. From the Chapters list, the English books holding
 // their next chapter and on, each with its chapters, and word of the
-// chapters out that no English volume holds yet. A native dialog: it brings its own focus trap, Escape
+// chapters out that no English volume holds yet. From the In Japan list,
+// every volume out in Japan past theirs, each opening the stores in Japan
+// selling it (JapanStoreRows). A native dialog: it brings its own focus trap, Escape
 // and backdrop. On phones it's a sheet at the bottom, as tall as its list.
 import { useEffect, useRef } from "react";
 import { NavLink } from "react-router";
@@ -14,6 +16,8 @@ import { volumePath } from "../../lib/prices";
 import { volumesToGet } from "../../lib/releaseMath";
 import { bookName } from "../../lib/bookName";
 import type { Manga, ReleaseStatus } from "../../lib/types";
+import JapanStoreRows from "./JapanStoreRows";
+import type { ReleaseKind } from "./shelfViews";
 import { homeStyles as styles } from "./styles";
 
 type Props = {
@@ -21,8 +25,8 @@ type Props = {
   found: ReleaseStatus;
   // where they are: "You own up to vol. 8"
   yours?: string;
-  // which list's card opened it: a volumes card, or a chapters one
-  kind?: "volumes" | "chapters";
+  // which list's card opened it: volumes, chapters, or In Japan
+  kind?: ReleaseKind;
   onClose: () => void;
 };
 
@@ -59,10 +63,14 @@ export default function ReleaseModal({
   // every volume past theirs: the count the card gave. For a chapters card,
   // the books holding their next chapter and on
   const byChapter = kind === "chapters";
+  // In Japan: the volumes out there past theirs, as the English list's
+  const japan = kind === "japan" ? found.outJapanVolumes : null;
   // collected as an edition: its books they don't have, not single volumes
-  const edition = byChapter ? null : (found.editionBooks ?? null);
+  const edition =
+    byChapter || japan != null ? null : (found.editionBooks ?? null);
   const editionBooks = edition?.toGet ?? [];
-  const volumes = byChapter || edition ? [] : volumesToGet(found);
+  const volumes =
+    byChapter || edition || japan != null ? [] : volumesToGet(found);
   // the books holding their next chapter and on, as they collect, theirs
   // and the next marked (lib/chapterShelf.ts)
   const shelf = byChapter ? chapterShelf(manga, found) : null;
@@ -82,7 +90,12 @@ export default function ReleaseModal({
         })
       : null;
   // (only a part chapter out: no card, nothing whole to read)
-  if (outText)
+  if (japan != null)
+    out = {
+      word: "Japanese edition",
+      text: "In Japanese, from stores in Japan.",
+    };
+  else if (outText)
     out = {
       word: pastEnglish ? "Not in a volume yet" : "Volume not known yet",
       text: outText,
@@ -94,7 +107,9 @@ export default function ReleaseModal({
       ? "On your shelf"
       : "You're here";
   let title = `${manga.name}: ${volumes.length} ${volumes.length === 1 ? "volume" : "volumes"} to get`;
-  if (byChapter)
+  if (japan != null)
+    title = `${manga.name}: ${japan.length} ${japan.length === 1 ? "volume" : "volumes"} in Japan`;
+  else if (byChapter)
     title = `${manga.name}: ch. ${count(found.nextChapter ?? 0)} next`;
   else if (edition)
     title = `${manga.name}: ${editionBooks.length} ${editionBooks.length === 1 ? "book" : "books"} to get`;
@@ -137,6 +152,7 @@ export default function ReleaseModal({
             </span>
           </li>
         )}
+        {japan != null && <JapanStoreRows name={manga.name} volumes={japan} />}
         {books.map((b) => {
           // a chapter reader looks for their chapters, so they lead:
           // "Ch. 61–63 · Vol. 11"

@@ -168,22 +168,42 @@ export function seenOf(m: Manga, kind: SeenKind) {
 // with more than one out past theirs, so "A few behind" and "Long reads ahead":
 // each row leads to that book's prices. One volume out goes straight to
 // its prices. A chapters card opens the books holding their next chapter,
-// or says it's in none yet. Never Japan: a list of numbers leads nowhere
+// or says it's in none yet. An In Japan card opens every volume out in
+// Japan past theirs, each with its stores (Home/JapanStoreRows.tsx)
 export const opensAList = (
   found: ReleaseStatus | null | undefined,
   kind: ReleaseKind,
 ) =>
-  kind === "chapters"
-    ? // the books holding their next chapter, or word of where it is
-      found?.nextChapter != null
-    : // more than one out past theirs: the list of them. For an edition,
-      // its books ("Definitive 3, 4, 5"), never the single volumes
-      kind === "volumes" &&
-      (found?.editionBooks
-        ? (found.editionBooks.toGet?.length ?? 0) > 1
-        : behindOf(found, kind) > 1);
+  kind === "japan"
+    ? japanVolumeOf(found) != null
+    : kind === "chapters"
+      ? // the books holding their next chapter, or word of where it is
+        found?.nextChapter != null
+      : // more than one out past theirs: the list of them. For an edition,
+        // its books ("Definitive 3, 4, 5"), never the single volumes
+        kind === "volumes" &&
+        (found?.editionBooks
+          ? (found.editionBooks.toGet?.length ?? 0) > 1
+          : behindOf(found, kind) > 1);
 
-// what "Hide" on its card hides up to: the one it shows
+// what a tap on a card opens. On the hidden list a card goes straight to
+// its prices, not a list; an In Japan card has no price page, so its list
+// (the stores) is what it opens there too
+export const tapOpensList = (
+  found: ReleaseStatus | null | undefined,
+  kind: ReleaseKind,
+  viewingHidden: boolean,
+) => opensAList(found, kind) && (!viewingHidden || kind === "japan");
+
+// the Japanese volume an In Japan card is about: the first past theirs (its
+// stamp: newTabLinks.ts stampFor), else the newest
+export const japanVolumeOf = (found: ReleaseStatus | null | undefined) =>
+  found?.outJapanVolumes[0] ?? found?.latestJapaneseVolume ?? null;
+
+// what "Hide" on its card hides up to: the one it shows. In Japan, the
+// newest out there, not the one on its stamp: hidden until Japan has a
+// newer one (the stamp's stays out till they catch up, so hiding it alone
+// would bring the card straight back)
 export const newestOf = (
   found: ReleaseStatus | null | undefined,
   kind: ReleaseKind,
@@ -404,9 +424,11 @@ export function newsFor(
   else if (byChapter) volumeYours = `Read up to ch. ${m.bookmark}`;
   else if (found?.currentVolume)
     volumeYours = `Read up to vol. ${found.currentVolume}`;
+  // the volume its stamp, cover and stores are about (japanVolumeOf): the
+  // first past theirs. How far Japan has got is on what the card opens
   if (kind === "japan") {
     return {
-      text: `Vol. ${found?.latestJapaneseVolume} in Japan`,
+      text: `Vol. ${japanVolumeOf(found)} in Japan`,
       yours: volumeYours,
     };
   }

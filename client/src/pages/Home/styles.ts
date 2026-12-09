@@ -193,6 +193,17 @@ export const homeStyles = {
     "tap group/row flex min-h-12 flex-1 items-center justify-between gap-4 font-medium",
   modalRowGo:
     "text-[0.85rem] font-normal text-ink-soft underline decoration-line-soft underline-offset-3 group-hover/row:text-accent group-hover/row:decoration-accent",
+  // an In Japan row: its volume, its stores under it when open (the
+  // dashed lines as a modalRow's)
+  modalJapanRow:
+    "flex shrink-0 flex-col border-b border-dashed border-line-soft last:border-b-0 upto-720:border-t upto-720:border-b-0 upto-720:last:border-t-0",
+  // an In Japan row's stores, under its volume: tucked in behind a quiet
+  // rule, so they read as that volume's (JapanStoreRows)
+  modalStores: "mb-2 ml-1 border-l-2 border-line-soft pl-3",
+  modalStore:
+    "flex min-h-11 items-center border-b border-dotted border-line-soft last:border-b-0",
+  modalStoresWait:
+    "mb-2 ml-1 border-l-2 border-line-soft py-2.5 pl-3 text-ink-soft",
   // the check's progress, a thin ink line with a small label
   checkBar: "h-[3px] w-full overflow-hidden rounded-full bg-line-soft",
   checkBarFill:

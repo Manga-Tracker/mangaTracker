@@ -299,3 +299,20 @@ test("a catalog's cover is resized by the server, not taken as their own", () =>
   // a link they pasted themselves stays theirs
   expect(isOwnPick("https://example.test/mine.jpg")).toBe(true);
 });
+
+// a Japanese volume's MangaDex cover (New's In Japan cards): resized by the
+// server, which fetches it; the browser never asks MangaDex itself
+test("a MangaDex volume cover comes through the server, nothing else of MangaDex's", () => {
+  const cover =
+    "https://uploads.mangadex.org/covers/1044287a-73df-48d0-b0b2-5327f32dd651/652be5e8-3353-47f3-8c7c-13c96f30e50c.jpg.256.jpg";
+  expect(catalogSources(cover, 220)).toEqual([cover]);
+  expect(
+    catalogSources("https://uploads.mangadex.org/data/x/y.jpg", 220),
+  ).toEqual([]);
+  expect(
+    catalogSources("https://mangadex.org/covers/a/b.jpg.256.jpg", 220),
+  ).toEqual([]);
+  expect(coverChoices(cover)[0]!.url).toMatch(
+    /^\/api\/prices\/cover\/series\?u=https%3A%2F%2Fuploads\.mangadex\.org/,
+  );
+});

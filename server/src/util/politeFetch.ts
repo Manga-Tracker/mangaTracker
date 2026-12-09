@@ -16,6 +16,9 @@ const GAP_MS: Record<string, number> = {
   "kitsu.io": 1000,
   // a backup source, asked rarely: one at a time, a second apart
   "en.wikipedia.org": 1000,
+  // the National Diet Library asks for no requests at once
+  // (prices/japan/japaneseIsbn.ts): one at a time, a second apart
+  "ndlsearch.ndl.go.jp": 1000,
 };
 // asked to wait longer than this: give up on it, the check tries again later
 const MAX_RETRY_WAIT_MS = 30_000;

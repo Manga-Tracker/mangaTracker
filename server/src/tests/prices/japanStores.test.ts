@@ -1,0 +1,228 @@
+// A volume out in Japan: its ISBN from the National Diet Library's catalogue
+// (prices/japan/japaneseIsbn.ts), its cover from MangaDex (releaseStatus.ts
+// japanCoverOf), and the stores in Japan it's sold at (client
+// lib/japanStores.ts)
+import {
+  bookFor,
+  catalogBooks,
+  volumeNumber,
+} from "../../prices/japan/japaneseIsbn.js";
+import { japanCoverOf } from "../../util/releases/releaseStatus.js";
+import {
+  isbn10Of,
+  japanStores,
+} from "../../../../client/src/lib/japanStores.js";
+
+// a catalogue answer's item, as NDL Search sends it (cut to what's read)
+const item = (o: {
+  title: string;
+  volume?: string;
+  isbn?: string;
+  ndc?: string;
+  genre?: string;
+  issued?: string;
+  edition?: string;
+  place?: string;
+}) => `<item>
+<title>${o.title}</title>
+<dc:title>${o.title}</dc:title>
+${o.volume ? `<dcndl:volume>${o.volume}</dcndl:volume>` : ""}
+${o.place ? `<dcndl:publicationPlace>${o.place}</dcndl:publicationPlace>` : ""}
+${o.issued ? `<dcterms:issued>${o.issued}</dcterms:issued>` : ""}
+${o.edition ? `<dcndl:edition>${o.edition}</dcndl:edition>` : ""}
+${o.isbn ? `<dc:identifier xsi:type="dcndl:ISBN">${o.isbn}</dc:identifier>` : ""}
+${o.genre ? `<dcndl:genre>${o.genre}</dcndl:genre>` : ""}
+${o.ndc ? `<dc:subject xsi:type="dcndl:NDC10">${o.ndc}</dc:subject>` : ""}
+</item>`;
+const answer = (...items: string[]) =>
+  catalogBooks(`<rss><channel>${items.join("")}</channel></rss>`);
+
+test("the series' own volume: not a fan book, a reprint or another number", () => {
+  const books = answer(
+    item({
+      title: "呪術廻戦公式ファンブック",
+      isbn: "978-4-08-882636-3",
+      genre: "漫画",
+    }),
+    item({
+      title: "呪術廻戦",
+      volume: "10",
+      isbn: "978-4-08-115294-0",
+      genre: "漫画",
+      issued: "2024.3",
+      place: "JP",
+    }),
+    item({
+      title: "呪術廻戦",
+      volume: "10",
+      isbn: "978-4-08-882274-7",
+      genre: "漫画",
+      issued: "2020.4",
+      place: "JP",
+    }),
+    item({
+      title: "呪術廻戦",
+      volume: "11",
+      isbn: "978-4-08-882296-9",
+      genre: "漫画",
+      place: "JP",
+    }),
+  );
+  expect(bookFor(books, "呪術廻戦", 10)?.isbn13).toBe("9784088822747");
+  expect(bookFor(books, "呪術廻戦", 12)).toBeNull();
+});
+
+test("a manga and the novel of one name are told apart", () => {
+  const books = answer(
+    item({
+      title: "薬屋のひとりごと",
+      volume: "15",
+      isbn: "978-4-07-456728-7",
+      ndc: "913.6",
+      place: "JP",
+    }),
+    item({
+      title: "薬屋のひとりごと",
+      volume: "15",
+      isbn: "978-4-7575-9769-3",
+      ndc: "726.1",
+      genre: "漫画",
+      place: "JP",
+    }),
+    item({
+      title: "薬屋のひとりごと : 猫猫の後宮謎解き手帳",
+      volume: "15",
+      isbn: "978-4-09-157692-7",
+      ndc: "726.1",
+      place: "JP",
+    }),
+    item({
+      title: "Zapiski zielarki.",
+      volume: "15",
+      isbn: "9788384340820",
+      place: "PL",
+    }),
+  );
+  expect(bookFor(books, "薬屋のひとりごと", 15)?.isbn13).toBe("9784757597693");
+  expect(bookFor(books, "薬屋のひとりごと", 15, true)?.isbn13).toBe(
+    "9784074567287",
+  );
+  // AniList writes the subtitle in waves
+  expect(
+    bookFor(books, "薬屋のひとりごと～猫猫の後宮謎解き手帳～", 15)?.isbn13,
+  ).toBe("9784091576927");
+});
+
+test("a Japanese volume's cover: the Japanese edition's first", () => {
+  const covers = [
+    { volume: "30", cover: "en.jpg", locale: "en" },
+    { volume: "30", cover: "ja.jpg", locale: "ja" },
+    { volume: "29", cover: "29.jpg", locale: "ja" },
+  ];
+  expect(japanCoverOf(covers, 30)).toBe("ja.jpg");
+  expect(japanCoverOf(covers.slice(0, 1), 30)).toBe("en.jpg");
+  expect(japanCoverOf(covers, 31)).toBeNull();
+  expect(japanCoverOf(covers, null)).toBeNull();
+});
+
+test("the stores open the book by its ISBN, or search for it", () => {
+  expect(isbn10Of("9784088843780")).toBe("4088843789");
+  expect(isbn10Of("9784088815169")).toBe("4088815165");
+  expect(isbn10Of("9791234567896")).toBeNull();
+  const exact = japanStores({
+    name: "Jujutsu Kaisen",
+    nativeName: "呪術廻戦",
+    volume: 30,
+    isbn13: "9784088843780",
+  });
+  expect(exact.map((s) => [s.store, s.exact])).toEqual([
+    ["CDJapan", true],
+    ["Amazon Japan", true],
+    ["Rakuten Books", true],
+  ]);
+  expect(exact[0]!.url).toBe(
+    "https://www.cdjapan.co.jp/products?q=9784088843780",
+  );
+  expect(exact[1]!.url).toBe("https://www.amazon.co.jp/dp/4088843789");
+  const searched = japanStores({
+    name: "SPY x FAMILY",
+    nativeName: "SPY×FAMILY",
+    volume: 18,
+    isbn13: null,
+  });
+  expect(searched.every((s) => !s.exact)).toBe(true);
+  expect(decodeURIComponent(searched[0]!.url)).toContain("SPY×FAMILY 18");
+  // no Japanese name: the English one
+  const english = japanStores({
+    name: "Monster",
+    nativeName: null,
+    volume: 9,
+    isbn13: null,
+  });
+  expect(decodeURIComponent(english[2]!.url)).toContain("Monster 9");
+});
+
+// the catalogue's volume, read strictly: one number, full width or not
+test("a volume number is one number, however it's written", () => {
+  expect(volumeNumber("30")).toBe(30);
+  expect(volumeNumber("第30巻")).toBe(30);
+  expect(volumeNumber("３０")).toBe(30);
+  expect(volumeNumber("2-1")).toBeNull();
+  expect(volumeNumber("上")).toBeNull();
+  expect(volumeNumber(null)).toBeNull();
+});
+
+// "2020.10" is later than "2020.4" (not before it, as text would have it),
+// and a special edition gives way to the regular one
+test("the regular edition, first out, by date not by text", () => {
+  const regular = item({
+    title: "呪術廻戦",
+    volume: "11",
+    isbn: "9780000000011",
+    genre: "漫画",
+    issued: "2020.4",
+    place: "JP",
+  });
+  const later = item({
+    title: "呪術廻戦",
+    volume: "11",
+    isbn: "9780000000028",
+    genre: "漫画",
+    issued: "2020.10",
+    place: "JP",
+  });
+  const special = item({
+    title: "呪術廻戦",
+    volume: "11",
+    isbn: "9780000000035",
+    genre: "漫画",
+    issued: "2020.3",
+    edition: "特装版",
+    place: "JP",
+  });
+  expect(bookFor(answer(later, regular), "呪術廻戦", 11)?.isbn13).toBe(
+    "9780000000011",
+  );
+  expect(bookFor(answer(special, later, regular), "呪術廻戦", 11)?.isbn13).toBe(
+    "9780000000011",
+  );
+  // only the special one catalogued: that one, rather than none
+  expect(bookFor(answer(special), "呪術廻戦", 11)?.isbn13).toBe(
+    "9780000000035",
+  );
+});
+
+// the catalogue escapes "&" in a title: read as the name it is
+test("a title with an escaped & still matches", () => {
+  const books = answer(
+    item({
+      title: "ヨツバ&amp;!",
+      volume: "16",
+      isbn: "9780000000042",
+      genre: "漫画",
+      place: "JP",
+    }),
+  );
+  expect(bookFor(books, "よつばと!", 16)).toBeNull();
+  expect(bookFor(books, "ヨツバ&!", 16)?.isbn13).toBe("9780000000042");
+});
