@@ -33,6 +33,11 @@ const storeButtons =
 const coverMark =
   "absolute top-2 right-1.5 z-1 rotate-6 rounded-[3px] border-2 bg-paper px-1.5 font-brand text-[0.85rem] leading-[1.35] tracking-[1px] uppercase upto-720:top-auto upto-720:right-auto upto-720:bottom-8 upto-720:left-1.5 upto-720:-rotate-3 max-w-[calc(100%-0.75rem)]";
 
+// a labelled dropdown in a row of controls; on a phone the label is read
+// out only and the box fills its share of the row
+const PICK =
+  "flex items-center gap-2 text-[0.875rem] text-muted upto-520:min-w-0 upto-520:flex-1 upto-520:[&>div]:w-full upto-520:[&>label]:sr-only";
+
 export const pricesStyles = {
   // ---------- price home + search ----------
   page: "prices-page flex flex-col gap-8",
@@ -591,8 +596,10 @@ export const pricesStyles = {
   // two inked tabs, the pressed one filled
   segmented:
     "inline-flex overflow-hidden rounded-ink border-2 border-line upto-520:flex upto-520:w-full upto-520:[&_button]:flex-1 upto-520:[&_button]:px-1.5 upto-520:[&_button]:text-[0.82rem] upto-520:[&_button]:whitespace-nowrap [&_button]:min-h-11 [&_button]:bg-card [&_button]:px-4 [&_button]:text-[0.92rem] [&_button]:font-medium [&_button]:text-ink-soft [&_button]:transition-[background-color,color] [&_button]:duration-120 [&_button]:ease-[ease] [&_button]:hover:text-ink [&_button+button]:border-l-2 [&_button+button]:border-line [&_button[aria-pressed=true]]:bg-ink [&_button[aria-pressed=true]]:text-paper",
-  genrePick:
-    "flex items-center gap-2 text-[0.875rem] text-muted [&>div]:w-48 upto-520:min-w-0 upto-520:flex-1 upto-520:[&>div]:w-full upto-520:[&>label]:sr-only",
+  genrePick: `${PICK} [&>div]:w-48`,
+  // a pick whose choices are a word or two (Deals' Books and Series):
+  // narrower, so all of Deals' controls fit on one line on a laptop
+  shortPick: `${PICK} [&>div]:w-36`,
   // A to Z: a jump bar, then one block per letter
   letterBar:
     "flex flex-wrap gap-1 [&_a]:grid [&_a]:h-[34px] [&_a]:min-w-[34px] upto-720:[&_a]:h-11 upto-720:[&_a]:min-w-11 [&_a]:place-items-center [&_a]:rounded-[2px] [&_a]:border-[1.5px] [&_a]:border-line-soft [&_a]:font-brand [&_a]:text-[1.1rem] [&_a]:text-ink-soft [&_a]:transition-[border-color,color] [&_a]:duration-120 [&_a]:ease-[ease] [&_a]:hover:border-line [&_a]:hover:text-accent",
