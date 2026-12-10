@@ -2,8 +2,7 @@
 // closed on the strips too, so a closed sale is never gone for good. The
 // strip's look without its close button. The owner's featured ones first
 // (lib/salesBox.ts); past three, two show and the rest wait behind See more.
-// Wide screens get it in the margin beside the page, others under the
-// filters: the page places one of each (`inMargin`)
+// It sits under All Deals' filters, at every width
 import { useEffect, useState } from "react";
 import { inCanada } from "../../lib/country";
 import type { Deal } from "../../lib/collector";
@@ -12,13 +11,7 @@ import { Strip } from "./DealsStrip";
 import { loadDeals } from "./loadDeals";
 import { dealsStyles as styles } from "./styles";
 
-export default function SalesBox({
-  inMargin,
-  className,
-}: {
-  inMargin?: boolean;
-  className?: string;
-}) {
+export default function SalesBox() {
   const [deals, setDeals] = useState<Deal[]>([]);
   const [open, setOpen] = useState(false);
 
@@ -37,11 +30,7 @@ export default function SalesBox({
 
   const { first, more } = salesBoxOf(deals);
   return (
-    <Strip
-      deals={open ? [...first, ...more] : first}
-      inMargin={inMargin}
-      className={className}
-    >
+    <Strip deals={open ? [...first, ...more] : first}>
       {more.length > 0 && (
         <button
           type="button"

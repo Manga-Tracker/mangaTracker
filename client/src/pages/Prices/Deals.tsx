@@ -4,8 +4,7 @@
 // every store's price is. Sorted, and narrowed by genre, by manga or light
 // novel, and (signed in) to series on the reader's shelf; the choices live
 // in the address, as on All series. 24 to a page (useUrlPages). The stores'
-// sales are in a box beside the page on wide screens, under the filters on
-// others (SalesBox.tsx)
+// sales are in a box under the filters, at every width (SalesBox.tsx)
 import AffiliateNote from "../../components/affiliateNote/AffiliateNote";
 import NoDealsPanel from "./NoDealsPanel";
 import { useEffect, useMemo, useState } from "react";
@@ -13,7 +12,6 @@ import { NavLink, useSearchParams } from "react-router";
 import Mascot from "../../components/mascot/Mascot";
 import SalesBox from "../../components/deals/SalesBox";
 import { loadDeals } from "../../components/deals/loadDeals";
-import { marginColumn } from "../../components/whatsNew/styles";
 import RangePager from "../../components/rangePager/RangePager";
 import { useUrlPages } from "../../components/rangePager/useUrlPages";
 import SlowLoadQuote from "../../components/slowLoadQuote/SlowLoadQuote";
@@ -208,7 +206,7 @@ export default function Deals() {
         <span aria-hidden>/</span>
         <span aria-current="page">Deals</span>
       </nav>
-      <header className={`${styles.sectionHead} relative`}>
+      <header className={styles.sectionHead}>
         <h1 className={styles.title}>Manga deals</h1>
         {!canada && all && all.length > 0 && (
           <div className={styles.indexControls}>
@@ -243,7 +241,7 @@ export default function Deals() {
               </div>
             )}
             {hasNovels && (
-              <div className={styles.genrePick}>
+              <div className={styles.shortPick}>
                 <label htmlFor="deals-kind">Books</label>
                 <SortMenu
                   box
@@ -256,7 +254,7 @@ export default function Deals() {
               </div>
             )}
             {isSignedIn && (
-              <div className={styles.genrePick}>
+              <div className={styles.shortPick}>
                 <label htmlFor="deals-shelf">Series</label>
                 <SortMenu
                   box
@@ -270,12 +268,8 @@ export default function Deals() {
             )}
           </div>
         )}
-        {/* after the heading, so a screen reader meets the page first */}
-        <div className={marginColumn}>
-          <SalesBox inMargin />
-        </div>
       </header>
-      <SalesBox className="min-[1500px]:hidden" />
+      <SalesBox />
 
       {canada && (
         <div className={styles.empty}>
