@@ -13,10 +13,9 @@ export type InstallWay = "prompt" | "ios" | null;
 export const APP_STORE_URL =
   "https://apps.apple.com/us/app/manga-tracker-for-collectors/id6838203887";
 
-// the Android app is a closed beta on Google Play: joining this group is
-// what lets someone install it. Swap in the Play listing once it's public
-export const GOOGLE_PLAY_BETA_URL =
-  "https://groups.google.com/g/manga-tracker-beta-testers";
+// the Android app's Google Play listing
+export const GOOGLE_PLAY_URL =
+  "https://play.google.com/store/apps/details?id=xyz.mangatracker.app";
 
 // an Android phone or tablet
 export const isAndroid = (userAgent: string) => /Android/i.test(userAgent);

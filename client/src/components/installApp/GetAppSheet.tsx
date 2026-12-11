@@ -8,14 +8,14 @@ import { useEffect, useRef, useState } from "react";
 import { openInstallBox } from "../../lib/install";
 import {
   APP_STORE_URL,
-  GOOGLE_PLAY_BETA_URL,
+  GOOGLE_PLAY_URL,
   isAndroid,
   type InstallWay,
 } from "../../lib/installWay";
 import { installStyles as styles } from "./styles";
 
-// the App Store panel's "New!" stamp comes off after this day
-const APP_STORE_NEW_UNTIL = new Date("2027-01-31");
+// the stores' "New!" stamps come off after this day
+const STORES_NEW_UNTIL = new Date("2027-01-31");
 
 // the pull-to-refresh burst's points (components/pullRefresh)
 const BURST = Array.from({ length: 28 }, (_, i) => {
@@ -54,6 +54,7 @@ export default function GetAppSheet({
     if (dialog.current && !dialog.current.open) dialog.current.showModal();
   }, []);
 
+  const stamp = new Date() < STORES_NEW_UNTIL ? "New!" : undefined;
   const appStore: Choice = {
     id: "app-store",
     name: "App Store",
@@ -61,19 +62,19 @@ export default function GetAppSheet({
     go: "Get it →",
     bigGo: "Get it on the App Store →",
     sfx: "ピコン",
-    stamp: new Date() < APP_STORE_NEW_UNTIL ? "New!" : undefined,
+    stamp,
     href: APP_STORE_URL,
   };
   const googlePlay: Choice = {
     id: "google-play",
     name: "Google Play",
-    line: "Android, in beta",
-    go: "Join the beta →",
-    bigGo: "Join the beta →",
+    line: "Android phones and tablets",
+    go: "Get it →",
+    bigGo: "Get it on Google Play →",
     sfx: "ポン",
-    stamp: "Beta",
+    stamp,
     tone: true,
-    href: GOOGLE_PLAY_BETA_URL,
+    href: GOOGLE_PLAY_URL,
   };
   const browser: Choice | null = way && {
     id: "browser",

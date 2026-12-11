@@ -1,5 +1,5 @@
-// "Install the app": opens the "Get the app" sheet, with the App Store, the
-// Google Play beta and, where the browser can, installing the site. Shown
+// "Install the app": opens the "Get the app" sheet, with the App Store,
+// Google Play and, where the browser can, installing the site. Shown
 // everywhere but inside the Google Play app (lib/playApp.ts), which is the
 // app already. The account menu has its own row for it.
 import { useState, type ReactNode } from "react";
