@@ -80,7 +80,16 @@ export function buyNextOf(
   m: Owned,
   out: number[],
   gapsFirst: boolean,
+  planned = false,
 ): number | null {
+  // A series on the To read list has not been started: begin with the
+  // first available whole volume they do not already own.
+  if (planned)
+    return (
+      out
+        .filter((v) => Number.isInteger(v) && v >= 1 && !owns(m, v))
+        .sort((a, b) => a - b)[0] ?? null
+    );
   const after = nextToGet(m, out);
   const highest = highestOwned(m);
   const firstGap =
