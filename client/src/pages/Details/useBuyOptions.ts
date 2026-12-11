@@ -18,6 +18,7 @@ export function useBuyOptions(
   // with none owned: the volume their next chapter is in, when known (a
   // reader who finished the anime at chapter 38 wants the book with 39)
   readingFrom: number | null = null,
+  planned = false,
 ) {
   // which name the data is for, so a stale answer never shows
   const [state, setState] = useState<{
@@ -60,11 +61,11 @@ export function useBuyOptions(
   // the next after theirs, else their first gap (buyNextOf, the one rule);
   // owning none, the one their next chapter is in, or the first after it
   const nextNumber =
-    highest === 0 && readingFrom
+    !planned && highest === 0 && readingFrom
       ? (onSaleNumbers
           .filter((v) => Number.isInteger(v) && v >= readingFrom)
           .sort((a, b) => a - b)[0] ?? null)
-      : buyNextOf(owned, onSaleNumbers, nextFor === "gap");
+      : buyNextOf(owned, onSaleNumbers, nextFor === "gap", planned);
   const missing =
     nextNumber == null
       ? null
@@ -97,6 +98,7 @@ export function useBuyOptions(
   // still the one they need, never skipped for the next one that has a book
   const after = highest + 1;
   const unlisted =
+    !planned &&
     !(nextIsGap && nextFor === "gap") &&
     highest > 0 &&
     latest &&
