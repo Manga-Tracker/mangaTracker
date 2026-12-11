@@ -35,7 +35,11 @@ function Stores({ name, volume }: { name: string; volume: number }) {
           <a
             href={s.url}
             target="_blank"
-            rel="noopener noreferrer"
+            rel={
+              s.affiliate
+                ? "sponsored noopener noreferrer"
+                : "noopener noreferrer"
+            }
             className={styles.modalRowLink}
           >
             {s.store}

@@ -155,9 +155,11 @@ test("the stores open the book by its ISBN, or search for it", () => {
     ["Amazon Japan", true],
     ["Rakuten Books", true],
   ]);
+  // through the affiliate link, the search page encoded after it
   expect(exact[0]!.url).toBe(
-    "https://www.cdjapan.co.jp/products?q=9784088843780",
+    "https://www.cdjapan.co.jp/aff/click.cgi/e86NDzbdSLQ/8066/A143585/products%3Fq%3D9784088843780",
   );
+  expect(exact.map((s) => s.affiliate)).toEqual([true, false, false]);
   expect(exact[1]!.url).toBe("https://www.amazon.co.jp/dp/4088843789");
   const searched = japanStores({
     name: "SPY x FAMILY",
@@ -166,7 +168,10 @@ test("the stores open the book by its ISBN, or search for it", () => {
     isbn13: null,
   });
   expect(searched.every((s) => !s.exact)).toBe(true);
-  expect(decodeURIComponent(searched[0]!.url)).toContain("SPY×FAMILY 18");
+  // (CDJapan's: the page inside the affiliate link, its search encoded too)
+  expect(decodeURIComponent(decodeURIComponent(searched[0]!.url))).toContain(
+    "SPY×FAMILY 18",
+  );
   // no Japanese name: the English one
   const english = japanStores({
     name: "Monster",
