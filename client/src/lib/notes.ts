@@ -5,7 +5,9 @@
 const KEY = "noteThisVisit";
 
 // "sale": a store's sale placed as a phone note (components/deals)
-type NoteName = "release" | "view" | "support" | "weekly" | "alerts" | "sale";
+// "store": the app is in this phone's store (components/storePeek)
+type NoteName =
+  "release" | "view" | "support" | "weekly" | "alerts" | "sale" | "store";
 
 const shownThisVisit = () => {
   try {
