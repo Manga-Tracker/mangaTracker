@@ -472,6 +472,27 @@ export function newsFor(
       : null;
   if (range && volumeYours)
     volumeYours = `${volumeYours} · ${nextName} has ${chaptersText(range)}`;
+  // For planned (to read) manga, suggest the first missing volume instead
+  // of the latest volume
+  if (m.planned && kind === "volumes") {
+    const owned = ownedOf(m);
+    const latest = found?.latestVolume ?? 0;
+    let firstMissing: number | null = null;
+    for (let v = 1; v <= latest; v++) {
+      if (!owned.includes(v)) {
+        firstMissing = v;
+        break;
+      }
+    }
+    if (firstMissing !== null) {
+      return {
+        text: `Vol. ${firstMissing} next`,
+        behind: behindWords(found, kind),
+        // always, so every card answers "where am I?" the same way
+        yours: volumeYours,
+      };
+    }
+  }
   return {
     text: `${nextVolumeName(found)} next`,
     behind: behindWords(found, kind),
