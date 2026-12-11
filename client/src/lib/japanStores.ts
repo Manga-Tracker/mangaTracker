@@ -19,6 +19,8 @@ export type JapanStore = {
   url: string;
   // true: the link opens this volume; false: a search for it
   exact: boolean;
+  // an affiliate link: a purchase through it pays Manga Tracker
+  affiliate: boolean;
 };
 
 // an ISBN-13 starting 978 as the ISBN-10 Amazon files a book under
@@ -33,11 +35,13 @@ export function isbn10Of(isbn13: string): string | null {
 // what a store is searched for when there's no ISBN
 const searchWords = (v: JapanVolume) => `${v.nativeName ?? v.name} ${v.volume}`;
 
-// CDJapan's own advice: its products page opens a book by its ISBN.
-// Once CDJapan approves the affiliate application, its link form goes here,
-// the one place every CDJapan link is made
+// CDJapan's own advice: its products page opens a book by its ISBN. Every
+// CDJapan link is made here, through Manga Tracker's affiliate link
+// (CDJapan's Affiliate Menu): the page to open goes after it, encoded
+const CDJAPAN_AFFILIATE =
+  "https://www.cdjapan.co.jp/aff/click.cgi/e86NDzbdSLQ/8066/A143585/";
 const cdJapanLink = (q: string) =>
-  `https://www.cdjapan.co.jp/products?q=${encodeURIComponent(q)}`;
+  CDJAPAN_AFFILIATE + encodeURIComponent(`products?q=${encodeURIComponent(q)}`);
 
 export function japanStores(v: JapanVolume): JapanStore[] {
   const isbn = v.isbn13;
@@ -48,6 +52,7 @@ export function japanStores(v: JapanVolume): JapanStore[] {
       store: "CDJapan",
       url: cdJapanLink(isbn ?? searchWords(v)),
       exact: Boolean(isbn),
+      affiliate: true,
     },
     {
       store: "Amazon Japan",
@@ -55,11 +60,13 @@ export function japanStores(v: JapanVolume): JapanStore[] {
         ? `https://www.amazon.co.jp/dp/${isbn10}`
         : `https://www.amazon.co.jp/s?k=${words}&i=stripbooks`,
       exact: Boolean(isbn10),
+      affiliate: false,
     },
     {
       store: "Rakuten Books",
       url: `https://books.rakuten.co.jp/search?sitem=${isbn ?? words}&g=001`,
       exact: Boolean(isbn),
+      affiliate: false,
     },
   ];
 }

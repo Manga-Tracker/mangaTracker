@@ -203,7 +203,8 @@ export function AcknowledgementsPage() {
         </p>
         <p className={styles.body}>
           I also earn from qualifying purchases through Bookshop.org links,
-          Books-A-Million links and Better World Books links (through Impact).
+          Books-A-Million links, Better World Books links (through Impact) and
+          CDJapan links.
         </p>
       </section>
 
