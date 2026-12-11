@@ -8,6 +8,7 @@ import Header from "./layouts/header/Header";
 import Footer from "./layouts/Footer/Footer";
 import { inApp } from "./lib/inApp";
 import DeletedNote from "./components/deletedNote/DeletedNote";
+import StorePeek from "./components/storePeek/StorePeek";
 import SupportPeek from "./components/supportPeek/SupportPeek";
 import ImportPeek from "./components/importPeek/ImportPeek";
 import Tour from "./components/tour/Tour";
@@ -115,6 +116,7 @@ export default function App() {
       <DeletedNote />
       {/* (no coffee asks inside the Google Play app: lib/playApp.ts) */}
       {isDemo() ? <Tour /> : !inPlayApp() && <SupportPeek />}
+      {!isDemo() && <StorePeek />}
       {!isDemo() && <ImportPeek />}
       {/* the page this tab opened on (typed, a link from outside, a reload)
           has the key "default", the same for every page, so it opened at an

@@ -39,3 +39,22 @@ export function installWayOf({
 export const isAppleMobile = (userAgent: string, maxTouchPoints: number) =>
   /iPhone|iPad|iPod/.test(userAgent) ||
   (/Macintosh/.test(userAgent) && maxTouchPoints > 1);
+
+// The store to tell someone about who opens the site from their phone's home
+// screen (components/storePeek). Nothing in a browser tab, on a computer, or
+// inside the Google Play app, which also runs standalone
+export function storeForHomeScreen({
+  runsAsApp,
+  inPlayApp,
+  userAgent,
+  maxTouchPoints,
+}: {
+  runsAsApp: boolean;
+  inPlayApp: boolean;
+  userAgent: string;
+  maxTouchPoints: number;
+}): "apple" | "google" | null {
+  if (!runsAsApp || inPlayApp) return null;
+  if (isAndroid(userAgent)) return "google";
+  return isAppleMobile(userAgent, maxTouchPoints) ? "apple" : null;
+}
