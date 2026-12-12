@@ -1,0 +1,29 @@
+Copyright © 2026 Manga Tracker. All rights reserved.
+
+"Manga Tracker" means the project at https://mangatracker.xyz and its owner,
+Shriyash Ghimire. "The code" means everything in this repository.
+
+The code is public so that people can read it, learn from it and help improve
+it. It is not open source.
+
+You may:
+
+- read the code, and fork it on GitHub;
+- run and change a copy on your own computer, to learn from it or to prepare a
+  contribution to Manga Tracker;
+- send your changes to Manga Tracker, under the terms in CONTRIBUTING.md.
+
+Without written permission from Manga Tracker, you may not:
+
+- host or run the code, or anything built from it, for other people to use;
+- sell it, or use it in another product or service;
+- copy or distribute it, in whole or in part, other than as allowed above;
+- use the Manga Tracker name, logo or artwork for another product or service.
+
+Third-party packages, data, names and images belong to their owners and stay
+under their own terms.
+
+The code is provided "as is", without warranty of any kind. Manga Tracker is
+not liable for any claim or damage that comes from using it.
+
+For permission, write to support@mangatracker.xyz.

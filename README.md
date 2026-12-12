@@ -26,6 +26,7 @@ Manga Tracker is a reading shelf and a US price checker for physical manga, in o
 - [Security](#security)
 - [Design system](#design-system)
 - [Roadmap](#roadmap)
+- [Contributing](#contributing)
 - [Affiliate disclosure](#affiliate-disclosure)
 - [License](#license)
 
@@ -548,6 +549,10 @@ All styling is Tailwind CSS 4, configured in `client/src/index.css`:
 
 ---
 
+## Contributing
+
+Bug fixes and improvements are welcome. Read [CONTRIBUTING.md](CONTRIBUTING.md) first: pick an open issue, say you're on it, and run the checks before you open a pull request.
+
 ## Affiliate disclosure
 
 Some store links are affiliate links (Amazon, Bookshop.org, eBay, and Walmart once approved). Buying through them may earn Manga Tracker a commission at no extra cost to you, which helps keep the site running. Affiliate links are marked `rel="sponsored"` and disclosed on the pages where they appear.
@@ -558,9 +563,9 @@ I wanted one place to keep my place in every series I read. Then I kept opening 
 
 ## License
 
-Copyright © 2026 Shriyash Ghimire. All rights reserved.
+Copyright © 2026 Manga Tracker. All rights reserved.
 
-The source is public so you can read and learn from it. No license is granted to copy, modify, distribute or host it, in whole or in part, without written permission.
+The source is public so you can read it, learn from it and help improve it. It isn't open source: you may not host it, sell it or use it in another product without written permission. The full terms are in [LICENSE](LICENSE).
 
 ---
 
