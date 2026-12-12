@@ -94,3 +94,43 @@ test("Buy next: the next after theirs, else their first gap; gaps first by choic
     ),
   ).toBeNull();
 });
+
+test("To read recommends the first missing whole volume", async () => {
+  const { buyNextOf } =
+    await import("../../../../client/src/lib/ownedVolumes.js");
+  const out = [7, 3, 1, 2, 0, 1.5, 4];
+  expect(buyNextOf({ volumesOwned: null }, out, false, true)).toBe(1);
+  expect(
+    buyNextOf({ volumesOwned: 4, ownedList: [1, 2, 4] }, out, false, true),
+  ).toBe(3);
+  expect(
+    buyNextOf({ volumesOwned: 4, ownedList: [1, 2, 4] }, out, false),
+  ).toBe(7);
+  expect(buyNextOf({ volumesOwned: 7 }, out, true, true)).toBeNull();
+  expect(buyNextOf({ volumesOwned: null }, [], false, true)).toBeNull();
+});
+
+test("To read never skips an unlisted volume and counts orders", async () => {
+  const { buyNextOf } =
+    await import("../../../../client/src/lib/ownedVolumes.js");
+  const out = [...Array.from({ length: 14 }, (_, i) => i + 1), 16, 17];
+  expect(buyNextOf({ volumesOwned: 14 }, out, false, true)).toBe(15);
+  expect(buyNextOf({ volumesOwned: 14 }, out, true, true)).toBe(15);
+  expect(
+    buyNextOf({ volumesOwned: 14, orderedList: [15] }, out, false, true),
+  ).toBe(16);
+  expect(buyNextOf({ volumesOwned: 14 }, out, false)).toBe(16);
+  expect(
+    buyNextOf(
+      { volumesOwned: 4, ownedList: [1, 2, 4] },
+      [1, 2, 4, 5],
+      false,
+      true,
+    ),
+  ).toBe(3);
+  expect(buyNextOf({ volumesOwned: null }, [2, 3], false, true)).toBe(1);
+  expect(buyNextOf({ volumesOwned: 14 }, [14, 14.5], false, true)).toBeNull();
+  expect(
+    buyNextOf({ volumesOwned: 14, orderedList: [15, 16, 17] }, out, false, true),
+  ).toBeNull();
+});

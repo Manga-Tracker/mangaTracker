@@ -122,7 +122,9 @@ export default function BuyStrip({
     options;
   // the gaps under "Not on your shelf": not the one "Next for you" already
   // names (their first gap, when they've chosen that)
-  const gaps = options.gaps.filter((g) => g.volume !== next?.volume);
+  const gaps = options.gaps.filter(
+    (g) => g.volume !== next?.volume && g.volume !== unlisted,
+  );
   // as the shelf counts them: up to the newest one out, listed or not
   // (Detective Conan: 98, though only 65 have a book listed)
   // (Jujutsu Kaisen: 29, its vol. 0 said apart, as the page above says it)
