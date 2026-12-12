@@ -74,13 +74,17 @@ function bookPrice(book: EditionBook) {
 const price = (v: SeriesVolume) =>
   v.knownPriceCents != null ? formatCents(v.knownPriceCents) : "check price";
 
-// gaps listed by name; past this, "+N more", a link to the series page with
-// its "Not on your shelf" list on
+// gaps listed by name, a run of them as one ("Vols. 1–22"); past this, "+N
+// more", a link to the series page with its "Not on your shelf" list on
 const GAPS_SHOWN = 2;
+const runLabel = (run: { volume: number }[]) =>
+  run.length === 1
+    ? `Vol. ${run[0]!.volume}`
+    : `Vols. ${run[0]!.volume}–${run.at(-1)!.volume}`;
 
 export default function BuyStrip({
   options,
-  hideNext,
+  hideNext: soldOnBar,
   barSells = null,
   editions,
   onCollect,
@@ -125,6 +129,14 @@ export default function BuyStrip({
   const gaps = options.gaps.filter(
     (g) => g.volume !== next?.volume && g.volume !== unlisted,
   );
+  const gapRuns = runsOf(gaps.map((g) => g.volume)).map((run) =>
+    run.map((v) => gaps.find((g) => g.volume === v)!),
+  );
+  const gapsLeft = gapRuns.slice(GAPS_SHOWN).flat().length;
+  // sold on the red bar already: left out here, unless it's all there is
+  const hideNext = soldOnBar && gaps.length > 0;
+  const onlyNewest =
+    !next && unlisted == null && !caughtUp && gaps.length === 0;
   // as the shelf counts them: up to the newest one out, listed or not
   // (Detective Conan: 98, though only 65 have a book listed)
   // (Jujutsu Kaisen: 29, its vol. 0 said apart, as the page above says it)
@@ -146,9 +158,9 @@ export default function BuyStrip({
 
   const titleId = folded ? "buy-title-folded" : "buy-title";
   // the folded line's ticket, as the open box lists them: the book they
-  // need next (unless the red bar sells it already), else the first gap,
-  // else the newest. Never a volume they own: caught up says so. A price
-  // only when one is known (never "check price" there)
+  // need next (unless the red bar sells it already), else that they're
+  // caught up, else the first gap, else the newest. Never a volume they own.
+  // A price only when one is known (never "check price" there)
   const firstNext = line && plan?.next;
   // the red bar sells this very book: named here, priced only there
   const nextOnBar = Boolean(
@@ -169,13 +181,11 @@ export default function BuyStrip({
       ? `Vol. ${unlisted}`
       : next && !hideNext
         ? withPrice(`Vol. ${next.volume}`, next.knownPriceCents)
-        : firstGap
-          ? withPrice(`Vol. ${firstGap.volume}`, gapCents)
-          : next
-            ? withPrice(`Vol. ${next.volume}`, next.knownPriceCents)
-            : caughtUp
-              ? "Caught up"
-              : withPrice(`Vol. ${latest.volume}`, latest.knownPriceCents);
+        : caughtUp
+          ? "Caught up"
+          : firstGap
+            ? withPrice(`Vol. ${firstGap.volume}`, gapCents)
+            : withPrice(`Vol. ${latest.volume}`, latest.knownPriceCents);
 
   // what's ordered and on its way, each run with a way to take it back
   // (both layouts: single volumes and an edition's books)
@@ -455,44 +465,8 @@ export default function BuyStrip({
               )}
             </li>
           )}
-          {/* the gaps behind them: Next goes past these, a collector filling
-            the run wants each one */}
-          {gaps.length > 0 && (
-            <li className={styles.buyGaps}>
-              <span className={styles.buyKind}>Not on your shelf</span>
-              <span className={styles.buyGapList}>
-                {gaps.slice(0, GAPS_SHOWN).map((g) => (
-                  <NavLink
-                    key={g.volume}
-                    // one the catalog doesn't list: the series' own list
-                    to={
-                      g.isbn13
-                        ? volumePath(g.isbn13, g.title)
-                        : `${seriesPath(seriesName)}&toget=1`
-                    }
-                    className={styles.buyGap}
-                    viewTransition
-                    {...offlineLink(offline)}
-                  >
-                    Vol. {g.volume}
-                  </NavLink>
-                ))}
-                {/* the rest: the series page with "Not on your shelf" on */}
-                {gaps.length > GAPS_SHOWN && (
-                  <NavLink
-                    // seriesPath already has its ?name=, so this joins with &
-                    to={`${seriesPath(seriesName)}&toget=1`}
-                    className={`${styles.buyGap} italic`}
-                    viewTransition
-                    {...offlineLink(offline)}
-                  >
-                    +{gaps.length - GAPS_SHOWN} more
-                  </NavLink>
-                )}
-              </span>
-            </li>
-          )}
-          {caughtUp ? (
+          {/* nothing next: said where the next one goes */}
+          {caughtUp && (
             <li className={styles.buyNote}>
               <span className={styles.buyKind}>Caught up</span>
               {/* the catalog knowing fewer than they own: their count, not its
@@ -501,21 +475,60 @@ export default function BuyStrip({
                 ? `You own up to vol. ${shelfTotal}`
                 : `Vol. ${latest.volume} is the newest in English`}
             </li>
-          ) : (
-            next?.isbn13 !== latest.isbn13 && (
-              <li>
-                <NavLink
-                  className={styles.buyLink}
-                  to={volumePath(latest.isbn13, latest.title)}
-                  viewTransition
-                  {...offlineLink(offline)}
-                >
-                  <span className={styles.buyKind}>Newest</span>
-                  <span>Vol. {latest.volume}</span>
-                  <span className={styles.buyPrice}>{price(latest)}</span>
-                </NavLink>
-              </li>
-            )
+          )}
+          {/* the gaps behind them: Next goes past these, a collector filling
+            the run wants each one */}
+          {gaps.length > 0 && (
+            <li className={styles.buyGaps}>
+              <span className={styles.buyKind}>Not on your shelf</span>
+              <span className={styles.buyGapList}>
+                {gapRuns.slice(0, GAPS_SHOWN).map((run) => (
+                  <NavLink
+                    key={run[0]!.volume}
+                    // one volume: its page. A run, or one the catalog
+                    // doesn't list: the series' own list of them
+                    to={
+                      run.length === 1 && run[0]!.isbn13
+                        ? volumePath(run[0]!.isbn13, run[0]!.title)
+                        : `${seriesPath(seriesName)}&toget=1`
+                    }
+                    className={styles.buyGap}
+                    viewTransition
+                    {...offlineLink(offline)}
+                  >
+                    {runLabel(run)}
+                  </NavLink>
+                ))}
+                {/* the rest: the series page with "Not on your shelf" on */}
+                {gapsLeft > 0 && (
+                  <NavLink
+                    // seriesPath already has its ?name=, so this joins with &
+                    to={`${seriesPath(seriesName)}&toget=1`}
+                    className={`${styles.buyGap} italic`}
+                    viewTransition
+                    {...offlineLink(offline)}
+                  >
+                    +{gapsLeft} more
+                  </NavLink>
+                )}
+              </span>
+            </li>
+          )}
+          {/* nothing else to say (a chapter reader with no books, whose next
+              volume isn't known): the newest */}
+          {onlyNewest && (
+            <li>
+              <NavLink
+                className={styles.buyLink}
+                to={volumePath(latest.isbn13, latest.title)}
+                viewTransition
+                {...offlineLink(offline)}
+              >
+                <span className={styles.buyKind}>Newest</span>
+                <span>Vol. {latest.volume}</span>
+                <span className={styles.buyPrice}>{price(latest)}</span>
+              </NavLink>
+            </li>
           )}
           {/* last: what's on its way, under the tickets */}
           {orderedLine}

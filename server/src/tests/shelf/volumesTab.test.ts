@@ -70,19 +70,20 @@ test("to get: a long run of gaps is one line", async () => {
   expect(toGetLines([volume(3), volume(4)], [1, 2, 5], false)).toHaveLength(2);
 });
 
-test("Buy next: the next after theirs, else their first gap; gaps first by choice", async () => {
+test("Buy next: the next after theirs, never a gap behind it; gaps first by choice", async () => {
   const { buyNextOf } =
     await import("../../../../client/src/lib/ownedVolumes.js");
   const out = Array.from({ length: 45 }, (_, i) => i + 1);
   const gappy = { volumesOwned: null, ownedList: [1, 2, 4, 5] };
   expect(buyNextOf(gappy, out, false)).toBe(6);
   expect(buyNextOf(gappy, out, true)).toBe(3);
-  // owning the newest: the gap, never the newest they already have
+  // owning the newest: caught up, and the gap only by choice
   const toNewest = {
     volumesOwned: null,
     ownedList: out.filter((v) => v !== 31 && v !== 32),
   };
-  expect(buyNextOf(toNewest, out, false)).toBe(31);
+  expect(buyNextOf(toNewest, out, false)).toBeNull();
+  expect(buyNextOf(toNewest, out, true)).toBe(31);
   // everything: nothing to buy
   expect(buyNextOf({ volumesOwned: 45 }, out, false)).toBeNull();
   // a gap with no book out isn't offered
@@ -90,7 +91,7 @@ test("Buy next: the next after theirs, else their first gap; gaps first by choic
     buyNextOf(
       toNewest,
       out.filter((v) => v !== 31 && v !== 32),
-      false,
+      true,
     ),
   ).toBeNull();
 });
@@ -138,4 +139,23 @@ test("To read never skips an unlisted volume and counts orders", async () => {
       true,
     ),
   ).toBeNull();
+});
+
+test("To read starts where their books begin", async () => {
+  const { buyNextOf } =
+    await import("../../../../client/src/lib/ownedVolumes.js");
+  const out = Array.from({ length: 31 }, (_, i) => i + 1);
+  const from23 = (to: number) => ({
+    volumesOwned: to,
+    ownedList: out.filter((v) => v >= 23 && v <= to),
+  });
+  // 1–22 were read some other way
+  expect(buyNextOf(from23(30), out, false, true)).toBe(31);
+  expect(buyNextOf(from23(31), out, false, true)).toBeNull();
+  // a gap after the first of theirs is still next
+  expect(
+    buyNextOf({ volumesOwned: 26, ownedList: [23, 24, 26] }, out, false, true),
+  ).toBe(25);
+  // gaps first, by choice: from vol. 1
+  expect(buyNextOf(from23(31), out, true, true)).toBe(1);
 });

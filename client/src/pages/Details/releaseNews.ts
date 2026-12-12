@@ -400,7 +400,7 @@ export function releaseNews(asked: Asked) {
     return { release: null, hideNextTicket: false };
   const release = volumeNews(asked) ?? chapterNews(asked);
   // the bar sells the volume Buy next would: Buy next leaves it out,
-  // unless it's Buy next's only ticket (the next is the newest)
+  // unless the next is the newest, or it's all Buy next has (BuyStrip)
   const { next, latest } = asked.buyOptions;
   const hideNextTicket = Boolean(
     release?.sellsIsbn &&
