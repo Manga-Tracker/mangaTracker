@@ -4,6 +4,7 @@
 import { shownCopies } from "../models/priceBooks.js";
 import { pickedPopular } from "./popularPicks.js";
 import { isDealPrice } from "../models/priceLists.js";
+import { firstDeals, type DealShelfRow } from "./shelfDeals.js";
 import { deliveredCents, isEbayStore } from "./shipping.js";
 import { asBackground } from "./callLog.js";
 import { genreOf } from "../util/shelf/pickGenre.js";
@@ -620,12 +621,10 @@ function lookUpLater(names: string[]) {
 // a light novel only finds the novel, the manga only the manga
 // `owned`: of those, the ones whose volume they own already, so the page can
 // say "Yours" rather than offer it as a deal to buy again
+// `first`: the few to show first in the home page's deals row (shelfDeals.ts)
 export async function dealsOnShelf(
-  shelf: (Parameters<typeof priceName>[0] & {
-    volumesOwned?: number | null;
-    ownedList?: number[] | null;
-  })[],
-): Promise<{ isbns: string[]; owned: string[] }> {
+  shelf: (Parameters<typeof priceName>[0] & DealShelfRow)[],
+): Promise<{ isbns: string[]; owned: string[]; first: DealCard[] }> {
   const deals = await getDealsPage();
   const names = [...new Set(deals.map((d) => d.series))];
   const named = shelf.map((m) => ({ ...m, name: priceName(m) }));
@@ -640,7 +639,18 @@ export async function dealsOnShelf(
     }),
   );
   const theirs = deals.filter((d) => onShelf.has(d.series));
+  const first = firstDeals(
+    theirs.map((d) => ({
+      deal: {
+        isbn13: d.isbn13,
+        volume: d.volume,
+        isEdition: Boolean(editionOfTitle(d.title)),
+      },
+      manga: onShelf.get(d.series)!,
+    })),
+  );
   return {
+    first: first.map((isbn) => theirs.find((d) => d.isbn13 === isbn)!),
     isbns: theirs.map((d) => d.isbn13),
     // an edition's book (VIZBIG 3) is numbered as a book, not by the
     // volumes it holds (7-9): its number says nothing of what they own, so

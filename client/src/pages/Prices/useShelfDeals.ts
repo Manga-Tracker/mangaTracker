@@ -1,16 +1,20 @@
-// The deals on volumes the signed-in reader owns, for the home page's deals
-// row to leave out (lib/dealsShown.ts). undefined while it's being asked, so
+// What the home page's deals row needs of the signed-in reader's shelf
+// (lib/dealsShown.ts): the volumes they own, to leave out, and the deals on
+// their series, to show first. undefined while it's being asked, so
 // an owned cover never shows and then vanishes; null when nobody is signed
 // in, or it couldn't be read (then nothing is left out)
 import { useEffect, useState } from "react";
 import { getDealsOnShelf } from "../../lib/prices";
+import type { DealCard } from "../../lib/types";
 import { probablySignedIn, useAuth } from "../../store/auth";
 
-export function useOwnedDeals(): Set<string> | null | undefined {
+type ShelfDeals = { owned: Set<string>; first: DealCard[] };
+
+export function useShelfDeals(): ShelfDeals | null | undefined {
   const isSignedIn = useAuth((s) => s.isSignedIn);
   // the answer for whoever is signed in now: signing out forgets it, so
   // signing in as someone else never shows the last reader's
-  const [answer, setAnswer] = useState<{ owned: Set<string> | null } | null>(
+  const [answer, setAnswer] = useState<{ deals: ShelfDeals | null } | null>(
     null,
   );
   const [answerFor, setAnswerFor] = useState(isSignedIn);
@@ -23,9 +27,9 @@ export function useOwnedDeals(): Set<string> | null | undefined {
     if (!isSignedIn) return;
     const controller = new AbortController();
     getDealsOnShelf(controller.signal)
-      .then((r) => setAnswer({ owned: r.owned }))
+      .then((deals) => setAnswer({ deals }))
       .catch((e: Error) => {
-        if (e.name !== "AbortError") setAnswer({ owned: null });
+        if (e.name !== "AbortError") setAnswer({ deals: null });
       });
     return () => controller.abort();
   }, [isSignedIn]);
@@ -33,5 +37,5 @@ export function useOwnedDeals(): Set<string> | null | undefined {
   if (isSignedIn === false) return null;
   // not known yet: wait only for someone who was signed in last time
   if (isSignedIn === null) return probablySignedIn() ? undefined : null;
-  return answer ? answer.owned : undefined;
+  return answer ? answer.deals : undefined;
 }

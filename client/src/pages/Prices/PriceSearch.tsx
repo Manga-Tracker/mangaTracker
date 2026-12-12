@@ -35,7 +35,7 @@ import ReleaseTip from "../../components/whatsNew/ReleaseTip";
 import TakeTourButton from "../../components/tour/TakeTourButton";
 import DealsStrip from "../../components/deals/DealsStrip";
 import { homeDeals } from "../../lib/dealsShown";
-import { useOwnedDeals } from "./useOwnedDeals";
+import { useShelfDeals } from "./useShelfDeals";
 import WhyCollectors from "./WhyCollectors";
 import RangePager from "../../components/rangePager/RangePager";
 import { useUrlPages } from "../../components/rangePager/useUrlPages";
@@ -376,8 +376,8 @@ export default function PriceSearch() {
 // recent checks (from prices already saved). None of it spends a search
 function Highlights() {
   const [data, setData] = useState<HighlightsData | null>(null);
-  // deals on volumes they own already are left out of the deals row
-  const ownedDeals = useOwnedDeals();
+  // the deals row: their own series first, volumes they own left out
+  const shelfDeals = useShelfDeals();
 
   useEffect(() => {
     const controller = new AbortController();
@@ -400,14 +400,17 @@ function Highlights() {
       </div>
     );
   }
-  // the top deals they don't own (lib/dealsShown.ts); none while their
-  // shelf is being asked, so an owned cover never shows and then vanishes
-  const deals = ownedDeals === undefined ? [] : homeDeals(data, ownedDeals);
+  // deals on their series, then the top ones (lib/dealsShown.ts); none while
+  // their shelf is being asked, so no cover shows and then moves or vanishes
+  const deals =
+    shelfDeals === undefined
+      ? []
+      : homeDeals(data, shelfDeals?.owned ?? null, shelfDeals?.first);
   // just checked, less what the deals row above already shows; held back
   // with it while their shelf is asked, so no card shows and then vanishes
   const inDeals = new Set(deals.map((d) => d.isbn13));
   const recent =
-    ownedDeals === undefined
+    shelfDeals === undefined
       ? []
       : data.recent.filter((r) => !inDeals.has(r.isbn13));
 
