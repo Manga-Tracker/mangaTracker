@@ -97,13 +97,15 @@ export function useBuyOptions(
   // (Hunter x Hunter's 15: only knock-off reprints, prices/singlesRules.ts):
   // still the one they need, never skipped for the next one that has a book
   const after = highest + 1;
-  const unlisted =
-    !planned &&
-    !(nextIsGap && nextFor === "gap") &&
-    highest > 0 &&
-    latest &&
-    after <= latest.volume &&
-    !bookOf.has(after)
+  const unlisted = planned
+    ? nextNumber != null && missing == null
+      ? nextNumber
+      : null
+    : !(nextIsGap && nextFor === "gap") &&
+        highest > 0 &&
+        latest &&
+        after <= latest.volume &&
+        !bookOf.has(after)
       ? after
       : null;
 
@@ -117,7 +119,11 @@ export function useBuyOptions(
     // the next one's number when no book of it is listed
     unlisted,
     // nothing on sale after the furthest they own (gaps or not)
-    caughtUp: Boolean(latest && highest > 0 && !newerOut && unlisted == null),
+    caughtUp: Boolean(
+      latest &&
+      highest > 0 &&
+      (planned ? nextNumber == null : !newerOut && unlisted == null),
+    ),
     seriesName: data?.info?.name ?? data?.name ?? name ?? "",
   };
 }

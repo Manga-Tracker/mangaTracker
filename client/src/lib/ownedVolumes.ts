@@ -6,7 +6,10 @@ import type { Manga } from "./types";
 
 const MAX_VOLUME = 999;
 
-type Owned = Pick<Manga, "volumesOwned"> & { ownedList?: number[] };
+type Owned = Pick<Manga, "volumesOwned"> & {
+  ownedList?: number[];
+  orderedList?: number[];
+};
 
 // the same rule as the server's: a run from 1 is just its number
 export function ownedVolumes(
@@ -82,14 +85,16 @@ export function buyNextOf(
   gapsFirst: boolean,
   planned = false,
 ): number | null {
-  // A series on the To read list has not been started: begin with the
-  // first available whole volume they do not already own.
-  if (planned)
-    return (
-      out
-        .filter((v) => Number.isInteger(v) && v >= 1 && !owns(m, v))
-        .sort((a, b) => a - b)[0] ?? null
-    );
+  // On To read, start at the first missing whole volume, including a
+  // catalog gap before the newest one out. An ordered volume counts as theirs.
+  if (planned) {
+    const newest = Math.max(0, ...out.filter(Number.isInteger));
+    const ordered = new Set(m.orderedList ?? []);
+    for (let v = 1; v <= newest; v++) {
+      if (!owns(m, v) && !ordered.has(v)) return v;
+    }
+    return null;
+  }
   const after = nextToGet(m, out);
   const highest = highestOwned(m);
   const firstGap =
