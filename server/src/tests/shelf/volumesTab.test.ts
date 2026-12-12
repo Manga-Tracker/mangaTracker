@@ -103,9 +103,9 @@ test("To read recommends the first missing whole volume", async () => {
   expect(
     buyNextOf({ volumesOwned: 4, ownedList: [1, 2, 4] }, out, false, true),
   ).toBe(3);
-  expect(
-    buyNextOf({ volumesOwned: 4, ownedList: [1, 2, 4] }, out, false),
-  ).toBe(7);
+  expect(buyNextOf({ volumesOwned: 4, ownedList: [1, 2, 4] }, out, false)).toBe(
+    7,
+  );
   expect(buyNextOf({ volumesOwned: 7 }, out, true, true)).toBeNull();
   expect(buyNextOf({ volumesOwned: null }, [], false, true)).toBeNull();
 });
@@ -131,6 +131,11 @@ test("To read never skips an unlisted volume and counts orders", async () => {
   expect(buyNextOf({ volumesOwned: null }, [2, 3], false, true)).toBe(1);
   expect(buyNextOf({ volumesOwned: 14 }, [14, 14.5], false, true)).toBeNull();
   expect(
-    buyNextOf({ volumesOwned: 14, orderedList: [15, 16, 17] }, out, false, true),
+    buyNextOf(
+      { volumesOwned: 14, orderedList: [15, 16, 17] },
+      out,
+      false,
+      true,
+    ),
   ).toBeNull();
 });
