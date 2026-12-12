@@ -19,7 +19,7 @@
     "test:db": "NODE_OPTIONS=--experimental-vm-modules jest -c jest.db.config.js",
     "db:test:setup": "createdb manga_tracker_test; DATABASE_URL=postgresql://$USER@localhost:5432/manga_tracker_test prisma migrate deploy"
   },
-  "license": "ISC",
+  "license": "UNLICENSED",
   "dependencies": {
     "@apple/app-store-server-library": "^3.1.0",
     "@prisma/adapter-pg": "^7.10.1",

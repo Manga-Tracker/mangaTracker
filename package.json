@@ -20,7 +20,7 @@
     "db:test:setup": "cd server && npm run db:test:setup"
   },
   "author": "Shriyash",
-  "license": "ISC",
+  "license": "UNLICENSED",
   "devDependencies": {
     "concurrently": "^10.0.3",
     "prettier": "3.9.10"
