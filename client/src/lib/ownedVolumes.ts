@@ -75,22 +75,28 @@ export function nextToGet(m: Owned, out: number[]): number | null {
 }
 
 // THE volume to buy next, for every page that says one (Buy next, the price
-// pages): the next after the furthest they own; when they have that (or
-// nothing past it is out), their first gap. A reader who chose "my gaps
-// first" (Settings, Next in line) gets the gap first. Of the ones out only.
-// Null when there's nothing of it out to buy
+// pages): the next after the furthest they own. Having the newest, they're
+// caught up: their gaps are listed apart, never as what's next. A reader who
+// chose "my gaps first" (Settings, Next in line) gets the gap first. Of the
+// ones out only. Null when there's nothing next
 export function buyNextOf(
   m: Owned,
   out: number[],
   gapsFirst: boolean,
   planned = false,
 ): number | null {
-  // On To read, start at the first missing whole volume, including a
-  // catalog gap before the newest one out. An ordered volume counts as theirs.
+  // On To read, the first missing whole volume, including a catalog gap
+  // before the newest one out, from where their books begin: someone with
+  // 23–30 has read 1–22 some other way, so it's 31 (from 1 when they own
+  // none, or chose gaps first). An ordered volume counts as theirs.
   if (planned) {
     const newest = Math.max(0, ...out.filter(Number.isInteger));
     const ordered = new Set(m.orderedList ?? []);
-    for (let v = 1; v <= newest; v++) {
+    const theirs = [...ownedOf(m), ...ordered].filter(
+      (v) => v >= 1 && Number.isInteger(v),
+    );
+    const from = gapsFirst || !theirs.length ? 1 : Math.min(...theirs);
+    for (let v = from; v <= newest; v++) {
       if (!owns(m, v) && !ordered.has(v)) return v;
     }
     return null;
@@ -103,7 +109,7 @@ export function buyNextOf(
         (v) => Number.isInteger(v) && v >= 1 && v < highest && !owns(m, v),
       )
       .sort((a, b) => a - b)[0] ?? null;
-  return gapsFirst ? (firstGap ?? after) : (after ?? firstGap);
+  return gapsFirst ? (firstGap ?? after) : after;
 }
 
 export const owns = (m: Owned, volume: number) =>

@@ -2,7 +2,7 @@ import { onSale } from "../../lib/releaseDate";
 import { useEffect, useState } from "react";
 import { getSeries } from "../../lib/prices";
 import type { Series, SeriesVolume } from "../../lib/types";
-import { buyNextOf, nextToGet, owns } from "../../lib/ownedVolumes";
+import { buyNextOf, owns } from "../../lib/ownedVolumes";
 import { useNextFor } from "../../lib/prefs";
 import { keepWhenAnswered, recalled } from "../../lib/seriesMemory";
 
@@ -55,10 +55,9 @@ export function useBuyOptions(
     ? out.reduce((a, b) => (b.volume > a.volume ? b : a))
     : null;
   const highest = Number(owned.volumesOwned) || 0;
-  // the first one on sale after the furthest they own (only 2 -> vol. 3);
-  // owning none, the one their next chapter is in, or the first after it
   const onSaleNumbers = out.map((v) => v.volume);
-  // the next after theirs, else their first gap (buyNextOf, the one rule);
+  // the next after theirs, or their first gap by choice (buyNextOf, the one
+  // rule);
   // owning none, the one their next chapter is in, or the first after it
   const nextNumber =
     !planned && highest === 0 && readingFrom
@@ -72,8 +71,6 @@ export function useBuyOptions(
       : (out.find((v) => v.volume === nextNumber) ?? null);
   // what Next settled on is one of their gaps
   const nextIsGap = missing != null && missing.volume < highest;
-  // something out past the furthest they own
-  const newerOut = nextToGet(owned, onSaleNumbers) != null;
 
   // the gaps before the furthest they own: "Next for you" goes past them (a
   // gap was read some other way, as a rule), but a collector filling a run
@@ -118,11 +115,9 @@ export function useBuyOptions(
     next: unlisted != null ? null : missing,
     // the next one's number when no book of it is listed
     unlisted,
-    // nothing on sale after the furthest they own (gaps or not)
+    // nothing next to buy: they have the newest (gaps or not)
     caughtUp: Boolean(
-      latest &&
-      highest > 0 &&
-      (planned ? nextNumber == null : !newerOut && unlisted == null),
+      latest && highest > 0 && nextNumber == null && unlisted == null,
     ),
     seriesName: data?.info?.name ?? data?.name ?? name ?? "",
   };
