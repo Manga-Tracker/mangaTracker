@@ -251,6 +251,7 @@ export const match = [
         planned: found.planned,
         volumesOwned: found.volumesOwned,
         ownedList: found.ownedList,
+        orderedList: found.orderedList,
       },
     );
   },

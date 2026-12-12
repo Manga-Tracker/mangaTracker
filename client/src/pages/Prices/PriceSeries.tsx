@@ -231,6 +231,7 @@ export default function PriceSeries() {
         mine,
         onSale(volumes).map((v) => v.volume),
         nextFor === "gap",
+        Boolean(mine.planned),
       ) ?? undefined)
     : undefined;
   // the series as theirs for the cost box: owned, not just on their To

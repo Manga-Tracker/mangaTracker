@@ -165,6 +165,7 @@ function SeriesDetails() {
           ownedList: mangaData?.ownedList,
         },
     releaseStatus?.nextChapterVolume ?? null,
+    planned,
   );
   // where they are in the edition they collect, as the server works it out,
   // kept in step with what they tick here (useEditionPlace.ts)

@@ -275,6 +275,7 @@ export type ShelfMatch = {
   planned?: boolean;
   volumesOwned: number | null;
   ownedList?: number[];
+  orderedList?: number[];
 } | null;
 
 // what the New tab lists; see server/src/util/releaseStatus.ts
