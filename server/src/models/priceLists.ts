@@ -90,10 +90,12 @@ async function queryRecentBestPrices(limit: number): Promise<RecentPrice[]> {
 // long as its prices were checked lately. Biggest discount first. Cached a
 // few minutes like the recent ones, since the page asks on every load
 const DEALS_MS = 5 * 60 * 1000;
-const DEAL_SHARE = 0.9;
+// a fifth off at least: nearer its usual price it's mostly a store's everyday
+// one (Books-A-Million's $7.49 on a $9 book), not a deal
+const DEAL_SHARE = 0.8;
 // the same, for a price checked again after the query (pagesService.ts)
 export const isDealPrice = (priceCents: number, usualCents: number) =>
-  priceCents < usualCents * DEAL_SHARE;
+  priceCents <= usualCents * DEAL_SHARE;
 const DEALS_FRESH_DAYS = 21;
 let deals: { at: number; rows: Promise<RecentPrice[]> } | null = null;
 
@@ -147,7 +149,7 @@ async function queryDeals(limit: number): Promise<RecentPrice[]> {
       AND b.title !~ '[぀-ヿ一-鿿]'
       AND b.title ~* 'vol(ume)?[.]?[[:space:]]*[0-9]'
       AND a.n >= 2
-      AND l.p < a.avg_p * ${DEAL_SHARE}
+      AND l.p <= a.avg_p * ${DEAL_SHARE}
       AND l.fetched_at > now() - make_interval(days => ${DEALS_FRESH_DAYS})
     ORDER BY l.p / a.avg_p ASC
     LIMIT ${limit}

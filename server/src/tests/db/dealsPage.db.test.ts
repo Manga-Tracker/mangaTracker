@@ -3,6 +3,7 @@
 // "On my shelf" keeps the deals of series the reader has. No price search is
 // made here: only prices already stored
 import { dealsOnShelf, getDealsPage } from "../../prices/pagesService.js";
+import { isDealPrice } from "../../models/priceLists.js";
 import { getNewPriceMedian } from "../../models/priceHistory.js";
 import { EBAY_OWN_PRICES_SINCE } from "../../models/priceTables.js";
 import { closeDb, prisma } from "./testDb.js";
@@ -211,6 +212,20 @@ test("yours: a volume they own, never an edition's book by its number", async ()
   expect(mine.owned).toContain(ON_SALE);
   expect(mine.isbns).toContain(EDITION);
   expect(mine.owned).not.toContain(EDITION);
+});
+
+test("first on the home page: a volume of theirs to get, never one they own", async () => {
+  // owning vol. 1 (on sale too), vol. 4 is the deal to show them
+  const mine = await dealsOnShelf([
+    { name: "Zz Deal Series", volumesOwned: 1 },
+  ]);
+  expect(mine.first.map((d) => d.isbn13)).toEqual([EBAY_FREE_SHIP]);
+});
+
+test("a price near the usual one is no deal", async () => {
+  // a fifth off, or nothing
+  expect(isDealPrice(1200, 1500)).toBe(true);
+  expect(isDealPrice(1250, 1500)).toBe(false);
 });
 
 test("on my shelf: the manga doesn't find its light novel", async () => {

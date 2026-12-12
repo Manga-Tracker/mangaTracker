@@ -448,15 +448,16 @@ const deals = async (_req: Request, res: Response) => {
 
 // GET /deals/shelf  which of the deals are of series on this reader's
 // shelf, for the /deals page's "On my shelf", and which of those volumes are
-// theirs already ("Yours" on the card). Theirs alone, so never cached
+// theirs already ("Yours" on the card), and the ones the home page's deals
+// row shows first. Theirs alone, so never cached
 const dealsMine = async (req: Request, res: Response) => {
   const shelf = await mangaQueries.getShelf(req.session.userId!);
-  const { isbns, owned } = await upstream(
+  const { isbns, owned, first } = await upstream(
     "deals on shelf",
     "Couldn't load deals.",
     () => dealsOnShelf(shelf),
   );
-  res.set("Cache-Control", "private, no-store").json({ isbns, owned });
+  res.set("Cache-Control", "private, no-store").json({ isbns, owned, first });
 };
 
 // GET /series-index  the /series page

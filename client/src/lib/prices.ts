@@ -120,12 +120,17 @@ export const getDeals = (signal?: AbortSignal) =>
   getJson<{ deals: DealCard[] }>("/api/prices/deals", signal);
 
 // which deals are of series on the signed-in reader's shelf, by ISBN, and
-// which of those volumes are theirs already (a server from before says none)
+// which of those volumes are theirs already, and the ones the home page's
+// deals row shows first (a server from before says none)
 export const getDealsOnShelf = (signal?: AbortSignal) =>
-  getJson<{ isbns: string[]; owned?: string[] }>(
+  getJson<{ isbns: string[]; owned?: string[]; first?: DealCard[] }>(
     "/api/prices/deals/shelf",
     signal,
-  ).then((r) => ({ isbns: new Set(r.isbns), owned: new Set(r.owned ?? []) }));
+  ).then((r) => ({
+    isbns: new Set(r.isbns),
+    owned: new Set(r.owned ?? []),
+    first: r.first ?? [],
+  }));
 
 // ---------- addresses ----------
 
