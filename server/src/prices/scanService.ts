@@ -24,6 +24,7 @@ import { onlyBookOf, volumesByName } from "../util/shelf/editionNames.js";
 import { answeredVolumes } from "../util/shelf/bookVolumeAnswers.js";
 import { titleVolume } from "./volumeNames.js";
 import { trustedVolume } from "./trustedBooks.js";
+import priceQueries from "../models/priceQueries.js";
 import { getOrCreateBook, getVolumePrices } from "./volumeService.js";
 import { getSeriesWithVolumes } from "./seriesService.js";
 
@@ -41,7 +42,10 @@ export async function lookupScannedIsbn(
 ) {
   const found = await getOrCreateBook(isbn13);
   if (!found) return null;
-  const book = { ...found, title: await fullerTitle(await asTrusted(found)) };
+  const book = {
+    ...found,
+    title: await fullerTitle(await asTrusted(await asListed(found))),
+  };
   // "Berserk Deluxe Edition, Vol. 2" is Berserk, and vols 4 to 6
   const fullName = numberedSeriesName(book.title);
   const named = withoutEdition(fullName);
@@ -166,6 +170,34 @@ export async function lookupScannedIsbn(
     lightNovel,
     coverUrl: book.coverUrl,
   };
+}
+
+// A book stored under nothing but its series' name ("Nana", or "Mob Psycho
+// 100" for its vol. 2, which then read as vol. 100 of "Mob Psycho"): its
+// series' saved list says which volume it is, as its page is headed
+// (volumeNames.ts volumeHeading). A title with its own number ("Blue Lock 4")
+// is more than the name, and keeps it. The saved list only: asks nobody
+async function asListed<B extends { isbn13: string; title: string }>(
+  book: B,
+): Promise<B> {
+  if (
+    /\bvol(?:ume)?\b/i.test(book.title) ||
+    bookNumberOf(book.title) !== null ||
+    editionOfTitle(book.title) ||
+    omnibusVolumes(book.title) ||
+    isSetOfBooks(book.title)
+  )
+    return book;
+  const listed = await priceQueries
+    .getSavedVolume(book.isbn13.trim())
+    .catch(() => null);
+  const volume = listed?.volume;
+  if (!volume || !Number.isInteger(volume) || listed.inBook) return book;
+  const series = numberedSeriesName(listed.title);
+  return titleVolume(listed.title) === volume &&
+    normalize(series) === normalize(book.title)
+    ? { ...book, title: `${series}, Vol. ${volume}` }
+    : book;
 }
 
 // A book's stored title is the first one any catalog gave, for good: "Death
