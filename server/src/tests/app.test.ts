@@ -1,14 +1,20 @@
 // Routes that answer without touching the database
+import { jest } from "@jest/globals";
 import request from "supertest";
 import { app } from "../app.js";
 import { pool } from "../config/prisma.js";
 
 afterAll(() => pool.end());
 
-test("health check", async () => {
-  const res = await request(app).get("/api/health");
-  expect(res.status).toBe(200);
-  expect(res.body).toEqual({ ok: true });
+// (no database here: what it answers stands in for one. A real one is asked
+// in db/coreReview.db.test.ts)
+test("health check: up only while the database answers", async () => {
+  const query = jest.spyOn(pool, "query");
+  query.mockImplementation((() => Promise.resolve({ rows: [] })) as never);
+  await request(app).get("/api/health").expect(200, { ok: true });
+  query.mockImplementation((() => Promise.reject(new Error("down"))) as never);
+  await request(app).get("/api/health").expect(503, { ok: false });
+  query.mockRestore();
 });
 
 test("the shelf needs a sign in, answered as a JSON error", async () => {
