@@ -1,10 +1,6 @@
 // Which of a series' other names are sure enough to find it on a shelf by
 // (prices/otherNames.ts). Names as AniList really lists them
-import {
-  isAnotherSeries,
-  isSureName,
-  nameIndex,
-} from "../../prices/otherNames.js";
+import { isSureName, nameIndex } from "../../prices/otherNames.js";
 
 describe("a sure name", () => {
   test.each([
@@ -67,28 +63,5 @@ describe("the names of a series", () => {
 
   test("are none for a series never looked up", () => {
     expect(names("Nobody Knows This One")).toEqual([]);
-  });
-});
-
-describe("a shelf entry's AniList cover", () => {
-  const cover = (file: string) =>
-    `https://s4.anilist.co/file/anilistcdn/media/manga/cover/medium/${file}`;
-  test("tells it apart from a series that shares its name", () => {
-    expect(isAnotherSeries(cover("bx30657-AzyyUOWMJ6fd.png"), "93524")).toBe(
-      true,
-    );
-    expect(isAnotherSeries(cover("bx30657-AzyyUOWMJ6fd.png"), "30657")).toBe(
-      false,
-    );
-    expect(isAnotherSeries(cover("nx30011-9yUF1dXWgDOx.jpg"), "30011")).toBe(
-      false,
-    );
-  });
-  test("says nothing when it's from elsewhere, or there's none", () => {
-    expect(isAnotherSeries("https://example.com/cover/a/123-x.jpg", "9")).toBe(
-      false,
-    );
-    expect(isAnotherSeries(null, "93524")).toBe(false);
-    expect(isAnotherSeries(cover("bx30657-x.png"), "mangabaka:12")).toBe(false);
   });
 });

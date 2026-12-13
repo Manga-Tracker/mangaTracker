@@ -3,7 +3,7 @@
 // lists the parts).
 import priceQueries from "../models/priceQueries.js";
 import { knownSeriesName } from "./sources/anilist.js";
-import { isAnotherSeries, otherNamesOf } from "./otherNames.js";
+import { isSeries, otherNamesOf } from "./otherNames.js";
 import { seriesName, slugify } from "./stores/match.js";
 import { VOLUMES_KEY_VERSION } from "./volumesKey.js";
 import { withoutEdition } from "../util/shelf/editionNames.js";
@@ -87,28 +87,24 @@ export async function findOnShelf<
   // compared without spaces or punctuation too: a catalog's "Dragonball" is
   // the shelf's "Dragon Ball"
   const letters = (slug: string) => slug.replace(/-/g, "");
-  const goesBy = (slugs: Iterable<string>, among = manga) => {
+  const goBy = (slugs: Iterable<string>) => {
     const names = new Set(slugs);
     const inLetters = new Set([...names].map(letters));
     const is = (name: string) =>
       names.has(slugify(name)) || inLetters.has(letters(slugify(name)));
-    return among.find(
+    return manga.filter(
       (m) => is(m.name) || is(seriesName(m.name)) || is(withoutEdition(m.name)),
     );
   };
-  const sameName = goesBy(wanted);
+  const [sameName] = goBy(wanted);
   if (sameName) return sameName;
   // on the shelf under another of its names: "Shingeki no Kyojin" for
   // "Attack on Titan" (otherNames.ts, the sure ones only)
   for (const name of new Set([series, plain, seriesName(plain)])) {
     const known = await otherNamesOf(name).catch(() => null);
-    const found =
-      known &&
-      goesBy(
-        known.names,
-        manga.filter((m) => !isAnotherSeries(m.image, known.id)),
-      );
-    if (found) return found;
+    if (!known) continue;
+    for (const m of goBy(known.names))
+      if (await isSeries(m, known).catch(() => false)) return m;
   }
   return null;
 }

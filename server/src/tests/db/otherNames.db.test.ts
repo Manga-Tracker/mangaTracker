@@ -22,10 +22,10 @@ const SERIES = [
     },
   },
 ];
+// what looking up the shelf's own "Zzname Osoi" found
+const OSOI = { ...SERIES[1]!, slug: "zzname-osoi" };
 const clean = () =>
-  prisma.seriesInfo.deleteMany({
-    where: { slug: { in: SERIES.map((s) => s.slug) } },
-  });
+  prisma.seriesInfo.deleteMany({ where: { slug: { startsWith: "zzname-" } } });
 const shelf = (...names: string[]) => names.map((name) => ({ name }));
 
 beforeAll(async () => {
@@ -65,7 +65,7 @@ test("a side story AniList lists as a name never finds the series", async () => 
 
 test("a series first looked up a moment ago is known at once", async () => {
   expect(await findOnShelf(shelf("Zzname Osoi"), "Zzname Late")).toBeNull();
-  await prisma.seriesInfo.create({ data: SERIES[1]! });
+  await prisma.seriesInfo.createMany({ data: [SERIES[1]!, OSOI] });
   expect(await findOnShelf(shelf("Zzname Osoi"), "Zzname Late")).toEqual({
     name: "Zzname Osoi",
   });
@@ -86,14 +86,41 @@ test("a shelf entry whose cover says it's another series isn't found", async () 
 });
 
 test("many asking about new series at once read the names once more", async () => {
-  await prisma.seriesInfo.deleteMany({ where: { slug: "zzname-late" } });
+  await prisma.seriesInfo.deleteMany({
+    where: { slug: { in: ["zzname-late", OSOI.slug] } },
+  });
   forgetOtherNames();
   await findOnShelf(shelf("Zzname Osoi"), "Zzname Late");
-  await prisma.seriesInfo.create({ data: SERIES[1]! });
+  await prisma.seriesInfo.createMany({ data: [SERIES[1]!, OSOI] });
   const found = await Promise.all(
     Array.from({ length: 12 }, () =>
       findOnShelf(shelf("Zzname Osoi"), "Zzname Late"),
     ),
   );
   expect(found.every((f) => f?.name === "Zzname Osoi")).toBe(true);
+});
+
+// an entry with no AniList cover: what its own name's lookup found decides
+test("with no cover, an entry is only found when its own lookup agrees", async () => {
+  const entry = [{ name: "Zzname Closed Case", image: null }];
+  const row = { slug: "zzname-closed-case" };
+  expect((await findOnShelf(entry, "Zzname Inspector"))?.name).toBe(
+    "Zzname Closed Case",
+  );
+  // looked up, and another series
+  await prisma.seriesInfo.update({
+    where: row,
+    data: {
+      info: { anilistId: 990000003, name: "Zzname Other", altNames: [] },
+    },
+  });
+  await prisma.seriesInfo.create({
+    data: { ...SERIES[0]!, slug: "zzname-inspector" },
+  });
+  forgetOtherNames();
+  expect(await findOnShelf(entry, "Zzname Inspector")).toBeNull();
+  // never looked up: not guessed
+  await prisma.seriesInfo.delete({ where: row });
+  forgetOtherNames();
+  expect(await findOnShelf(entry, "Zzname Inspector")).toBeNull();
 });

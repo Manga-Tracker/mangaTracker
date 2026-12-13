@@ -4,23 +4,35 @@
 // "Dragon Ball Z" as one of Dragon Ball, which are other books. A wrong match
 // tells someone they own a book they don't, so only the sure names count.
 import { prisma } from "../config/prisma.js";
+import { withoutEdition } from "../util/shelf/editionNames.js";
 import { slugify } from "./stores/match.js";
 
 export type NamedSeries = { id: string; name: string; altNames: string[] };
 type Known = { id: string; names: string[] };
 
-// Is this shelf entry another series than the one with this id? Its cover,
-// when it's AniList's, carries its series' number ("…/medium/bx30657-….png"),
-// so a name two series share never joins them. A cover from elsewhere, or a
-// series that isn't AniList's, can't say
-export function isAnotherSeries(
-  image: string | null | undefined,
-  seriesId: string,
+// Is this shelf entry this series? Its cover, when it's
+// AniList's, carries its series' number ("…/medium/bx30657-….png"). With no
+// such cover, what looking up its own name found says. A name two series
+// share never joins them, and neither saying is a no
+export async function isSeries(
+  entry: { name: string; image?: string | null },
+  { id: seriesId, names }: Known,
 ) {
   const cover = /anilist\.co\/.*\/cover\/[a-z]+\/[a-z]*(\d+)[-.]/i.exec(
-    image ?? "",
+    entry.image ?? "",
   )?.[1];
-  return Boolean(cover && /^\d+$/.test(seriesId) && cover !== seriesId);
+  // (a series AniList doesn't have is never one of its covers)
+  if (cover) return cover === seriesId;
+  const slug = slugify(withoutEdition(entry.name));
+  // under the series' own name (the first of them)
+  if (slug === names[0]) return true;
+  const [row] = await prisma.$queryRaw<{ id: string }[]>`
+    SELECT COALESCE(info->>'anilistId',
+      'mangabaka:' || (info->>'mangabakaId'), slug) AS id
+    FROM series_info
+    WHERE slug = ${slug} AND info->>'name' IS NOT NULL
+  `;
+  return row?.id === seriesId;
 }
 
 // shorter than this is an initialism ("AoT", "DBZ"): too many series share them
