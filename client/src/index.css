@@ -156,7 +156,10 @@
   }
 }
 
-:root[data-theme="dark"] {
+/* (and anything wearing data-theme="dark" of its own, whatever the page's
+   theme: the barcode scanner, dark as a camera's surround is) */
+:root[data-theme="dark"],
+[data-theme="dark"] {
   --paper: #16140f;
   --paper-2: #211e18;
   --card: #1c1914;

@@ -1,8 +1,11 @@
-// Scan the barcodes on the back of volumes to put them on the shelf: each one
-// is marked theirs, or its series is added with it (lib/scan.ts). The camera
-// stays open for a whole stack; what each scan came to stacks up below, within
-// thumb reach, each with its undo. No camera, or it's refused: type the ISBN.
-// A native dialog, so focus stays inside and Escape closes it.
+// Scan the barcodes on the back of volumes. A scan is a question first: is
+// this one on my shelf? It's answered big under the camera and nothing is
+// saved until they say so, with Add to shelf or To buy. For a whole collection
+// there's Rapid add, where every scan goes straight on the shelf; it's off
+// again each time the scanner opens. What a check says and what an add does
+// are the app's too (lib/scanCheck, lib/scanRows, lib/scan). No camera, or
+// it's refused: type the ISBN. A native dialog, so focus stays inside and
+// Escape closes it.
 import { appCan, askApp } from "../../lib/playApp";
 import {
   useCallback,
@@ -12,26 +15,36 @@ import {
   type FormEvent,
 } from "react";
 import { useNavigate } from "react-router";
-import { BarcodeIcon, CheckIcon, CloseIcon, TorchIcon } from "../icons/Icons";
+import { CheckIcon, CloseIcon, RapidAddIcon, TorchIcon } from "../icons/Icons";
 import { isbnFromTyped } from "../../lib/barcode";
-import { editScan, shelveScan, type ScanResult } from "../../lib/scan";
-import { scanInside, scannedVolumes, scanTitle } from "../../lib/scanWords";
+import { fitTitle, unbroken } from "../../lib/bookWords";
+import {
+  addChecked,
+  checkAs,
+  checkBook,
+  checkScan,
+  editScan,
+  shelveScan,
+} from "../../lib/scan";
+import { TONES } from "../../lib/scanLook";
+import {
+  landed,
+  OUT_OF_SCANS,
+  saidOf,
+  type Action,
+  type ScanRow,
+} from "../../lib/scanRows";
+import { scanInside, scanTitle } from "../../lib/scanWords";
+import ScanAnswer, { ScanListRow, ScanTitle } from "./ScanAnswer";
 import ScanEdit from "./ScanEdit";
+import Mascot from "../mascot/Mascot";
 import { useShelf } from "../../store/shelf";
+import { loadToBuyOnce, useToBuy } from "../../store/toBuy";
 import { useBarcodeReader } from "./useBarcodeReader";
 import { scanStyles as styles } from "./styles";
 import { buzz } from "../../lib/haptics";
 import { inApp } from "../../lib/inApp";
 import { orOffline } from "../../lib/offline";
-
-// one scanned book: looking it up until result arrives
-type Row = {
-  key: number;
-  isbn: string;
-  result?: ScanResult;
-  undone?: boolean;
-  undoFailed?: boolean;
-};
 
 // a short high beep, as a till's scanner makes, when a book goes on the shelf.
 // Phones only let a page make sound after a tap, so the scanner unlocks it on
@@ -52,28 +65,13 @@ function beep(ctx: AudioContext | null) {
 // to see, short enough that the next book is never waiting on it (the
 // camera goes on reading throughout). The same as scan-tick in index.css
 const TICK_MS = 700;
-// how long "Already scanned" stays under the frame
+// how long "Already scanned" stays over the picture
 const NOTICE_MS = 1600;
-
-const landed = (row: Row) =>
-  !row.undone &&
-  (row.result?.kind === "marked" || row.result?.kind === "added");
-
-// what a scan came to, said big over the camera for a moment: its colour
-// and its words
-function flashFor(kind: ScanResult["kind"]): {
-  tone: "good" | "same" | "bad";
-  note: string;
-} {
-  if (kind === "marked" || kind === "added")
-    return { tone: "good", note: "On your shelf" };
-  if (kind === "already") return { tone: "same", note: "Already yours" };
-  // found, but the app can't tell what's inside: its row asks
-  if (kind === "unsure") return { tone: "same", note: "Which volumes?" };
-  if (kind === "unknown")
-    return { tone: "bad", note: "Couldn't find this one" };
-  return { tone: "bad", note: orOffline("That didn't save") };
-}
+// on a young shelf (fewer series than this), the empty scanner points at
+// Rapid add
+const YOUNG_UNDER = 10;
+// letters of a name that fit the bar's two lines
+const BAR_FITS = 64;
 
 export default function ScanSheet({
   onClose,
@@ -87,30 +85,31 @@ export default function ScanSheet({
   const dialog = useRef<HTMLDialogElement>(null);
   const video = useRef<HTMLVideoElement>(null);
   const isbnField = useRef<HTMLInputElement>(null);
-  const [rows, setRows] = useState<Row[]>([]);
+  const body = useRef<HTMLDivElement>(null);
+  // the newest first: the first is the one on show
+  const [rows, setRows] = useState<ScanRow[]>([]);
+  // every scan straight onto the shelf. Never remembered (see the top)
+  const [rapid, setRapid] = useState(false);
   const [typing, setTyping] = useState(false);
   const [typedError, setTypedError] = useState("");
   const [justRead, setJustRead] = useState(false);
-  // the tick drawn in the frame the moment a new barcode is read: which
-  // read it's for (so each one plays afresh), or 0 for none showing
+  // Rapid add's tick, drawn in the frame the moment a new barcode is read:
+  // which read it's for (so each one plays afresh), or 0 for none showing. A
+  // check has none: it would look like an answer
   const [tick, setTick] = useState(0);
   const [notice, setNotice] = useState("");
-  // what the last scan came to, big over the camera for a moment, and which
-  // row it is in the list
-  const [flash, setFlash] = useState<null | {
-    tone: "good" | "same" | "bad";
-    title: string;
-    note: string;
-  }>(null);
-  const [newest, setNewest] = useState<number | null>(null);
   // the row being corrected in ScanEdit
   const [editing, setEditing] = useState<number | null>(null);
+  const young = useShelf((s) => (s.manga?.length ?? YOUNG_UNDER) < YOUNG_UNDER);
+  const toBuy = useToBuy((s) => s.list);
   const sound = useRef<AudioContext | null>(null);
   const [attempt, setAttempt] = useState(0);
   // one scan at a time, in order: two volumes of a new series scanned in a
   // row must find the series the first one added
   const queue = useRef(Promise.resolve());
-  const handled = useRef(new Set<string>());
+  // each book's row, and whether it was only checked or went on the shelf
+  const known = useRef(new Map<string, { key: number; adds: boolean }>());
+  const working = useRef(new Set<number>());
   const changed = useRef(false);
   const nextKey = useRef(0);
   const timers = useRef<number[]>([]);
@@ -137,52 +136,81 @@ export default function ScanSheet({
   useEffect(() => {
     if (dialog.current && !dialog.current.open) dialog.current.showModal();
     const pending = timers.current;
+    // whether a book is on it is part of the answer
+    loadToBuyOnce();
     return () => pending.forEach(clearTimeout);
   }, []);
 
-  const read = useCallback((isbn: string) => {
-    const later = (fn: () => void, ms: number) =>
-      timers.current.push(window.setTimeout(fn, ms));
-    setJustRead(true);
-    later(() => setJustRead(false), 350);
-    buzz(40);
-    // the same book twice in one sitting does nothing new, but says so
-    if (handled.current.has(isbn)) {
-      setNotice("Already scanned");
-      later(() => setNotice(""), NOTICE_MS);
-      return;
-    }
-    handled.current.add(isbn);
-    const key = nextKey.current++;
-    // read, and new: a tick in the frame says so at once, well before the
-    // lookup answers, and is gone in time for the next book. A later read's
-    // tick isn't cut short by an earlier one's timer
-    setTick(key + 1);
-    later(() => setTick((now) => (now === key + 1 ? 0 : now)), TICK_MS);
-    // shown at once, so a slow lookup never looks like a missed scan
-    setRows((now) => [{ key, isbn }, ...now]);
-    queue.current = queue.current.then(async () => {
-      const result = await shelveScan(isbn);
-      if (result.kind === "marked" || result.kind === "added")
-        changed.current = true;
-      // a failure can be scanned again
-      if (result.kind === "failed") handled.current.delete(isbn);
-      setRows((now) => now.map((r) => (r.key === key ? { ...r, result } : r)));
-      setNewest(key);
-      const name =
-        "book" in result ? scanTitle(result.name, result.book) : result.isbn;
-      setFlash({ title: name, ...flashFor(result.kind) });
-      timers.current.push(window.setTimeout(() => setFlash(null), 1800));
-      if (result.kind === "marked" || result.kind === "added")
-        beep(sound.current);
-    });
-  }, []);
+  const later = useCallback(
+    (fn: () => void, ms: number) =>
+      timers.current.push(window.setTimeout(fn, ms)),
+    [],
+  );
+  const change = useCallback(
+    (key: number, to: Partial<ScanRow>) =>
+      setRows((now) => now.map((r) => (r.key === key ? { ...r, ...to } : r))),
+    [],
+  );
+
+  // one book, checked, or added (`adds`: Rapid add was on as it was read)
+  const look = useCallback(
+    (isbn: string, adds: boolean) => {
+      setJustRead(true);
+      later(() => setJustRead(false), 350);
+      buzz(40);
+      body.current?.scrollTo({ top: 0 });
+      const before = known.current.get(isbn);
+      if (before && (before.adds || !adds)) {
+        // read before. Rapid add says so; a check is back on show
+        if (adds) {
+          setNotice("Already scanned");
+          later(() => setNotice(""), NOTICE_MS);
+          return;
+        }
+        setRows((now) => {
+          const row = now.find((r) => r.key === before.key);
+          return !row || now[0] === row
+            ? now
+            : [row, ...now.filter((r) => r !== row)];
+        });
+        return;
+      }
+      const key = nextKey.current++;
+      known.current.set(isbn, { key, adds });
+      if (adds) {
+        // a later read's tick isn't cut short by an earlier one's timer
+        setTick(key + 1);
+        later(() => setTick((now) => (now === key + 1 ? 0 : now)), TICK_MS);
+      }
+      // shown at once, so a slow lookup never looks like a missed scan (and
+      // one only checked till now is added instead: one row a book)
+      setRows((now) => [
+        { key, isbn },
+        ...now.filter((r) => r.key !== before?.key),
+      ]);
+      queue.current = queue.current.then(async () => {
+        const answer = adds
+          ? { result: await shelveScan(isbn) }
+          : { check: await checkScan(isbn) };
+        // a failure can be scanned again
+        if ((answer.result ?? answer.check)?.kind === "failed")
+          known.current.delete(isbn);
+        change(key, answer);
+        if (landed({ key, isbn, ...answer })) {
+          changed.current = true;
+          beep(sound.current);
+        }
+      });
+    },
+    [change, later],
+  );
+  const read = useCallback((isbn: string) => look(isbn, rapid), [look, rapid]);
 
   useEffect(() => {
     if (!firstIsbn) return;
-    const soon = window.setTimeout(() => read(firstIsbn));
+    const soon = window.setTimeout(() => look(firstIsbn, false));
     return () => clearTimeout(soon);
-  }, [firstIsbn, read]);
+  }, [firstIsbn, look]);
 
   // a price barcode, not the book's: said for a few seconds, not every frame
   const otherBarcode = useCallback(() => {
@@ -231,32 +259,96 @@ export default function ScanSheet({
   }, [showTyping]);
 
   const close = () => {
-    // the shelf's cards say what they own, so it reloads once at the end
-    if (changed.current) void useShelf.getState().load();
+    // the shelf's cards say what they own, so it reloads once at the end,
+    // when the last scan has answered
+    void queue.current.then(() => {
+      if (changed.current) void useShelf.getState().load();
+    });
     onClose();
   };
 
-  const undo = async (row: Row) => {
-    if (row.result?.kind !== "marked" && row.result?.kind !== "added") return;
-    const { book } = row.result;
-    try {
-      await row.result.undo();
-      handled.current.delete(book.isbn13);
-      setRows((now) =>
-        now.map((r) =>
-          r.key === row.key ? { ...r, undone: true, undoFailed: false } : r,
-        ),
-      );
-    } catch {
-      setRows((now) =>
-        now.map((r) => (r.key === row.key ? { ...r, undoFailed: true } : r)),
-      );
-    }
+  // one thing at a time for a book, in turn with the scans: two quick
+  // clicks on Add are one
+  const work = (
+    row: ScanRow,
+    busy: ScanRow["busy"],
+    run: () => Promise<Partial<ScanRow>>,
+  ) => {
+    if (working.current.has(row.key)) return;
+    working.current.add(row.key);
+    change(row.key, { busy, problem: undefined });
+    queue.current = queue.current.then(async () => {
+      const next = await run().catch((e: unknown) => ({
+        problem:
+          e instanceof Error
+            ? e.message
+            : orOffline("That didn't save. Try again."),
+      }));
+      working.current.delete(row.key);
+      change(row.key, { ...next, busy: undefined });
+    });
+  };
+  const add = (row: ScanRow) => {
+    const { check } = row;
+    if (check?.kind !== "checked") return;
+    work(row, "shelf", async () => {
+      const result = await addChecked(check.book);
+      if (result.kind === "failed")
+        throw new Error(
+          result.full
+            ? OUT_OF_SCANS
+            : orOffline("That didn't save. Try again."),
+        );
+      known.current.set(row.isbn, { key: row.key, adds: true });
+      if (result.kind === "marked" || result.kind === "added") {
+        changed.current = true;
+        beep(sound.current);
+      }
+      return { result, undone: false };
+    });
+  };
+  const keepToBuy = (row: ScanRow) => {
+    const { check } = row;
+    if (check?.kind !== "checked") return;
+    work(row, "toBuy", async () => {
+      await useToBuy.getState().add(check.book.isbn13);
+      return { wanted: true };
+    });
+  };
+  const undo = (row: ScanRow) => {
+    const { result } = row;
+    if (result?.kind !== "marked" && result?.kind !== "added") return;
+    work(row, "shelf", async () => {
+      await result.undo().catch(() => {
+        throw new Error(orOffline("Undo didn't save. Try again."));
+      });
+      // added from a check: back to the check, as the shelf is now
+      if (row.check) {
+        known.current.set(row.isbn, { key: row.key, adds: false });
+        return { result: undefined, check: await checkBook(result.book) };
+      }
+      known.current.delete(row.isbn);
+      return { undone: true };
+    });
+  };
+  const act = (row: ScanRow, action: Action) => {
+    if (action === "add") add(row);
+    else if (action === "toBuy") keepToBuy(row);
+    else if (action === "undo") undo(row);
+    else if (action === "byTitle") {
+      dialog.current?.close();
+      navigate("/add", { viewTransition: true });
+    } else if (action === "retry") {
+      setRows((now) => now.filter((r) => r.key !== row.key));
+      known.current.delete(row.isbn);
+      look(row.isbn, row.result !== undefined);
+    } else setEditing(row.key);
   };
 
   const submitTyped = (e: FormEvent<HTMLFormElement>) => {
     e.preventDefault();
     const field = isbnField.current!;
+    if (!field.value.trim()) return;
     const isbn = isbnFromTyped(field.value);
     if (!isbn) {
       setTypedError(
@@ -266,17 +358,33 @@ export default function ScanSheet({
     }
     setTypedError("");
     field.value = "";
-    // typed on purpose: looked up again even if scanned before
-    handled.current.delete(isbn);
+    // a phone's keyboard covers the answer's buttons; a computer's field
+    // stays ready for the next one
+    if (window.matchMedia("(pointer: coarse)").matches) field.blur();
     read(isbn);
   };
 
+  const onToBuy = (row: ScanRow) => {
+    const { check } = row;
+    if (row.wanted) return true;
+    if (!check || !("book" in check)) return false;
+    return Boolean(toBuy?.items.some((i) => i.isbn13 === check.book.isbn13));
+  };
+  const sayOf = (row: ScanRow) => saidOf(row, onToBuy(row));
   const onShelf = rows.filter(landed).length;
+  const latest = rows[0];
+  const latestSaid = latest ? sayOf(latest) : null;
+  const editingRow = rows.find((r) => r.key === editing);
+  const editingWhat =
+    editingRow && !editingRow.undone
+      ? (editingRow.result ?? editingRow.check)
+      : undefined;
 
   return (
     <dialog
       ref={dialog}
-      className={`${styles.dialog} ${showTyping ? "" : styles.dialogCamera}`}
+      className={styles.dialog}
+      data-theme="dark"
       aria-label="Scan a barcode"
       // its own close only: the Edit dialog inside it closes too, and React
       // passes that up through the tree
@@ -293,7 +401,12 @@ export default function ScanSheet({
         >
           <CloseIcon />
         </button>
-        <h2 className={styles.title}>Scan</h2>
+        <h2
+          className={`${styles.title} ${rapid ? "text-ok" : ""}`}
+          role="status"
+        >
+          {rapid ? "Rapid add is on" : "Scan a book"}
+        </h2>
         <button
           type="button"
           className={styles.round}
@@ -306,10 +419,10 @@ export default function ScanSheet({
         </button>
       </div>
 
-      <div className={showTyping ? styles.cameraTyping : styles.camera}>
-        {!showTyping && (
-          <>
-            <video ref={video} className={styles.video} muted playsInline />
+      {!showTyping ? (
+        <div className={`${styles.camera} ${rapid ? styles.cameraRapid : ""}`}>
+          <video ref={video} className={styles.video} muted playsInline />
+          <div className={styles.aim}>
             <div className={styles.frame} data-read={justRead || undefined}>
               {/* only once it's really looking (and out of the tick's way) */}
               {camera.state === "live" && !tick && (
@@ -321,31 +434,31 @@ export default function ScanSheet({
                 </span>
               )}
             </div>
-            {flash && (
-              <div
-                className={`${styles.flash} ${flash.tone === "good" ? styles.flashGood : flash.tone === "bad" ? styles.flashBad : ""}`}
-                role="status"
-              >
-                {flash.tone === "good" && (
-                  <CheckIcon className="mx-auto size-7" aria-hidden />
-                )}
-                <b className="block truncate">{flash.title}</b>
-                <span className="text-[0.88rem]">{flash.note}</span>
-              </div>
-            )}
-            <p className={styles.hint} role="status">
-              {camera.state === "starting"
-                ? "Starting the camera…"
-                : notice || "Point at the barcode on the back"}
-              <small className={styles.hintSmall}>
-                It reads on its own. Keep going for a whole stack
-              </small>
+          </div>
+          {notice && (
+            <p className={styles.notice} role="status">
+              {notice}
             </p>
-          </>
-        )}
-        {showTyping && (
+          )}
+          {latestSaid && (
+            // the book's name in its answer's colour. With Rapid add on
+            // there's no big answer, so one that didn't land says why here
+            <div
+              className={styles.bar}
+              style={{ backgroundColor: TONES[latestSaid.tone] }}
+            >
+              <b className={styles.barName}>
+                {unbroken(fitTitle(latestSaid.name, BAR_FITS))}
+              </b>
+              {rapid && latestSaid.tone !== "added" && (
+                <span className={styles.barNote}>{latestSaid.title}</span>
+              )}
+            </div>
+          )}
+        </div>
+      ) : (
+        <>
           <div className={styles.blocked}>
-            <BarcodeIcon className="mx-auto size-10" />
             <p className="m-0">
               {camera.state !== "blocked"
                 ? "Type the 13 digits under the barcode."
@@ -379,36 +492,6 @@ export default function ScanSheet({
               </button>
             )}
           </div>
-        )}
-      </div>
-
-      <div className={styles.results}>
-        <div
-          className={showTyping ? styles.listTall : styles.list}
-          aria-live="polite"
-        >
-          {!rows.length && (
-            <p className={styles.empty}>Scanned volumes show up here.</p>
-          )}
-          {rows.map((row) => (
-            <ScanRow
-              key={row.key}
-              row={row}
-              onUndo={() => void undo(row)}
-              isNew={row.key === newest}
-              onAddByTitle={() => {
-                dialog.current?.close();
-                navigate("/add", { viewTransition: true });
-              }}
-              // what was scanned is already saved: Edit corrects its series
-              // or volumes in place (ScanEdit)
-              onEdit={() => setEditing(row.key)}
-              onRetry={() => read(row.isbn)}
-            />
-          ))}
-        </div>
-
-        {showTyping && (
           <form className={styles.typed} onSubmit={submitTyped} noValidate>
             <label htmlFor="scan-isbn" className="sr-only">
               ISBN
@@ -423,7 +506,7 @@ export default function ScanSheet({
               aria-invalid={Boolean(typedError) || undefined}
               aria-describedby={typedError ? "scan-isbn-error" : undefined}
             />
-            <button type="submit" className="btn btn-secondary min-h-12">
+            <button type="submit" className="btn btn-primary min-h-12">
               Find
             </button>
             {typedError && (
@@ -432,10 +515,82 @@ export default function ScanSheet({
               </p>
             )}
           </form>
-        )}
+        </>
+      )}
 
+      <div ref={body} className={styles.body}>
+        {rapid ? (
+          <ScanTitle
+            tone="added"
+            title={onShelf ? `${onShelf} added` : "Start scanning"}
+            line={
+              onShelf
+                ? "Keep going, one book after another."
+                : "Every book you scan goes on your shelf."
+            }
+          />
+        ) : latest ? (
+          <ScanAnswer
+            row={latest}
+            said={latestSaid}
+            named={showTyping}
+            onAction={(action) => act(latest, action)}
+          />
+        ) : (
+          <>
+            <p className={styles.ready}>
+              {!showTyping && (
+                <b className={styles.readyTitle}>
+                  {camera.state === "starting"
+                    ? "Starting the camera…"
+                    : "Point at the barcode on the back"}
+                </b>
+              )}
+              <span className={styles.readyLine}>
+                See if you already have it.
+              </span>
+            </p>
+            {young && (
+              <div className={styles.tip}>
+                <span className={styles.kenji}>
+                  <Mascot mood="happy" />
+                </span>
+                <span>
+                  <b className={styles.tipTitle}>Adding your collection?</b>
+                  Rapid add puts every book you scan on your shelf.
+                </span>
+              </div>
+            )}
+          </>
+        )}
+        {rows.length > (rapid ? 0 : 1) && (
+          <ul className={styles.list}>
+            {(rapid ? rows : rows.slice(1)).map((row) => (
+              <ScanListRow
+                key={row.key}
+                row={row}
+                said={sayOf(row)}
+                onAction={(action) => act(row, action)}
+              />
+            ))}
+          </ul>
+        )}
+      </div>
+
+      <div className={styles.foot}>
+        <button
+          type="button"
+          className={`${styles.rapid} ${rapid ? styles.rapidOn : ""}`}
+          onClick={() => {
+            body.current?.scrollTo({ top: 0 });
+            setRapid(!rapid);
+          }}
+        >
+          {rapid ? <CloseIcon /> : <RapidAddIcon />}
+          {rapid ? "Stop rapid add" : "Rapid add"}
+        </button>
         <div className={styles.footer}>
-          {camera.state !== "blocked" && (
+          {camera.state !== "blocked" ? (
             <button
               type="button"
               className={styles.link}
@@ -443,132 +598,50 @@ export default function ScanSheet({
             >
               {typing ? "Use the camera" : "Type the ISBN"}
             </button>
+          ) : (
+            <span />
           )}
-          <span className={`${styles.count} ml-auto`}>
-            {rows.length} scanned · {onShelf} added
-          </span>
+          <button
+            type="button"
+            className="btn btn-primary"
+            onClick={() => dialog.current?.close()}
+          >
+            Done
+          </button>
         </div>
-        <button
-          type="button"
-          className={styles.done}
-          onClick={() => dialog.current?.close()}
-        >
-          Done
-        </button>
       </div>
-      {(() => {
-        const row = rows.find((r) => r.key === editing);
-        const result = row?.result;
-        if (!row || !result || !("book" in result)) return null;
-        return (
-          <ScanEdit
-            name={result.name}
-            volumes={result.book.volumes}
-            scannedAs={
-              scanTitle(result.name, result.book) + scanInside(result.book)
-            }
-            asking={result.kind === "unsure"}
-            onClose={() => setEditing(null)}
-            onSave={async (change) => {
-              const next = await editScan(result, change);
-              if (next.kind === "failed") throw new Error("not saved");
-              changed.current = true;
-              setRows((now) =>
-                now.map((r) =>
-                  r.key === row.key
-                    ? { ...r, result: next, undone: false, undoFailed: false }
-                    : r,
-                ),
-              );
-            }}
-          />
-        );
-      })()}
+      {editingRow && editingWhat && "book" in editingWhat && (
+        <ScanEdit
+          name={editingWhat.name}
+          volumes={editingWhat.book.volumes}
+          scannedAs={
+            scanTitle(editingWhat.name, editingWhat.book) +
+            scanInside(editingWhat.book)
+          }
+          asking={editingWhat.kind === "unsure"}
+          // a check put right is checked again, and still saves nothing
+          checking={!editingRow.result}
+          onClose={() => setEditing(null)}
+          onSave={async (to) => {
+            const { result, check } = editingRow;
+            const next =
+              result && "book" in result
+                ? { result: await editScan(result, to) }
+                : check && "book" in check
+                  ? { check: await checkAs(check, to) }
+                  : null;
+            if (!next) return;
+            if ((next.result ?? next.check)?.kind === "failed")
+              throw new Error("not saved");
+            if (next.result) changed.current = true;
+            change(editingRow.key, {
+              ...next,
+              undone: false,
+              problem: undefined,
+            });
+          }}
+        />
+      )}
     </dialog>
-  );
-}
-
-// what one scan came to
-function ScanRow({
-  row,
-  isNew,
-  onUndo,
-  onAddByTitle,
-  onEdit,
-  onRetry,
-}: {
-  row: Row;
-  isNew: boolean;
-  onUndo: () => void;
-  onAddByTitle: () => void;
-  onEdit: () => void;
-  onRetry: () => void;
-}) {
-  const { result } = row;
-  if (!result)
-    return (
-      <div className={styles.row}>
-        <span className="min-w-0">
-          <b className={styles.rowTitle}>{row.isbn}</b>
-          <small className={styles.rowNote}>Looking it up…</small>
-        </span>
-      </div>
-    );
-  let title = row.isbn;
-  if ("book" in result) title = scanTitle(result.name, result.book);
-  // what happened to this scan, in words: an undo first, then how it went
-  let note = orOffline("That didn't save");
-  if (row.undoFailed) note = "Undo didn't save. Try again";
-  else if (row.undone) note = "Undone";
-  else if (result.kind === "marked")
-    note = `Marked yours${scanInside(result.book)}`;
-  else if (result.kind === "added")
-    note = `Added to your shelf with ${scannedVolumes(result.book.volumes)}`;
-  else if (result.kind === "already")
-    note = `Already yours${scanInside(result.book)}`;
-  else if (result.kind === "unknown") note = "Couldn't find this one";
-  else if (result.kind === "unsure") note = "Which volumes are in this book?";
-  const good = landed(row) && !row.undoFailed;
-  const bad =
-    row.undoFailed || result.kind === "unknown" || result.kind === "failed";
-  return (
-    <div className={`${styles.row} ${isNew ? styles.rowNew : ""}`}>
-      <span className="min-w-0">
-        <b className={styles.rowTitle}>{title}</b>
-        <small
-          className={`${styles.rowNote} ${good ? styles.rowGood : bad ? styles.rowBad : ""}`}
-        >
-          {good && <CheckIcon className="size-3.5 shrink-0" />}
-          {note}
-        </small>
-      </span>
-      <span className={styles.rowActions}>
-        {landed(row) && (
-          <button type="button" className={styles.link} onClick={onUndo}>
-            Undo
-          </button>
-        )}
-        {"id" in result && !row.undone && (
-          <button type="button" className={styles.link} onClick={onEdit}>
-            Edit
-          </button>
-        )}
-        {result.kind === "unsure" && (
-          <button type="button" className={styles.link} onClick={onEdit}>
-            Say which
-          </button>
-        )}
-        {result.kind === "unknown" && (
-          <button type="button" className={styles.link} onClick={onAddByTitle}>
-            Add by title
-          </button>
-        )}
-        {result.kind === "failed" && (
-          <button type="button" className={styles.link} onClick={onRetry}>
-            Try again
-          </button>
-        )}
-      </span>
-    </div>
   );
 }
