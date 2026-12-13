@@ -7,6 +7,7 @@
 //   GET    /api/friends?from=&q=     the shelves you follow, still shared,
 //                                     30 at a time
 //   GET    /api/friends/find?name=   a shared shelf by its reader's exact name
+import { exactly } from "../models/exactly.js";
 import { readerName } from "../util/shelf/readerNames.js";
 import { Router, type Request, type Response } from "express";
 import { param, query, matchedData } from "express-validator";
@@ -154,7 +155,7 @@ const FOUND_FIELDS = {
 // shelf; a reader is found by name once they've picked their own
 const readerCalled = (name: string) =>
   prisma.user.findFirst({
-    where: { displayName: { equals: name, mode: "insensitive" } },
+    where: { displayName: exactly(name) },
     select: FOUND_FIELDS,
   });
 

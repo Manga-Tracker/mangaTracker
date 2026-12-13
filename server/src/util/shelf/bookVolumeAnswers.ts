@@ -13,6 +13,9 @@ import { prisma } from "../../config/prisma.js";
 
 // how many different readers must agree before an answer is everyone's
 export const AGREE_TO_SHARE = 3;
+// an account younger than this has no vote yet (as util/shelf/
+// editionReports.ts has it)
+export const NEW_ACCOUNT_MS = 7 * 24 * 60 * 60 * 1000;
 
 const tidy = (volumes: number[]) => [...new Set(volumes)].sort((a, b) => a - b);
 
@@ -37,7 +40,15 @@ export async function answeredVolumes(
   userId?: number | null,
 ): Promise<number[] | null> {
   const answers = await prisma.bookVolumeAnswer.findMany({
-    where: { isbn13 },
+    // (accounts made this week only speak for themselves: three made for it
+    // in a minute could have answered for everyone)
+    where: {
+      isbn13,
+      OR: [
+        { userId: userId ?? -1 },
+        { user: { createdAt: { lt: new Date(Date.now() - NEW_ACCOUNT_MS) } } },
+      ],
+    },
     select: { userId: true, volumes: true },
     // far more than ever agree on one book
     take: 500,
@@ -49,7 +60,9 @@ export async function answeredVolumes(
     const said = tidy(answer.volumes).join(",");
     votes.set(said, (votes.get(said) ?? 0) + 1);
   }
+  // enough of them, and more than everyone who says otherwise
   for (const [said, readers] of votes)
-    if (readers >= AGREE_TO_SHARE) return said.split(",").map(Number);
+    if (readers >= AGREE_TO_SHARE && readers * 2 > answers.length)
+      return said.split(",").map(Number);
   return null;
 }

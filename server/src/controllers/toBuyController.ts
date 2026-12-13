@@ -113,13 +113,20 @@ const addSeries = [
   rejectInvalid,
   async (req: Request, res: Response) => {
     const d = matchedData(req);
-    const added = await addFromToBuy(req.session.userId!, d.isbn, {
-      name: d.name,
-      planned: d.planned,
-      how: d.how,
-      owned: d.owned,
-      bookmark: d.bookmark,
-    });
+    const added = await addFromToBuy(
+      req.session.userId!,
+      d.isbn,
+      {
+        name: d.name,
+        planned: d.planned,
+        how: d.how,
+        owned: d.owned,
+        bookmark: d.bookmark,
+      },
+      // (it has answered, when there is none)
+      () => roomFor(req, res, "series"),
+    );
+    if (added === "full") return;
     if (added === "gone")
       return void sendError(res, 404, "We couldn't find that book.");
     own(res)

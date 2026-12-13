@@ -87,6 +87,14 @@ function slugsOf(entry: { name: string }) {
   return slugs;
 }
 
+// two names that each end in a number of their own, and not the same one
+const endNumber = (name: string) =>
+  withoutEdition(name).match(/\s(\d+)\s*$/)?.[1];
+const otherNumber = (a: string, b: string) => {
+  const [one, other] = [endNumber(a), endNumber(b)];
+  return one !== undefined && other !== undefined && one !== other;
+};
+
 // the manga on someone's shelf that is this series, if any. Names are
 // compared by slug, so "SPY x FAMILY" on a shelf finds "Spy x Family"
 export async function findOnShelf<
@@ -113,7 +121,9 @@ export async function findOnShelf<
       slugsOf(m).some((s) => names.has(s.slug) || inLetters.has(s.letters)),
     );
   };
-  const [sameName] = goBy(wanted);
+  // (a number in a name is part of it: "Persona 4" isn't "Persona 5", though
+  // both are "persona" without it)
+  const [sameName] = goBy(wanted).filter((m) => !otherNumber(m.name, series));
   if (sameName) return sameName;
   // on the shelf under another of its names: "Shingeki no Kyojin" for
   // "Attack on Titan" (otherNames.ts, the sure ones only)

@@ -86,8 +86,20 @@ app.use(
 // one kind of cross-site request a browser sends without asking us first
 app.use(express.json({ limit: "512kb" }));
 
-app.get("/api/health", (_req, res) => {
-  res.json({ ok: true });
+// up, with its database answering: an uptime check that asks this hears of
+// either going
+app.get("/api/health", async (_req, res) => {
+  const ok = await Promise.race([
+    pool.query("SELECT 1").then(
+      () => true,
+      () => false,
+    ),
+    new Promise<boolean>((done) => setTimeout(done, 3000, false).unref()),
+  ]);
+  res
+    .status(ok ? 200 : 503)
+    .set("Cache-Control", "no-store")
+    .json({ ok });
 });
 app.use("/api/auth", authRouter);
 app.use("/api/prefs", prefsRouter);

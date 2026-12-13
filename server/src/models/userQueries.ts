@@ -1,4 +1,5 @@
 // Accounts and their display preferences.
+import { exactly } from "./exactly.js";
 import { randomBytes } from "node:crypto";
 import bcrypt from "bcryptjs";
 import { prisma } from "../config/prisma.js";
@@ -74,7 +75,7 @@ async function accountNamed(username: string) {
   });
   if (exact) return exact;
   const alike = await prisma.user.findMany({
-    where: { username: { equals: username, mode: "insensitive" } },
+    where: { username: exactly(username) },
     select: { id: true, password: true },
     take: 2,
   });
@@ -161,7 +162,7 @@ async function freeGoogleUsername(name: string | null) {
   for (let n = 1; n <= 50; n++) {
     const candidate = n === 1 ? base : `${base}${n}`;
     const alike = await prisma.user.findFirst({
-      where: { username: { equals: candidate, mode: "insensitive" } },
+      where: { username: exactly(candidate) },
       select: { id: true },
     });
     if (!alike) return candidate;
@@ -291,7 +292,7 @@ export async function setFirstPassword(id: number, password: string) {
 export const usernameTaken = async (username: string) =>
   Boolean(
     await prisma.user.findFirst({
-      where: { username: { equals: username, mode: "insensitive" } },
+      where: { username: exactly(username) },
       select: { id: true },
     }),
   );
@@ -607,7 +608,7 @@ export async function goingByDefaultName(text: string) {
 export async function nameTaken(name: string, userId: number) {
   const chosen = await prisma.user.findFirst({
     where: {
-      displayName: { equals: name, mode: "insensitive" },
+      displayName: exactly(name),
       id: { not: userId },
     },
     select: { id: true },

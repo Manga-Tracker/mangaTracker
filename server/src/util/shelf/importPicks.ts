@@ -10,6 +10,7 @@
 // The shared table keeps titles only as hashes and nothing about who; a
 // pick is the reader's own data, deleted with their account.
 import { prisma } from "../../config/prisma.js";
+import { NEW_ACCOUNT_MS } from "./bookVolumeAnswers.js";
 import { matchKey } from "./matchRule.js";
 import {
   matchOf,
@@ -27,10 +28,18 @@ export async function agreedSeries(search: Search) {
   const key = matchKey(search.name, search.lightNovel, search.exactOnly);
   const votes = await prisma.importPick.groupBy({
     by: ["anilistId"],
-    where: { key },
+    // (an account made this week has no vote yet: bookVolumeAnswers.ts)
+    where: {
+      key,
+      user: { createdAt: { lt: new Date(Date.now() - NEW_ACCOUNT_MS) } },
+    },
     _count: { userId: true },
   });
-  const agreed = votes.find((v) => v._count.userId >= AGREE_TO_SHARE);
+  // enough of them, and more than everyone who picked something else
+  const all = votes.reduce((sum, v) => sum + v._count.userId, 0);
+  const agreed = votes.find(
+    (v) => v._count.userId >= AGREE_TO_SHARE && v._count.userId * 2 > all,
+  );
   return agreed?.anilistId ?? null;
 }
 

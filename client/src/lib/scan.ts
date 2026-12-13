@@ -284,7 +284,8 @@ async function shelveBook(
         name: book.shelfName,
         status: false,
         lightNovel: book.lightNovel,
-        volumesOwned: Math.max(...book.volumes),
+        // (a special, "Vol. 10.5", counts by the list alone)
+        volumesOwned: Math.floor(Math.max(...book.volumes)) || null,
         ownedList: book.volumes,
       },
     });

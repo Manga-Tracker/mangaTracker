@@ -98,7 +98,12 @@ async function search(
   };
   if (body.errors?.length)
     throw new Error(`CJ product search: ${body.errors[0]?.message}`);
-  return (body.data?.products?.resultList ?? []).filter(
+  const products = body.data?.products;
+  // none found is an empty list: no list at all is an answer we can't read,
+  // never "they sell nothing"
+  if (!products || !("resultList" in products))
+    throw new Error("CJ product search answered in a shape we don't know");
+  return (products.resultList ?? []).filter(
     (p) => p.advertiserId === config.CJ_BAM_ID,
   );
 }

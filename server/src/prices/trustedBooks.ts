@@ -485,6 +485,21 @@ async function moveRows(
 
 // ---------- one book ----------
 
+// the volume a well trusted list gives this ISBN, as a single volume of its
+// series; null when none has it
+export async function trustedVolume(isbn13: string) {
+  const row = await prisma.trustedBook.findUnique({
+    where: { isbn13 },
+    select: { series: true, volume: true, kind: true, trust: true },
+  });
+  return row?.kind === "single" &&
+    row.trust >= SWAP_TRUST &&
+    row.volume != null &&
+    Number.isInteger(row.volume)
+    ? { series: row.series, volume: row.volume }
+    : null;
+}
+
 // a trusted book as the catalog would describe it, for an ISBN no catalog
 // knows (a scan of an old Tokyopop book). Null when it isn't one
 export async function trustedCatalogBook(

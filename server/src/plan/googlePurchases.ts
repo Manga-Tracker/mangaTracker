@@ -169,6 +169,8 @@ export function planFromGoogle(
     product: `collector.${item.offerDetails?.basePlanId ?? "monthly"}`,
     renews: ended ? false : renews,
     ended,
+    // a card that failed, which they may still put right: it can come back
+    onHold: !refunded && state === "SUBSCRIPTION_STATE_ON_HOLD",
     linkedToken: sub.linkedPurchaseToken ?? null,
   };
 }
@@ -254,11 +256,13 @@ async function setGooglePlan(userId: number, token: string, plan: GooglePlan) {
   ]);
 }
 
-// Google said the subscription is over (expired, on hold, refunded, or a
-// token it no longer knows). The account lets go of the token, so it's
-// never asked about again, and the plan ends now, unless the App Store
-// pays for it: then that plan's end and renewal are left as they are
-async function endGooglePlan(userId: number) {
+// Google said the subscription is over (expired, refunded, or a token it no
+// longer knows). The account lets go of the token, so it's never asked about
+// again, and the plan ends now, unless the App Store pays for it: then that
+// plan's end and renewal are left as they are. `onHold`: the plan ends the
+// same, but the token is kept, so Google's word that the card works again
+// finds the account. Let go, they went on paying without Premium
+async function endGooglePlan(userId: number, { onHold = false } = {}) {
   const user = await prisma.user.findUnique({
     where: { id: userId },
     select: { appleSubscription: true },
@@ -269,8 +273,7 @@ async function endGooglePlan(userId: number) {
   await prisma.user.update({
     where: { id: userId },
     data: {
-      googlePurchaseToken: null,
-      googleProduct: null,
+      ...(onHold ? {} : { googlePurchaseToken: null, googleProduct: null }),
       googleCheckedAt: new Date(),
       ...ending,
     },
@@ -301,7 +304,7 @@ async function applyAnswer(
   if (!sub) return endGooglePlan(userId);
   const plan = planFromGoogle(sub, { refunded });
   if (!plan) return;
-  if (plan.ended) return endGooglePlan(userId);
+  if (plan.ended) return endGooglePlan(userId, plan);
   await acknowledgeIfNeeded(sub, token);
   await setGooglePlan(userId, token, plan);
 }

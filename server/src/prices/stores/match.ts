@@ -141,6 +141,31 @@ export const seriesName = (title: string) =>
     .replace(/\s+/g, " ")
     .trim();
 
+// The same for a title that says "Vol. N", with a number that is the name's own
+// kept: "Mob Psycho 100, Vol. 2" is Mob Psycho 100, and "Persona 4, Vol. 2" is
+// never Persona 5. Only a title with no "Vol." ends in its volume ("Blue Lock
+// 4"). For a scan, which says whose shelf entry a book is; the rest go by
+// seriesName, which saved lists are kept under
+export function numberedSeriesName(title: string) {
+  const plain = seriesName(title);
+  if (!/\bvol(?:ume)?\.?\s*\d/i.test(title)) return plain;
+  const whole = title
+    .replace(/\(.*?\)/g, " ")
+    .replace(/,?\s*\bvol(?:ume)?\.?\s*\d+.*$/i, "")
+    .replace(/\s+/g, " ")
+    .trim();
+  const numbered = whole.match(/^(.*[^\s#])\s+\d+$/);
+  const bare = (name: string) => name.replace(/[\s:,]+$/, "");
+  return numbered && bare(numbered[1]!) === bare(plain) ? whole : plain;
+}
+
+// a special between two volumes, "Psyren, Vol. 10.5": the half is part of its
+// number. null for a whole one
+export const halfVolume = (title: string) => {
+  const half = title.match(/\bvol(?:ume)?\.?\s*(\d{1,3}\.\d)(?!\d)/i)?.[1];
+  return half === undefined || half.endsWith(".0") ? null : Number(half);
+};
+
 // The series a book is a book OF, whatever edition it is: "Vagabond VIZBIG
 // Edition, Vol. 1" is Vagabond's (util/shelf/editionNames.ts has the one list
 // of editions). For anything that asks about a book's series: its page, its

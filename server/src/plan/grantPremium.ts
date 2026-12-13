@@ -9,6 +9,7 @@
 // - an account that ever held an App Store or Google Play subscription is
 //   left to the stores, whose checks and notifications set the plan's end
 //   (googlePurchases.ts would end a given year early on a lapsed token)
+import { exactly } from "../models/exactly.js";
 import { prisma } from "../config/prisma.js";
 import { planOf } from "./planRules.js";
 
@@ -46,7 +47,7 @@ export async function grantPremium(
   for (const name of names) {
     // as at sign-in: capitals don't matter
     const user = await prisma.user.findFirst({
-      where: { username: { equals: name, mode: "insensitive" } },
+      where: { username: exactly(name) },
       select: {
         id: true,
         plan: true,

@@ -4,6 +4,8 @@ import { getSeriesInfo } from "./sources/anilist.js";
 import {
   isNovelBook,
   normalize,
+  halfVolume,
+  numberedSeriesName,
   seriesName,
   bookNumberOf,
   omnibusVolumes,
@@ -21,6 +23,7 @@ import { bookInLine } from "./editionBooks.js";
 import { onlyBookOf, volumesByName } from "../util/shelf/editionNames.js";
 import { answeredVolumes } from "../util/shelf/bookVolumeAnswers.js";
 import { titleVolume } from "./volumeNames.js";
+import { trustedVolume } from "./trustedBooks.js";
 import { getOrCreateBook, getVolumePrices } from "./volumeService.js";
 import { getSeriesWithVolumes } from "./seriesService.js";
 
@@ -38,9 +41,9 @@ export async function lookupScannedIsbn(
 ) {
   const found = await getOrCreateBook(isbn13);
   if (!found) return null;
-  const book = { ...found, title: await fullerTitle(found) };
+  const book = { ...found, title: await fullerTitle(await asTrusted(found)) };
   // "Berserk Deluxe Edition, Vol. 2" is Berserk, and vols 4 to 6
-  const fullName = seriesName(book.title);
+  const fullName = numberedSeriesName(book.title);
   const named = withoutEdition(fullName);
   const inEdition = editionVolumes(
     fullName,
@@ -104,7 +107,7 @@ export async function lookupScannedIsbn(
   if (omnibus && !omnibus.length && !unsure) return null;
   // the first volume it holds: as its series' list says, as its title
   // says, or the one volume its title names
-  let volume = titleVolume(book.title);
+  let volume = halfVolume(book.title) ?? titleVolume(book.title);
   if (inBook) volume = inBook.from;
   else if (omnibus?.length) volume = omnibus[0]!;
   // a book that names no volume is still a book they can say the volumes of
@@ -163,6 +166,30 @@ export async function lookupScannedIsbn(
     lightNovel,
     coverUrl: book.coverUrl,
   };
+}
+
+// A book's stored title is the first one any catalog gave, for good: "Death
+// Note, Vol. 8" for the ISBN every list since calls vol. 13. A trusted list
+// (three readers agreeing, or checked by hand) that has this ISBN as another
+// volume of the same series is right. Only plain volumes: a book holding
+// several says so itself
+async function asTrusted<B extends { isbn13: string; title: string }>(
+  book: B,
+): Promise<B> {
+  const volume = titleVolume(book.title);
+  if (
+    volume === null ||
+    halfVolume(book.title) !== null ||
+    editionOfTitle(book.title) ||
+    omnibusVolumes(book.title) ||
+    isSetOfBooks(book.title)
+  )
+    return book;
+  const trusted = await trustedVolume(book.isbn13.trim()).catch(() => null);
+  if (!trusted || trusted.volume === volume) return book;
+  const series = seriesName(book.title);
+  if (normalize(series) !== normalize(trusted.series)) return book;
+  return { ...book, title: `${series}, Vol. ${trusted.volume}` };
 }
 
 // The title that says most about a book. One filed as a plain volume may be

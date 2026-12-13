@@ -117,6 +117,31 @@ test("Apple's renewal moves the end on; a refund ends it now", async () => {
   expect(plan.plan).toBe("free");
 });
 
+// fix: the copy of the purchase a phone keeps doesn't know of the refund
+test("a purchase refunded, then sent again, doesn't bring Premium back; a new one does", async () => {
+  const { agent } = await reader();
+  const send = (t: object) =>
+    agent
+      .post("/api/account/plan/apple")
+      .send({ signedTransaction: signed(t) });
+  const planNow = async () =>
+    (await agent.get("/api/account/plan").expect(200)).body.plan;
+  const first = yearly({ purchaseDate: Date.now() - 5 * day });
+  await send(first).expect(200);
+  await request(app)
+    .post("/api/apple/notifications")
+    .send({
+      signedPayload: `note-${signed({ ...first, revocationDate: Date.now() - day })}`,
+    })
+    .expect(200);
+  expect(await planNow()).toBe("free");
+  await send(first).expect(400);
+  expect(await planNow()).toBe("free");
+  // bought again since the refund
+  await send(yearly({ purchaseDate: Date.now() })).expect(200);
+  expect(await planNow()).toBe("collector");
+});
+
 test("restored on another account, the subscription moves with the Apple ID", async () => {
   const first = await reader("first");
   await first.agent

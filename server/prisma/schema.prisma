@@ -64,6 +64,9 @@ model User {
   // planUntil)
   collectorSince      DateTime?          @map("collector_since") @db.Timestamptz(6)
   appleProduct        String?            @map("apple_product") @db.VarChar(64)
+  // the day Apple refunded it: a purchase made before that, sent again, is
+  // not taken (src/plan/applePurchases.ts)
+  appleRefundedAt     DateTime?          @map("apple_refunded_at") @db.Timestamptz(6)
   planRenews          Boolean?           @map("plan_renews")
   // the Google Play subscription behind a Collector plan
   // (src/plan/googlePurchases.ts): its purchase token, which Google's
