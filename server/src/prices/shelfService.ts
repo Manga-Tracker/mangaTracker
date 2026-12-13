@@ -3,6 +3,7 @@
 // lists the parts).
 import priceQueries from "../models/priceQueries.js";
 import { knownSeriesName } from "./sources/anilist.js";
+import { isSeries, otherNamesOf } from "./otherNames.js";
 import { seriesName, slugify } from "./stores/match.js";
 import { VOLUMES_KEY_VERSION } from "./volumesKey.js";
 import { withoutEdition } from "../util/shelf/editionNames.js";
@@ -66,10 +67,9 @@ export async function knownVolumesBySeries() {
 
 // the manga on someone's shelf that is this series, if any. Names are
 // compared by slug, so "SPY x FAMILY" on a shelf finds "Spy x Family"
-export async function findOnShelf<T extends { name: string }>(
-  manga: T[],
-  series: string,
-): Promise<T | null> {
+export async function findOnShelf<
+  T extends { name: string; image?: string | null },
+>(manga: T[], series: string): Promise<T | null> {
   // an edition is its series: "Vagabond VIZBIG Edition" finds "Vagabond" on
   // the shelf, and the other way round (util/shelf/editionNames.ts)
   // (the name as given is still asked about as it is: "Kaiju No. 8" loses
@@ -87,12 +87,24 @@ export async function findOnShelf<T extends { name: string }>(
   // compared without spaces or punctuation too: a catalog's "Dragonball" is
   // the shelf's "Dragon Ball"
   const letters = (slug: string) => slug.replace(/-/g, "");
-  const wantedLetters = new Set([...wanted].map(letters));
-  const is = (name: string) =>
-    wanted.has(slugify(name)) || wantedLetters.has(letters(slugify(name)));
-  return (
-    manga.find(
+  const goBy = (slugs: Iterable<string>) => {
+    const names = new Set(slugs);
+    const inLetters = new Set([...names].map(letters));
+    const is = (name: string) =>
+      names.has(slugify(name)) || inLetters.has(letters(slugify(name)));
+    return manga.filter(
       (m) => is(m.name) || is(seriesName(m.name)) || is(withoutEdition(m.name)),
-    ) ?? null
-  );
+    );
+  };
+  const [sameName] = goBy(wanted);
+  if (sameName) return sameName;
+  // on the shelf under another of its names: "Shingeki no Kyojin" for
+  // "Attack on Titan" (otherNames.ts, the sure ones only)
+  for (const name of new Set([series, plain, seriesName(plain)])) {
+    const known = await otherNamesOf(name).catch(() => null);
+    if (!known) continue;
+    for (const m of goBy(known.names))
+      if (await isSeries(m, known).catch(() => false)) return m;
+  }
+  return null;
 }
