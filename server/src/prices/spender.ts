@@ -21,7 +21,9 @@ import { anyCallsLeft, claimApiCall } from "../models/apiAllowance.js";
 import { limitKey } from "../util/clientIp.js";
 
 export type Spender =
-  { userId: number } | { visitor: string; userAgent: string | null };
+  | { userId: number }
+  // `place`: the same for every browser at one address, for the day's limit
+  | { visitor: string; place?: string; userAgent: string | null };
 
 // who a visit's searches are for, and whether it may spend paid ones
 const spending = new AsyncLocalStorage<{ spender: Spender; mayPay: boolean }>();
@@ -39,6 +41,8 @@ export function spenderOf(req: Request): Spender {
   const userAgent = req.get("user-agent") ?? "";
   return {
     visitor: visitorId(limitKey(req), userAgent, sessionSecrets[0]!),
+    // a script that changes its browser's name is still the one visitor here
+    place: visitorId(limitKey(req), "", sessionSecrets[0]!),
     userAgent: userAgent.slice(0, 300) || null,
   };
 }
@@ -61,7 +65,7 @@ const today = () => new Date().toISOString().slice(0, 10);
 const monthOf = (day: string) => `${day.slice(0, 7)}-01`;
 // "pd:u42:2026-11-25", "pd:v0123456789abcdef:2026-11-25" (api_usage's 40)
 export const paidLabel = (spender: Spender, day = today()) =>
-  `pd:${"userId" in spender ? `u${spender.userId}` : `v${spender.visitor}`}:${day}`;
+  `pd:${"userId" in spender ? `u${spender.userId}` : `v${spender.place ?? spender.visitor}`}:${day}`;
 
 // Whether a paid search may be spent now. Outside a visit (a script, the
 // background, which never pays) it's not this guard's to refuse

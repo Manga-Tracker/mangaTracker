@@ -493,10 +493,15 @@ async function browse(
     throw new SearchesUsedUp("eBay answered 429: too many calls");
   }
   if (!res.ok) throw new Error(`eBay search responded ${res.status}`);
-  const { itemSummaries = [] } = (await res.json()) as {
+  const { itemSummaries, total } = (await res.json()) as {
     itemSummaries?: ItemSummary[];
+    total?: number;
   };
-  return itemSummaries;
+  // no listings is eBay saying so (a total of 0). An answer in some other
+  // shape isn't: read as none, it took every price of theirs off the site
+  if (!itemSummaries && total !== 0)
+    throw new Error("eBay search answered in a shape we don't know");
+  return itemSummaries ?? [];
 }
 
 // The ISBN as a keyword finds more than eBay's own ISBN (GTIN) filter, which

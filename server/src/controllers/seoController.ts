@@ -80,11 +80,38 @@ export async function volumesWorthListing<T extends { isbn13: string }>(
   }
 }
 
+// Built at most once an hour, and once at a time: it reads every shelf, and
+// anyone can ask for it
+const KEPT_MS = 60 * 60_000;
+let kept: { at: number; xml: string } | null = null;
+let building: Promise<string> | null = null;
+export const forgetSitemap = () => {
+  kept = null;
+};
+
 const sitemap = async (_req: Request, res: Response) => {
   if (!site()) {
     sendError(res, 503, "CLIENT_URL isn't set");
     return;
   }
+  if (!kept || Date.now() - kept.at > KEPT_MS) {
+    building ??= buildSitemap().finally(() => {
+      building = null;
+    });
+    // (one that can't be built now: the last one still stands)
+    const xml = await building.catch((e: unknown) => {
+      if (!kept) throw e;
+      return null;
+    });
+    if (xml) kept = { at: Date.now(), xml };
+  }
+  res
+    .type("application/xml")
+    .set("Cache-Control", "public, max-age=3600")
+    .send(kept!.xml);
+};
+
+async function buildSitemap() {
   const [{ volumes: priced, series }, bySeries, animeShows, editions] =
     await Promise.all([
       priceQueries.getSitemapEntries(),
@@ -128,13 +155,8 @@ const sitemap = async (_req: Request, res: Response) => {
       entry(volumePath(v.isbn13.trim(), v.title), v.updated),
     ),
   ];
-  res
-    .type("application/xml")
-    .set("Cache-Control", "public, max-age=3600")
-    .send(
-      `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n${urls.join("\n")}\n</urlset>\n`,
-    );
-};
+  return `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n${urls.join("\n")}\n</urlset>\n`;
+}
 
 // this host is the API, not the site: keep crawlers to the sitemap and the
 // cover images the site's pages show

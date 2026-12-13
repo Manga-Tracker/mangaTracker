@@ -106,6 +106,7 @@ mangaRouter.patch(
   manga.setImage,
 );
 mangaRouter.put("/:id/owned", requireOwner, manga.setOwned);
+mangaRouter.patch("/:id/owned", requireOwner, manga.changeOwned);
 mangaRouter.put("/:id/ordered", requireOwner, manga.setOrdered);
 // the books behind the owned volumes
 mangaRouter.get("/:id/books", requireOwner, manga.books);

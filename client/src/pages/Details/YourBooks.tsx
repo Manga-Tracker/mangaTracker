@@ -15,8 +15,7 @@ import {
   savePurchase,
 } from "../../lib/booksApi";
 import { formatPaid } from "../../lib/prices";
-import { setVolumesOwned } from "../../lib/shelf";
-import { ownedVolumes } from "../../lib/ownedVolumes";
+import { changeOwned } from "../../lib/shelf";
 import type { EditionShelf } from "../../lib/editionShelf";
 import BookRow, { type Purchase } from "./BookRow";
 import { LendDialog, RemoveBooksDialog } from "./BookActions";
@@ -159,12 +158,7 @@ export default function YourBooks({
     setNote("");
     setAddingNow(true);
     try {
-      const added = await ownEditionBook(
-        mangaId,
-        owned,
-        picked.line,
-        picked.book,
-      );
+      const added = await ownEditionBook(mangaId, picked.line, picked.book);
       // what they own now, whether or not the book itself saved
       onAdded(added.owned);
       if (!added.books) {
@@ -269,9 +263,9 @@ export default function YourBooks({
         setBooks((list) => list.filter((b) => b.id !== book.id));
       } else {
         // every volume the row holds: three for a book of their edition
-        const gone = new Set(volumesOf(row));
-        const left = owned.filter((volume) => !gone.has(volume));
-        onRemoved(await setVolumesOwned(mangaId, ownedVolumes(null, left)));
+        onRemoved(
+          await changeOwned(mangaId, { add: [], take: volumesOf(row) }),
+        );
       }
     } catch {
       failed();
@@ -291,15 +285,7 @@ export default function YourBooks({
         gone.filter((row) => !row.book).flatMap((row) => volumesOf(row)),
       );
       if (loose.size)
-        onRemoved(
-          await setVolumesOwned(
-            mangaId,
-            ownedVolumes(
-              null,
-              owned.filter((volume) => !loose.has(volume)),
-            ),
-          ),
-        );
+        onRemoved(await changeOwned(mangaId, { add: [], take: [...loose] }));
       stopSelecting();
       return true;
     } catch {

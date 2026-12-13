@@ -2,8 +2,7 @@
 import { apiFetch, getJson } from "./api";
 import { boxSetsBack, type NewBook, type OwnedBook } from "./books";
 import { asOwnedBook, type EditionBook, type EditionLine } from "./editions";
-import { ownedVolumes } from "./ownedVolumes";
-import { setVolumesOwned } from "./shelf";
+import { changeOwned } from "./shelf";
 import { orOffline } from "./offline";
 import { waitingChanges } from "./offlineChanges";
 
@@ -100,13 +99,13 @@ export const removeBook = async (mangaId: number, bookId: number) => {
 // save (its volumes did: the page has to show them either way)
 export async function ownEditionBook(
   mangaId: number,
-  owned: number[],
   line: EditionLine,
   book: EditionBook,
 ) {
-  const now = await setVolumesOwned(
+  const now = await changeOwned(
     mangaId,
-    ownedVolumes(null, [...owned, ...book.volumes]),
+    { add: book.volumes, take: [] },
+    { named: true },
   );
   const books = await addBooks(mangaId, [asOwnedBook(line, book)]).catch(
     () => null,

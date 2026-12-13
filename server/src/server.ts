@@ -20,7 +20,7 @@ import { startReleaseFill } from "./prices/releaseFill.js";
 import { startGoogleBooksReport } from "./prices/callLog.js";
 import { startPageWarmer } from "./prices/pagesService.js";
 
-app.listen(config.PORT, () => {
+const server = app.listen(config.PORT, () => {
   console.log(`API running on http://localhost:${config.PORT}`);
   // ISBNs a trusted book took the place of, so an old address finds its
   // volume from the first request (prices/trustedBooks.ts)
@@ -55,4 +55,12 @@ app.listen(config.PORT, () => {
   // the day's unused free calls, spent pricing unexplored series at night
   // (same switch, and PRICE_SWEEP=off)
   startSweep();
+});
+
+// a new version is taking over: the answers on their way are finished, then
+// this one goes. Without it they were cut off at every deploy
+process.once("SIGTERM", () => {
+  server.close(() => process.exit(0));
+  server.closeIdleConnections();
+  setTimeout(() => process.exit(0), 8000).unref();
 });

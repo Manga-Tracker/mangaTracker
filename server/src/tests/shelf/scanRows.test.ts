@@ -45,7 +45,7 @@ test("no answer, and no scans left, are never said as not having it", () => {
   const failed = { kind: "failed", isbn: book.isbn13 } as const;
   expect(saidOf(row({ check: failed }))?.title).toBe("Couldn't check");
   expect(saidOf(row({ result: failed }))?.title).toBe("That didn't save");
-  expect(saidOf(row({ result: { ...failed, full: true } }))).toMatchObject({
+  expect(saidOf(row({ result: { ...failed, why: "scans" } }))).toMatchObject({
     title: "Out of scans",
     actions: ["byTitle"],
   });

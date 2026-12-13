@@ -82,6 +82,7 @@ export function planFrom(t: JWSTransactionDecodedPayload) {
     product: t.productId,
     // a refund: the one end that may come earlier than the one kept
     refunded: Boolean(t.revocationDate),
+    bought: t.purchaseDate ? new Date(t.purchaseDate) : null,
   };
 }
 type Paid = NonNullable<ReturnType<typeof planFrom>>;
@@ -94,8 +95,23 @@ async function setPlan(userId: number, plan: Paid, renews?: boolean) {
   // purchase, which renews
   const known = await prisma.user.findUnique({
     where: { appleSubscription: plan.subscription },
-    select: { id: true, planRenews: true, planUntil: true },
+    select: {
+      id: true,
+      planRenews: true,
+      planUntil: true,
+      appleRefundedAt: true,
+    },
   });
+  // Paid before Apple gave the money back: the copy of a purchase a phone
+  // keeps has no word of its refund, and sent again it brought Premium back.
+  // One bought since is a new one
+  const refundedAt = known?.appleRefundedAt;
+  if (
+    !plan.refunded &&
+    refundedAt &&
+    (!plan.bought || plan.bought <= refundedAt)
+  )
+    return false;
   const willRenew = renews ?? known?.planRenews ?? true;
   // the end only moves on: an older transaction (a restore of the first
   // purchase, a notification that arrives late) never takes back time a
@@ -125,6 +141,7 @@ async function setPlan(userId: number, plan: Paid, renews?: boolean) {
         planUntil: until,
         appleProduct: plan.product,
         planRenews: willRenew,
+        appleRefundedAt: plan.refunded ? plan.until : null,
       },
     }),
     // the day they first became a Collector, kept from then on
@@ -137,6 +154,7 @@ async function setPlan(userId: number, plan: Paid, renews?: boolean) {
       data: { plan: "collector" },
     }),
   ]);
+  return true;
 }
 
 // A purchase or a restore from the app. The plan's new end, or null when
@@ -145,7 +163,7 @@ export async function applyPurchase(userId: number, signed: string) {
   const transaction = await appleSignatures.transaction(signed);
   const plan = transaction && planFrom(transaction);
   if (!plan) return null;
-  await setPlan(userId, plan);
+  if (!(await setPlan(userId, plan))) return null;
   return plan.until;
 }
 
@@ -181,8 +199,7 @@ export async function applyNotification(signedPayload: string) {
     select: { id: true },
   });
   if (!user) return false;
-  await setPlan(user.id, plan, renews);
-  return true;
+  return setPlan(user.id, plan, renews);
 }
 
 export const applePurchases = { applyPurchase, applyNotification };

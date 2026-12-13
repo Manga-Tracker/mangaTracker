@@ -12,7 +12,12 @@ beforeEach(emptyDb);
 afterAll(closeDb);
 
 const reader = async (username: string) => {
-  await userQueries.addUser(username, "a good password");
+  const id = (await userQueries.addUser(username, "a good password"))!;
+  // an account made this week has no vote yet
+  await prisma.user.update({
+    where: { id },
+    data: { createdAt: new Date("2026-01-01") },
+  });
   const agent = request.agent(app);
   await agent
     .post("/api/auth/login")

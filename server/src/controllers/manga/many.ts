@@ -231,8 +231,12 @@ export const merge = [
       sendError(res, 404, "That one isn't on your shelf.");
       return;
     }
-    for (const other of others)
-      await mangaQueries.mergeManga(keep.id, other.id);
+    // in turn with their other saves: a volume ticked meanwhile is read after
+    // it's saved, not written over
+    await oneAtATime(req.session.userId!, async () => {
+      for (const other of others)
+        await mangaQueries.mergeManga(keep.id, other.id);
+    });
     // several editions merged: the entry is the series, not one edition of it
     const plainName = withoutEdition(keep.name);
     if (sent.otherIds && plainName !== keep.name)
@@ -257,7 +261,8 @@ async function putEditionBooksRight(mangaId: number) {
     await bookQueries.setBookVolumes(mangaId, book.id, {
       volumes: scanned.volumes,
       edition: editionOfTitle(book.title ?? "")!.kind,
-      number: titleVolume(book.title ?? ""),
+      // (a title naming its volumes, "16-17-18", says no book number)
+      number: scanned.bookNumber ?? titleVolume(book.title ?? ""),
     });
   }
 }

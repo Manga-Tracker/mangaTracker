@@ -26,13 +26,15 @@ import {
   editScan,
   shelveScan,
 } from "../../lib/scan";
+import type { ScannedBook } from "../../lib/types";
 import { TONES } from "../../lib/scanLook";
 import {
+  isOver,
   landed,
-  OUT_OF_SCANS,
   saidOf,
   type Action,
   type ScanRow,
+  whyNot,
 } from "../../lib/scanRows";
 import { scanInside, scanTitle } from "../../lib/scanWords";
 import ScanAnswer, { ScanListRow, ScanTitle } from "./ScanAnswer";
@@ -73,6 +75,10 @@ const YOUNG_UNDER = 10;
 // letters of a name that fit the bar's two lines
 const BAR_FITS = 64;
 
+// a book read before: its row, whether it went on the shelf or was only
+// checked, and as what, to check it again when it's back on show
+type Known = { key: number; adds: boolean; book?: ScannedBook };
+
 export default function ScanSheet({
   onClose,
   isbn: firstIsbn,
@@ -108,7 +114,7 @@ export default function ScanSheet({
   // row must find the series the first one added
   const queue = useRef(Promise.resolve());
   // each book's row, and whether it was only checked or went on the shelf
-  const known = useRef(new Map<string, { key: number; adds: boolean }>());
+  const known = useRef(new Map<string, Known>());
   const working = useRef(new Set<number>());
   const changed = useRef(false);
   const nextKey = useRef(0);
@@ -151,6 +157,15 @@ export default function ScanSheet({
       setRows((now) => now.map((r) => (r.key === key ? { ...r, ...to } : r))),
     [],
   );
+  // one thing at a time, in order. One that breaks never stops the next
+  const inTurn = useCallback(<T,>(run: () => Promise<T>): Promise<T> => {
+    const done = queue.current.then(run);
+    queue.current = done.then(
+      () => {},
+      () => {},
+    );
+    return done;
+  }, []);
 
   // one book, checked, or added (`adds`: Rapid add was on as it was read)
   const look = useCallback(
@@ -173,6 +188,14 @@ export default function ScanSheet({
             ? now
             : [row, ...now.filter((r) => r !== row)];
         });
+        // their shelf may have changed since: asked again, not repeated
+        const { key, book } = before;
+        if (book) {
+          change(key, { check: undefined, problem: undefined });
+          void inTurn(async () =>
+            change(key, { check: await checkBook(book) }),
+          );
+        }
         return;
       }
       const key = nextKey.current++;
@@ -186,12 +209,18 @@ export default function ScanSheet({
       // one only checked till now is added instead: one row a book)
       setRows((now) => [
         { key, isbn },
-        ...now.filter((r) => r.key !== before?.key),
+        ...now.filter(
+          (r) => r.key !== before?.key && !(r.isbn === isbn && isOver(r)),
+        ),
       ]);
-      queue.current = queue.current.then(async () => {
-        const answer = adds
-          ? { result: await shelveScan(isbn) }
-          : { check: await checkScan(isbn) };
+      void inTurn(async () => {
+        // (whatever goes wrong is an answer too: never "Checking…" for good)
+        const broke = () => ({ kind: "failed" as const, isbn });
+        const answer: Pick<ScanRow, "check" | "result"> = adds
+          ? { result: await shelveScan(isbn).catch(broke) }
+          : { check: await checkScan(isbn).catch(broke) };
+        if (answer.check?.kind === "checked")
+          known.current.set(isbn, { key, adds, book: answer.check.book });
         // a failure can be scanned again
         if ((answer.result ?? answer.check)?.kind === "failed")
           known.current.delete(isbn);
@@ -202,9 +231,15 @@ export default function ScanSheet({
         }
       });
     },
-    [change, later],
+    [change, inTurn, later],
   );
-  const read = useCallback((isbn: string) => look(isbn, rapid), [look, rapid]);
+  // (a book put right is in front of the camera's: nothing is read behind it)
+  const read = useCallback(
+    (isbn: string) => {
+      if (editing === null) look(isbn, rapid);
+    },
+    [look, rapid, editing],
+  );
 
   useEffect(() => {
     if (!firstIsbn) return;
@@ -277,7 +312,7 @@ export default function ScanSheet({
     if (working.current.has(row.key)) return;
     working.current.add(row.key);
     change(row.key, { busy, problem: undefined });
-    queue.current = queue.current.then(async () => {
+    void inTurn(async () => {
       const next = await run().catch((e: unknown) => ({
         problem:
           e instanceof Error
@@ -294,11 +329,7 @@ export default function ScanSheet({
     work(row, "shelf", async () => {
       const result = await addChecked(check.book);
       if (result.kind === "failed")
-        throw new Error(
-          result.full
-            ? OUT_OF_SCANS
-            : orOffline("That didn't save. Try again."),
-        );
+        throw new Error(orOffline(whyNot(result.why)));
       known.current.set(row.isbn, { key: row.key, adds: true });
       if (result.kind === "marked" || result.kind === "added") {
         changed.current = true;
@@ -324,8 +355,9 @@ export default function ScanSheet({
       });
       // added from a check: back to the check, as the shelf is now
       if (row.check) {
-        known.current.set(row.isbn, { key: row.key, adds: false });
-        return { result: undefined, check: await checkBook(result.book) };
+        const { book } = result;
+        known.current.set(row.isbn, { key: row.key, adds: false, book });
+        return { result: undefined, check: await checkBook(book) };
       }
       known.current.delete(row.isbn);
       return { undone: true };
@@ -624,16 +656,27 @@ export default function ScanSheet({
           onClose={() => setEditing(null)}
           onSave={async (to) => {
             const { result, check } = editingRow;
-            const next =
-              result && "book" in result
-                ? { result: await editScan(result, to) }
-                : check && "book" in check
-                  ? { check: await checkAs(check, to) }
-                  : null;
+            // in turn with the scans: each saves what it read just before
+            const next: Pick<ScanRow, "check" | "result"> | null = await inTurn(
+              async () =>
+                result && "book" in result
+                  ? { result: await editScan(result, to) }
+                  : check && "book" in check
+                    ? { check: await checkAs(check, to) }
+                    : null,
+            );
             if (!next) return;
-            if ((next.result ?? next.check)?.kind === "failed")
+            const answer = next.result ?? next.check;
+            // (one that came off and didn't go on is said on its row)
+            if (answer?.kind === "failed" && answer.why !== "takenOff")
               throw new Error("not saved");
             if (next.result) changed.current = true;
+            if (next.check?.kind === "checked")
+              known.current.set(editingRow.isbn, {
+                key: editingRow.key,
+                adds: false,
+                book: next.check.book,
+              });
             change(editingRow.key, {
               ...next,
               undone: false,

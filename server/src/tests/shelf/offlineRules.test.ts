@@ -111,7 +111,7 @@ test("a change is checked by its kind before it's used", () => {
   ).toBeNull();
   expect(readChange({ kind: "rating", mangaId: 3, from: 0, to: 6 })).toBeNull();
   expect(
-    readChange({ kind: "notes", mangaId: 3, from: null, to: "x".repeat(451) }),
+    readChange({ kind: "notes", mangaId: 3, from: null, to: "x".repeat(4001) }),
   ).toBeNull();
   expect(
     readChange({ kind: "bookmark", mangaId: 0, from: 1, to: 2 }),

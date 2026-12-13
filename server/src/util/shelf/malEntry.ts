@@ -6,6 +6,11 @@ import type { BookInput } from "../../models/bookQueries.js";
 
 const MAX_TITLE = 150;
 const MAX_NOTES = 450;
+// a backup's come back whole (two entries merged can have more)
+const MAX_OWN_NOTES = 4000;
+const notesOf = (entry: MalEntry) =>
+  entry.comments?.trim().slice(0, entry.restore ? MAX_OWN_NOTES : MAX_NOTES) ||
+  null;
 
 export type MalEntry = {
   malId?: number;
@@ -66,7 +71,7 @@ export function backupFill(
   },
 ) {
   const rating = Math.round(entry.score / 2) || null;
-  const notes = entry.comments?.trim().slice(0, MAX_NOTES) || null;
+  const notes = notesOf(entry);
   const fill = {
     // a chapter saved means it's started: off To read
     ...(entry.chapters > (had.bookmark ?? 0)
@@ -121,14 +126,18 @@ export function toMangaInput(entry: MalEntry, listing: MalListing | null) {
     name,
     genre: (entry.restore && entry.genre?.trim()) || listing?.genre || null,
     image: listing?.cover ?? entry.cover ?? null,
-    description: entry.comments?.trim().slice(0, MAX_NOTES) || null,
+    description: notesOf(entry),
     status: entry.finished && !entry.planned,
     planned: Boolean(entry.planned),
     lightNovel: entryIsLightNovel(entry, listing),
-    bookmark: entry.planned ? null : entry.chapters,
+    // (a backup says where they'd got to in one put back on To read)
+    bookmark: entry.planned
+      ? (entry.restore && entry.chapters) || null
+      : entry.chapters,
     // a light novel is read by the volume unless the backup says otherwise
     byVolume: entry.byVolume ?? entryIsLightNovel(entry, listing),
-    readVolume: entry.planned ? null : entry.readVolumes || null,
+    readVolume:
+      entry.planned && !entry.restore ? null : entry.readVolumes || null,
     ...(entry.restore && entry.edition ? { edition: entry.edition } : {}),
     // most people never fill in retail, so volumes read is the best guess
     // left. Not for a backup (its read volume is only that) or a book app's

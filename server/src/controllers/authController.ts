@@ -295,8 +295,15 @@ const logout = (req: Request, res: Response) => {
 // signed in, and as whom: the phone app keeps its alerts per account
 // (MangaTrackerNative lib/phoneAlerts.ts)
 const me = (req: Request, res: Response) => {
-  if (req.session.userId) res.json({ id: req.session.userId });
-  else sendError(res, 401, "Not signed in.");
+  if (req.session.userId) {
+    // asked each time the site or app opens: once a day, a change to the
+    // session sends its cookie again with its whole month. Someone who uses
+    // it was signed out a week after signing in, every week
+    const today = new Date().toISOString().slice(0, 10);
+    if (req.session.seenOn !== today) req.session.seenOn = today;
+    res.set("Cache-Control", "private, no-store");
+    res.json({ id: req.session.userId });
+  } else sendError(res, 401, "Not signed in.");
 };
 
 const getPrefs = async (req: Request, res: Response) => {

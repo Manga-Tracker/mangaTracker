@@ -27,6 +27,22 @@ const resetEmails = rateLimit({
   max: isProd ? 5 : 200,
   windowMs: 60 * 60_000,
 });
+const resetEmailsToday = rateLimit({
+  max: isProd ? 15 : 2000,
+  windowMs: 24 * 60 * 60_000,
+});
+// One account's password guessed from many places: wrong ones for a name are
+// counted whoever sends them. Plenty for a forgetful owner
+const wrongPasswords = rateLimit({
+  max: isProd ? 40 : 2000,
+  windowMs: 60 * 60_000,
+  counts: (status) => status === 401,
+  keyOf: (req) =>
+    `name:${String(req.body?.username ?? "")
+      .trim()
+      .toLowerCase()
+      .slice(0, 100)}`,
+});
 // Opening a reset link and choosing the password: counted apart from the
 // emails, so a mistyped password or two never locks the link out
 const resetLinkTries = rateLimit({
@@ -34,7 +50,7 @@ const resetLinkTries = rateLimit({
   windowMs: 60 * 60_000,
 });
 export const authRouter = Router();
-authRouter.post("/login", signInLimit, auth.login);
+authRouter.post("/login", signInLimit, wrongPasswords, auth.login);
 authRouter.post("/signup", signUpTries, signUpAccounts, auth.signup);
 // Google's button: signs in, or makes the account (201), so it's counted as
 // both a sign-in and, when it makes one, an account
@@ -70,6 +86,7 @@ authRouter.get("/me", auth.me);
 authRouter.post(
   "/initiatePassReset",
   resetEmails,
+  resetEmailsToday,
   auth.initiateResetPassword,
   (req: Request, res: Response) => {
     return res.status(200).json({

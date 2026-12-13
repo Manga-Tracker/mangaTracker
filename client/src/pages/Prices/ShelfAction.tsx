@@ -1,13 +1,8 @@
 import { useEffect, useRef, useState } from "react";
 import { NavLink, useLocation } from "react-router";
 import { signInPath } from "../../lib/api";
-import { findOnShelf, setVolumesOwned, type Owned } from "../../lib/shelf";
-import {
-  ownedOf,
-  ownedVolumes,
-  owns,
-  withVolume,
-} from "../../lib/ownedVolumes";
+import { changeOwned, findOnShelf } from "../../lib/shelf";
+import { owns, type OwnedChange } from "../../lib/ownedVolumes";
 import { newBook } from "../../lib/books";
 import { saveBooks } from "../../lib/booksApi";
 import { novelParts } from "../../lib/prices";
@@ -82,7 +77,7 @@ export default function ShelfAction({
   }>({ series: null, manga: null });
   // the last "I own" tap, offered back as Undo for a few seconds
   const [undo, setUndo] = useState<{
-    previous: Owned;
+    back: OwnedChange;
     // what was just marked: "vol. 15", "VIZBIG 1"
     what: string;
   } | null>(null);
@@ -182,21 +177,22 @@ export default function ShelfAction({
       : null;
   const thing = editionBook?.name ?? (volume != null ? `Vol. ${volume}` : null);
   const ownsThis = Boolean(holds?.length && holds.every((v) => owns(manga, v)));
-  const before: Owned = {
-    volumesOwned: manga.volumesOwned,
-    ownedList: manga.ownedList ?? [],
-  };
   // this volume as theirs (just it: One Piece 1 and 4 stays without 2 and 3),
   // or, from Undo, back to what it was
-  const setOwned = async (next: Owned, tapped?: string) => {
+  const setOwned = async (change: OwnedChange, tapped?: string) => {
     setSaving(true);
     setFailed(false);
     try {
-      const saved = await setVolumesOwned(manga.id, next);
+      const saved = await changeOwned(manga.id, change, {
+        named: Boolean(editionBook?.holds),
+      });
       setMatch({ series, manga: { ...manga, ...saved } });
       clearTimeout(undoTimer.current);
       if (tapped !== undefined) {
-        setUndo({ previous: before, what: tapped });
+        setUndo({
+          back: { add: [], take: change.add },
+          what: tapped,
+        });
         // an edition's book is recorded too, so its series knows the edition
         if (editionBook?.holds)
           void saveBooks(manga.id, [
@@ -226,9 +222,10 @@ export default function ShelfAction({
           disabled={saving}
           onClick={() =>
             setOwned(
-              editionBook
-                ? ownedVolumes(null, [...ownedOf(manga), ...holds])
-                : withVolume(manga, holds[0]!),
+              {
+                add: holds.filter((v) => !owns(manga, v)),
+                take: [],
+              },
               editionBook ? thing : `vol. ${holds[0]}`,
             )
           }
@@ -261,7 +258,7 @@ export default function ShelfAction({
                   type="button"
                   className={styles.undoBtn}
                   disabled={saving}
-                  onClick={() => setOwned(undo.previous)}
+                  onClick={() => setOwned(undo.back)}
                 >
                   Undo
                 </button>

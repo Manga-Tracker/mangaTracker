@@ -209,6 +209,8 @@ test("a reader's answer is theirs at once, and everyone's once three agree", asy
   const readers = await Promise.all(
     ["one", "two", "three", "four"].map((name) => signedIn(`reader${name}`)),
   );
+  // (an account made this week only speaks for itself)
+  await prisma.user.updateMany({ data: { createdAt: new Date("2026-01-01") } });
   const say = (i: number, volumes: number[]) =>
     readers[i]!.agent.post("/api/manga/book-volumes").send({
       isbn13: isbn,

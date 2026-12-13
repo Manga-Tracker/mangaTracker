@@ -28,14 +28,20 @@ type AccountState = {
   clear: () => void;
 };
 
+// moved on by clear: an answer still on its way as they sign out never
+// lands for whoever signs in next
+let generation = 0;
+
 export const useAccount = create<AccountState>()((set) => ({
   account: null,
   loadFailed: false,
   load: async () => {
+    const asked = generation;
     try {
-      set({ account: await getAccount(), loadFailed: false });
+      const account = await getAccount();
+      if (asked === generation) set({ account, loadFailed: false });
     } catch {
-      set({ loadFailed: true });
+      if (asked === generation) set({ loadFailed: true });
     }
   },
   save: async (patch) => {
@@ -56,5 +62,8 @@ export const useAccount = create<AccountState>()((set) => ({
   firstPassword: async (password) => {
     set({ account: await setFirstPassword(password) });
   },
-  clear: () => set({ account: null, loadFailed: false }),
+  clear: () => {
+    generation += 1;
+    set({ account: null, loadFailed: false });
+  },
 }));

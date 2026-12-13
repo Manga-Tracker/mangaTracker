@@ -39,6 +39,37 @@ export const ownedOf = (m: Owned): number[] =>
     ? m.ownedList
     : Array.from({ length: m.volumesOwned ?? 0 }, (_, i) => i + 1);
 
+// Volumes put on and taken off. Saving sends only this (lib/shelf.ts
+// changeOwned)
+export type OwnedChange = { add: number[]; take: number[] };
+
+// from what a page shows to what it should show
+export function ownedChange(was: Owned, next: Owned): OwnedChange {
+  const had = new Set(ownedOf(was));
+  const has = new Set(ownedOf(next));
+  return {
+    add: [...has].filter((v) => !had.has(v)),
+    take: [...had].filter((v) => !has.has(v)),
+  };
+}
+
+// one change, then another: the later one says what happens to a volume
+export const thenChange = (
+  first: OwnedChange,
+  then: OwnedChange,
+): OwnedChange => ({
+  add: [...new Set([...first.add, ...then.add])].filter(
+    (v) => !then.take.includes(v),
+  ),
+  take: [...new Set([...first.take, ...then.take])].filter(
+    (v) => !then.add.includes(v),
+  ),
+});
+
+// what's owned once a change is made
+export const withChange = (m: Owned, { add, take }: OwnedChange) =>
+  ownedVolumes(null, [...ownedOf(m).filter((v) => !take.includes(v)), ...add]);
+
 // How a series sits on their shelf, counted the one way the little shelf's
 // "6 of 98 volumes" and the cost box's "92 to go" both say it: its volumes
 // from 1 to the newest out (a vol. 0 too when it has one), however many of

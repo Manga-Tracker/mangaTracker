@@ -5,6 +5,7 @@
 //
 // Runs on the live site only, unless EMAIL_DIGEST=on (a laptop shares the
 // site's mail keys); EMAIL_DIGEST=off stops it anywhere.
+import { monthOf } from "../models/apiAllowance.js";
 import { oneAtATime } from "../util/oneAtATime.js";
 import config from "../config/config.js";
 import { prisma } from "../config/prisma.js";
@@ -86,6 +87,10 @@ function mayMailConfirm(userId: number, address: string, now = Date.now()) {
   return true;
 }
 
+// the most confirm links a day, all accounts together: the plan takes 100
+// emails a day in all, and one person asking over and over used them up
+const CONFIRMS_PER_DAY = 40;
+
 // a fresh start for the day's counts (each test begins with none sent)
 export const forgetConfirmsSent = () => confirmsSent.clear();
 
@@ -93,11 +98,22 @@ export const forgetConfirmsSent = () => confirmsSent.clear();
 // when the mail didn't go, so the page can say the link wasn't sent and
 // nobody waits for it. Past the day's few for that address it isn't sent,
 // and says so: a new code may have replaced the links already sent
-function sendConfirmLink(userId: number, user: ConfirmReader | null) {
+async function sendConfirmLink(userId: number, user: ConfirmReader | null) {
   if (!user?.recoveryEmail || !user.emailCode || user.emailConfirmed)
-    return Promise.resolve(true);
-  if (!mayMailConfirm(userId, user.recoveryEmail))
-    return Promise.resolve(false);
+    return true;
+  if (!mayMailConfirm(userId, user.recoveryEmail)) return false;
+  // everyone's together, a day: past it, what's left of the day's emails is
+  // for reset links. (A count that can't be read stops no one)
+  const day = new Date().toISOString().slice(0, 10);
+  const room = await claimApiCall(
+    `mail-confirm:${day}`,
+    CONFIRMS_PER_DAY,
+    monthOf(day),
+  ).catch(() => true);
+  if (!room) {
+    console.error("confirm emails: the day's are used up");
+    return false;
+  }
   const mail = confirmMail({
     username: user.username,
     code: user.emailCode,

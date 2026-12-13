@@ -17,7 +17,7 @@ export const restorable = (m: Manga) => ({
   volumesOwned: m.volumesOwned,
   ownedList: m.ownedList,
   genre: m.genre,
-  description: m.description?.slice(0, 450) ?? null,
+  description: m.description?.slice(0, 4000) ?? null,
   image: m.image,
   rating: m.rating,
   seenVolume: m.seenVolume,
@@ -26,6 +26,8 @@ export const restorable = (m: Manga) => ({
   hiddenVolumes: m.hiddenVolumes,
   hiddenBooks: m.hiddenBooks,
   latestChapter: m.latestChapter,
+  orderedList: m.orderedList,
+  updatedAt: m.updatedAt,
   // the books behind its volumes, without their old ids
   books: m.books?.map((b) => ({
     isbn13: b.isbn13,
@@ -35,6 +37,10 @@ export const restorable = (m: Manga) => ({
     volumes: b.volumes,
     paidCents: b.paidCents ?? null,
     boughtOn: dayOf(b.boughtOn),
+    // who has it, since when, and the day it was recorded
+    lentTo: b.lentTo ?? null,
+    lentOn: dayOf(b.lentOn),
+    createdAt: b.createdAt,
   })),
 });
 

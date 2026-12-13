@@ -5,18 +5,24 @@
 // one fails does the shelf go back to what the server last said.
 import { useRef, type Dispatch, type SetStateAction } from "react";
 import {
+  ownedChange,
   ownedOf,
   ownedVolumes,
+  thenChange,
   toggleVolume,
+  withChange,
   withOwned,
+  type OwnedChange,
 } from "../../lib/ownedVolumes";
 import { isNetworkError, isOffline } from "../../lib/offline";
 import { keepOwnedChange } from "../../lib/offlineChanges";
-import { setVolumesOwned, type Owned } from "../../lib/shelf";
+import { changeOwned, type Owned } from "../../lib/shelf";
 import type { Manga } from "../../lib/types";
 import { useShelf } from "../../store/shelf";
 
-type Queue = { saved: Owned; next: Owned | null; saving: boolean };
+// `next`: what's changed since the last save was sent. Only that is saved:
+// another device's volumes, added since this page opened, stay theirs
+type Queue = { saved: Owned; next: OwnedChange | null; saving: boolean };
 
 export function useOwnedVolumes({
   manga,
@@ -49,20 +55,26 @@ export function useOwnedVolumes({
       queue.next = null;
       try {
         if (isOffline()) throw new TypeError("offline");
-        queue.saved = await setVolumesOwned(mangaId, sending);
+        queue.saved = await changeOwned(mangaId, sending);
         failed = false;
       } catch (e) {
         // no connection: kept on this device, and sent when it's back
         // (lib/offlineChanges.ts). It shows as theirs meanwhile
         if (isOffline() || isNetworkError(e)) {
-          await keepOwnedChange(
+          const ended = withChange(queue.saved, sending);
+          // (a browser with its storage blocked can't keep it: it goes back)
+          failed = await keepOwnedChange(
             mangaId,
             ownedOf(queue.saved),
-            ownedOf(sending),
+            ownedOf(ended),
+          ).then(
+            () => false,
+            () => true,
           );
-          queue.saved = sending;
-          failed = false;
+          if (!failed) queue.saved = ended;
         } else failed = true;
+        // a tick waiting goes with the ones that failed, as it shows
+        if (failed && queue.next) queue.next = thenChange(sending, queue.next);
       }
     }
     queue.saving = false;
@@ -74,6 +86,9 @@ export function useOwnedVolumes({
     } else {
       // the shelf's cards say what they own too
       useShelf.getState().saved(mangaId, queue.saved);
+      // and here too: another device's volumes came back with the answer
+      const { saved } = queue;
+      setManga((m) => (m?.id === mangaId ? withOwned(m, saved) : m));
       onSaved?.();
     }
   };
@@ -92,7 +107,9 @@ export function useOwnedVolumes({
       });
     setManga(withOwned(manga, next));
     onTick();
-    queues.current.get(manga.id)!.next = next;
+    const queue = queues.current.get(manga.id)!;
+    const changed = ownedChange(manga, next);
+    queue.next = queue.next ? thenChange(queue.next, changed) : changed;
     void save(manga.id);
   };
 

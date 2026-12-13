@@ -67,7 +67,10 @@ app.use(
     resave: false,
     saveUninitialized: false,
     cookie: {
-      maxAge: 1000 * 60 * 60 * 24 * 7, // a week
+      // a month, from the last day they came: /api/auth/me starts it again
+      // (authController.ts me). Not `rolling`, which would put the cookie on
+      // every answer, the public ones a shared cache keeps too
+      maxAge: 1000 * 60 * 60 * 24 * 30,
       httpOnly: true,
       secure: isProd,
       // the site and API are subdomains of one site, which Lax still sends to,
@@ -83,8 +86,20 @@ app.use(
 // one kind of cross-site request a browser sends without asking us first
 app.use(express.json({ limit: "512kb" }));
 
-app.get("/api/health", (_req, res) => {
-  res.json({ ok: true });
+// up, with its database answering: an uptime check that asks this hears of
+// either going
+app.get("/api/health", async (_req, res) => {
+  const ok = await Promise.race([
+    pool.query("SELECT 1").then(
+      () => true,
+      () => false,
+    ),
+    new Promise<boolean>((done) => setTimeout(done, 3000, false).unref()),
+  ]);
+  res
+    .status(ok ? 200 : 503)
+    .set("Cache-Control", "no-store")
+    .json({ ok });
 });
 app.use("/api/auth", authRouter);
 app.use("/api/prefs", prefsRouter);

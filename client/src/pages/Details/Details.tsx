@@ -48,7 +48,7 @@ import {
   getReleases,
   saveSeen,
   setOrdered,
-  setVolumesOwned,
+  changeOwned,
 } from "../../lib/shelf";
 import { closeUpcoming, isUpcomingClosed } from "./upcomingClosed";
 import type { Manga, ReleaseData, ReleaseStatus } from "../../lib/types";
@@ -306,9 +306,9 @@ function SeriesDetails() {
       // and its books, which go with it: the ones showing and the ones
       // they've unticked a volume of (a box set with one out), so the undo
       // puts every one of them back
-      const books = await getRecordedBooks(Number(id))
-        .then((got) => [...got.books, ...got.unticked])
-        .catch(() => []);
+      // (no books, no delete: the undo would come back without them)
+      const got = await getRecordedBooks(Number(id));
+      const books = [...got.books, ...got.unticked];
       const res = await apiFetch(`/api/manga/${id}`, { method: "DELETE" });
       if (!res.ok) throw new Error(`Failed deleting manga`);
       useShelf.getState().remove(Number(id));
@@ -433,12 +433,7 @@ function SeriesDetails() {
   const [, setUpcomingClosedAt] = useState(0);
   const ownBook = async (line: EditionLine, book: EditionBook) => {
     if (!mangaData) return;
-    const { owned, books } = await ownEditionBook(
-      mangaData.id,
-      ownedOf(mangaData),
-      line,
-      book,
-    );
+    const { owned, books } = await ownEditionBook(mangaData.id, line, book);
     // onto the page as it is now, not as it was when the tap started
     setMangaData((now) => now && withOwned(now, owned));
     setBooksChanged((n) => n + 1);
@@ -450,10 +445,7 @@ function SeriesDetails() {
   // tapping its spine does
   const ownVolume = async (volume: number) => {
     if (!mangaData) return;
-    const owned = await setVolumesOwned(
-      mangaData.id,
-      ownedFrom(null, [...ownedOf(mangaData), volume]),
-    );
+    const owned = await changeOwned(mangaData.id, { add: [volume], take: [] });
     setMangaData((now) => now && withOwned(now, owned));
     setBooksChanged((n) => n + 1);
     void useShelf.getState().load();

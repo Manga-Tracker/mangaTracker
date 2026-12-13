@@ -369,6 +369,16 @@ export function mergeSameSeries(
     first.readVolumes = Math.max(first.readVolumes, s.readVolumes);
     first.score = Math.max(first.score, s.score);
     first.planned = first.planned && s.planned;
+    // where they've read to, finished and notes: the further of the two, as
+    // two entries merged on the shelf keep (server models/mangaQueries.ts).
+    // Only the first row's were kept, and the other's went unsaid
+    if (s.chapters) first.chapters = Math.max(first.chapters ?? 0, s.chapters);
+    if (s.finished) first.finished = true;
+    if (s.readTo) first.readTo = Math.max(first.readTo ?? 0, s.readTo);
+    if (s.notes && s.notes !== first.notes)
+      first.notes = [first.notes, s.notes].filter(Boolean).join("\n");
+    if (first.readingUnknown && !s.readingUnknown) first.readingUnknown = false;
+    if (s.genre) first.genre ??= s.genre;
     if (s.omnibus) first.omnibus = true;
     if (s.unsure) first.unsure = [...(first.unsure ?? []), ...s.unsure];
     first.otherNames = [

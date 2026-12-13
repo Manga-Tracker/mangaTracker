@@ -21,6 +21,11 @@ export const ownedListFields = (field: string) => [
     .toFloat(),
 ];
 
+// The boxes for notes take 450. Two entries' notes put together (a merge, or
+// the same notes changed on two devices) can be longer, and must still save,
+// edit and come back from an Undo
+export const MOST_NOTES = 4000;
+
 // Chapters are saved as whole numbers. A half chapter ("10.5") gets told so,
 // with the whole one to use; anything else just that it isn't a number
 export const chapterMessage = (value: unknown) => {
@@ -92,8 +97,8 @@ export const mangaFields = [
   body("description")
     .optional({ values: "falsy" })
     .trim()
-    .isLength({ max: 450 })
-    .withMessage("Notes can be up to 450 characters long <3"),
+    .isLength({ max: MOST_NOTES })
+    .withMessage(`Notes can be up to ${MOST_NOTES} characters long <3`),
   body("image")
     .optional({ values: "falsy" })
     .trim()
@@ -197,6 +202,9 @@ export const restoreFields = [
     .optional({ values: "null" })
     .isFloat({ min: 0 })
     .toFloat(),
+  // ordered and on their way, and its place in the shelf's "Last updated"
+  ...ownedListFields("orderedList"),
+  body("updatedAt").optional({ values: "null" }).isISO8601().toDate(),
   // the books it had
   ...bookFields("books", 300),
 ];
@@ -217,6 +225,9 @@ export const restoredInput = (req: Request): RestoredManga => {
     hiddenVolumes: d.hiddenVolumes ?? [],
     hiddenBooks: d.hiddenBooks ?? [],
     latestChapter: d.latestChapter ?? null,
+    // (neither is sent by an app from before they were kept)
+    ...(d.orderedList ? { orderedList: d.orderedList } : {}),
+    ...(d.updatedAt ? { updatedAt: d.updatedAt } : {}),
     ...(d.books?.length ? { books: d.books } : {}),
   };
 };

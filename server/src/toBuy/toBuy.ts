@@ -414,7 +414,10 @@ export async function addFromToBuy(
     // the chapter they've read up to, when they're reading it
     bookmark?: number | null;
   },
-): Promise<AddedFromToBuy | "gone"> {
+  // whether they have room for one more series (a free account holds so
+  // many); asked only when one would be added
+  hasRoom: () => Promise<boolean> = async () => true,
+): Promise<AddedFromToBuy | "gone" | "full"> {
   const book = await prisma.book.findUnique({ where: { isbn13 } });
   if (!book) return "gone";
   const lightNovel = isNovelBook(book.title);
@@ -452,6 +455,7 @@ export async function addFromToBuy(
         volumes,
       };
     }
+    if (!(await hasRoom())) return "full" as const;
     const id = await mangaQueries.addManga(userId, {
       name,
       status: false,

@@ -16,6 +16,8 @@ import { slugify } from "../../prices/stores/match.js";
 import type { NextFunction, Request, Response } from "express";
 import { body, matchedData, param } from "express-validator";
 import { ROW_ID, rejectInvalid } from "../../middlewares/validate.js";
+import { prisma } from "../../config/prisma.js";
+import { mergeOwned } from "../../offline/offlineRules.js";
 import mangaQueries from "../../models/mangaQueries.js";
 import bookQueries from "../../models/bookQueries.js";
 import { bookFields, purchaseFields } from "../../util/shelf/ownedBooks.js";
@@ -33,6 +35,7 @@ import { keepSavedList, ownedVolumes } from "../../util/shelf/ownedList.js";
 import {
   chapterMessage,
   hiddenBooksFields,
+  MOST_NOTES,
   ownedListFields,
   mangaFields,
   onShelfAlready,
@@ -338,7 +341,11 @@ export const addBooks = [
   async (req: Request, res: Response) => {
     const manga = res.locals.manga as Manga;
     const books = matchedData(req).books ?? [];
-    await bookQueries.addBooks(manga.id, books);
+    // one at a time: sent twice at once (a double tap, a retry), both found
+    // it missing and it was recorded twice
+    await oneAtATime(req.session.userId!, () =>
+      bookQueries.addBooks(manga.id, books),
+    );
     res.json({ books: await bookQueries.booksOf(manga.id) });
     // a scanned barcode says which volume its ISBN is, toward readers
     // agreeing on it (prices/readerBooks.ts); after the answer
@@ -374,9 +381,11 @@ export const removeBook = [
   param("bookId").isInt(ROW_ID).toInt(),
   rejectInvalid,
   async (req: Request, res: Response) => {
-    const owned = await bookQueries.removeBook(
-      (res.locals.manga as Manga).id,
-      matchedData(req).bookId,
+    const owned = await oneAtATime(req.session.userId!, () =>
+      bookQueries.removeBook(
+        (res.locals.manga as Manga).id,
+        matchedData(req).bookId,
+      ),
     );
     if (!owned) return void res.sendStatus(404);
     res.json(owned);
@@ -439,8 +448,8 @@ export const setNotes = [
     .optional({ values: "null" })
     .isString()
     .trim()
-    .isLength({ max: 450 })
-    .withMessage("Notes can be up to 450 characters long <3"),
+    .isLength({ max: MOST_NOTES })
+    .withMessage(`Notes can be up to ${MOST_NOTES} characters long <3`),
   rejectInvalid,
   async (req: Request, res: Response) => {
     const description =
@@ -463,14 +472,20 @@ export const setOrdered = [
       volumes: number[];
       ordered: boolean;
     };
-    const manga = res.locals.manga as Manga;
-    const others = manga.orderedList.filter((v) => !volumes.includes(v));
-    const saved = await mangaQueries.setOrdered(
-      manga.id,
-      ordered
-        ? [...new Set([...others, ...volumes])].sort((a, b) => a - b)
-        : others,
-    );
+    const { id, orderedList } = res.locals.manga as Manga;
+    const saved = await oneAtATime(req.session.userId!, async () => {
+      // as it is now: two taps at once each keep the other's
+      const manga = await prisma.manga.findUnique({ where: { id } });
+      const others = (manga?.orderedList ?? orderedList).filter(
+        (v) => !volumes.includes(v),
+      );
+      return mangaQueries.setOrdered(
+        id,
+        ordered
+          ? [...new Set([...others, ...volumes])].sort((a, b) => a - b)
+          : others,
+      );
+    });
     res.json(saved);
   },
 ];
@@ -514,6 +529,53 @@ export const setOwned = [
       ).catch((e) => console.error(e));
       return now;
     });
+    res.json(saved);
+  },
+];
+
+// Volumes put on or taken off, as {add, take}: only what they changed. A
+// page open since before another device (or an import) added some sends
+// nothing about those, so they stay; the whole list, above, wrote over them.
+// Apps from before this still send the list
+export const changeOwned = [
+  ...ownedListFields("add"),
+  ...ownedListFields("take"),
+  // the book holding these is being saved by name beside this (a scan, a
+  // book of an edition): it isn't recorded a second time as a ticked one
+  body("named").optional().isBoolean().toBoolean(),
+  body("today").optional().isString(),
+  rejectInvalid,
+  async (req: Request, res: Response) => {
+    const {
+      add = [],
+      take = [],
+      named,
+      today,
+    } = matchedData(req) as {
+      add?: number[];
+      take?: number[];
+      named?: boolean;
+      today?: string;
+    };
+    const { id } = res.locals.manga as Manga;
+    const saved = await oneAtATime(req.session.userId!, async () => {
+      // as it is now, not as it was while waiting its turn
+      const manga = await prisma.manga.findUnique({ where: { id } });
+      if (!manga) return null;
+      const had = [...ownedSet(manga)];
+      const has = mergeOwned(had, take, add);
+      const now = await mangaQueries.setVolumesOwned(
+        id,
+        ownedVolumes(null, has),
+      );
+      if (!named)
+        await recordTickedBooks(manga, had, has, readersDay(today)).catch((e) =>
+          console.error(e),
+        );
+      return now;
+    });
+    if (!saved)
+      return void sendError(res, 404, "That series isn't on your shelf.");
     res.json(saved);
   },
 ];

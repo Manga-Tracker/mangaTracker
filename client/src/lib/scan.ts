@@ -4,10 +4,10 @@
 // its own undo, which takes back only that one volume: anything scanned since
 // stays.
 import { apiFetch, getJson, HttpError } from "./api";
-import { owns, withVolume } from "./ownedVolumes";
+import { owns } from "./ownedVolumes";
 import { takeBack, takeBackSeries, type Shelf } from "./scanUndo";
 import { verdictOf, type Verdict } from "./scanCheck";
-import { findOnShelf, setVolumesOwned, type Owned } from "./shelf";
+import { changeOwned, findOnShelf, type Owned } from "./shelf";
 import type { Manga, ScannedBook } from "./types";
 import { EDITION_WORDS, newBook } from "./books";
 import { getBooks, removeBook, saveBooks } from "./booksApi";
@@ -28,9 +28,15 @@ export type ScanResult =
   // until they say (ScanEdit), and their answer is kept for next time
   | { kind: "unsure"; book: ScannedBook; name: string }
   | { kind: "unknown"; isbn: string }
-  // `full`: not a fault, a free account has used all its scans. Only adding
-  // uses them, so checking still works
-  | { kind: "failed"; isbn: string; full?: boolean };
+  | { kind: "failed"; isbn: string; why?: Why };
+
+// what stopped it, when it's no fault to try again:
+//   scans      a free account has used all its scans. Only adding uses them,
+//              so checking still works
+//   series     it has all the series it can
+//   signedOut  the session ended: nothing about their shelf can be said
+//   takenOff   a correction took the book off, and then couldn't put it on
+export type Why = "scans" | "series" | "signedOut" | "takenOff";
 
 // what one series on the shelf owns right now
 const ownedNow = async (id: number): Promise<Owned> => {
@@ -41,7 +47,7 @@ const ownedNow = async (id: number): Promise<Owned> => {
 // the page's own shelf, for an undo (lib/scanUndo.ts has the steps)
 const shelf: Shelf = {
   ownedNow,
-  setOwned: setVolumesOwned,
+  changeOwned: (id, change) => changeOwned(id, change, { named: true }),
   books: getBooks,
   removeBook,
   removeSeries: async (id) => {
@@ -77,6 +83,7 @@ async function markOn(
   name: string,
   owned: Owned,
   book: ScannedBook,
+  counted: boolean,
 ): Promise<ScanResult> {
   // a book holding two volumes may bring one they already had: undo takes
   // back only what this scan added
@@ -86,17 +93,15 @@ async function markOn(
     await recordBook(id, book);
     return { kind: "already", book, name, id };
   }
-  await setVolumesOwned(
-    id,
-    added.reduce((all, v) => withVolume(all, v), owned),
-  );
+  if (!counted) await countIt(book.isbn13);
+  await changeOwned(id, { add: added, take: [] }, { named: true });
   await recordBook(id, book);
   return {
     kind: "marked",
     book,
     name,
     id,
-    undo: () => takeBack(shelf, id, book, added),
+    undo: once(() => takeBack(shelf, id, book, added)),
   };
 }
 
@@ -125,20 +130,16 @@ export async function checkBook(book: ScannedBook): Promise<CheckResult> {
       name: entry?.name ?? book.shelfName,
       verdict: verdictOf(book, entry, books),
     };
-  } catch {
-    return { kind: "failed", isbn: book.isbn13 };
+  } catch (e) {
+    return failed(book.isbn13, e);
   }
 }
 
 // "Do I have this?": the scan's lookup, saving nothing and not counted as one
 // of a free account's scans (the server's ?check=1)
 export async function checkScan(isbn: string): Promise<CheckResult> {
-  let book: ScannedBook;
-  try {
-    book = await getJson<ScannedBook>(`/api/prices/scan/${isbn}?check=1`);
-  } catch (e) {
-    return notFound(isbn, e);
-  }
+  const book = await lookUp(isbn);
+  if ("kind" in book) return book;
   if (book.unsure) return { kind: "unsure", book, name: book.shelfName };
   return checkBook(book);
 }
@@ -153,41 +154,68 @@ export function checkAs(
   return checkBook(as(checked.book, change));
 }
 
-// then onto the shelf, as it was checked. The lookup is asked again as a scan
-// that adds, which is what a free account's scans count
-export async function addChecked(book: ScannedBook): Promise<ScanResult> {
-  try {
-    await getJson<ScannedBook>(`/api/prices/scan/${book.isbn13}`);
-  } catch (e) {
-    const missed = notFound(book.isbn13, e);
-    return { ...missed, kind: "failed" };
-  }
-  return shelveBook(book);
-}
+// then onto the shelf, as it was checked
+export const addChecked = (book: ScannedBook) => shelveBook(book);
 
 // ---------- scanned straight onto the shelf ----------
 
 export async function shelveScan(isbn: string): Promise<ScanResult> {
-  let book: ScannedBook;
-  try {
-    book = await getJson<ScannedBook>(`/api/prices/scan/${isbn}`);
-  } catch (e) {
-    return notFound(isbn, e);
-  }
+  const book = await lookUp(isbn);
+  if ("kind" in book) return book;
   // never a guess on the shelf: the scan asks which volumes it holds
   if (book.unsure) return { kind: "unsure", book, name: book.shelfName };
   return shelveBook(book);
 }
 
-// the catalog doesn't know it, or nothing answered
-const notFound = (
+// how long a lookup may take: the scans after it wait their turn
+const PATIENCE_MS = 25_000;
+
+// the book behind an ISBN, or what to say instead. Nothing is saved, and it
+// isn't one of a free account's scans (?check=1): those are for adding
+async function lookUp(
+  isbn: string,
+): Promise<ScannedBook | Extract<ScanResult, { kind: "unknown" | "failed" }>> {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), PATIENCE_MS);
+  try {
+    return await getJson<ScannedBook>(
+      `/api/prices/scan/${isbn}?check=1`,
+      controller.signal,
+    );
+  } catch (e) {
+    // the catalog doesn't know it, or nothing answered
+    return e instanceof HttpError && e.status === 404
+      ? { kind: "unknown", isbn }
+      : failed(isbn, e);
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+// one of their scans used, as a book goes on the shelf (a free account has so
+// many). Throws when none are left, before anything is saved
+const countIt = (isbn: string) =>
+  getJson<ScannedBook>(`/api/prices/scan/${isbn}`);
+
+const WHY: Record<number, Why> = { 401: "signedOut", 402: "scans" };
+const failed = (
   isbn: string,
   e: unknown,
-): Extract<ScanResult, { kind: "unknown" | "failed" }> => {
-  const status = e instanceof HttpError ? e.status : 0;
-  if (status === 404) return { kind: "unknown", isbn };
-  return { kind: "failed", isbn, ...(status === 402 && { full: true }) };
+): Extract<ScanResult, { kind: "failed" }> => {
+  const why = e instanceof HttpError ? WHY[e.status] : undefined;
+  return { kind: "failed", isbn, ...(why && { why }) };
 };
+
+// an undo that went through is done: a correction that then failed, and is
+// tried again, only has to add
+function once(undo: () => Promise<void>) {
+  let done: Promise<void> | null = null;
+  return () =>
+    (done ??= undo().catch((e: unknown) => {
+      done = null;
+      throw e;
+    }));
+}
 
 // the book as they say it is: its series, and the volumes it holds
 const as = (
@@ -217,16 +245,23 @@ export async function editScan(
   scanned: Extract<ScanResult, { book: ScannedBook }>,
   change: { name: string; volumes: number[] },
 ): Promise<ScanResult> {
-  if ("undo" in scanned) await scanned.undo();
+  const wasOn = "undo" in scanned;
+  if (wasOn) await scanned.undo();
   const { book } = scanned;
-  const next = await shelveBook(as(book, change));
+  // (one already put on was counted then)
+  const next = await shelveBook(as(book, change), { counted: wasOn });
+  // off, and not back on: said as it is, never still "On your shelf"
+  if (wasOn && next.kind === "failed") return { ...next, why: "takenOff" };
   if (scanned.kind === "unsure" && next.kind !== "failed")
     tellVolumes(book, change.volumes);
   return next;
 }
 
 // a book whose series and volumes are known, onto the shelf
-async function shelveBook(book: ScannedBook): Promise<ScanResult> {
+async function shelveBook(
+  book: ScannedBook,
+  { counted = false } = {},
+): Promise<ScanResult> {
   const isbn = book.isbn13;
   try {
     const onShelf = await findOnShelf(book.series);
@@ -239,15 +274,18 @@ async function shelveBook(book: ScannedBook): Promise<ScanResult> {
           ownedList: onShelf.ownedList ?? [],
         },
         book,
+        counted,
       );
     // not on the shelf yet: on it, reading, owning this one volume
+    if (!counted) await countIt(isbn);
     const res = await apiFetch("/api/manga", {
       method: "POST",
       body: {
         name: book.shelfName,
         status: false,
         lightNovel: book.lightNovel,
-        volumesOwned: Math.max(...book.volumes),
+        // (a special, "Vol. 10.5", counts by the list alone)
+        volumesOwned: Math.floor(Math.max(...book.volumes)) || null,
         ownedList: book.volumes,
       },
     });
@@ -256,8 +294,9 @@ async function shelveBook(book: ScannedBook): Promise<ScanResult> {
       const { id } = (await res.json()) as { id?: number };
       if (!id) return { kind: "failed", isbn };
       const owned = await ownedNow(id);
-      return await markOn(id, book.shelfName, owned, book);
+      return await markOn(id, book.shelfName, owned, book, true);
     }
+    if (res.status === 402) return { kind: "failed", isbn, why: "series" };
     if (!res.ok) return { kind: "failed", isbn };
     const { id } = (await res.json()) as { id: number };
     await recordBook(id, book);
@@ -266,9 +305,9 @@ async function shelveBook(book: ScannedBook): Promise<ScanResult> {
       book,
       id,
       name: book.shelfName,
-      undo: () => takeBackSeries(shelf, id, book),
+      undo: once(() => takeBackSeries(shelf, id, book)),
     };
-  } catch {
-    return { kind: "failed", isbn };
+  } catch (e) {
+    return failed(isbn, e);
   }
 }

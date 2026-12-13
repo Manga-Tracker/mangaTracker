@@ -31,6 +31,9 @@ test("signed in is counted by account, anyone else by visitor", () => {
   const guest = spenderOf(request(undefined, "1.2.3.4", "Firefox"));
   expect(guest).toEqual({
     visitor: visitorId("1.2.3.4", "Firefox", process.env.SECRET!),
+    // the day's limit on paid searches goes by this: the same whatever the
+    // browser calls itself
+    place: visitorId("1.2.3.4", "", process.env.SECRET!),
     userAgent: "Firefox",
   });
   // no browser named, and a very long one kept to the column's size

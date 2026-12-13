@@ -24,14 +24,20 @@ type ToBuyState = {
   reset: () => void;
 };
 
+// moved on by reset: an answer still on its way as they sign out never
+// lands for whoever signs in next
+let generation = 0;
+
 export const useToBuy = create<ToBuyState>()((set, get) => ({
   list: null,
   loadFailed: false,
   load: async () => {
+    const asked = generation;
     try {
-      set({ list: await getToBuy(), loadFailed: false });
+      const list = await getToBuy();
+      if (asked === generation) set({ list, loadFailed: false });
     } catch {
-      set({ loadFailed: true });
+      if (asked === generation) set({ loadFailed: true });
     }
   },
   add: async (isbn13) => {
@@ -46,7 +52,10 @@ export const useToBuy = create<ToBuyState>()((set, get) => ({
     await clearToBuy();
     await get().load();
   },
-  reset: () => set({ list: null, loadFailed: false }),
+  reset: () => {
+    generation += 1;
+    set({ list: null, loadFailed: false });
+  },
 }));
 
 // asks for the list once, when someone is signed in and it isn't here yet

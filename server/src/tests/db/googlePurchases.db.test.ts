@@ -250,6 +250,24 @@ test("a notification is checked with Google, then moves the end on", async () =>
   });
 });
 
+// fix: on hold let go of the token, so the card working again found no one
+test("a card that fails, then works again, brings Premium back by itself", async () => {
+  google.set(TOKEN, collector());
+  const { agent } = await reader();
+  await buy(agent).expect(200);
+  const planNow = async () =>
+    (await agent.get("/api/account/plan").expect(200)).body.plan;
+  google.set(
+    TOKEN,
+    collector({ subscriptionState: "SUBSCRIPTION_STATE_ON_HOLD" }),
+  );
+  await notify(aboutToken(TOKEN)).expect(204);
+  expect(await planNow()).toBe("free");
+  google.set(TOKEN, collector());
+  await notify(aboutToken(TOKEN)).expect(204);
+  expect(await planNow()).toBe("collector");
+});
+
 test("a token Google no longer knows ends Google's part of the plan", async () => {
   google.set(TOKEN, collector());
   const { userId, agent } = await reader();
