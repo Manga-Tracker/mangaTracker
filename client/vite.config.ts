@@ -28,6 +28,14 @@ const robots = (apiUrl?: string): Plugin => ({
       // never /api/: search engines fetch the price data from it to draw
       // the pages they index
       "",
+      // SEO tools' crawlers: they sell what they collect, bring no readers,
+      // and Ahrefs' alone was most of the site's traffic (Dec 2026). Each
+      // follows robots.txt. Search engines and link previews aren't touched
+      "User-agent: AhrefsBot",
+      "User-agent: SemrushBot",
+      "User-agent: MJ12bot",
+      "Disallow: /",
+      "",
     ];
     if (apiUrl)
       lines.push(`Sitemap: ${apiUrl.replace(/\/+$/, "")}/sitemap.xml`);
