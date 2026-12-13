@@ -70,3 +70,30 @@ test("a series first looked up a moment ago is known at once", async () => {
     name: "Zzname Osoi",
   });
 });
+
+// fix: AniList gives "Real" as a name of another book, so that book was
+// found to be the shelf's Real
+test("a shelf entry whose cover says it's another series isn't found", async () => {
+  const image = (id: number) =>
+    `https://s4.anilist.co/file/anilistcdn/media/manga/cover/medium/bx${id}-a.jpg`;
+  const entry = (id: number) => [
+    { name: "Zzname Closed Case", image: image(id) },
+  ];
+  expect(await findOnShelf(entry(12345), "Zzname Inspector")).toBeNull();
+  expect((await findOnShelf(entry(990000001), "Zzname Inspector"))?.name).toBe(
+    "Zzname Closed Case",
+  );
+});
+
+test("many asking about new series at once read the names once more", async () => {
+  await prisma.seriesInfo.deleteMany({ where: { slug: "zzname-late" } });
+  forgetOtherNames();
+  await findOnShelf(shelf("Zzname Osoi"), "Zzname Late");
+  await prisma.seriesInfo.create({ data: SERIES[1]! });
+  const found = await Promise.all(
+    Array.from({ length: 12 }, () =>
+      findOnShelf(shelf("Zzname Osoi"), "Zzname Late"),
+    ),
+  );
+  expect(found.every((f) => f?.name === "Zzname Osoi")).toBe(true);
+});

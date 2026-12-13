@@ -7,6 +7,21 @@ import { prisma } from "../config/prisma.js";
 import { slugify } from "./stores/match.js";
 
 export type NamedSeries = { id: string; name: string; altNames: string[] };
+type Known = { id: string; names: string[] };
+
+// Is this shelf entry another series than the one with this id? Its cover,
+// when it's AniList's, carries its series' number ("…/medium/bx30657-….png"),
+// so a name two series share never joins them. A cover from elsewhere, or a
+// series that isn't AniList's, can't say
+export function isAnotherSeries(
+  image: string | null | undefined,
+  seriesId: string,
+) {
+  const cover = /anilist\.co\/.*\/cover\/[a-z]+\/[a-z]*(\d+)[-.]/i.exec(
+    image ?? "",
+  )?.[1];
+  return Boolean(cover && /^\d+$/.test(seriesId) && cover !== seriesId);
+}
 
 // shorter than this is an initialism ("AoT", "DBZ"): too many series share them
 const SHORTEST = 4;
@@ -17,13 +32,15 @@ const SHORTEST = 4;
 //   - the name cut short before its subtitle is ("Magi" for "Magi: The
 //     Labyrinth of Magic"), but cut anywhere else it may be the series this
 //     one follows ("Full Metal Panic" for "Full Metal Panic! Sigma")
+//   - any other single word is too common: AniList lists the stories inside a
+//     book as names too, so "Real" and "Kiss" are each some anthology's
 export function isSureName(name: string, other: string) {
   const own = slugify(name);
   const alt = slugify(other);
   if (alt.length < SHORTEST || !own || alt === own) return false;
   if (alt.startsWith(`${own}-`)) return false;
   if (own.startsWith(`${alt}-`)) return slugify(name.split(":")[0]!) === alt;
-  return true;
+  return alt.includes("-");
 }
 
 // every sure name of every series, and who goes by it
@@ -47,12 +64,12 @@ export function nameIndex(series: NamedSeries[]) {
     const ids = own.get(slug) ?? other.get(slug);
     return ids?.size === 1 ? [...ids][0]! : null;
   };
-  // the names (as slugs) of the series called this, itself included
-  return (name: string): string[] => {
+  // the series called this, and its names (as slugs), its own included
+  return (name: string): Known | null => {
     const id = whose(slugify(name));
     return id === null
-      ? []
-      : byId.get(id)!.filter((slug) => whose(slug) === id);
+      ? null
+      : { id, names: byId.get(id)!.filter((slug) => whose(slug) === id) };
   };
 }
 
@@ -77,27 +94,32 @@ const readIndex = async () =>
     `,
   );
 
-// the sure names of the series called this, as slugs; none when it isn't one
-// we've looked up
-export async function otherNamesOf(
-  name: string,
-  lookAgain = true,
-): Promise<string[]> {
+const indexOf = () => {
   if (!kept || Date.now() - kept.at > INDEX_MS) {
-    const names = readIndex();
-    kept = { at: Date.now(), names };
+    const now = { at: Date.now(), names: readIndex() };
+    kept = now;
     // a failed read is asked again next time, not remembered
-    names.catch(forgetOtherNames);
+    now.names.catch(() => {
+      if (kept === now) kept = null;
+    });
   }
-  const found = (await kept.names)(name);
-  if (found.length || !lookAgain) return found;
+  return kept;
+};
+
+// the series called this and its sure names; null when it isn't one we've
+// looked up
+export async function otherNamesOf(name: string): Promise<Known | null> {
+  const index = indexOf();
+  const found = (await index.names)(name);
+  if (found) return found;
   // a series first looked up since the index was read (a scan asks about its
   // book's series a moment before it looks on the shelf)
   const isNew = await prisma.seriesInfo.findFirst({
-    where: { slug: slugify(name), fetchedAt: { gt: new Date(kept.at) } },
+    where: { slug: slugify(name), fetchedAt: { gte: new Date(index.at) } },
     select: { slug: true },
   });
-  if (!isNew) return [];
-  forgetOtherNames();
-  return otherNamesOf(name, false);
+  if (!isNew) return null;
+  // read again once, however many asked at the same moment
+  if (kept === index) kept = null;
+  return (await indexOf().names)(name);
 }
