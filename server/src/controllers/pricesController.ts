@@ -272,13 +272,16 @@ const volume = [
 ];
 
 // GET /scan/:isbn  a scanned barcode: its series and volume, for the shelf.
-// Free sources only, never a price search
+// Free sources only, never a price search. ?check=1: only to see whether
+// they have it, so it isn't one of a free account's scans, however many are
+// used. Apps from before that add what they scan, and send none
 const scan = [
   ...isbnParam,
   async (req: Request, res: Response) => {
     // a signed-in reader's scans are counted; a free account has so many
     const userId = req.session.userId;
-    if (userId && !(await roomFor(req, res, "scans"))) return;
+    const counted = userId && req.query.check !== "1";
+    if (counted && !(await roomFor(req, res, "scans"))) return;
     const book = await upstream(
       "barcode lookup",
       "The book catalog didn't answer. Try again in a moment.",
@@ -287,7 +290,7 @@ const scan = [
       () => lookupScannedIsbn(matchedData(req).isbn, req.session.userId),
     );
     if (!book) throw new NotFoundError("We couldn't find that book.");
-    if (userId) await countScan(userId);
+    if (counted) await countScan(userId);
     res.json(book);
   },
 ];
