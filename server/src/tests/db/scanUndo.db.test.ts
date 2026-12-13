@@ -30,8 +30,8 @@ const collector = async () => {
     .expect(200);
   const shelf: Shelf = {
     ownedNow: async (id) => (await agent.get(`/api/manga/${id}`)).body.manga,
-    setOwned: (id, owned) =>
-      agent.put(`/api/manga/${id}/owned`).send(owned).expect(200),
+    changeOwned: (id, change) =>
+      agent.patch(`/api/manga/${id}/owned`).send(change).expect(200),
     books: async (id) => (await agent.get(`/api/manga/${id}/books`)).body.books,
     removeBook: async (id, bookId) =>
       (await agent.delete(`/api/manga/${id}/books/${bookId}`).expect(200)).body,
@@ -169,7 +169,7 @@ test("a book saved as one volume, scanned again as an edition's, is put right an
     [{ isbn13: eighth.isbn13, title: "Vagabond, Vol. 8", volumes: [8] }],
   );
   // as the scan saves it: the volumes, then the book
-  await shelf.setOwned(id, { volumesOwned: 24, ownedList: [1, 8, 22, 23, 24] });
+  await shelf.changeOwned(id, { add: [22, 23, 24], take: [] });
   await addBooks(id, [
     {
       isbn13: eighth.isbn13,

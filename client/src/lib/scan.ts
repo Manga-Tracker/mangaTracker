@@ -4,10 +4,10 @@
 // its own undo, which takes back only that one volume: anything scanned since
 // stays.
 import { apiFetch, getJson, HttpError } from "./api";
-import { owns, withVolume } from "./ownedVolumes";
+import { owns } from "./ownedVolumes";
 import { takeBack, takeBackSeries, type Shelf } from "./scanUndo";
 import { verdictOf, type Verdict } from "./scanCheck";
-import { findOnShelf, setVolumesOwned, type Owned } from "./shelf";
+import { changeOwned, findOnShelf, type Owned } from "./shelf";
 import type { Manga, ScannedBook } from "./types";
 import { EDITION_WORDS, newBook } from "./books";
 import { getBooks, removeBook, saveBooks } from "./booksApi";
@@ -41,7 +41,7 @@ const ownedNow = async (id: number): Promise<Owned> => {
 // the page's own shelf, for an undo (lib/scanUndo.ts has the steps)
 const shelf: Shelf = {
   ownedNow,
-  setOwned: setVolumesOwned,
+  changeOwned: (id, change) => changeOwned(id, change, { named: true }),
   books: getBooks,
   removeBook,
   removeSeries: async (id) => {
@@ -86,10 +86,7 @@ async function markOn(
     await recordBook(id, book);
     return { kind: "already", book, name, id };
   }
-  await setVolumesOwned(
-    id,
-    added.reduce((all, v) => withVolume(all, v), owned),
-  );
+  await changeOwned(id, { add: added, take: [] }, { named: true });
   await recordBook(id, book);
   return {
     kind: "marked",

@@ -4,6 +4,7 @@ import { apiFetch, getJson } from "./api";
 import type { ReleaseData, ReleaseStatus, ShelfMatch } from "./types";
 import type { ReleaseOutcome, SeenKind } from "./releaseMath";
 import { todayOf } from "./editionNews";
+import type { OwnedChange } from "./ownedVolumes";
 import { orOffline } from "./offline";
 import { SHELF_TAB_KEY } from "./shelfTabKey";
 
@@ -109,7 +110,6 @@ export const findOnShelf = (
 
 export type Owned = { volumesOwned: number | null; ownedList: number[] };
 
-// sets what they own: "up to" a volume (null clears it) or the exact list
 // (lib/ownedVolumes.ts); returns what was saved
 // volumes ordered and on their way (an edition's book: all of its), or not
 // after all. The list as saved
@@ -126,12 +126,20 @@ export async function setOrdered(
   return ((await res.json()) as { orderedList: number[] }).orderedList;
 }
 
-export async function setVolumesOwned(id: number, owned: Owned) {
+// Volumes put on or taken off a series, and what they own after it. Only
+// the change is sent (lib/ownedVolumes.ts ownedChange), never the whole
+// list: this page may not know what another device has added since.
+// `named`: the book holding them is saved beside this, by its own name
+export async function changeOwned(
+  id: number,
+  { add, take }: OwnedChange,
+  { named = false } = {},
+) {
   const res = await apiFetch(`/api/manga/${id}/owned`, {
-    method: "PUT",
+    method: "PATCH",
     // with their own day: a book ticked is recorded by the day the shelf is
     // drawn by (server util/shelf/tickedBooks.ts readersDay)
-    body: { ...owned, today: todayOf() },
+    body: { add, take, named, today: todayOf() },
   });
   if (!res.ok) throw new Error("Couldn't update the shelf");
   return (await res.json()) as Owned;

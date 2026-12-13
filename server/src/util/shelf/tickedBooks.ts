@@ -80,6 +80,10 @@ export async function recordTickedBooks(
   const inABox = new Set(
     recorded.filter((b) => b.edition === "boxset").flatMap((b) => b.volumes),
   );
+  // what they paid, when they bought it, or who has it: theirs to keep. One
+  // mistaken tap, put right, used to lose all three
+  const hasDetails = (book: (typeof recorded)[number]) =>
+    book.paidCents != null || book.boughtOn != null || Boolean(book.lentTo);
   const fresh = [];
   const gone: number[] = [];
   for (const book of completed) {
@@ -87,7 +91,7 @@ export async function recordTickedBooks(
     const held = recorded.filter(
       (b) => b.volumes.join() === book.volumes.join(),
     );
-    if (held.some(sameEdition)) continue;
+    if (held.some((b) => sameEdition(b) || hasDetails(b))) continue;
     gone.push(...held.map((b) => b.id));
     fresh.push(book);
   }

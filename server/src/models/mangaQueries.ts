@@ -106,6 +106,8 @@ export type RestoredManga = MangaInput & {
   hiddenVolumes: number[];
   hiddenBooks: string[];
   latestChapter: number | null;
+  orderedList?: number[];
+  updatedAt?: Date;
   // the books behind its volumes, as they were (models/bookQueries.ts)
   books?: {
     isbn13?: string | null;
@@ -115,6 +117,9 @@ export type RestoredManga = MangaInput & {
     volumes: number[];
     paidCents?: number | null;
     boughtOn?: string | null;
+    lentTo?: string | null;
+    lentOn?: Date | null;
+    createdAt?: Date | null;
   }[];
 };
 
@@ -389,12 +394,15 @@ export async function mergeManga(keep: number, other: number) {
     const notes = [a.description, b.description]
       .map((d) => d?.trim())
       .filter((d, i, all): d is string => Boolean(d) && all.indexOf(d) === i)
-      .join("\n")
-      .slice(0, 450);
+      .join("\n");
     await tx.manga.update({
       where: { id: keep },
       data: {
         ...owned,
+        // (the database takes off any that are owned now)
+        orderedList: [...new Set([...a.orderedList, ...b.orderedList])].sort(
+          (x, y) => x - y,
+        ),
         bookmark: most(a.bookmark, b.bookmark),
         readVolume: most(a.readVolume, b.readVolume),
         // the edition collected, and tracking by the volume, from either

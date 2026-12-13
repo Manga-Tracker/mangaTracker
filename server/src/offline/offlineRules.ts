@@ -21,7 +21,7 @@
 //
 // readChange checks a change as sent, and is the only way one gets in.
 
-const MOST_NOTES = 450;
+const MOST_NOTES = 4000;
 const MOST_CHAPTER = 100000;
 const MOST_VOLUME = 999;
 

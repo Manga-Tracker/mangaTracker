@@ -1,7 +1,7 @@
 // A scan taken back off the shelf. Kept apart from scan.ts and handed what
 // it needs to read and save (`Shelf`), so the same steps run in the page and
 // in a test against the real server (server/src/tests/db/scanUndo.db.test.ts).
-import { ownedOf, ownedVolumes, owns } from "./ownedVolumes";
+import { ownedOf, owns, type OwnedChange } from "./ownedVolumes";
 
 type Owned = { volumesOwned: number | null; ownedList: number[] };
 type ShelfBook = { id: number; isbn13: string | null; volumes: number[] };
@@ -9,7 +9,7 @@ type ShelfBook = { id: number; isbn13: string | null; volumes: number[] };
 // what an undo reads and saves, on one series
 export type Shelf = {
   ownedNow: (id: number) => Promise<Owned>;
-  setOwned: (id: number, owned: Owned) => Promise<unknown>;
+  changeOwned: (id: number, change: OwnedChange) => Promise<unknown>;
   books: (id: number) => Promise<ShelfBook[]>;
   // the book goes, with the volumes only it held; what's owned now
   removeBook: (id: number, bookId: number) => Promise<Owned>;
@@ -44,25 +44,15 @@ export async function takeBack(
     );
     const stillOn = added.filter((v) => owns(left, v) && !kept.has(v));
     if (theirsBefore.length || stillOn.length)
-      await shelf.setOwned(
-        id,
-        ownedVolumes(null, [
-          ...ownedOf(left).filter((v) => !stillOn.includes(v)),
-          ...theirsBefore,
-        ]),
-      );
+      await shelf.changeOwned(id, { add: theirsBefore, take: stillOn });
     return;
   }
   // its book was never saved: only the volumes to take off
   const kept = new Set(books.flatMap((b) => b.volumes));
-  const now = await shelf.ownedNow(id);
-  await shelf.setOwned(
-    id,
-    ownedVolumes(
-      null,
-      ownedOf(now).filter((v) => !added.includes(v) || kept.has(v)),
-    ),
-  );
+  await shelf.changeOwned(id, {
+    add: [],
+    take: added.filter((v) => !kept.has(v)),
+  });
 }
 
 // The undo of a scan that put the series on the shelf. The series goes again

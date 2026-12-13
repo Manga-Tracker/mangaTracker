@@ -26,6 +26,7 @@ import {
   setNotes,
   setImage,
   setOwned,
+  changeOwned,
   setOrdered,
   genreFor,
 } from "./manga/shelf.js";
@@ -83,6 +84,7 @@ export default {
   setNotes,
   setImage,
   setOwned,
+  changeOwned,
   setOrdered,
   match,
   knownImportMatches,
