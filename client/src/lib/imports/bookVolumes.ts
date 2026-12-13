@@ -59,6 +59,11 @@ const N_IN_ONE = /\b([234])\s*-?\s*in\s*-?\s*1\b/i;
 const OMNIBUS =
   /\bomnibus\b|\bcomplete collection\b|\bbind-?up\b|\bbox ?set\b|\ball-in-one\b/i;
 
+// words for what kind of book it is, which are no volume's title: "(Shonen /
+// Action / Adventure)", "(Manga / Manhwa / Webtoon)"
+const A_KIND =
+  /^(the\s+)?(manga|manhwa|manhua|comics?|webtoon|graphic novels?|(light )?novels?|hard ?cover|paper ?back|kindle|digital|e-?book|english|japanese|korean|chinese|sho(u|w)?nen|sho(u|w)?jo|seinen|josei|action|adventure|comedy|drama|fantasy|horror|historical|mystery|psychological|romance|sci-?fi|science fiction|slice of life|sports|supernatural|thriller|yaoi|yuri|bl|gl|isekai|martial arts|mecha|tragedy|school( life)?)$/i;
+
 // which volumes a book holds, from the surest the title says to the least:
 // listed, a range, or N-in-1 with the omnibus' number. An omnibus that says
 // none of these only has the omnibus' own number, which isn't a volume
@@ -88,8 +93,9 @@ export function volumesInside(
   // each volume's own title in brackets: "One Piece, Vol. 5 (It's All Right!!!
   // / Instinct / Straight Ahead!!!)" is the fifth book of threes. Three or
   // more, as two may be a series' two names
-  const titles = text.match(/\(([^()#]*\s\/\s[^()#]*)\)/);
-  const each = titles?.[1]!.split(/\s+\/\s+/).filter(Boolean).length ?? 0;
+  const inBrackets = text.match(/\(([^()#]*\s\/\s[^()#]*)\)/)?.[1];
+  const titles = inBrackets?.split(/\s+\/\s+/).filter(Boolean) ?? [];
+  const each = titles.some((t) => A_KIND.test(t.trim())) ? 0 : titles.length;
   if (volume && Number.isInteger(volume) && (each === 3 || each === 4))
     return { holds: run((volume - 1) * each + 1, volume * each)! };
   // Viz's VIZBIG editions are 3-in-1s too

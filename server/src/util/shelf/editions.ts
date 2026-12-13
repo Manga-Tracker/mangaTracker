@@ -401,11 +401,17 @@ export function knownBookHolding(
   return null;
 }
 
+// the book's own number, said beside the volumes it holds: "Attack on Titan
+// Omnibus 11 (Vol. 31-32)". Not a run of them ("Omnibus 1-2")
+const OWN_NUMBER =
+  /\b(?:omnibus|edition|deluxe|vizbig|book|in-1)\s+#?(\d{1,3})\b(?!\s*(?:[-–]|to\b)\s*\d)/i;
+
 // A book's number in its edition, when its title's number may be a volume's:
 // "Tokyo Revengers (Omnibus) Vol. 15-16" is the eighth omnibus, not the
-// fifteenth. A number among the volumes the title states is a volume's; the book's
-// then comes from the table, or from its place when the books before it hold
-// as many each (4-6 is the second of threes). null when neither says
+// fifteenth. A number among the volumes the title states is a volume's. The
+// book's is then the one said beside them, or the table's, or its place when
+// the books before it hold as many each (4-6 is the second of threes). null
+// when nothing says
 export function bookNumberIn(
   series: string,
   title: string,
@@ -415,6 +421,8 @@ export function bookNumberIn(
 ): number | null {
   if (!stated || stated.length < 2 || !number || !stated.includes(number))
     return number;
+  const own = OWN_NUMBER.exec(title);
+  if (own) return Number(own[1]);
   const known = knownBookHolding(series, title, stated);
   if (known) return known;
   const before = stated[0]! - 1;

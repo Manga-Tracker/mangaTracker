@@ -65,6 +65,12 @@ test("one series in two editions is one row", () => {
   expect(found[0]!.ownedList).toEqual([1, 2, 3, 4, 5, 6]);
 });
 
+test("a list of genres isn't a list of volumes", () => {
+  expect(
+    imported("Naruto, Vol. 3 (Shonen / Action / Adventure)")[0]!.ownedList,
+  ).toEqual([3]);
+});
+
 test("the words stay in a name that only has them", () => {
   expect(imported("Legendary, Vol. 1")[0]!.title).toBe("Legendary");
   expect(imported("Grimoire of Zero, Vol. 1")[0]!.title).toBe(
@@ -90,6 +96,14 @@ describe("what a row says they own", () => {
         "Vagabond VIZBIG Edition, Vol. 2",
       ],
       "Own Definitive 1, VIZBIG 2 · vols. 1–6",
+    ],
+    // two of them, one whose number nobody says: "Omnibus 5" isn't both
+    [
+      [
+        "Tokyo Revengers (Omnibus) Vol. 9-10",
+        "Tokyo Revengers (Omnibus) Vol. 29-31",
+      ],
+      "Own Omnibus · vols. 9–10, 29–31",
     ],
     // singles beside them are said too, never as if a book held them
     [

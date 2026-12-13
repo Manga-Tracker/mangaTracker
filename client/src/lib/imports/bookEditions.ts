@@ -62,6 +62,9 @@ export function editionsPhrase(s: {
   const owned = new Set(s.ownedList ?? []);
   if (!owned.size || s.ownedVolumes > Math.max(...owned)) return null;
   const byLabel = new Map<string, number[]>();
+  // an edition with a book whose number nobody says: named without numbers,
+  // or "Omnibus 5" would speak for two of them
+  const unnumbered = new Set<string>();
   const inside = new Set<number>();
   for (const book of s.bookList ?? []) {
     if (book.edition === "single") continue;
@@ -70,6 +73,7 @@ export function editionsPhrase(s: {
     if (!label) continue;
     if (!book.volumes.every((v) => owned.has(v))) return null;
     book.volumes.forEach((v) => inside.add(v));
+    if (book.number == null) unnumbered.add(label);
     const numbers = byLabel.get(label) ?? [];
     byLabel.set(
       label,
@@ -79,7 +83,9 @@ export function editionsPhrase(s: {
     );
   }
   if (!byLabel.size) return null;
-  const books = [...byLabel].map(([l, n]) => booksText(l, n)).join(", ");
+  const books = [...byLabel]
+    .map(([l, n]) => booksText(l, unnumbered.has(l) ? [] : n))
+    .join(", ");
   const singles = [...owned].filter((v) => !inside.has(v));
   return singles.length
     ? `${books} and ${volumesText(singles)}`

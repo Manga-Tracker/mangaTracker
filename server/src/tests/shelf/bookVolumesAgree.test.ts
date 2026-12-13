@@ -47,6 +47,8 @@ test.each([
     "Grandmaster of Demonic Cultivation: Mo Dao Zu Shi (The Comic / Manhua) Vol. 6",
     [6],
   ],
+  // words for what it is are no volumes' titles
+  ["Naruto, Vol. 2 (Manga / Manhwa / Webtoon)", [2]],
   // an edition that counts by its books still goes by the table
   ["Berserk Deluxe Volume 6", [16, 17, 18]],
   ["Vagabond Definitive Edition, Vol. 2", [4, 5, 6]],
@@ -65,6 +67,17 @@ test("a book's number is its place in the edition, never a volume's", () => {
   expect(number("Tokyo Revengers", `${revengers} 15-16`)).toBe(8);
   expect(number("Tokyo Revengers", `${revengers} 29-31`)).toBe(15);
   expect(number("Blue Lock", "Blue Lock Omnibus 6 (Vol. 16-18)")).toBe(6);
+  // fix: "Omnibus 16": the ones before it hold three, this one two, and its
+  // own number is there to read
+  for (const [title, book] of [
+    ["Attack on Titan Omnibus 11 (Vol. 31-32)", 11],
+    ["Attack on Titan Omnibus 12 (Vol. 33-34)", 12],
+    ["The Seven Deadly Sins Omnibus 14 (Vol. 40-41)", 14],
+    ["SHAMAN KING Omnibus 12 (Vol. 34-35)", 12],
+  ] as const) {
+    expect(number(seriesName(title), title)).toBe(book);
+    expect(newBook(title, omnibusVolumes(title)!).number).toBe(book);
+  }
   // a run no even split explains: not said, rather than guessed
   expect(number("Some Series", "Some Series (Omnibus) Vol. 6-8")).toBeNull();
   // the book's own number stays

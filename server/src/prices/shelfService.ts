@@ -65,6 +65,28 @@ export async function knownVolumesBySeries() {
   return bySeries;
 }
 
+// compared without spaces or punctuation too: a catalog's "Dragonball" is
+// the shelf's "Dragon Ball"
+const letters = (slug: string) => slug.replace(/-/g, "");
+
+// the names a shelf entry goes by, as slugs: its own, its series', and that
+// without its edition. Worked out once for each entry, as the deals page
+// looks for hundreds of series on one shelf
+const entrySlugs = new WeakMap<object, { slug: string; letters: string }[]>();
+function slugsOf(entry: { name: string }) {
+  const had = entrySlugs.get(entry);
+  if (had) return had;
+  const slugs = [
+    ...new Set(
+      [entry.name, seriesName(entry.name), withoutEdition(entry.name)].map(
+        slugify,
+      ),
+    ),
+  ].map((slug) => ({ slug, letters: letters(slug) }));
+  entrySlugs.set(entry, slugs);
+  return slugs;
+}
+
 // the manga on someone's shelf that is this series, if any. Names are
 // compared by slug, so "SPY x FAMILY" on a shelf finds "Spy x Family"
 export async function findOnShelf<
@@ -84,16 +106,11 @@ export async function findOnShelf<
   wanted.add(slugify(await knownSeriesName(series).catch(() => series)));
   if (plain !== series)
     wanted.add(slugify(await knownSeriesName(plain).catch(() => plain)));
-  // compared without spaces or punctuation too: a catalog's "Dragonball" is
-  // the shelf's "Dragon Ball"
-  const letters = (slug: string) => slug.replace(/-/g, "");
   const goBy = (slugs: Iterable<string>) => {
     const names = new Set(slugs);
     const inLetters = new Set([...names].map(letters));
-    const is = (name: string) =>
-      names.has(slugify(name)) || inLetters.has(letters(slugify(name)));
-    return manga.filter(
-      (m) => is(m.name) || is(seriesName(m.name)) || is(withoutEdition(m.name)),
+    return manga.filter((m) =>
+      slugsOf(m).some((s) => names.has(s.slug) || inLetters.has(s.letters)),
     );
   };
   const [sameName] = goBy(wanted);

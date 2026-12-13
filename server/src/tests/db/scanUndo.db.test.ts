@@ -4,6 +4,7 @@
 // undone. No catalog or store is called.
 import request from "supertest";
 import { app } from "../../app.js";
+import { addBooks } from "../../models/bookQueries.js";
 import userQueries from "../../models/userQueries.js";
 import {
   takeBack,
@@ -154,4 +155,52 @@ test("a scan whose book was never saved still takes its volumes back", async () 
     owned: 3,
     books: ["Vagabond Definitive Edition, Vol. 1"],
   });
+});
+
+// fix: a Definitive saved by its barcode as "Vagabond, Vol. 8" before its
+// edition was known. Scanned again it brings 22 to 24, and its undo took the
+// 8 and left those three behind
+test("a book saved as one volume, scanned again as an edition's, is put right and undone whole", async () => {
+  const { userId, shelf } = await collector();
+  const eighth = { isbn13: "9781974763023", volumes: [22, 23, 24] };
+  const { id } = await vagabond(
+    userId,
+    [1, 8],
+    [{ isbn13: eighth.isbn13, title: "Vagabond, Vol. 8", volumes: [8] }],
+  );
+  // as the scan saves it: the volumes, then the book
+  await shelf.setOwned(id, { volumesOwned: 24, ownedList: [1, 8, 22, 23, 24] });
+  await addBooks(id, [
+    {
+      isbn13: eighth.isbn13,
+      edition: "deluxe",
+      number: 8,
+      title: "Vagabond Definitive Edition, Vol. 8",
+      volumes: eighth.volumes,
+    },
+  ]);
+  expect(await prisma.ownedBook.findMany({ where: { mangaId: id } })).toEqual([
+    expect.objectContaining({
+      edition: "deluxe",
+      number: 8,
+      title: "Vagabond Definitive Edition, Vol. 8",
+      volumes: [22, 23, 24],
+    }),
+  ]);
+  await takeBack(shelf, id, eighth, eighth.volumes);
+  expect((await shelf.ownedNow(id)).ownedList).toEqual([1, 8]);
+  expect(await shelf.books(id)).toEqual([]);
+});
+
+// a record that couldn't be put right (an older one of another edition)
+test("an undo takes off what the scan put on, whatever its record held", async () => {
+  const { userId, shelf } = await collector();
+  const book = { isbn13: "9781685798024", volumes: [15, 16] };
+  const { id } = await vagabond(
+    userId,
+    [1, 15, 16, 29, 30, 31],
+    [{ isbn13: book.isbn13, title: "Omnibus", volumes: [29, 30, 31] }],
+  );
+  await takeBack(shelf, id, book, [15, 16]);
+  expect((await shelf.ownedNow(id)).volumesOwned).toBe(1);
 });

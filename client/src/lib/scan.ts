@@ -60,10 +60,10 @@ const recordBook = (id: number, book: ScannedBook) => {
   const isEdition =
     recorded.edition === "omnibus" || recorded.edition === "deluxe";
   return saveBooks(id, [
-    // the scan knows which book of its edition it is ("Vol. 29-31" is the
-    // fifteenth), where its title alone can't say
-    isEdition && book.bookNumber != null
-      ? { ...recorded, number: book.bookNumber }
+    // where its title alone can't say which book of its edition it is, the
+    // scan may know ("Vol. 29-31" is the fifteenth)
+    isEdition && recorded.number === null
+      ? { ...recorded, number: book.bookNumber ?? null }
       : recorded,
   ]);
 };
