@@ -1,7 +1,7 @@
 // A scan taken back off the shelf. Kept apart from scan.ts and handed what
 // it needs to read and save (`Shelf`), so the same steps run in the page and
 // in a test against the real server (server/src/tests/db/scanUndo.db.test.ts).
-import { ownedOf, ownedVolumes, owns, withVolume } from "./ownedVolumes";
+import { ownedOf, ownedVolumes, owns } from "./ownedVolumes";
 
 type Owned = { volumesOwned: number | null; ownedList: number[] };
 type ShelfBook = { id: number; isbn13: string | null; volumes: number[] };
@@ -37,10 +37,19 @@ export async function takeBack(
     const theirsBefore = book.volumes.filter(
       (v) => !added.includes(v) && !owns(left, v),
     );
-    if (theirsBefore.length)
+    // a book recorded before with other volumes takes only those with it: the
+    // ones this scan put on go too, unless another book holds them
+    const kept = new Set(
+      books.filter((b) => b.id !== scanned.id).flatMap((b) => b.volumes),
+    );
+    const stillOn = added.filter((v) => owns(left, v) && !kept.has(v));
+    if (theirsBefore.length || stillOn.length)
       await shelf.setOwned(
         id,
-        theirsBefore.reduce((all, v) => withVolume(all, v), left),
+        ownedVolumes(null, [
+          ...ownedOf(left).filter((v) => !stillOn.includes(v)),
+          ...theirsBefore,
+        ]),
       );
     return;
   }

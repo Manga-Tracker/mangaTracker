@@ -15,6 +15,7 @@ import { useNavigate } from "react-router";
 import { BarcodeIcon, CheckIcon, CloseIcon, TorchIcon } from "../icons/Icons";
 import { isbnFromTyped } from "../../lib/barcode";
 import { editScan, shelveScan, type ScanResult } from "../../lib/scan";
+import { scanInside, scannedVolumes, scanTitle } from "../../lib/scanWords";
 import ScanEdit from "./ScanEdit";
 import { useShelf } from "../../store/shelf";
 import { useBarcodeReader } from "./useBarcodeReader";
@@ -31,12 +32,6 @@ type Row = {
   undone?: boolean;
   undoFailed?: boolean;
 };
-
-// "Vol. 3", or "Vols. 17–18" for a book holding two
-const volumesLabel = (volumes: number[]) =>
-  volumes.length > 1
-    ? `Vols. ${volumes[0]}–${volumes[volumes.length - 1]}`
-    : `Vol. ${volumes[0]}`;
 
 // a short high beep, as a till's scanner makes, when a book goes on the shelf.
 // Phones only let a page make sound after a tap, so the scanner unlocks it on
@@ -175,9 +170,7 @@ export default function ScanSheet({
       setRows((now) => now.map((r) => (r.key === key ? { ...r, result } : r)));
       setNewest(key);
       const name =
-        "book" in result
-          ? `${result.name} · ${volumesLabel(result.book.volumes)}`
-          : result.isbn;
+        "book" in result ? scanTitle(result.name, result.book) : result.isbn;
       setFlash({ title: name, ...flashFor(result.kind) });
       timers.current.push(window.setTimeout(() => setFlash(null), 1800));
       if (result.kind === "marked" || result.kind === "added")
@@ -471,15 +464,10 @@ export default function ScanSheet({
           <ScanEdit
             name={result.name}
             volumes={result.book.volumes}
-            id={"id" in result ? result.id : undefined}
-            asking={
-              result.kind === "unsure"
-                ? {
-                    edition: result.book.edition ?? null,
-                    bookNumber: result.book.bookNumber ?? null,
-                  }
-                : undefined
+            scannedAs={
+              scanTitle(result.name, result.book) + scanInside(result.book)
             }
+            asking={result.kind === "unsure"}
             onClose={() => setEditing(null)}
             onSave={async (change) => {
               const next = await editScan(result, change);
@@ -527,25 +515,17 @@ function ScanRow({
       </div>
     );
   let title = row.isbn;
-  if (result.kind === "unsure")
-    // which book it is, since its volumes aren't known: "Chobits ·
-    // Anniversary Edition 1"
-    title = [
-      result.name,
-      [result.book.edition, result.book.bookNumber].filter(Boolean).join(" "),
-    ]
-      .filter(Boolean)
-      .join(" · ");
-  else if ("book" in result)
-    title = `${result.name} · ${volumesLabel(result.book.volumes)}`;
+  if ("book" in result) title = scanTitle(result.name, result.book);
   // what happened to this scan, in words: an undo first, then how it went
   let note = orOffline("That didn't save");
   if (row.undoFailed) note = "Undo didn't save. Try again";
   else if (row.undone) note = "Undone";
-  else if (result.kind === "marked") note = "Marked yours";
+  else if (result.kind === "marked")
+    note = `Marked yours${scanInside(result.book)}`;
   else if (result.kind === "added")
-    note = `Added to your shelf with ${volumesLabel(result.book.volumes)}`;
-  else if (result.kind === "already") note = "Already yours";
+    note = `Added to your shelf with ${scannedVolumes(result.book.volumes)}`;
+  else if (result.kind === "already")
+    note = `Already yours${scanInside(result.book)}`;
   else if (result.kind === "unknown") note = "Couldn't find this one";
   else if (result.kind === "unsure") note = "Which volumes are in this book?";
   const good = landed(row) && !row.undoFailed;

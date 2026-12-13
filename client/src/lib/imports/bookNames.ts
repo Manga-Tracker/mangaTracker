@@ -8,7 +8,7 @@
 // "Akira 35th Anniversary Box Set" is Akira.
 // Words that end real names ("Rave Master") count only before "Edition"
 const EDITION =
-  /[\s,:(\-–—]+(the )?((deluxe|omnibus|complete( collection)?|box ?set|vizbig|full[\s-]colou?r(\s+collection)?|\d-in-\d|\d-in|\d+ ?in ?\d+)( edition)?|all-in-one( edition)?|(collector'?s|perfect|ultimate|master|revised|fullmetal|eternal|black) edition|\d+(st|nd|rd|th) anniversary( edition)?)\)?$/i;
+  /[\s,:(\-–—]+(the )?((deluxe|omnibus|complete( collection)?|box ?set|vizbig|full[\s-]colou?r(\s+collection)?|\d-in-\d|\d-in|\d+ ?in ?\d+)( edition)?|all-in-one( edition)?|(collector['’]?s|perfect|ultimate|master(['’]?s)?|revised|fullmetal|eternal|black|definitive|colossal|legendary|grimoire) edition|\d+(st|nd|rd|th) anniversary( edition)?)\)?$/i;
 
 export const tidy = (name: string) =>
   name
@@ -36,7 +36,7 @@ export const tidy = (name: string) =>
     .replace(EDITION, "")
     // an edition's own number: "Siúil, a Rún Deluxe Edition II"
     .replace(
-      /[\s,:(\-–—]+(deluxe|omnibus|collector'?s|perfect|ultimate|master) edition\s+[ivx]+$/i,
+      /[\s,:(\-–—]+(deluxe|omnibus|collector['’]?s|perfect|ultimate|master) edition\s+[ivx]+$/i,
       "",
     )
     .replace(/[\s,:;.\-–—]+$/, "")

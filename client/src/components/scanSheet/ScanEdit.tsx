@@ -8,10 +8,10 @@
 import { DID_YOU_MEAN, withNearMatches } from "../../lib/nearMatches";
 import { knownNamesNear } from "../../lib/knownNames";
 import { useEffect, useId, useRef, useState, type FormEvent } from "react";
-import { NavLink } from "react-router";
 import { aniListGapMs, searchSeries, type SeriesHit } from "../../lib/anilist";
 import { importStyles as styles } from "../../pages/Import/styles";
 import { volumesFrom } from "../../lib/barcode";
+import { rangesText } from "../../lib/ownedVolumes";
 import { orOffline } from "../../lib/offline";
 
 // a search per pause in typing, not per letter, at AniList's pace
@@ -21,20 +21,14 @@ type Props = {
   // as the scan found it
   name: string;
   volumes: number[];
-  // the series on their shelf, for its full edit page; none for a book
-  // that isn't on it yet
-  id?: number;
+  // what the scanner calls the book: "Vagabond · VIZBIG 11 · vols. 31–33"
+  scannedAs: string;
   // A book the app couldn't tell the volumes of: the form is the question
-  // "Which volumes are in this book?", and saving puts it on the shelf.
-  // `edition` and `bookNumber` say which book it is ("Deluxe", 2)
-  asking?: { edition: string | null; bookNumber: number | null };
+  // "Which volumes are in this book?", and saving puts it on the shelf
+  asking?: boolean;
   onSave: (change: { name: string; volumes: number[] }) => Promise<void>;
   onClose: () => void;
 };
-
-// which book of its edition it is, in a word or two: "Deluxe 2"
-const bookOf = (asking: NonNullable<Props["asking"]>) =>
-  [asking.edition, asking.bookNumber].filter(Boolean).join(" ");
 
 type Found =
   | { state: "idle" | "searching" | "failed" }
@@ -43,7 +37,7 @@ type Found =
 export default function ScanEdit({
   name,
   volumes,
-  id,
+  scannedAs,
   asking,
   onSave,
   onClose,
@@ -54,7 +48,7 @@ export default function ScanEdit({
   const [found, setFound] = useState<Found>({ state: "searching" });
   // the series picked from the results; until then, the one scanned
   const [picked, setPicked] = useState<string>(name);
-  const [typed, setTyped] = useState(volumes.join(", "));
+  const [typed, setTyped] = useState(rangesText(volumes));
   const [saving, setSaving] = useState(false);
   const [problem, setProblem] = useState("");
   const chosen = volumesFrom(typed);
@@ -180,7 +174,7 @@ export default function ScanEdit({
   const volumesField = (
     <>
       <label htmlFor={`${ids}-volumes`} className={styles.modalLabel}>
-        Which volumes
+        Volumes in this book
       </label>
       <input
         id={`${ids}-volumes`}
@@ -193,10 +187,10 @@ export default function ScanEdit({
       />
       <p id={`${ids}-volumes-hint`} className={styles.modalHint}>
         {asking
-          ? "Every volume inside it: 4, 5, 6, or 1-23 for a box set. Its back cover says."
+          ? "Like 4-6, or 1-23. Check the back cover."
           : chosen
-            ? "One number, or a few for a book holding several: 3, 4"
-            : "Volume numbers, like 3 or 3, 4"}
+            ? "Type 3 for one volume, or 4-6 for three."
+            : "Type a volume number, like 3, or a run, like 4-6."}
       </p>
     </>
   );
@@ -224,13 +218,11 @@ export default function ScanEdit({
             <p className={styles.modalNow}>
               {asking ? (
                 <>
-                  {[name, bookOf(asking)].filter(Boolean).join(" · ")}. We
-                  couldn't tell, so nothing is on your shelf yet.
+                  {scannedAs}. We couldn't tell, so nothing is on your shelf
+                  yet.
                 </>
               ) : (
-                <>
-                  Scanned as {name}, vol. {volumes.join(" & ")}
-                </>
+                <>Scanned as {scannedAs}</>
               )}
             </p>
           </div>
@@ -249,15 +241,6 @@ export default function ScanEdit({
           {asking && volumesField}
           {seriesField}
           {!asking && volumesField}
-          {id !== undefined && (
-            <NavLink
-              to={`/update/${id}`}
-              className={styles.modalHint}
-              viewTransition
-            >
-              Chapter, status or notes? Open the series' edit page
-            </NavLink>
-          )}
           {problem && (
             <p className={styles.modalStatus} role="alert">
               {problem}

@@ -47,6 +47,11 @@ export const bookNumberOf = (title: string) => {
 // (Romance Dawn / Buggy the Clown / Don't Get Fooled Again)" is omnibus 1 of
 // three volumes each, so vols 1 to 3. null: a single volume. An empty list:
 // an omnibus whose volumes can't be told
+//
+// Words for what kind of book it is aren't volumes' titles: "Grandmaster of
+// Demonic Cultivation (The Comic / Manhua) Vol. 6" is vol. 6 alone
+const A_FORMAT =
+  /^(the\s+)?(manga|manhwa|manhua|comics?|webtoon|graphic\s+novel|light\s+novel|novel|hard\s?cover|paperback)$/i;
 export function omnibusVolumes(title: string): number[] | null {
   const said = title.match(
     /\b(?:includes\s+)?vols?\.?\s*(\d+)\s*(?:-|–|to)\s*(\d+)|\bincludes\s+vols?\.?\s*([\d,\s&and]+)/i,
@@ -63,7 +68,8 @@ export function omnibusVolumes(title: string): number[] | null {
   }
   const titles = title.match(/\(([^()]*\s\/\s[^()]*)\)/);
   if (titles) {
-    const count = titles[1]!.split(/\s+\/\s+/).filter(Boolean).length;
+    const parts = titles[1]!.split(/\s+\/\s+/).filter(Boolean);
+    const count = parts.some((p) => A_FORMAT.test(p.trim())) ? 0 : parts.length;
     const n = volumeOf(title.replace(titles[0], ""));
     if (count >= 2 && count <= 4 && Number.isFinite(n) && n >= 1)
       return Array.from({ length: count }, (_, i) => count * (n - 1) + 1 + i);

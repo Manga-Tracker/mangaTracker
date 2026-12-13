@@ -40,9 +40,10 @@ const listed = (text: string) => {
     : null;
 };
 // "Includes vols. 61, 62 & 63", "Includes Vol. 1 & 2", "Volumes 1, 2, and 3",
-// and with the "&" dropped: "Includes vols. 43, 44  45"
+// "Includes vols. 25, 26, & 27", and with the "&" dropped: "Includes vols.
+// 43, 44  45"
 const SAYS_WHICH =
-  /(?:includes\s+vol(?:ume)?s?\.?|\bvol(?:ume)?s\.?)\s*(\d{1,3}(?:\s*(?:,|&|and)?\s*(?:and\s+)?\d{1,3})+)/i;
+  /(?:includes\s+vol(?:ume)?s?\.?|\bvol(?:ume)?s\.?)\s*(\d{1,3}(?:\s*(?:,|&|and)?\s*(?:&|and\s)?\s*\d{1,3})+)/i;
 // "(Negima! Magister Negi Magi, #1-3)"
 const TAG_RANGE = /#\s*(\d{1,3})\s*[-–]\s*(\d{1,3})\b/;
 // "One Piece: East Blue 1-2-3"
@@ -57,6 +58,11 @@ const N_IN_ONE = /\b([234])\s*-?\s*in\s*-?\s*1\b/i;
 // instead of guessing. (A deluxe edition stays its own number, as before)
 const OMNIBUS =
   /\bomnibus\b|\bcomplete collection\b|\bbind-?up\b|\bbox ?set\b|\ball-in-one\b/i;
+
+// words for what kind of book it is, which are no volume's title: "(Shonen /
+// Action / Adventure)", "(Manga / Manhwa / Webtoon)"
+const A_KIND =
+  /^(the\s+)?(manga|manhwa|manhua|comics?|webtoon|graphic novels?|(light )?novels?|hard ?cover|paper ?back|kindle|digital|e-?book|english|japanese|korean|chinese|sho(u|w)?nen|sho(u|w)?jo|seinen|josei|action|adventure|comedy|drama|fantasy|horror|historical|mystery|psychological|romance|sci-?fi|science fiction|slice of life|sports|supernatural|thriller|yaoi|yuri|bl|gl|isekai|martial arts|mecha|tragedy|school( life)?)$/i;
 
 // which volumes a book holds, from the surest the title says to the least:
 // listed, a range, or N-in-1 with the omnibus' number. An omnibus that says
@@ -84,6 +90,14 @@ export function volumesInside(
   const range = text.match(RANGE);
   const fromRange = range && run(Number(range[1]), Number(range[2]));
   if (fromRange) return found(range, fromRange);
+  // each volume's own title in brackets: "One Piece, Vol. 5 (It's All Right!!!
+  // / Instinct / Straight Ahead!!!)" is the fifth book of threes. Three or
+  // more, as two may be a series' two names
+  const inBrackets = text.match(/\(([^()#]*\s\/\s[^()#]*)\)/)?.[1];
+  const titles = inBrackets?.split(/\s+\/\s+/).filter(Boolean) ?? [];
+  const each = titles.some((t) => A_KIND.test(t.trim())) ? 0 : titles.length;
+  if (volume && Number.isInteger(volume) && (each === 3 || each === 4))
+    return { holds: run((volume - 1) * each + 1, volume * each)! };
   // Viz's VIZBIG editions are 3-in-1s too
   const perBook =
     text.match(N_IN_ONE)?.[1] ?? (/\bvizbig\b/i.test(text) ? "3" : null);
@@ -432,6 +446,15 @@ function editionRange(edition: Edition, n: number): [number, number] {
   return evenRange(n, edition.books, edition.volumes);
 }
 
+// the number of the edition's book holding exactly these volumes, if one does
+function bookHolding(edition: Edition, volumes: number[]) {
+  for (let n = 1; n <= edition.books; n++) {
+    const [from, to] = editionRange(edition, n);
+    if (from === volumes[0] && to === volumes.at(-1)) return n;
+  }
+  return null;
+}
+
 // book `n` of `books` holding `volumes` between them, split evenly: 27 in 18
 // is 1, 2 to 3, 4, 5 to 6, ... so every volume is in exactly one book
 export function evenRange(
@@ -448,13 +471,19 @@ const SPECIAL_EDITION =
 
 export function editionVolumes(
   series: string,
-  title: string,
+  asWritten: string,
   volume: number | null,
 ): { holds: number[] } | { omnibus: true } | null {
+  // "Collector’s Edition", as stores write it, is "Collector's"
+  const title = asWritten.replace(/’/g, "'");
   const key = seriesKey(series);
   const known = EDITIONS.find(
     (e) => e.series.test(key) && e.edition.test(title),
   );
+  // the title says the volumes themselves, and a book of the edition holds
+  // just those: "Tokyo Revengers (Omnibus) Vol. 9-10" isn't the ninth one
+  const stated = volumesInside(title, null).holds;
+  if (known && stated && bookHolding(known, stated)) return { holds: stated };
   if (known && volume && Number.isInteger(volume) && volume <= known.books) {
     const [from, to] = editionRange(known, volume);
     return {

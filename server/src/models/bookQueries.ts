@@ -153,7 +153,23 @@ export async function addBooks(
     const there = at >= 0 ? unmatched.splice(at, 1)[0] : undefined;
     if (there) {
       // it takes what it lacked: an ISBN, what was paid, the day bought
+      // and one recorded as a single volume that is an edition's book, by its
+      // own barcode ("Vagabond, Vol. 8", the eighth Definitive), is put right
+      const isEdition =
+        there.isbn13 !== null &&
+        there.isbn13 === tidy.isbn13 &&
+        there.edition === "single" &&
+        (tidy.edition === "omnibus" || tidy.edition === "deluxe") &&
+        tidy.volumes.length > 1;
       const gains = {
+        ...(isEdition
+          ? {
+              edition: tidy.edition,
+              number: tidy.number,
+              title: tidy.title,
+              volumes: tidy.volumes,
+            }
+          : {}),
         ...(!there.isbn13 && tidy.isbn13
           ? { isbn13: tidy.isbn13, title: there.title ?? tidy.title }
           : {}),

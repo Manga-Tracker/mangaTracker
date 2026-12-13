@@ -55,7 +55,7 @@ export const spentOn = (books: Pick<OwnedBook, "paidCents">[]) => {
 const editionOf = (title: string, volumes: number[]): EditionKind =>
   /\bbox(ed)?[\s-]?set\b|\bcomplete (collection|set|series)\b/i.test(title)
     ? "boxset"
-    : /\bdeluxe\b|\b(perfect|collector'?s|master|ultimate|fullmetal|black|eternal|definitive|anniversary) edition\b|\bkanzenban\b/i.test(
+    : /\bdeluxe\b|\b(perfect|collector['’]?s|master|ultimate|fullmetal|black|eternal|definitive|anniversary) edition\b|\bkanzenban\b/i.test(
           title,
         )
       ? "deluxe"
@@ -117,6 +117,20 @@ export const bookNumberOf = (title: string): number | null => {
   return found ? Number(found[1]) : null;
 };
 
+// Its number in its edition. One that starts a run is a volume's ("(Omnibus)
+// Vol. 9-10" is the fifth of twos), so the book's is its place, when the
+// books before it would hold as many each; null when that can't be said
+// ("Vol. 29-31")
+function numberInEdition(title: string, volumes: number[]) {
+  const number = bookNumberOf(title);
+  const startsARun = new RegExp(`\\b0*${number}\\s*(?:[-–]|to)\\s*\\d`).test(
+    title,
+  );
+  if (volumes.length < 2 || !startsARun) return number;
+  const before = Math.min(...volumes) - 1;
+  return before % volumes.length === 0 ? before / volumes.length + 1 : null;
+}
+
 export const newBook = (
   title: string,
   volumes: number[],
@@ -136,7 +150,7 @@ export const newBook = (
         ? (volumes[0] ?? null)
         : edition === "boxset"
           ? null
-          : bookNumberOf(title),
+          : numberInEdition(title, volumes),
     title: title.slice(0, 200) || null,
     volumes: [...new Set(volumes)].sort((a, b) => a - b),
   };

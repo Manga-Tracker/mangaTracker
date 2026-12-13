@@ -401,6 +401,34 @@ export function knownBookHolding(
   return null;
 }
 
+// the book's own number, said beside the volumes it holds: "Attack on Titan
+// Omnibus 11 (Vol. 31-32)". Not a run of them ("Omnibus 1-2")
+const OWN_NUMBER =
+  /\b(?:omnibus|edition|deluxe|vizbig|book|in-1)\s+#?(\d{1,3})\b(?!\s*(?:[-–]|to\b)\s*\d)/i;
+
+// A book's number in its edition, when its title's number may be a volume's:
+// "Tokyo Revengers (Omnibus) Vol. 15-16" is the eighth omnibus, not the
+// fifteenth. A number among the volumes the title states is a volume's. The
+// book's is then the one said beside them, or the table's, or its place when
+// the books before it hold as many each (4-6 is the second of threes). null
+// when nothing says
+export function bookNumberIn(
+  series: string,
+  title: string,
+  number: number | null,
+  // what the title says it holds (omnibusVolumes); null when it doesn't
+  stated: number[] | null,
+): number | null {
+  if (!stated || stated.length < 2 || !number || !stated.includes(number))
+    return number;
+  const own = OWN_NUMBER.exec(title);
+  if (own) return Number(own[1]);
+  const known = knownBookHolding(series, title, stated);
+  if (known) return known;
+  const before = stated[0]! - 1;
+  return before % stated.length === 0 ? before / stated.length + 1 : null;
+}
+
 // book `n` of `books` holding `volumes` between them, split evenly: 27 in 18
 // is 1, 2 to 3, 4, 5 to 6, ... so every volume is in exactly one book
 function evenRange(

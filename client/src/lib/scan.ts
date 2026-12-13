@@ -50,15 +50,23 @@ const shelf: Shelf = {
 // the scanned book itself, kept with its ISBN and edition (lib/books.ts). An
 // undo needs no word here: a book whose volumes are no longer owned is dropped.
 // A set's edition comes as "Box set" (server scanService.ts), the same word
-const recordBook = (id: number, book: ScannedBook) =>
-  saveBooks(id, [
-    newBook(
-      book.title,
-      book.volumes,
-      book.isbn13,
-      book.edition === EDITION_WORDS.boxset,
-    ),
+const recordBook = (id: number, book: ScannedBook) => {
+  const recorded = newBook(
+    book.title,
+    book.volumes,
+    book.isbn13,
+    book.edition === EDITION_WORDS.boxset,
+  );
+  const isEdition =
+    recorded.edition === "omnibus" || recorded.edition === "deluxe";
+  return saveBooks(id, [
+    // where its title alone can't say which book of its edition it is, the
+    // scan may know ("Vol. 29-31" is the fifteenth)
+    isEdition && recorded.number === null
+      ? { ...recorded, number: book.bookNumber ?? null }
+      : recorded,
   ]);
+};
 
 // this volume, marked theirs on a series already on the shelf
 async function markOn(
