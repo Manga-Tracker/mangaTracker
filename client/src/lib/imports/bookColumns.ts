@@ -248,7 +248,7 @@ export function ownExportBooks(h: string[], row: string[]): Book[] {
     ...(header(h, /^Tracked by$/) >= 0
       ? { byVolume: /volume/i.test(ownCell(row, header(h, /^Tracked by$/))) }
       : {}),
-    notes: ownCell(row, header(h, /^Notes$/)).slice(0, 450) || undefined,
+    notes: ownCell(row, header(h, /^Notes$/)).slice(0, 4000) || undefined,
     // backups from before this column have none
     changedOn: importDate(ownCell(row, header(h, /^Updated$/))),
   };

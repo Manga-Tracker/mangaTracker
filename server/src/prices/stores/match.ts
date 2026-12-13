@@ -156,7 +156,12 @@ export function numberedSeriesName(title: string) {
     .trim();
   const numbered = whole.match(/^(.*[^\s#])\s+\d+$/);
   const bare = (name: string) => name.replace(/[\s:,]+$/, "");
-  return numbered && bare(numbered[1]!) === bare(plain) ? whole : plain;
+  return numbered &&
+    bare(numbered[1]!) === bare(plain) &&
+    // (an edition's number is the book's: "Blue Lock Omnibus 6 (Vol. 16-18)")
+    withoutEdition(numbered[1]!) === numbered[1]!
+    ? whole
+    : plain;
 }
 
 // a special between two volumes, "Psyren, Vol. 10.5": the half is part of its
