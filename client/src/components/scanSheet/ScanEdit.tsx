@@ -24,17 +24,14 @@ type Props = {
   // the series on their shelf, for its full edit page; none for a book
   // that isn't on it yet
   id?: number;
+  // what the scanner calls the book: "Vagabond · VIZBIG 11 · vols. 31–33"
+  scannedAs: string;
   // A book the app couldn't tell the volumes of: the form is the question
-  // "Which volumes are in this book?", and saving puts it on the shelf.
-  // `edition` and `bookNumber` say which book it is ("Deluxe", 2)
-  asking?: { edition: string | null; bookNumber: number | null };
+  // "Which volumes are in this book?", and saving puts it on the shelf
+  asking?: boolean;
   onSave: (change: { name: string; volumes: number[] }) => Promise<void>;
   onClose: () => void;
 };
-
-// which book of its edition it is, in a word or two: "Deluxe 2"
-const bookOf = (asking: NonNullable<Props["asking"]>) =>
-  [asking.edition, asking.bookNumber].filter(Boolean).join(" ");
 
 type Found =
   | { state: "idle" | "searching" | "failed" }
@@ -44,6 +41,7 @@ export default function ScanEdit({
   name,
   volumes,
   id,
+  scannedAs,
   asking,
   onSave,
   onClose,
@@ -224,13 +222,11 @@ export default function ScanEdit({
             <p className={styles.modalNow}>
               {asking ? (
                 <>
-                  {[name, bookOf(asking)].filter(Boolean).join(" · ")}. We
-                  couldn't tell, so nothing is on your shelf yet.
+                  {scannedAs}. We couldn't tell, so nothing is on your shelf
+                  yet.
                 </>
               ) : (
-                <>
-                  Scanned as {name}, vol. {volumes.join(" & ")}
-                </>
+                <>Scanned as {scannedAs}</>
               )}
             </p>
           </div>
