@@ -6,6 +6,7 @@
 import { apiFetch, getJson, HttpError } from "./api";
 import { owns, withVolume } from "./ownedVolumes";
 import { takeBack, takeBackSeries, type Shelf } from "./scanUndo";
+import { verdictOf, type Verdict } from "./scanCheck";
 import { findOnShelf, setVolumesOwned, type Owned } from "./shelf";
 import type { Manga, ScannedBook } from "./types";
 import { EDITION_WORDS, newBook } from "./books";
@@ -27,7 +28,9 @@ export type ScanResult =
   // until they say (ScanEdit), and their answer is kept for next time
   | { kind: "unsure"; book: ScannedBook; name: string }
   | { kind: "unknown"; isbn: string }
-  | { kind: "failed"; isbn: string };
+  // `full`: not a fault, a free account has used all its scans. Only adding
+  // uses them, so checking still works
+  | { kind: "failed"; isbn: string; full?: boolean };
 
 // what one series on the shelf owns right now
 const ownedNow = async (id: number): Promise<Owned> => {
@@ -97,20 +100,116 @@ async function markOn(
   };
 }
 
+// ---------- checked first, nothing saved ----------
+
+export type CheckResult =
+  | {
+      kind: "checked";
+      book: ScannedBook;
+      // as their shelf names it, or as it would
+      name: string;
+      verdict: Verdict;
+    }
+  | Extract<ScanResult, { kind: "unsure" | "unknown" | "failed" }>;
+
+// a book whose volumes are known, against their shelf
+export async function checkBook(book: ScannedBook): Promise<CheckResult> {
+  try {
+    const entry = await findOnShelf(book.series);
+    // (its books only tell which of theirs the volumes are in: without them
+    // the answer is still right)
+    const books = entry ? await getBooks(entry.id).catch(() => []) : [];
+    return {
+      kind: "checked",
+      book,
+      name: entry?.name ?? book.shelfName,
+      verdict: verdictOf(book, entry, books),
+    };
+  } catch {
+    return { kind: "failed", isbn: book.isbn13 };
+  }
+}
+
+// "Do I have this?": the scan's lookup, saving nothing and not counted as one
+// of a free account's scans (the server's ?check=1)
+export async function checkScan(isbn: string): Promise<CheckResult> {
+  let book: ScannedBook;
+  try {
+    book = await getJson<ScannedBook>(`/api/prices/scan/${isbn}?check=1`);
+  } catch (e) {
+    return notFound(isbn, e);
+  }
+  if (book.unsure) return { kind: "unsure", book, name: book.shelfName };
+  return checkBook(book);
+}
+
+// a checked book put right by hand (ScanEdit), or one the app couldn't tell
+// the volumes of: checked again as what they say it is
+export function checkAs(
+  checked: Extract<CheckResult, { book: ScannedBook }>,
+  change: { name: string; volumes: number[] },
+): Promise<CheckResult> {
+  if (checked.kind === "unsure") tellVolumes(checked.book, change.volumes);
+  return checkBook(as(checked.book, change));
+}
+
+// then onto the shelf, as it was checked. The lookup is asked again as a scan
+// that adds, which is what a free account's scans count
+export async function addChecked(book: ScannedBook): Promise<ScanResult> {
+  try {
+    await getJson<ScannedBook>(`/api/prices/scan/${book.isbn13}`);
+  } catch (e) {
+    const missed = notFound(book.isbn13, e);
+    return { ...missed, kind: "failed" };
+  }
+  return shelveBook(book);
+}
+
+// ---------- scanned straight onto the shelf ----------
+
 export async function shelveScan(isbn: string): Promise<ScanResult> {
   let book: ScannedBook;
   try {
     book = await getJson<ScannedBook>(`/api/prices/scan/${isbn}`);
   } catch (e) {
-    // the catalog doesn't know it, or nothing answered
-    return e instanceof HttpError && e.status === 404
-      ? { kind: "unknown", isbn }
-      : { kind: "failed", isbn };
+    return notFound(isbn, e);
   }
   // never a guess on the shelf: the scan asks which volumes it holds
   if (book.unsure) return { kind: "unsure", book, name: book.shelfName };
   return shelveBook(book);
 }
+
+// the catalog doesn't know it, or nothing answered
+const notFound = (
+  isbn: string,
+  e: unknown,
+): Extract<ScanResult, { kind: "unknown" | "failed" }> => {
+  const status = e instanceof HttpError ? e.status : 0;
+  if (status === 404) return { kind: "unknown", isbn };
+  return { kind: "failed", isbn, ...(status === 402 && { full: true }) };
+};
+
+// the book as they say it is: its series, and the volumes it holds
+const as = (
+  book: ScannedBook,
+  change: { name: string; volumes: number[] },
+): ScannedBook => ({
+  ...book,
+  unsure: false,
+  volume: change.volumes[0]!,
+  volumes: change.volumes,
+  shelfName: change.name,
+  // a novel goes by "<name> Light Novel" for the shelf match, as scanned
+  series: book.lightNovel ? `${change.name} Light Novel` : change.name,
+});
+
+// what they said an unsure book holds is kept: theirs on their next scan of
+// it, and everyone's once three readers say the same
+const tellVolumes = (book: ScannedBook, volumes: number[]) =>
+  void apiFetch("/api/manga/book-volumes", {
+    method: "POST",
+    body: { isbn13: book.isbn13, volumes },
+  }).catch(() => {});
 
 // a scan corrected by hand (ScanEdit): what it put on the shelf is taken
 // back, and the series and volumes they chose go on instead
@@ -120,22 +219,9 @@ export async function editScan(
 ): Promise<ScanResult> {
   if ("undo" in scanned) await scanned.undo();
   const { book } = scanned;
-  const next = await shelveBook({
-    ...book,
-    unsure: false,
-    volume: change.volumes[0]!,
-    volumes: change.volumes,
-    shelfName: change.name,
-    // a novel goes by "<name> Light Novel" for the shelf match, as scanned
-    series: book.lightNovel ? `${change.name} Light Novel` : change.name,
-  });
-  // what they said an unsure book holds is kept: theirs on their next scan
-  // of it, and everyone's once three readers say the same
+  const next = await shelveBook(as(book, change));
   if (scanned.kind === "unsure" && next.kind !== "failed")
-    void apiFetch("/api/manga/book-volumes", {
-      method: "POST",
-      body: { isbn13: book.isbn13, volumes: change.volumes },
-    }).catch(() => {});
+    tellVolumes(book, change.volumes);
   return next;
 }
 

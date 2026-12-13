@@ -304,3 +304,10 @@ export const HandIcon = (props: IconProps) => (
     <path d="M7 11V7a2 2 0 0 1 4 0v4M11 10V5a2 2 0 0 1 4 0v6M15 9a2 2 0 0 1 4 0v5a7 7 0 0 1-7 7h-1a7 7 0 0 1-6-3l-2-3a2 2 0 0 1 3-2l1 1" />
   </svg>
 );
+
+// books on a shelf and a plus: the scanner's Rapid add
+export const RapidAddIcon = (props: IconProps) => (
+  <svg {...base} {...props}>
+    <path d="M2.5 20.5h19M4.5 20.5V7h5v13.5M9.5 20.5V11h5v9.5M18.5 3v8M14.5 7h8" />
+  </svg>
+);
