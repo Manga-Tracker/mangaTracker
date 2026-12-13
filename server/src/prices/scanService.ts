@@ -12,7 +12,11 @@ import {
   isSetOfBooks,
 } from "./stores/match.js";
 import { baseName, isNovelName, novelName } from "./lightNovel.js";
-import { editionVolumes, withoutEdition } from "../util/shelf/editions.js";
+import {
+  bookNumberIn,
+  editionVolumes,
+  withoutEdition,
+} from "../util/shelf/editions.js";
 import { bookInLine } from "./editionBooks.js";
 import { onlyBookOf, volumesByName } from "../util/shelf/editionNames.js";
 import { answeredVolumes } from "../util/shelf/bookVolumeAnswers.js";
@@ -32,8 +36,9 @@ export async function lookupScannedIsbn(
   // in this book?" comes first (util/shelf/bookVolumeAnswers.ts)
   userId?: number | null,
 ) {
-  const book = await getOrCreateBook(isbn13);
-  if (!book) return null;
+  const found = await getOrCreateBook(isbn13);
+  if (!found) return null;
+  const book = { ...found, title: await fullerTitle(found) };
   // "Berserk Deluxe Edition, Vol. 2" is Berserk, and vols 4 to 6
   const fullName = seriesName(book.title);
   const named = withoutEdition(fullName);
@@ -53,16 +58,17 @@ export async function lookupScannedIsbn(
   // any other edition's book ("Vagabond Definitive Edition, Vol. 1"): the
   // series' edition lines say what it holds (prices/editionBooks.ts)
   // What an edition's book holds, the most certain first:
-  //   1. the hand-kept table of uneven editions (inEdition)
-  //   2. its own title ("Omnibus 1 (Vol. 1-3)", "Naruto #1-3", or each
+  //   1. its own title ("Omnibus 1 (Vol. 1-3)", "Naruto #1-3", or each
   //      volume's name in brackets)
+  //   2. the hand-kept table of uneven editions (inEdition), which counts by
+  //      the book's number: "(Omnibus) Vol. 9-10" isn't the ninth omnibus
   //   3. its series' edition lines, built from the catalog
   //   4. its edition's name, when the name is the count (book 2 of a
   //      VIZBIG or a 3-in-1 holds vols 4 to 6)
   // then nothing at all for an omnibus that can't say (never a guess)
   const edition = editionOfTitle(book.title);
   const stated = omnibusVolumes(book.title);
-  let held: number[] | null = inEdition ?? (stated?.length ? stated : null);
+  let held: number[] | null = stated?.length ? stated : inEdition;
   if (!inBook && !held && edition) {
     held = await volumesInItsLine(named, book.isbn13);
     // by its name's count, but never past the last volume of a finished
@@ -144,7 +150,12 @@ export async function lookupScannedIsbn(
     unsure,
     // its edition, as the page names the book ("Deluxe"), and its number
     edition: boxSet ? "Box set" : (edition?.label ?? null),
-    bookNumber: titleVolume(book.title),
+    bookNumber: bookNumberIn(
+      named,
+      book.title,
+      titleVolume(book.title),
+      boxSet ? null : stated,
+    ),
     // the price checker's name ("Overlord Light Novel"), for /api/manga/match
     series,
     // the name a shelf keeps it under: a novel is the series' own name, marked
@@ -152,6 +163,35 @@ export async function lookupScannedIsbn(
     lightNovel,
     coverUrl: book.coverUrl,
   };
+}
+
+// The title that says most about a book. One filed as a plain volume may be
+// an omnibus its series' edition lines name in full ("Tokyo Revengers
+// (Omnibus) Vol. 9-10" for "Tokyo Revengers, Vol. 9"): that title, by the
+// same barcode. Otherwise its own. Only what's saved is read, so scanning a
+// plain volume asks nobody
+async function fullerTitle(book: { isbn13: string; title: string }) {
+  const volume = titleVolume(book.title);
+  if (
+    volume === null ||
+    editionOfTitle(book.title) ||
+    omnibusVolumes(book.title) ||
+    isSetOfBooks(book.title)
+  )
+    return book.title;
+  const inLine = await bookInLine(
+    { name: seriesName(book.title), volumes: [] },
+    book.isbn13.trim(),
+    false,
+  ).catch(() => null);
+  const title = inLine?.book.title;
+  if (!title || !editionOfTitle(title)) return book.title;
+  // the same number, whichever it is: the first volume it says it holds, or
+  // the book's own ("Vagabond Definitive Edition, Vol. 8" for "Vagabond,
+  // Vol. 8", which holds 22 to 24)
+  const isThisOne =
+    omnibusVolumes(title)?.[0] === volume || titleVolume(title) === volume;
+  return isThisOne ? title : book.title;
 }
 
 // the longest run a box set's title may claim

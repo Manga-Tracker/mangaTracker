@@ -401,6 +401,26 @@ export function knownBookHolding(
   return null;
 }
 
+// A book's number in its edition, when its title's number may be a volume's:
+// "Tokyo Revengers (Omnibus) Vol. 15-16" is the eighth omnibus, not the
+// fifteenth. A number among the volumes the title states is a volume's; the book's
+// then comes from the table, or from its place when the books before it hold
+// as many each (4-6 is the second of threes). null when neither says
+export function bookNumberIn(
+  series: string,
+  title: string,
+  number: number | null,
+  // what the title says it holds (omnibusVolumes); null when it doesn't
+  stated: number[] | null,
+): number | null {
+  if (!stated || stated.length < 2 || !number || !stated.includes(number))
+    return number;
+  const known = knownBookHolding(series, title, stated);
+  if (known) return known;
+  const before = stated[0]! - 1;
+  return before % stated.length === 0 ? before / stated.length + 1 : null;
+}
+
 // book `n` of `books` holding `volumes` between them, split evenly: 27 in 18
 // is 1, 2 to 3, 4, 5 to 6, ... so every volume is in exactly one book
 function evenRange(

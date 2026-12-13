@@ -1,6 +1,7 @@
 // What a row of a book import says under its name: how the AniList match
 // went, and for an omnibus what couldn't be counted. Pure, so the list only
 // draws.
+import { editionsPhrase } from "../../lib/imports/bookEditions";
 import { gapsIn, type BookSeries } from "../../lib/imports/bookImport";
 import { ownedPhrase, rangesText } from "../../lib/ownedVolumes";
 import type { Match } from "../../store/bookImport";
@@ -9,6 +10,9 @@ import type { Match } from "../../store/bookImport";
 function whatTheyHave(s: BookSeries) {
   if (s.planned) return "Only on a to-read list";
   if (s.ownedVolumes) {
+    // an edition's books by name, as the shelf will have them
+    const editions = editionsPhrase(s);
+    if (editions) return `Own ${editions}`;
     // the exact list only when it has gaps; otherwise "up to" the count
     const ownedList = gapsIn(s.ownedList) ? s.ownedList! : [];
     return `Own ${ownedPhrase({ volumesOwned: s.ownedVolumes, ownedList })}`;
