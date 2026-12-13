@@ -1,10 +1,14 @@
 // One scanned book on the scanner's screen, the website's and the app's: what's
 // known of it, and what to say. A book is checked first and saves nothing (`check`); added from there,
 // or by Rapid add, it also has what that did to the shelf (`result`)
-import type { CheckResult, ScanResult } from "./scan";
+import type { CheckResult, ScanResult, Why } from "./scan";
 import { canAdd, verdictWords } from "./scanCheck";
 import { scanInside, scannedVolumes, scanTitle } from "./scanWords";
 import type { Tone } from "./scanLook";
+
+// one that failed, or was undone: scanned again, it makes way
+export const isOver = (row: ScanRow) =>
+  Boolean(row.undone) || (row.result ?? row.check)?.kind === "failed";
 
 export type ScanRow = {
   key: number;
@@ -21,9 +25,31 @@ export type ScanRow = {
   undone?: boolean;
 };
 
-// a free account with all its scans used: only adding uses them
-export const OUT_OF_SCANS =
-  "You're out of scans. You can still check books, or add one by its title.";
+// what stopped an add, when trying again wouldn't help (lib/scan.ts Why)
+const STOPPED: Record<Why, { title: string; line: string; next: Action[] }> = {
+  scans: {
+    title: "Out of scans",
+    line: "You're out of scans. You can still check books, or add one by its title.",
+    next: ["byTitle"],
+  },
+  series: {
+    title: "Your shelf is full",
+    line: "Your shelf has all the series it can hold. Volumes of those can still be added.",
+    next: [],
+  },
+  signedOut: {
+    title: "You're signed out",
+    line: "Sign in again to check your shelf.",
+    next: [],
+  },
+  takenOff: {
+    title: "That didn't save",
+    line: "It came off your shelf and the fix didn't go on. Try it again.",
+    next: ["retry"],
+  },
+};
+export const whyNot = (why: Why | undefined) =>
+  why ? STOPPED[why].line : "That didn't save. Try again.";
 
 // on the shelf because of this scan
 export const landed = (row: ScanRow) =>
@@ -91,15 +117,17 @@ export function saidOf(row: ScanRow, onToBuy = false): Said | null {
       note: "Couldn't find this one",
       actions: ["byTitle"],
     };
-  if (result.kind === "failed" && result.full)
+  if (result.kind === "failed" && result.why) {
+    const { title, line, next } = STOPPED[result.why];
     return {
       tone: "bad",
       name: result.isbn,
-      title: "Out of scans",
-      line: OUT_OF_SCANS,
-      note: "Out of scans",
-      actions: ["byTitle"],
+      title,
+      line,
+      note: title,
+      actions: next,
     };
+  }
   if (result.kind === "failed") {
     const saving = row.result !== undefined;
     return {

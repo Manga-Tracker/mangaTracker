@@ -87,6 +87,12 @@ export async function getJson<T>(
     // one. Passing it on as "null" handed callers an empty answer with a
     // 200, and a page that trusted it broke
     if (signal?.aborted) throw e;
+    // cut off on its way (a weak signal): no answer, never an empty one. As
+    // null, "is this on my shelf?" was heard as no
+    if (res.ok && res.status !== 204)
+      throw new TypeError(orOffline("Couldn't reach the server. Try again."), {
+        cause: e,
+      });
     return null;
   });
   if (!res.ok) {

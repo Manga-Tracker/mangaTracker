@@ -67,7 +67,10 @@ app.use(
     resave: false,
     saveUninitialized: false,
     cookie: {
-      maxAge: 1000 * 60 * 60 * 24 * 7, // a week
+      // a month, from the last day they came: /api/auth/me starts it again
+      // (authController.ts me). Not `rolling`, which would put the cookie on
+      // every answer, the public ones a shared cache keeps too
+      maxAge: 1000 * 60 * 60 * 24 * 30,
       httpOnly: true,
       secure: isProd,
       // the site and API are subdomains of one site, which Lax still sends to,
