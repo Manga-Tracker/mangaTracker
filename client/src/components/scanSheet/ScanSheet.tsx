@@ -464,7 +464,6 @@ export default function ScanSheet({
           <ScanEdit
             name={result.name}
             volumes={result.book.volumes}
-            id={"id" in result ? result.id : undefined}
             scannedAs={
               scanTitle(result.name, result.book) + scanInside(result.book)
             }
