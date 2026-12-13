@@ -26,6 +26,8 @@ type Props = {
   // A book the app couldn't tell the volumes of: the form is the question
   // "Which volumes are in this book?", and saving puts it on the shelf
   asking?: boolean;
+  // only being checked: saying it's another book puts nothing on the shelf
+  checking?: boolean;
   onSave: (change: { name: string; volumes: number[] }) => Promise<void>;
   onClose: () => void;
 };
@@ -39,6 +41,7 @@ export default function ScanEdit({
   volumes,
   scannedAs,
   asking,
+  checking,
   onSave,
   onClose,
 }: Props) {
@@ -213,13 +216,19 @@ export default function ScanEdit({
         <div className={styles.modalHead}>
           <div className="min-w-0">
             <h2 id={`${ids}-title`} className={styles.modalTitle}>
-              {asking ? "Which volumes are in this book?" : "Edit this scan"}
+              {asking
+                ? "Which volumes are in this book?"
+                : checking
+                  ? "Which book is it?"
+                  : "Edit this scan"}
             </h2>
             <p className={styles.modalNow}>
               {asking ? (
                 <>
-                  {scannedAs}. We couldn't tell, so nothing is on your shelf
-                  yet.
+                  {scannedAs}.{" "}
+                  {checking
+                    ? "Tell us and we'll check your shelf."
+                    : "We couldn't tell, so nothing is on your shelf yet."}
                 </>
               ) : (
                 <>Scanned as {scannedAs}</>
@@ -261,7 +270,15 @@ export default function ScanEdit({
             className="btn btn-primary"
             disabled={!chosen || saving}
           >
-            {saving ? "Saving…" : asking ? "Add to my shelf" : "Save"}
+            {saving
+              ? checking
+                ? "Checking…"
+                : "Saving…"
+              : checking
+                ? "Check it"
+                : asking
+                  ? "Add to my shelf"
+                  : "Save"}
           </button>
         </div>
       </form>

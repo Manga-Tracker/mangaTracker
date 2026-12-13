@@ -58,7 +58,7 @@ export default function AddChoice({
         <span>
           <b className="block font-semibold">Scan a barcode</b>
           <small className="text-ink-soft">
-            Point at the back of a volume, scan a stack in a row
+            See if you have a book, or add a whole stack
           </small>
         </span>
       </button>
