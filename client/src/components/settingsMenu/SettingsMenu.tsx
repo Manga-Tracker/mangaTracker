@@ -10,6 +10,7 @@ import {
   ImportIcon,
   InstallIcon,
   EyeIcon,
+  GearIcon,
   InfoIcon,
   MoonIcon,
   SettingsIcon,
@@ -34,6 +35,7 @@ import type { Background } from "../../lib/types";
 import clsx from "clsx";
 import Avatar from "../avatar/Avatar";
 import { useAccount } from "../../store/account";
+import { useWaiting } from "../../store/ownerWaiting";
 import { useInstallWay } from "../../lib/install";
 import GetAppSheet from "../installApp/GetAppSheet";
 import { offlineLink, useIsOffline } from "../../lib/offline";
@@ -91,6 +93,8 @@ export default function SettingsMenu({ isSignedIn, onLogOut }: Props) {
   // the name they chose, else their username: the reader name made up for
   // them ("One More Chapter") is only what a shared list shows
   const name = useAccount((s) => s.account?.displayName || s.account?.username);
+  const isSiteOwner = useAccount((s) => Boolean(s.account?.isSiteOwner));
+  const waiting = useWaiting((s) => s.total);
   const loadAccount = useAccount((s) => s.load);
   const clearAccount = useAccount((s) => s.clear);
   // the button is their picture, so it needs the account from the start
@@ -120,6 +124,7 @@ export default function SettingsMenu({ isSignedIn, onLogOut }: Props) {
     if (!open) {
       setBackground(currentBackground());
       setTheme(currentTheme());
+      if (isSiteOwner) void useWaiting.getState().load();
     }
     setOpenOn(open ? null : pathname);
   };
@@ -253,6 +258,19 @@ export default function SettingsMenu({ isSignedIn, onLogOut }: Props) {
                 </NavLink>
               </li>
               {divider}
+              {isSiteOwner && (
+                <li>
+                  <NavLink to="/owner" className={item} viewTransition>
+                    <GearIcon />
+                    Run the site
+                    {waiting > 0 && (
+                      <span className="ml-auto bg-accent px-1.5 font-mono text-[0.78rem] text-on-accent">
+                        {waiting}
+                      </span>
+                    )}
+                  </NavLink>
+                </li>
+              )}
               <li>
                 <NavLink
                   to="/settings/profile#share"

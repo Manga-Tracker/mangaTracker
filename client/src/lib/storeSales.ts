@@ -1,4 +1,4 @@
-// The site owner's stores' sales, for /sales/manage (server
+// The site owner's stores' sales, for /owner/sales (server
 // collector/salesRouter.ts). Readers' list is getDeals in lib/collector.ts.
 // Every call here fails with a 404 for anyone but the site's owner
 import { apiFetch, errorMessages, getJson } from "./api";

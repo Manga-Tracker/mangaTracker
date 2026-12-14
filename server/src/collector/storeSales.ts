@@ -1,5 +1,5 @@
 // "Sales right now": the stores' sales, kept by the site's owner on
-// /sales/manage and saved in store_sales. Readers get the ones shown and
+// /owner/sales and saved in store_sales. Readers get the ones shown and
 // still running (deals.ts holds the rules: when one is over, our tags)
 import { prisma } from "../config/prisma.js";
 import {

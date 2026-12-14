@@ -36,11 +36,18 @@ import { volumeFacts } from "../util/shelf/sharedVolumes.js";
 import { yearAsked, yearOf } from "../history/yearOf.js";
 import { isReservedName, RESERVED_MESSAGE } from "../util/reservedNames.js";
 import { follows } from "../friends/friends.js";
+import { isOwnersName } from "../middlewares/ownerOfSite.js";
 import { eitherBlocked } from "../blocks/blocks.js";
 
 // the name they show as until they pick one, and the ideas to pick from
-const withNames = <T>(userId: number, account: T) => ({
+const withNames = <T extends { username: string } | null>(
+  userId: number,
+  account: T,
+) => ({
   ...account,
+  // the site's owner has an area of their own (client pages/Owner): the menu
+  // shows the way to it. Left out for everyone else
+  ...(isOwnersName(account?.username) && { isSiteOwner: true }),
   defaultName: defaultReaderName(userId),
   nameIdeas: READER_NAMES,
 });

@@ -1,4 +1,4 @@
-// The site's own numbers, for the owner's page (/reviews/reported): how
+// The site's own numbers, for the owner's page (/owner/stats): how
 // many readers, shelves, prices and reviews there are, and for those with a
 // date, how many came in the last week. Counts only, read from the database
 // each time: only the owner asks

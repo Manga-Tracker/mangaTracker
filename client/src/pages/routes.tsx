@@ -167,37 +167,67 @@ const routes = [
           (m) => m.default,
         ),
       },
+      // the owner's area; anyone else gets the not-found page
       {
-        // for the site's owner; anyone else gets the not-found page
+        path: "/owner",
+        lazy: page(
+          () => import("./Owner/Owner"),
+          (m) => m.default,
+        ),
+        children: [
+          {
+            index: true,
+            lazy: page(
+              () => import("./Owner/Today"),
+              (m) => m.default,
+            ),
+          },
+          {
+            path: "/owner/stats",
+            lazy: page(
+              () => import("./Owner/Stats"),
+              (m) => m.default,
+            ),
+          },
+          {
+            path: "/owner/review/:queue?",
+            lazy: page(
+              () => import("./Owner/Review"),
+              (m) => m.default,
+            ),
+          },
+          {
+            path: "/owner/sales",
+            lazy: page(
+              () => import("./Owner/ManageSales"),
+              (m) => m.default,
+            ),
+          },
+          {
+            path: "/owner/tools",
+            lazy: page(
+              () => import("./Owner/Tools"),
+              (m) => m.default,
+            ),
+          },
+        ],
+      },
+      // where the owner's pages were before they had an area
+      {
         path: "/reviews/reported",
-        lazy: page(
-          () => import("./Prices/reviews/ReportedReviews"),
-          (m) => m.default,
-        ),
+        element: <Navigate to="/owner/review/reviews" replace />,
       },
       {
-        // for the site's owner; anyone else gets the not-found page
         path: "/editions/review",
-        lazy: page(
-          () => import("./Prices/ReviewBooks"),
-          (m) => m.default,
-        ),
+        element: <Navigate to="/owner/review/books" replace />,
       },
       {
-        // for the site's owner; anyone else gets the not-found page
         path: "/sales/manage",
-        lazy: page(
-          () => import("./Prices/sales/ManageSales"),
-          (m) => m.default,
-        ),
+        element: <Navigate to="/owner/sales" replace />,
       },
       {
-        // for the site's owner; anyone else gets the not-found page
         path: "/after-the-anime/review",
-        lazy: page(
-          () => import("./AfterAnime/ReviewFixes"),
-          (m) => m.default,
-        ),
+        element: <Navigate to="/owner/review/fixes" replace />,
       },
       {
         path: "/after-the-anime/:slug",

@@ -1,24 +1,23 @@
-// /reviews/reported  The site owner's list of reviews readers have
+// /owner/review/reviews  The site owner's list of reviews readers have
 // reported: keep one (its reports are cleared and it shows again) or remove
 // it for good. The hidden ones come first: those are waiting on a decision.
 // The server only answers the owner's account (ADMIN_USERNAME); anyone else
 // sees the not-found page.
 import { useEffect, useState } from "react";
 import { NavLink } from "react-router";
-import StarRating from "../../../components/starRating/StarRating";
-import { timeAgo } from "../../../lib/prices";
+import StarRating from "../../components/starRating/StarRating";
+import { timeAgo } from "../../lib/prices";
 import {
   decideReview,
   getReportedReviews,
   type ReportedReview,
-} from "../../../lib/reviews";
-import { usePrivatePage } from "../../../lib/seo";
-import ErrorPage from "../../Error/Error";
-import { pricesStyles } from "../styles";
-import { writtenText } from "./reviewText";
-import { reportedStyles as styles } from "./reportedStyles";
-import SiteNumbers from "./SiteNumbers";
-import OwnerTools from "./OwnerTools";
+} from "../../lib/reviews";
+import { usePrivatePage } from "../../lib/seo";
+import { useWaiting } from "../../store/ownerWaiting";
+import ErrorPage from "../Error/Error";
+import { pricesStyles } from "../Prices/styles";
+import { writtenText } from "../Prices/reviews/reviewText";
+import { ownerStyles as styles } from "./ownerStyles";
 
 export default function ReportedReviews() {
   usePrivatePage("Reported reviews");
@@ -44,6 +43,7 @@ export default function ReportedReviews() {
     const saved = await decideReview(review.id, keep);
     setSaving(null);
     if (!saved) return setFailed(review.id);
+    void useWaiting.getState().load();
     // either way it's no longer one to decide
     setReviews((before) => before?.filter((one) => one.id !== review.id) ?? []);
   };
@@ -53,14 +53,12 @@ export default function ReportedReviews() {
 
   return (
     <div className={`${styles.page} fade-in`}>
-      <OwnerTools />
-      <SiteNumbers />
       <header>
         <h1 className={pricesStyles.sectionTitle}>Reported reviews</h1>
         <p className={styles.sub}>
           {reviews.length
             ? `${reviews.length} to look at. `
-            : "Nothing reported. All caught up. "}
+            : "Nothing owner. All caught up. "}
           Keep clears a review's reports. Remove deletes it for good.
         </p>
       </header>

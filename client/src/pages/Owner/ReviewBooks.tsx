@@ -1,4 +1,4 @@
-// /editions/review  The site owner's list of books readers reported missing
+// /owner/review/books  The site owner's list of books readers reported missing
 // from an edition: each with the volumes readers said it holds and how many
 // said it. Approve shows it everywhere at once; reject keeps it out however
 // many readers report it. The server only answers the owner's account
@@ -13,9 +13,11 @@ import {
 import { rangesText } from "../../lib/ownedVolumes";
 import { timeAgo } from "../../lib/prices";
 import { usePrivatePage } from "../../lib/seo";
+import { useWaiting } from "../../store/ownerWaiting";
+import { ownerStyles as owner } from "./ownerStyles";
 import ErrorPage from "../Error/Error";
 import { afterAnimeStyles as styles } from "../AfterAnime/styles";
-import { pricesStyles as priceStyles } from "./styles";
+import { pricesStyles as priceStyles } from "../Prices/styles";
 
 const STATUS_WORDS: Record<ReportedBook["status"], string> = {
   waiting: "Waiting",
@@ -56,8 +58,10 @@ export default function ReviewBooks() {
       () => false,
     );
     setSaving(null);
-    if (saved) await load();
-    else setFailed(keyOf(book));
+    if (saved) {
+      void useWaiting.getState().load();
+      await load();
+    } else setFailed(keyOf(book));
   };
 
   if (refused) return <ErrorPage />;
@@ -125,28 +129,28 @@ export default function ReviewBooks() {
   );
 
   return (
-    <div className={`${styles.page} fade-in`}>
-      <header className={styles.head}>
-        <h1 className={styles.title}>Reported books</h1>
-        <p className={styles.sub}>
+    <div className={"fade-in flex flex-col gap-6"}>
+      <header>
+        <h1 className={priceStyles.sectionTitle}>Missing books</h1>
+        <p className={owner.sub}>
           Check the book exists, then approve the volumes it really holds. It
           shows on the editions and series pages at once.
         </p>
       </header>
 
       <section aria-labelledby="waiting-title">
-        <h2 id="waiting-title" className={priceStyles.sectionTitle}>
+        <h2 id="waiting-title" className={`${owner.title} mb-3`}>
           Waiting ({open.length})
         </h2>
         {open.length === 0 && (
-          <p className={styles.sub}>Nothing to check. All caught up.</p>
+          <p className={owner.sub}>Nothing to check. All caught up.</p>
         )}
         <ul className={styles.reviewList}>{open.map(item)}</ul>
       </section>
 
       {done.length > 0 && (
         <section aria-labelledby="decided-title">
-          <h2 id="decided-title" className={priceStyles.sectionTitle}>
+          <h2 id="decided-title" className={`${owner.title} mb-3`}>
             Shown or decided
           </h2>
           <ul className={styles.reviewList}>{done.map(item)}</ul>

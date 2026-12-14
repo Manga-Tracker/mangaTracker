@@ -31,6 +31,7 @@ import { collectorRouter } from "./collector/router.js";
 import { historyRouter } from "./history/yearRouter.js";
 import { followRoutes, friendsRouter } from "./friends/friends.js";
 import { blocksRouter } from "./blocks/blocks.js";
+import { statsRouter } from "./stats/statsRouter.js";
 import { errorHandler } from "./middlewares/errorHandler.js";
 
 export const app = express();
@@ -122,6 +123,7 @@ app.use("/api/collector", collectorRouter);
 app.use("/api/apple", appleRouter);
 app.use("/api/google", googleRouter);
 app.use("/api/history", historyRouter);
+app.use("/api/stats", statsRouter);
 app.use("/", seoRouter);
 
 app.use((_req, res) => {

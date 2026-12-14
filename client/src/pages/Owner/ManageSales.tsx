@@ -1,4 +1,4 @@
-// /sales/manage  The site owner's stores' sales: the "Sales right now" strip
+// /owner/sales  The site owner's stores' sales: the "Sales right now" strip
 // on every price page, in the app too. Add one, change it, turn it off or
 // on, or delete it. The server only answers the owner's account
 // (ADMIN_USERNAME); anyone else sees the not-found page.
@@ -11,8 +11,8 @@ import {
   type FormEvent,
 } from "react";
 import clsx from "clsx";
-import { dayName } from "../../../lib/collector";
-import { usePrivatePage } from "../../../lib/seo";
+import { dayName } from "../../lib/collector";
+import { usePrivatePage } from "../../lib/seo";
 import {
   deleteSale,
   getSales,
@@ -23,13 +23,12 @@ import {
   showSale,
   type OwnerSale,
   type SaleDraft,
-} from "../../../lib/storeSales";
-import { formStyles as form } from "../../../styles/form";
-import { HttpError } from "../../../lib/api";
-import ErrorPage from "../../Error/Error";
-import { SortMenu } from "../../Home/ShelfBar";
-import { pricesStyles } from "../styles";
-import OwnerTools from "../reviews/OwnerTools";
+} from "../../lib/storeSales";
+import { formStyles as form } from "../../styles/form";
+import { HttpError } from "../../lib/api";
+import ErrorPage from "../Error/Error";
+import { SortMenu } from "../Home/ShelfBar";
+import { pricesStyles } from "../Prices/styles";
 import { salesStyles as styles } from "./salesStyles";
 
 const BLANK: SaleDraft = {
@@ -212,7 +211,6 @@ export default function ManageSales() {
 
   return (
     <div className={`${styles.page} fade-in`}>
-      <OwnerTools />
       <header>
         <h1 className={pricesStyles.sectionTitle}>Store sales</h1>
         <p className={styles.sub}>

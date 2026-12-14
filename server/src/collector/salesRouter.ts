@@ -1,5 +1,5 @@
 // /api/collector/sales/*  the site owner's stores' sales (storeSales.ts),
-// for /sales/manage: list, add, edit, turn off or on, feature, delete. Only the
+// for /owner/sales: list, add, edit, turn off or on, feature, delete. Only the
 // owner's account (ADMIN_USERNAME); anyone else is told there's nothing here.
 // Readers get theirs from /api/collector/deals
 import { Router, type Request, type Response } from "express";

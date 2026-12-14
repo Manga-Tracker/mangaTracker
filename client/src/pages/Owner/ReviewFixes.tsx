@@ -1,4 +1,4 @@
-// /after-the-anime/review  The site owner's list of readers' fixes: read
+// /owner/review/fixes  The site owner's list of readers' fixes: read
 // each one's link, then accept it (it replaces what the page says for that
 // season) or reject it. The server only answers the owner's account
 // (ADMIN_USERNAME); anyone else sees the not-found page.
@@ -12,9 +12,11 @@ import {
 } from "../../lib/afterAnime";
 import { timeAgo } from "../../lib/prices";
 import { usePrivatePage } from "../../lib/seo";
+import { useWaiting } from "../../store/ownerWaiting";
+import { ownerStyles as owner } from "./ownerStyles";
 import ErrorPage from "../Error/Error";
 import { pricesStyles as priceStyles } from "../Prices/styles";
-import { afterAnimeStyles as styles } from "./styles";
+import { afterAnimeStyles as styles } from "../AfterAnime/styles";
 
 // "Season 2: last chapter 139, start from volume 16"
 function FixFacts({ fix }: { fix: ReaderFix }) {
@@ -55,29 +57,31 @@ export default function ReviewFixes() {
     setFailed(null);
     const saved = await decideFix(fix.id, accept).catch(() => false);
     setSaving(null);
-    if (saved) await load();
-    else setFailed(fix.id);
+    if (saved) {
+      void useWaiting.getState().load();
+      await load();
+    } else setFailed(fix.id);
   };
 
   if (refused) return <ErrorPage />;
   if (!lists) return <div className="skeleton h-56" aria-busy="true" />;
 
   return (
-    <div className={`${styles.page} fade-in`}>
-      <header className={styles.head}>
-        <h1 className={styles.title}>Readers' fixes</h1>
-        <p className={styles.sub}>
+    <div className={"fade-in flex flex-col gap-6"}>
+      <header>
+        <h1 className={priceStyles.sectionTitle}>Anime fixes</h1>
+        <p className={owner.sub}>
           Open the link, check it says what the fix says, then decide. An
           accepted fix replaces the page's answer for that season.
         </p>
       </header>
 
       <section aria-labelledby="waiting-title">
-        <h2 id="waiting-title" className={priceStyles.sectionTitle}>
+        <h2 id="waiting-title" className={`${owner.title} mb-3`}>
           Waiting ({lists.waiting.length})
         </h2>
         {lists.waiting.length === 0 && (
-          <p className={styles.sub}>Nothing to read. All caught up.</p>
+          <p className={owner.sub}>Nothing to read. All caught up.</p>
         )}
         <ul className={styles.reviewList}>
           {lists.waiting.map((fix) => (
@@ -132,7 +136,7 @@ export default function ReviewFixes() {
 
       {lists.decided.length > 0 && (
         <section aria-labelledby="decided-title">
-          <h2 id="decided-title" className={priceStyles.sectionTitle}>
+          <h2 id="decided-title" className={`${owner.title} mb-3`}>
             Decided lately
           </h2>
           <ul className={styles.reviewList}>

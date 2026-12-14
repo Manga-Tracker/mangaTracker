@@ -21,6 +21,8 @@ const PAGES = [
   /^\/editions\/review\/?$/i,
   // the owner's stores' sales
   /^\/sales\/manage\/?$/i,
+  // the owner's area
+  /^\/owner(\/(stats|sales|tools|review(\/[^/]+)?))?\/?$/i,
 ];
 
 export const isAppPage = (path: string) =>
