@@ -6,11 +6,11 @@
 export const UPDATES = [
   {
     name: "Alerts on your phone",
-    body: "Switch them on in Settings: a volume for your shelf the day it's out, and price drops on your To buy list. On iPhone, they work in the installed app.",
+    body: "Switch them on in Settings: a volume for your shelf the day it's out, and price drops on your To buy list. On iPhone, they work in the app.",
   },
   {
     name: "The app on your phone",
-    body: "Install Manga Tracker from the menu. It opens on your shelf even with no signal, and the chapters and volumes you change offline save when you're back.",
+    body: "Get Manga Tracker in the App Store or on Google Play: same account, same shelf. It opens even with no signal, and the chapters and volumes you change offline save when you're back.",
   },
   {
     name: "A weekly email",

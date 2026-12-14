@@ -2,6 +2,7 @@
 // up, yearCollector.ts works out the collector's cards). One place, for
 // their own year page (yearRouter.ts) and the shared one
 import { prisma } from "../config/prisma.js";
+import { isShown } from "../models/bookQueries.js";
 import { ownedSet } from "../collector/shelfMath.js";
 import { shelfSeries } from "../collector/shelfSeries.js";
 import { newestOutOf, volumeFacts } from "../util/shelf/sharedVolumes.js";
@@ -95,7 +96,7 @@ export async function yearOf(
 ) {
   const from = new Date(Date.UTC(year, 0, 1));
   const to = new Date(Date.UTC(year + 1, 0, 1));
-  const [since, books, reviews, shelf, bigBooks] = await Promise.all([
+  const [since, books, reviews, shelf, recordedBooks] = await Promise.all([
     // from the year's start to now: the milestone counts back from today
     prisma.shelfEvent.findMany({
       where: { userId, at: { gte: from } },
@@ -144,6 +145,13 @@ export async function yearOf(
       },
     }),
   ]);
+  // only the books they still have: one with a volume unticked is kept in
+  // the database but is on no list (isShown), so it isn't in their year
+  const seriesOfId = new Map(shelf.map((m) => [m.id, m]));
+  const bigBooks = recordedBooks.filter((b) => {
+    const manga = seriesOfId.get(b.mangaId);
+    return manga !== undefined && isShown(b, manga);
+  });
   const kept = currentNames(keptEvents(since, shared), shelf);
   const events: YearEvent[] = kept.filter(
     (e) => e.at.getUTCFullYear() === year,
