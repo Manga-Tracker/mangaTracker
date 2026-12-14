@@ -8,7 +8,7 @@ import { usePageMeta } from "../../lib/seo";
 import { acknowledgementsStyles as styles } from "../Acknowledgements/styles";
 
 // the day this page last changed in what it says
-const UPDATED = "December 2, 2026";
+const UPDATED = "December 14, 2026";
 
 type Entry = { name: string; body: string };
 
@@ -75,12 +75,16 @@ const KEPT: Entry[] = [
     body: "Free, Premium, or an early member's. If you buy Premium in the iPhone or Android app: which plan, when it renews or ends, and the subscription's ID that Apple or Google confirms. Apple or Google takes the payment; your card never reaches Manga Tracker.",
   },
   {
+    name: "How Manga Tracker is used",
+    body: "The days you open it while signed in, to see how many people come back. Store links followed are counted by store and day, with nothing about who followed them. Both stay on Manga Tracker's own server.",
+  },
+  {
     name: "Alerts on your phone",
     body: "If you switch them on: the address your browser, or the Android or iPhone app, is given for sending alerts to that device. Nothing else about the device.",
   },
   {
     name: "Signing in",
-    body: "One cookie keeps you signed in for a week, in your browser or inside the Android or iPhone app. There are no advertising or analytics cookies.",
+    body: "One cookie keeps you signed in for a month after your last visit, in your browser or inside the Android or iPhone app. There are no advertising or analytics cookies.",
   },
 ];
 

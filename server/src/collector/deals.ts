@@ -1,5 +1,5 @@
 // "Sales right now": the rules for a store's sale. The sales themselves are
-// kept by the site's owner on /sales/manage (storeSales.ts, the store_sales
+// kept by the site's owner on /owner/sales (storeSales.ts, the store_sales
 // table): each has an end date and hides itself once that day is over.
 // Amazon, eBay and Books-A-Million links get our tag on the way out; a link
 // that's already ours (a CJ or Bookshop.org affiliate link) goes as written.

@@ -1,10 +1,10 @@
-// The site's own numbers, at the top of the owner's page: readers, shelves,
+// The site's own numbers, under the owner's stats: readers, shelves,
 // prices and reviews, and how many came in this week where we know. Only
 // the owner's account is answered; for anyone else it shows nothing
 import { useEffect, useState } from "react";
-import { getSiteStats, type SiteStats } from "../../../lib/reviews";
-import { reportedStyles as styles } from "./reportedStyles";
-import { volumesStyles } from "../../Home/volumesStyles";
+import { getSiteStats, type SiteStats } from "../../lib/reviews";
+import { ownerStyles as styles } from "./ownerStyles";
+import { volumesStyles } from "../Home/volumesStyles";
 
 const count = (n: number) => n.toLocaleString("en-US");
 

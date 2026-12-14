@@ -107,6 +107,7 @@ model User {
   digestItems         DigestItem[]
   pushSubscriptions   PushSubscription[]
   shelfEvents         ShelfEvent[]
+  visits              UserVisit[]
   // shared shelves they follow, and who follows theirs (ShelfFollow)
   following           ShelfFollow[]      @relation("follower")
   followers           ShelfFollow[]      @relation("followed")
@@ -915,7 +916,7 @@ model AppAttestKey {
 }
 
 // "Sales right now": a store's sale, kept by the site's owner on
-// /sales/manage (collector/storeSales.ts). Readers see it while it's shown
+// /owner/sales (collector/storeSales.ts). Readers see it while it's shown
 // and its last day (ends_on, if it has one) isn't over, on the price pages
 // named in `pages`
 // at `spot` (the names in collector/deals.ts)
@@ -950,4 +951,29 @@ model JapaneseVolume {
 
   @@id([nativeName, volume, novel])
   @@map("japanese_volumes")
+}
+
+// A day a reader opened the site or app signed in, for the owner's stats
+// page (src/stats/visits.ts). The day is Pacific
+model UserVisit {
+  userId Int      @map("user_id")
+  day    DateTime @db.Date
+  user   User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@id([userId, day])
+  @@index([day])
+  @@map("user_visits")
+}
+
+// Store links followed, counted by day and store (src/stats/storeClicks.ts).
+// Nothing about who followed them is kept
+model StoreClick {
+  day       DateTime @db.Date
+  store     String   @db.VarChar(40)
+  // the link pays us
+  affiliate Boolean
+  clicks    Int      @default(0)
+
+  @@id([day, store, affiliate])
+  @@map("store_clicks")
 }

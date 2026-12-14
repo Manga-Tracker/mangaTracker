@@ -1,5 +1,6 @@
 // Sign in, sign up, sign out, "am I signed in?" and display preferences.
 // Sessions live in Postgres (connect-pg-simple); the cookie only holds its id.
+import { noteVisit } from "../stats/visits.js";
 import { isTimeZone } from "../push/readerTime.js";
 import { appleSignIn } from "../auth/appleSignIn.js";
 import type { NextFunction, Request, Response } from "express";
@@ -294,8 +295,9 @@ const logout = (req: Request, res: Response) => {
 
 // signed in, and as whom: the phone app keeps its alerts per account
 // (MangaTrackerNative lib/phoneAlerts.ts)
-const me = (req: Request, res: Response) => {
+const me = async (req: Request, res: Response) => {
   if (req.session.userId) {
+    await noteVisit(req.session.userId);
     // asked each time the site or app opens: once a day, a change to the
     // session sends its cookie again with its whole month. Someone who uses
     // it was signed out a week after signing in, every week

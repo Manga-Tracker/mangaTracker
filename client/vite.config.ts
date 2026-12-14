@@ -25,6 +25,7 @@ const robots = (apiUrl?: string): Plugin => ({
       "Disallow: /reviews/",
       "Disallow: /after-the-anime/review",
       "Disallow: /sales/",
+      "Disallow: /owner",
       // never /api/: search engines fetch the price data from it to draw
       // the pages they index
       "",

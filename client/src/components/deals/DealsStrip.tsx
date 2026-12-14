@@ -1,5 +1,5 @@
 // "Sales right now": store-wide sales the site's owner keeps on
-// /sales/manage (server collector/storeSales.ts), on the price pages. Each
+// /owner/sales (server collector/storeSales.ts), on the price pages. Each
 // sale names its pages and its spot; a page places a strip at each spot:
 //   spot="top"     the top of the page. It also carries the margin's sales
 //                  on screens without a margin, and the note's on screens

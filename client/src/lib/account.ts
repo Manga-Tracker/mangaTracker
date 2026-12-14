@@ -29,6 +29,8 @@ export type Account = {
   // what they show as until they pick a name, and ideas for one
   defaultName: string;
   nameIdeas: string[];
+  // only on the site owner's own account: the menu links to /owner
+  isSiteOwner?: boolean;
 };
 
 export type SharedShelf = {
