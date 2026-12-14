@@ -283,8 +283,20 @@ export async function seriesVolumes(
     searchAs,
     google = false,
     alsoTitled = [],
-  }: { searchAs?: string; google?: boolean; alsoTitled?: string[] } = {},
-): Promise<{ volumes: CatalogBook[]; incomplete: boolean }> {
+    hasPage = false,
+    besides = google || Boolean(searchAs),
+  }: {
+    searchAs?: string;
+    google?: boolean;
+    alsoTitled?: string[];
+    // the series already has a whole page saved (finalKey): a visitor is
+    // never kept waiting on a search that found nothing last time
+    hasPage?: boolean;
+    // asked besides the series' own name: one never looked up before doesn't
+    // hold up a page there already is, either
+    besides?: boolean;
+  } = {},
+): Promise<VolumeList> {
   const key = listKey(name, searchAs, google);
   const freshFor = google ? GOOGLE_VOLUMES_FRESH_MS : SERIES_VOLUMES_FRESH_MS;
   // memory first, then the database, which outlives a restart. A database
@@ -299,27 +311,33 @@ export async function seriesVolumes(
     seriesVolumesCache.set(key, hit);
     return { volumes: hit.volumes, incomplete: false };
   }
-  // past its time but there: shown now, looked up again in the background.
-  // A rebuild takes the catalogs 10 to 20 seconds, which a visitor (or a
-  // search engine) shouldn't sit through twice a day per series
-  if (hit?.volumes.length) {
-    if (!rebuilding.has(key) && !failedLately(key)) {
-      rebuilding.set(
-        key,
-        lookUpSeriesVolumes(
-          name,
-          { searchAs, google, alsoTitled },
-          key,
-          hit,
-          freshFor,
+  const lookUp = () =>
+    lookUpSeriesVolumes(
+      name,
+      { searchAs, google, alsoTitled },
+      key,
+      hit,
+      freshFor,
+    ).then((result) => remember(key, result));
+  const lookUpBehindThePage = () => {
+    if (rebuilding.has(key) || failedLately(key)) return;
+    rebuilding.set(
+      key,
+      lookUp()
+        .catch((e: Error) =>
+          console.error("series volume rebuild failed:", e.message),
         )
-          .then((result) => remember(key, result))
-          .catch((e: Error) =>
-            console.error("series volume rebuild failed:", e.message),
-          )
-          .finally(() => rebuilding.delete(key)),
-      );
-    }
+        .finally(() => rebuilding.delete(key)),
+    );
+  };
+  // past its time but there: shown now, looked up again in the background.
+  // A rebuild takes the catalogs 10 to 30 seconds, which a visitor (or a
+  // search engine) shouldn't sit through twice a day per series. One that
+  // found nothing counts too when the series has a page: most other names
+  // find nothing (Shingeki no Kyojin), and each used to be waited for again
+  // every 12 hours
+  if (hit && (hit.volumes.length || hasPage)) {
+    lookUpBehindThePage();
     return {
       volumes: hit.volumes.filter((v) => isNovelName(name) || !isOmnibus(v)),
       incomplete: false,
@@ -329,16 +347,13 @@ export async function seriesVolumes(
   // than another 10 to 20 seconds that would end the same way
   const failed = failedLately(key);
   if (failed) return failed;
-  return remember(
-    key,
-    await lookUpSeriesVolumes(
-      name,
-      { searchAs, google, alsoTitled },
-      key,
-      hit,
-      freshFor,
-    ),
-  );
+  // never looked up: the page goes ahead on the list it has saved
+  // (askEveryCatalog), and has this one's answer on the next visit
+  if (!hit && hasPage && besides) {
+    lookUpBehindThePage();
+    return { volumes: [], incomplete: false, skipped: true };
+  }
+  return lookUp();
 }
 
 // A lookup that came back incomplete (a catalog refused, or Google's day
@@ -794,19 +809,30 @@ async function namesToSearch(name: string, info: SeriesInfo | null) {
   return novelNamesFromComic(name, comic);
 }
 
-type VolumeList = Awaited<ReturnType<typeof seriesVolumes>>;
+type VolumeList = {
+  volumes: CatalogBook[];
+  incomplete: boolean;
+  // not waited for: its answer isn't in yet (seriesVolumes)
+  skipped?: boolean;
+};
 type NumberedBook = CatalogBook & { volume: number };
 
 // every catalog asked about a series, side by side: the name as given, its
 // other names, its Japanese name, and Google Books
 async function askEveryCatalog(name: string) {
+  // whether the series has a page already: then nothing that found no books
+  // last time holds it up (seriesVolumes)
+  const savedPage = await priceQueries
+    .getSeriesVolumes(finalKey(name))
+    .catch(() => null);
+  const hasPage = Boolean(savedPage?.volumes.length);
   const infoLookup = getSeriesInfo(name);
   // the other names only need AniList's answer, so they're searched while
   // the main name's catalog search is still running
   const namesLookup = infoLookup.then((info) => namesToSearch(name, info));
   const otherNamesLookup = namesLookup.then((info) => {
     const lookups = otherNamesFor(name, info).map((other) =>
-      seriesVolumes(other),
+      seriesVolumes(other, { hasPage, besides: true }),
     );
     // its Japanese name too, when it has one in Japanese script (MONSTER's
     // or PLUTO's would only find unrelated books). Manga only: a novel's
@@ -819,7 +845,7 @@ async function askEveryCatalog(name: string) {
       openLibraryTakes(japaneseName) &&
       !isNovelName(name);
     if (searchJapanese)
-      lookups.push(seriesVolumes(name, { searchAs: japaneseName }));
+      lookups.push(seriesVolumes(name, { searchAs: japaneseName, hasPage }));
     return Promise.all(lookups);
   });
   // Google Books, once, under AniList's official English name (it knows
@@ -829,16 +855,28 @@ async function askEveryCatalog(name: string) {
   const googleLookup = namesLookup.then((info) =>
     seriesVolumes(info?.name || name, {
       google: true,
+      hasPage,
       alsoTitled: joinedNamesOf(info?.name || name, info),
     }),
   );
   const [info, main, underOtherNames, fromGoogle] = await Promise.all([
     infoLookup,
-    seriesVolumes(name),
+    seriesVolumes(name, { hasPage }),
     otherNamesLookup,
     googleLookup,
   ]);
-  return { info, main, underOtherNames, fromGoogle };
+  // one not waited for, or that failed (a catalog down, Google's day used
+  // up): the books the page had stand in for what it would find, so a page
+  // never loses books to an outage. The same when nothing came back at all:
+  // with AniList down, a series' other names aren't known (Temppal is sold
+  // as Overgeared). One not waited for leaves the saved list as it is, too
+  const lists = [main, ...underOtherNames, fromGoogle];
+  const skipped = lists.some((list) => list.skipped);
+  const failed = lists.some((list) => list.incomplete);
+  const nothing = lists.every((list) => !list.volumes.length);
+  if (savedPage && (skipped || failed || nothing))
+    underOtherNames.push({ volumes: savedPage.volumes, incomplete: false });
+  return { info, main, underOtherNames, fromGoogle, skipped };
 }
 
 // the catalogs' answers as one list, one book for each volume number.
@@ -1036,7 +1074,7 @@ export async function getSeriesWithVolumes(
   name: string,
   country: Country = "us",
 ) {
-  const { info, main, underOtherNames, fromGoogle } =
+  const { info, main, underOtherNames, fromGoogle, skipped } =
     await askEveryCatalog(name);
   const numbered = await mergeIntoOneList(name, info, main, [
     ...underOtherNames,
@@ -1098,7 +1136,7 @@ export async function getSeriesWithVolumes(
     main.incomplete || (anOtherNameFailed && volumes.length < 3);
   // the list every other part of the site reads (finalKey): saved whenever
   // it's whole and has changed
-  if (!incomplete) saveFinalList(name, volumes);
+  if (!incomplete && !skipped) saveFinalList(name, volumes);
 
   const isbns = volumes.map((v) => v.isbn13);
   // readers' reviews of a volume written before we had its book are that
