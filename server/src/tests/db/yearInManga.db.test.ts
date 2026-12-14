@@ -90,3 +90,34 @@ test("a box set joins the year it's recorded; an imported one doesn't", async ()
     },
   ]);
 });
+
+// A book is kept when one of its volumes is unticked, so ticking it again
+// brings it back (isShown). Until then it's on no list, their year included:
+// Vagabond's year said VIZBIG 5 to 12 while the shelf had 12 still to buy
+test("a big book they unticked isn't in their year", async () => {
+  const me = await reader("reader");
+  const id = await mangaQueries.addManga(me.id, {
+    name: "Vagabond",
+    status: false,
+  });
+  const vizbig = (number: number, volumes: number[]) => ({
+    edition: "omnibus",
+    number,
+    title: `Vagabond (VIZBIG Edition), Vol. ${number}`,
+    isbn13: null,
+    volumes,
+  });
+  // (the app ticks their volumes, then records the books)
+  const owning = (ownedList: number[]) =>
+    mangaQueries.setVolumesOwned(id, { volumesOwned: null, ownedList });
+  await owning([1, 2, 3, 4, 5, 6]);
+  await bookQueries.addBooks(id, [vizbig(1, [1, 2, 3]), vizbig(2, [4, 5, 6])]);
+  const both = await me.agent.get("/api/history/year");
+  expect(both.body.collector.editions).toMatchObject([{ books: 2, to: 2 }]);
+
+  await owning([1, 2, 3]);
+  const res = await me.agent.get("/api/history/year");
+  expect(res.body.collector.editions).toMatchObject([
+    { books: 1, from: 1, to: 1, firstVolume: 1, lastVolume: 3 },
+  ]);
+});
