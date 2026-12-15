@@ -90,9 +90,7 @@ export default function SettingsMenu({ isSignedIn, onLogOut }: Props) {
   const hasYear = useHasYear(Boolean(isSignedIn));
   const offline = useIsOffline();
   const avatar = useAccount((s) => s.account?.avatar);
-  // the name they chose, else their username: the reader name made up for
-  // them ("One More Chapter") is only what a shared list shows
-  const name = useAccount((s) => s.account?.displayName || s.account?.username);
+  const name = useAccount((s) => s.account?.username);
   const isSiteOwner = useAccount((s) => Boolean(s.account?.isSiteOwner));
   const waiting = useWaiting((s) => s.total);
   const loadAccount = useAccount((s) => s.load);

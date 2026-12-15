@@ -16,10 +16,10 @@ async function reader(name: string) {
     .send({ username: name, password: "a long password" });
   return { agent, id };
 }
-const share = (id: number, code: string, displayName = "Sam") =>
+const share = (id: number, code: string) =>
   prisma.user.update({
     where: { id },
-    data: { shareEnabled: true, shareCode: code, displayName },
+    data: { shareEnabled: true, shareCode: code },
   });
 
 test("following a shared shelf lists it in Friends, with its size", async () => {
@@ -43,7 +43,7 @@ test("following a shared shelf lists it in Friends, with its size", async () => 
   expect((await me.agent.get("/api/share/samshelf")).body.following).toBe(true);
   expect((await me.agent.get("/api/friends")).body).toEqual({
     friends: [
-      { code: "samshelf", name: "Sam", avatar: null, series: 1, volumes: 41 },
+      { code: "samshelf", name: "sam", avatar: null, series: 1, volumes: 41 },
     ],
     total: 1,
   });
@@ -65,10 +65,9 @@ test("Friends comes 30 at a time, newest followed first, and filters by name", a
   for (let i = 0; i < 35; i++) {
     const other = await prisma.user.create({
       data: {
-        username: `other${i}`,
+        username: `Reader${i}`,
         shareEnabled: true,
         shareCode: `shelf${i}`,
-        displayName: `Reader ${i}`,
       },
     });
     await prisma.shelfFollow.create({
@@ -92,9 +91,9 @@ test("Friends comes 30 at a time, newest followed first, and filters by name", a
     "shelf0",
   ]);
   // any capitals, anywhere in the name
-  const found = (await me.agent.get("/api/friends?q=reader%203")).body;
-  expect(found.total).toBe(6); // Reader 3, and 30 to 34
-  expect(found.friends[0].name).toBe("Reader 34");
+  const found = (await me.agent.get("/api/friends?q=reader3")).body;
+  expect(found.total).toBe(6); // Reader3, and 30 to 34
+  expect(found.friends[0].name).toBe("Reader34");
   expect((await me.agent.get("/api/friends?from=-1")).status).toBe(400);
 });
 

@@ -15,8 +15,8 @@ accountRouter.post("/plan/apple", account.applePurchase);
 // the same in the Android app: Google Play's purchase token
 accountRouter.post("/plan/google", account.googlePurchase);
 // changing a set recovery email checks the password (accountController
-// update): those tries are as few as deleting's. Other saves (a name, the
-// sharing switches) aren't counted
+// update): those tries are as few as deleting's. Other saves (a picture,
+// the sharing switches) aren't counted
 const passwordTries = rateLimit({ max: 10, windowMs: 60_000 });
 const triesWithPassword: RequestHandler = (req, res, next) =>
   req.body?.currentPassword !== undefined
@@ -38,7 +38,22 @@ const countedEmailSaves: RequestHandler = (req, res, next) =>
   typeof req.body?.recoveryEmail === "string"
     ? emailSavesByAccount(req, res, () => emailSavesByPlace(req, res, next))
     : next();
-accountRouter.patch("/", triesWithPassword, countedEmailSaves, account.update);
+// A username tried says whether someone has it, and one changed is a new
+// name to everyone: room for finding a free one, not for going through a list
+const usernameSaves = rateLimit({
+  max: isProd ? 20 : 200,
+  windowMs: 60 * 60_000,
+  keyOf: byAccount,
+});
+const countedUsernames: RequestHandler = (req, res, next) =>
+  req.body?.username !== undefined ? usernameSaves(req, res, next) : next();
+accountRouter.patch(
+  "/",
+  triesWithPassword,
+  countedUsernames,
+  countedEmailSaves,
+  account.update,
+);
 // checks a password, so not as many tries as anything else
 accountRouter.delete(
   "/",

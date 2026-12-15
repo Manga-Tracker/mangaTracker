@@ -728,7 +728,6 @@ const booksOf = (series: CollectorSeries | undefined, manga: Manga) => {
 
 const STARTING_ACCOUNT = {
   username: "practice",
-  displayName: null as string | null,
   avatar: "kenji" as string | null,
   recoveryEmail: null,
   shareEnabled: false,
@@ -739,8 +738,6 @@ const STARTING_ACCOUNT = {
   // a practice account signs in with a password, never Google
   hasPassword: true,
   google: false,
-  defaultName: "Chapter Goblin",
-  nameIdeas: ["Chapter Goblin", "Volume Hoarder", "Panel Hopper"],
 };
 
 const readAccount = () => readSaved(ACCOUNT_KEY, STARTING_ACCOUNT);
@@ -986,7 +983,7 @@ export async function demoResponse(
   if (route.startsWith("/api/share/")) {
     const account = readAccount();
     return json({
-      displayName: account.displayName ?? account.defaultName,
+      displayName: account.username,
       avatar: account.avatar,
       manga: shelf.map(
         ({
@@ -1122,7 +1119,7 @@ export async function demoResponse(
     const account = readAccount();
     return {
       ...r,
-      by: account.displayName ?? account.defaultName,
+      by: account.username,
       avatar: account.avatar,
       edited: false,
       yours: true,

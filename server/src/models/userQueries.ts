@@ -1,4 +1,6 @@
 // Accounts and their display preferences.
+import config from "../config/config.js";
+import { isSiteOwner } from "../util/siteOwner.js";
 import { exactly } from "./exactly.js";
 import { randomBytes } from "node:crypto";
 import bcrypt from "bcryptjs";
@@ -7,11 +9,6 @@ import { Prisma } from "../../generated/prisma/client.js";
 import type { ReleaseSettings } from "../util/releases/releaseStatus.js";
 import { hashOfResetToken, RESET_LINK_MINUTES } from "../util/resetToken.js";
 import { isReservedName } from "../util/reservedNames.js";
-import {
-  defaultReaderName,
-  idsWithDefaultName,
-  looksLikeStandIn,
-} from "../util/shelf/readerNames.js";
 
 // the values each display preference may take; anything else is ignored when
 // saving (authController's updatePrefs). The Prefs type is made from it
@@ -288,11 +285,12 @@ export async function setFirstPassword(id: number, password: string) {
 }
 
 // whether a username is taken: by one the same, or the same but for
-// capitals (signing in with either finds one account)
-export const usernameTaken = async (username: string) =>
+// capitals (signing in with either finds one account). `exceptId`: whose own
+// doesn't count, when they're changing it ("sarah" to "Sarah")
+export const usernameTaken = async (username: string, exceptId?: number) =>
   Boolean(
     await prisma.user.findFirst({
-      where: { username: exactly(username) },
+      where: { username: exactly(username), id: { not: exceptId } },
       select: { id: true },
     }),
   );
@@ -360,7 +358,6 @@ export async function updatePrefs(
 
 const ACCOUNT_FIELDS = {
   username: true,
-  displayName: true,
   avatar: true,
   recoveryEmail: true,
   shareEnabled: true,
@@ -375,13 +372,27 @@ const ACCOUNT_FIELDS = {
 
 // how they sign in, said as yes or no: never the password's hash, never the
 // Google ID itself
-const SIGN_IN_FIELDS = { password: true, googleId: true } as const;
-const withSignIn = <T>({
+const SIGN_IN_FIELDS = {
+  password: true,
+  googleId: true,
+  ownerAs: true,
+} as const;
+const withSignIn = <T extends { username: string }>({
   password,
   googleId,
+  ownerAs,
   ...account
-}: T & { password: string | null; googleId: string | null }) => ({
+}: T & {
+  password: string | null;
+  googleId: string | null;
+  ownerAs: string | null;
+}) => ({
   ...account,
+  // the owner has an area of their own (client pages/Owner): the menu shows
+  // the way to it. Left out for everyone else
+  ...(isSiteOwner({ username: account.username, ownerAs }) && {
+    isSiteOwner: true,
+  }),
   hasPassword: password != null,
   google: googleId != null,
 });
@@ -395,7 +406,7 @@ export async function getAccount(id: number) {
 }
 
 export type AccountPatch = Partial<{
-  displayName: string | null;
+  username: string;
   avatar: string | null;
   recoveryEmail: string | null;
   shareEnabled: boolean;
@@ -410,6 +421,7 @@ const newEmailCode = () => randomBytes(24).toString("base64url");
 // the first time sharing goes on, it gets its link
 export async function updateAccount(id: number, patch: AccountPatch) {
   const data: AccountPatch & {
+    ownerAs?: string;
     shareCode?: string;
     emailConfirmed?: boolean;
     emailCode?: string | null;
@@ -418,8 +430,16 @@ export async function updateAccount(id: number, patch: AccountPatch) {
   } = { ...patch };
   const current = await prisma.user.findUnique({
     where: { id },
-    select: { shareCode: true, recoveryEmail: true },
+    select: {
+      shareCode: true,
+      recoveryEmail: true,
+      username: true,
+      ownerAs: true,
+    },
   });
+  // the site's owner stays the owner under a new name
+  if (patch.username && current && isSiteOwner(current))
+    data.ownerAs = config.ADMIN_USERNAME;
   if (patch.shareEnabled && !current?.shareCode)
     data.shareCode = randomBytes(9).toString("base64url");
   // A different address hasn't been confirmed, and the old one's links stop
@@ -587,40 +607,6 @@ export async function freeEmailFor(email: string, userId: number | null) {
   return count > 0;
 }
 
-// The accounts going by this stand-in name ("Spoiler Dodger #4821", in any
-// capitals): no name of their own, and it's the one readerNames.ts gives
-// them. Oldest first; none when it isn't a stand-in name
-export async function goingByDefaultName(text: string) {
-  const highest = await prisma.user.aggregate({ _max: { id: true } });
-  const ids = idsWithDefaultName(text, highest._max.id ?? 0);
-  if (ids.length === 0) return [];
-  const found = await prisma.user.findMany({
-    where: { id: { in: ids }, displayName: null },
-    orderBy: { id: "asc" },
-    select: { id: true },
-  });
-  return found.map((user) => user.id);
-}
-
-// Whether a name isn't theirs to choose: another account's chosen one, in
-// any mix of capitals, or any name in the stand-in form but their own
-// (readerNames.ts looksLikeStandIn: each is some account's, now or later)
-export async function nameTaken(name: string, userId: number) {
-  const chosen = await prisma.user.findFirst({
-    where: {
-      displayName: exactly(name),
-      id: { not: userId },
-    },
-    select: { id: true },
-  });
-  if (chosen) return true;
-  // a stand-in name is only ever its own account's, now or later
-  return (
-    looksLikeStandIn(name) &&
-    name.trim().toLowerCase() !== defaultReaderName(userId).toLowerCase()
-  );
-}
-
 // saves a reset link's token on the account, as its hash (util/resetToken.ts)
 export async function fillToken(token: string, userId: number) {
   const token_ttl = Date.now() + RESET_LINK_MINUTES * 60 * 1000;
@@ -647,7 +633,7 @@ export const getSharedShelf = (shareCode: string) =>
     where: { shareCode, shareEnabled: true },
     select: {
       id: true,
-      displayName: true,
+      username: true,
       avatar: true,
       shareNotes: true,
       shareRatings: true,
@@ -722,8 +708,6 @@ export default {
   getConfirmedUserByEmail,
   freeEmailFor,
   usernameTaken,
-  nameTaken,
-  goingByDefaultName,
   confirmLinkFor,
   fillToken,
   updatePassword,

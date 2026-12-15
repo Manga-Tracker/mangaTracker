@@ -35,7 +35,7 @@ const nameGiven = body("username")
   .withMessage("I need your name to let you in, come on you know that!");
 
 // what a username may be (anything with an @ is an email, never a username)
-const usernameRule = (chain: ReturnType<typeof body>) =>
+export const usernameRule = (chain: ReturnType<typeof body>) =>
   chain
     .isAlphanumeric()
     .withMessage("Usernames are letters and numbers only.")

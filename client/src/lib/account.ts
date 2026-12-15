@@ -6,7 +6,6 @@ import { siteOrigin } from "./siteOrigin";
 
 export type Account = {
   username: string;
-  displayName: string | null;
   avatar: string | null;
   recoveryEmail: string | null;
   shareEnabled: boolean;
@@ -26,9 +25,6 @@ export type Account = {
   // (an account made with Google has none until they set one)
   google: boolean;
   hasPassword: boolean;
-  // what they show as until they pick a name, and ideas for one
-  defaultName: string;
-  nameIdeas: string[];
   // only on the site owner's own account: the menu links to /owner
   isSiteOwner?: boolean;
 };
@@ -81,10 +77,8 @@ export async function saveAccount(
   patch: Partial<
     Omit<
       Account,
-      | "username"
       | "shareCode"
-      | "defaultName"
-      | "nameIdeas"
+      | "isSiteOwner"
       | "weeklyEmail"
       | "emailConfirmed"
       | "confirmNotSent"

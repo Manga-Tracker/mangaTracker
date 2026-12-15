@@ -1,15 +1,13 @@
 // What someone with a share link gets to see. Listed field by field, so a new
-// column can't end up public by accident. Never the username, which is half of
-// the login, nor what they've hidden. The volumes they own are shown (owner's
+// column can't end up public by accident: their username, never their email
+// or what they've hidden. The volumes they own are shown (owner's
 // call, 2026-11-11): visitors tap a series to see them
-import { readerName } from "./readerNames.js";
 import type { VolumeFacts } from "./sharedVolumes.js";
 import { topOf } from "./shareTop.js";
 import { readTrackBy, tracksOf } from "../releases/releaseStatus.js";
 
 type SharedSource = {
-  id: number;
-  displayName: string | null;
+  username: string;
   avatar: string | null;
   shareNotes: boolean;
   // their star ratings, and how far they've read: shown unless switched
@@ -54,8 +52,7 @@ const sharedPlace = (
 };
 
 export const toSharedShelf = ({
-  id,
-  displayName,
+  username,
   avatar,
   shareNotes,
   shareRatings = true,
@@ -64,7 +61,8 @@ export const toSharedShelf = ({
   manga,
   facts,
 }: SharedSource) => ({
-  displayName: readerName({ id, displayName }),
+  // (still called displayName: the phone apps already out read it there)
+  displayName: username,
   avatar,
   // the series they've put at the top, by name, in their order
   top: topOf(

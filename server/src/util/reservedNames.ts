@@ -1,6 +1,5 @@
-// The names the site keeps for itself: a reader can't sign up as one or show
-// one as their display name (authController signup, accountController
-// update). Case, spaces and punctuation don't count: "Manga Tracker" is
+// The names the site keeps for itself: a reader can't sign up as one or
+// change to one (authController signup, accountController update). Case, spaces and punctuation don't count: "Manga Tracker" is
 // "mangatracker". The owner's own username (ADMIN_USERNAME) is kept too
 import config from "../config/config.js";
 

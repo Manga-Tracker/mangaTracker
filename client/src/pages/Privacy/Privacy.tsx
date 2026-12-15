@@ -52,7 +52,7 @@ function Section({
 const KEPT: Entry[] = [
   {
     name: "Your account",
-    body: "Your username and your password, stored only as a secure hash. If you sign in with Google, your Google account's ID number and the email Google has verified; with Apple, your Apple account's ID number and the email Apple gives (which can be Apple's private relay address). A Google or Apple name is used once, to make your username.",
+    body: "Your username and your password, stored only as a secure hash. If you sign in with Google, your Google account's ID number and the email Google has verified; with Apple, your Apple account's ID number and the email Apple gives (which can be Apple's private relay address). A Google or Apple name is used once, to make your username, which you can change in Settings.",
   },
   {
     name: "Your email, if you add one",
@@ -186,11 +186,11 @@ export function PrivacyPage() {
         entries={[
           {
             name: "Your shared shelf",
-            body: "Off until you switch it on in Settings. Anyone with its link sees what you picked to show. Switch it off and the link stops working.",
+            body: "Off until you switch it on in Settings. Anyone with its link sees your username, your picture and what you picked to show. Switch it off and the link stops working.",
           },
           {
             name: "Reviews",
-            body: "Shown with your display name and picture, never your username.",
+            body: "Shown with your username and picture.",
           },
           {
             name: "Matches that help everyone",

@@ -35,11 +35,10 @@ test("the sign-in starts its month again as they use it, once a day", async () =
 });
 
 test("a friend is found by their whole name, never by % or _", async () => {
-  const other = (await userQueries.addUser("other", PASSWORD))!;
+  const other = (await userQueries.addUser("SecretCollector", PASSWORD))!;
   await prisma.user.update({
     where: { id: other },
     data: {
-      displayName: "SecretCollector",
       shareEnabled: true,
       shareCode: "abcdefgh1234",
     },

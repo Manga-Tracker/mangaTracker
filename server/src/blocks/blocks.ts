@@ -20,7 +20,6 @@ import { requireSignIn } from "../middlewares/auth.js";
 import { rateLimit } from "../middlewares/rateLimit.js";
 import { rejectInvalid } from "../middlewares/validate.js";
 import { sendError } from "../middlewares/errorHandler.js";
-import { readerName } from "../util/shelf/readerNames.js";
 
 // the most one reader can block: far past anyone's real need, and it keeps
 // the list (and every review check) small
@@ -136,7 +135,7 @@ const list = [
         take: limit,
         select: {
           id: true,
-          blocked: { select: { id: true, displayName: true, avatar: true } },
+          blocked: { select: { id: true, username: true, avatar: true } },
         },
       }),
       prisma.userBlock.count({ where: { blockerId } }),
@@ -145,8 +144,7 @@ const list = [
       total,
       blocks: rows.map((row) => ({
         id: row.id,
-        // the name they go by to other readers, never their username
-        name: readerName(row.blocked),
+        name: row.blocked.username,
         avatar: row.blocked.avatar,
       })),
     });

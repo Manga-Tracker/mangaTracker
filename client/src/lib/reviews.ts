@@ -14,7 +14,7 @@ export type Review = {
   text: string;
   // behind a tap: its writer said so, or enough readers did
   spoiler: boolean;
-  // the writer's display name, never their username
+  // the writer's username
   by: string;
   avatar: string | null;
   writtenAt: string;

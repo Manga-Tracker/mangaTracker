@@ -55,7 +55,7 @@ export const FAQ: FaqGroup[] = [
       },
       {
         q: "Can I share my shelf?",
-        a: "Yes. Turn on sharing in Settings to get a link you can send to anyone. It shows your series and the volumes you own. Your username and what you paid are never shown.",
+        a: "Yes. Turn on sharing in Settings to get a link you can send to anyone. It shows your username, your series and the volumes you own. What you paid is never shown.",
       },
       {
         q: "Can I get my data out?",
