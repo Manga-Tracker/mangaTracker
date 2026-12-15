@@ -16,10 +16,10 @@ async function reader(name: string) {
     .send({ username: name, password: "a long password" });
   return { agent, id };
 }
-const share = (id: number, code: string, displayName = "Sam") =>
+const share = (id: number, code: string) =>
   prisma.user.update({
     where: { id },
-    data: { shareEnabled: true, shareCode: code, displayName },
+    data: { shareEnabled: true, shareCode: code },
   });
 // a shown review with words, straight into the table
 const review = (userId: number, isbn13: string, body: string) =>
@@ -53,12 +53,9 @@ test("blocking a review's writer hides their words from you only", async () => {
 
   // listed with the name readers see, and lifted again
   const list = (await me.agent.get("/api/blocks")).body.blocks;
-  // (no display name: the stand-in every reader without one is given,
-  // never their username)
   expect(list).toEqual([
-    { id: expect.any(Number), name: expect.any(String), avatar: null },
+    { id: expect.any(Number), name: "samuel", avatar: null },
   ]);
-  expect(list[0].name).not.toBe("samuel");
   await me.agent.delete(`/api/blocks/${list[0].id}`);
   expect(
     (await me.agent.get(`/api/reviews/volume/${ISBN}`)).body.reviews,
@@ -69,7 +66,7 @@ test("a block closes a shared shelf both ways and ends following", async () => {
   const me = await reader("reader");
   const sam = await reader("samuel");
   await share(sam.id, "samshelf");
-  await share(me.id, "myshelf", "Me");
+  await share(me.id, "myshelf");
   await me.agent.post("/api/share/samshelf/follow");
   await sam.agent.post("/api/share/myshelf/follow");
   expect(await prisma.shelfFollow.count()).toBe(2);

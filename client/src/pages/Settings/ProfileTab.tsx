@@ -1,5 +1,5 @@
-// What other people see, if they share their list: a name and a picture. The
-// username stays out of it, since it's half of how they sign in.
+// What other people see: their username, which they can change here, and a
+// picture. And what their shared list shows
 import { useCopied } from "../../components/useCopied";
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { NavLink, useLocation } from "react-router";
@@ -23,7 +23,7 @@ type Note = {
 
 export default function ProfileTab({ account }: { account: Account }) {
   const saveAccount = useAccount((s) => s.save);
-  const [name, setName] = useState(account.displayName ?? "");
+  const [name, setName] = useState(account.username);
   const [note, setNote] = useState<Note | null>(null);
   const { copied, copy: copyText, reset: resetCopied } = useCopied();
   const [allPictures, setAllPictures] = useState(false);
@@ -60,25 +60,11 @@ export default function ProfileTab({ account }: { account: Account }) {
     </p>
   );
 
-  const unsavedName = name.trim() !== (account.displayName ?? "");
+  const unsavedName = name.trim() !== account.username;
 
   const saveName = (e: FormEvent) => {
     e.preventDefault();
-    save("name", { displayName: name.trim() || null });
-  };
-
-  // fills the box so they can still change it; a different one each time
-  // a name idea with a number of its own ("Chapter Goblin #48213"): names
-  // are one each, so a bare idea would soon be taken
-  const surpriseMe = () => {
-    const others = account.nameIdeas.filter((idea) => !name.startsWith(idea));
-    const idea = others[Math.floor(Math.random() * others.length)];
-    if (!idea) return;
-    // five digits: a stand-in name has four, and those are each some
-    // account's own (the server refuses them)
-    const number = String(Math.floor(Math.random() * 100_000)).padStart(5, "0");
-    setName(`${idea.replace(/\s*#\d+$/, "")} #${number}`);
-    setNote(null);
+    if (unsavedName) save("name", { username: name.trim() });
   };
 
   // folded away, what they've picked still shows, in the last spot
@@ -121,48 +107,39 @@ export default function ProfileTab({ account }: { account: Account }) {
     <div className={styles.tabBody}>
       <header className={styles.head}>
         <Avatar id={account.avatar} className={styles.headArt} />
-        <h2 className={styles.tabTitle}>
-          {account.displayName || account.defaultName}
-        </h2>
+        <h2 className={styles.tabTitle}>{account.username}</h2>
       </header>
 
       <section className={styles.section} aria-labelledby="profile-name">
         <h3 id="profile-name" className={styles.heading}>
-          Display name
+          Username
         </h3>
         <form className={styles.field} onSubmit={saveName}>
-          <label htmlFor="display-name" className="sr-only">
-            Display name
+          <label htmlFor="username" className="sr-only">
+            Username
           </label>
           <input
-            id="display-name"
+            id="username"
             className={styles.input}
             value={name}
             maxLength={40}
-            autoComplete="nickname"
-            placeholder={account.defaultName}
+            autoComplete="username"
+            autoCapitalize="none"
+            spellCheck={false}
             onChange={(e) => {
               setName(e.target.value);
               setNote(null);
             }}
           />
           <p className="text-[0.85rem] leading-[1.4] text-muted">
-            {account.displayName
-              ? "Friends can add you by this name."
-              : "Pick one so friends can add you."}
-            <br />
-            Your username stays private.
+            {account.hasPassword
+              ? "Others see this name, and you sign in with it."
+              : "Others see this name."}{" "}
+            4–40 letters or numbers.
           </p>
           <div className={styles.actions}>
             <button type="submit" className="btn btn-secondary">
-              Save name
-            </button>
-            <button
-              type="button"
-              className="btn btn-ghost"
-              onClick={surpriseMe}
-            >
-              Surprise me
+              Save username
             </button>
             {unsavedName && !note && (
               <p className={styles.saved}>Not saved yet.</p>
@@ -220,7 +197,7 @@ export default function ProfileTab({ account }: { account: Account }) {
         </h3>
         <p className={styles.body}>Anyone with the link can see:</p>
         <ul className={styles.plainList}>
-          <li>Your name and picture</li>
+          <li>Your username and picture</li>
           <li>Each series, with your chapter and rating</li>
           <li>The volumes you own</li>
         </ul>

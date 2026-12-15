@@ -13,7 +13,6 @@ import { priceName } from "../prices/lightNovel.js";
 import { knownSeriesName } from "../prices/sources/anilist.js";
 import { seriesName, slugify } from "../prices/stores/match.js";
 import { titleVolume } from "../prices/volumeNames.js";
-import { readerName } from "../util/shelf/readerNames.js";
 import {
   hasLink,
   hasRead,
@@ -35,16 +34,14 @@ import { blockedBy } from "../blocks/blocks.js";
 
 type StoredReview = Awaited<ReturnType<typeof store.reviewsOfVolume>>[number];
 
-// a review as a page gets it. Never the writer's username or account id
+// a review as a page gets it. Never the writer's account id
 const sent = (review: StoredReview, viewerId: number | null) => ({
   id: review.id,
   rating: review.rating,
   text: review.body,
   // behind a tap: its writer said so, or enough readers did
   spoiler: review.spoiler || readersSaySpoiler(review._count.flags),
-  // the name others see: their display name, or the stand-in a shared
-  // shelf gives them
-  by: readerName(review.user),
+  by: review.user.username,
   avatar: review.user.avatar,
   writtenAt: review.createdAt,
   edited: review.updatedAt.getTime() - review.createdAt.getTime() > 60_000,
@@ -466,7 +463,7 @@ export async function reviewsToCheck() {
     title: review.isbn13 ? (titleOf.get(review.isbn13.trim()) ?? null) : null,
     rating: review.rating,
     text: review.body,
-    by: readerName(review.user),
+    by: review.user.username,
     writtenAt: review.createdAt,
     reports: review._count.flags,
     hidden: review.status !== "shown",

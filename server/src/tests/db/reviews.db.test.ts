@@ -58,7 +58,7 @@ test("someone who owns a volume reviews it, and anyone can read it", async () =>
   const saved = await write(writer, 1, good).expect(200);
   expect(saved.body).toMatchObject({ rating: 4, yours: true, spoiler: false });
 
-  // signed out: the review, under a name that isn't their username
+  // signed out: the review, under their username
   const page = (await read(null, 1).expect(200)).body;
   // one rating is counted, and isn't a score yet
   expect(page).toMatchObject({ count: 1, average: null, mayWrite: "sign-in" });
@@ -68,8 +68,7 @@ test("someone who owns a volume reviews it, and anyone can read it", async () =>
     text: good.text,
     yours: false,
   });
-  expect(page.reviews[0].by).toBeTruthy();
-  expect(JSON.stringify(page)).not.toContain("writer");
+  expect(page.reviews[0].by).toBe("writer");
   // kept under the series, with the volume's number
   const [row] = await prisma.volumeReview.findMany();
   expect(row).toMatchObject({ seriesSlug: slugify(SERIES), volume: 1 });

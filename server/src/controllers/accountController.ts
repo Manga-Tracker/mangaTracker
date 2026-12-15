@@ -5,7 +5,6 @@ import { googlePurchases } from "../plan/googlePurchases.js";
 import { planFor, platformOf } from "../plan/plan.js";
 import { membershipFor } from "../plan/membership.js";
 import type { Request, Response } from "express";
-import { directionMarksOff } from "../util/directionMarks.js";
 import { body, matchedData, param } from "express-validator";
 import { sendError } from "../middlewares/errorHandler.js";
 import { rejectInvalid } from "../middlewares/validate.js";
@@ -22,13 +21,9 @@ import {
 } from "../digest/digestSender.js";
 import { Prisma } from "../../generated/prisma/client.js";
 import { googleSignIn } from "../auth/googleSignIn.js";
-import { newPassword } from "./authController.js";
+import { newPassword, usernameRule } from "./authController.js";
+import config from "../config/config.js";
 import { AVATARS } from "../util/shelf/avatars.js";
-import {
-  defaultReaderName,
-  READER_NAMES,
-  readerName,
-} from "../util/shelf/readerNames.js";
 import { shelfSeries } from "../collector/shelfSeries.js";
 import { ownedVolumes } from "../util/shelf/ownedList.js";
 import { toSharedShelf } from "../util/shelf/sharedShelf.js";
@@ -36,24 +31,22 @@ import { volumeFacts } from "../util/shelf/sharedVolumes.js";
 import { yearAsked, yearOf } from "../history/yearOf.js";
 import { isReservedName, RESERVED_MESSAGE } from "../util/reservedNames.js";
 import { follows } from "../friends/friends.js";
-import { isOwnersName } from "../middlewares/ownerOfSite.js";
 import { eitherBlocked } from "../blocks/blocks.js";
 
-// the name they show as until they pick one, and the ideas to pick from
-const withNames = <T extends { username: string } | null>(
-  userId: number,
-  account: T,
-) => ({
+// What the phone apps already out still read: a display name, the name given
+// to a reader without one, and ideas for one. Each is the username now. Once
+// the apps read `username`, these can go
+const withNames = <T extends { username: string } | null>(account: T) => ({
   ...account,
-  // the site's owner has an area of their own (client pages/Owner): the menu
-  // shows the way to it. Left out for everyone else
-  ...(isOwnersName(account?.username) && { isSiteOwner: true }),
-  defaultName: defaultReaderName(userId),
-  nameIdeas: READER_NAMES,
+  displayName: account?.username,
+  defaultName: account?.username,
+  nameIdeas: [],
 });
 
-// a chosen name another reader shows as already (userQueries nameTaken)
-export const NAME_TAKEN = "That name is taken. Try another.";
+export const NAME_TAKEN = "That username is taken. Try another.";
+// said when one of those apps saves a display name
+const ONE_NAME =
+  "Others see your username now. Change it in Settings on mangatracker.xyz.";
 
 // a save another account beat to the same name or address a moment ago:
 // the database's one-each rule (P2002) turned it away
@@ -63,9 +56,9 @@ const takenJustNow = (e: unknown): "name" | "email" | null => {
   if (!(e instanceof Prisma.PrismaClientKnownRequestError)) return null;
   if (e.code !== "P2002") return null;
   const on = JSON.stringify(e.meta ?? {});
-  if (on.includes("display_name")) return "name";
   if (on.includes("recovery_email") || on.includes("recoveryEmail"))
     return "email";
+  if (on.includes("username")) return "name";
   return null;
 };
 
@@ -110,7 +103,7 @@ async function factsFor(manga: SharedManga[], country: Country) {
 const get = async (req: Request, res: Response) => {
   const account = await userQueries.getAccount(req.session.userId!);
   if (!account) return sendError(res, 404, "No account found.");
-  res.json(withNames(req.session.userId!, account));
+  res.json(withNames(account));
 };
 
 // GET /plan  what their plan allows on the device asking (src/plan/). A
@@ -177,20 +170,7 @@ const LINKS_USED_UP =
   "We've sent this address a few links today. Try again tomorrow.";
 
 const update = [
-  body("displayName")
-    .optional({ values: "null" })
-    .isString()
-    // the invisible characters that turn text around ("right-to-left
-    // override" and its kin): kept, they showed a name backwards to others
-    .customSanitizer(directionMarksOff)
-    .trim()
-    .isLength({ max: 40 })
-    .withMessage("Keep your name to 40 characters.")
-    // names that would pass as the site speaking (or its owner). Other
-    // readers' usernames can't be refused: that would tell anyone which
-    // usernames exist, which signing in never does
-    .custom((name: string) => !isReservedName(name))
-    .withMessage(RESERVED_MESSAGE),
+  usernameRule(body("username").optional().isString().trim()),
   body("avatar").optional({ values: "null" }).isIn(AVATARS),
   emailField("recoveryEmail").optional({ values: "null" }),
   // asked for when the recovery email is changed or removed (below)
@@ -205,20 +185,30 @@ const update = [
       includeOptionals: false,
     }) as AccountPatch & { currentPassword?: string };
     // null clears a field, and validation leaves those out
-    for (const key of ["displayName", "avatar", "recoveryEmail"] as const) {
+    for (const key of ["avatar", "recoveryEmail"] as const) {
       if (req.body?.[key] === null) data[key] = null;
     }
     if (Object.keys(data).length === 0) {
-      return sendError(res, 400, "Nothing to save.");
+      return sendError(
+        res,
+        400,
+        "displayName" in (req.body ?? {}) ? ONE_NAME : "Nothing to save.",
+      );
     }
-    // a blank name is no name
-    if (data.displayName === "") data.displayName = null;
-    // a name shows as one reader only
-    if (
-      data.displayName &&
-      (await userQueries.nameTaken(data.displayName, req.session.userId!))
-    )
-      return sendError(res, 409, NAME_TAKEN);
+    if (data.username) {
+      // the site's own names, except the owner going back to theirs
+      const account = await userQueries.getAccount(req.session.userId!);
+      const isTheirs =
+        account?.isSiteOwner && data.username === config.ADMIN_USERNAME;
+      if (
+        isReservedName(data.username) &&
+        !isTheirs &&
+        data.username !== account?.username
+      )
+        return sendError(res, 400, RESERVED_MESSAGE);
+      if (await userQueries.usernameTaken(data.username, req.session.userId!))
+        return sendError(res, 409, NAME_TAKEN);
+    }
     // the address before, so saving the same one again mails nothing
     const before =
       data.recoveryEmail !== undefined
@@ -276,7 +266,7 @@ const update = [
         ? await mailAddressConfirm(req.session.userId!)
         : true;
     res.json({
-      ...withNames(req.session.userId!, saved),
+      ...withNames(saved),
       ...(mailed ? {} : { confirmNotSent: true }),
     });
   },
@@ -304,7 +294,7 @@ const weeklyEmail = [
     const mailed = on ? await mailConfirmLink(userId) : true;
     if (!on) await userQueries.setWeeklyEmail(userId, false);
     res.json({
-      ...withNames(userId, await userQueries.getAccount(userId)),
+      ...withNames(await userQueries.getAccount(userId)),
       ...(mailed ? {} : { confirmNotSent: true }),
     });
   },
@@ -394,7 +384,7 @@ const linkGoogle = [
         409,
         "That Google account already signs in to another shelf.",
       );
-    res.json(withNames(userId, await userQueries.getAccount(userId)));
+    res.json(withNames(await userQueries.getAccount(userId)));
   },
 ];
 
@@ -411,7 +401,7 @@ const setPassword = [
     );
     if (!set)
       return sendError(res, 409, "This account has a password already.");
-    res.json(withNames(userId, await userQueries.getAccount(userId)));
+    res.json(withNames(await userQueries.getAccount(userId)));
   },
 ];
 
@@ -453,8 +443,8 @@ const sharedYear = [
       reading: user.shareProgress !== false,
     });
     res.json({
-      // their chosen name, or the one the shelf gives them (never "null")
-      displayName: readerName(user),
+      // (named as the shelf itself names it: sharedShelf.ts)
+      displayName: user.username,
       yours: req.session.userId === user.id,
       year: {
         ...year,

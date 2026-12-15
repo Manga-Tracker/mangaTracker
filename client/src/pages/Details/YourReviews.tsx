@@ -68,7 +68,7 @@ export default function YourReviews({
         </button>
       )}
       <p className={styles.booksNote}>
-        Shown on each volume's price page, under your display name.
+        Shown on each volume's price page, under your username.
       </p>
     </details>
   );

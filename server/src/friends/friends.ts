@@ -8,7 +8,6 @@
 //                                     30 at a time
 //   GET    /api/friends/find?name=   a shared shelf by its reader's exact name
 import { exactly } from "../models/exactly.js";
-import { readerName } from "../util/shelf/readerNames.js";
 import { Router, type Request, type Response } from "express";
 import { param, query, matchedData } from "express-validator";
 import { prisma } from "../config/prisma.js";
@@ -104,7 +103,7 @@ const list = async (req: Request, res: Response) => {
       owner: {
         select: {
           id: true,
-          displayName: true,
+          username: true,
           avatar: true,
           shareCode: true,
           mangaCount: true,
@@ -112,11 +111,9 @@ const list = async (req: Request, res: Response) => {
       },
     },
   });
-  // the name their shelf goes by: their own, or the one every reader
-  // without one is given (readerNames.ts), never a different stand-in
   const typed = q.toLowerCase();
   const named = rows
-    .map(({ owner }) => ({ ...owner, name: readerName(owner) }))
+    .map(({ owner }) => ({ ...owner, name: owner.username }))
     .filter((owner) => !typed || owner.name.toLowerCase().includes(typed));
   const page = named.slice(from, from + FRIENDS_PAGE);
   const shelves = await prisma.manga.findMany({
@@ -142,20 +139,17 @@ const list = async (req: Request, res: Response) => {
 // what finding a reader shows of them: as Friends lists them
 const FOUND_FIELDS = {
   id: true,
-  displayName: true,
+  username: true,
   avatar: true,
   shareEnabled: true,
   shareCode: true,
   mangaCount: true,
 } as const;
 
-// The reader a name is: the one who chose it, in any capitals. Only a
-// chosen name: a stand-in name (readerNames.ts) comes from the account's
-// number, so anyone could work through them all and list every shared
-// shelf; a reader is found by name once they've picked their own
+// The reader with this username, in any capitals
 const readerCalled = (name: string) =>
   prisma.user.findFirst({
-    where: { displayName: exactly(name) },
+    where: { username: exactly(name) },
     select: FOUND_FIELDS,
   });
 
@@ -177,7 +171,7 @@ const find = [
     if (!shown) return sendError(res, 404, "No one found with that name.");
     res.json({
       code: reader.shareCode,
-      name: readerName(reader),
+      name: reader.username,
       avatar: reader.avatar,
       series: reader.mangaCount,
     });

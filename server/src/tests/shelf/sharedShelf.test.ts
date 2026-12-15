@@ -1,15 +1,13 @@
-import { READER_NAMES } from "../../util/shelf/readerNames.js";
 import { toSharedShelf } from "../../util/shelf/sharedShelf.js";
 import { volumeFacts } from "../../util/shelf/sharedVolumes.js";
 import { validShareTop } from "../../util/shelf/shareTop.js";
 
 const source = {
   id: 3,
-  displayName: "Ink Goblin",
   avatar: "ink",
   shareNotes: false,
   // everything the database could hold, to prove it doesn't come through
-  username: "secret_login",
+  username: "inkgoblin",
   recoveryEmail: "me@example.com",
   manga: [
     {
@@ -27,9 +25,9 @@ const source = {
   ],
 };
 
-test("a shared list never gives away the login or the email", () => {
+test("a shared list goes by the username and never gives away the email", () => {
   const text = JSON.stringify(toSharedShelf(source));
-  expect(text).not.toContain("secret_login");
+  expect(toSharedShelf(source).displayName).toBe("inkgoblin");
   expect(text).not.toContain("me@example.com");
   expect(text).not.toContain("seenVolume");
 });
@@ -53,19 +51,6 @@ test("notes stay private unless they choose to share them", () => {
   );
   const shared = toSharedShelf({ ...source, shareNotes: true });
   expect(shared.manga[0]).toMatchObject({ notes: "my private thoughts" });
-});
-
-test("no display name means a fun stand-in that stays the same, never the username", () => {
-  const first = toSharedShelf({ ...source, displayName: null }).displayName;
-  // a listed name and the account's number: "Spoiler Dodger #4821"
-  expect(first).toMatch(/ #\d{4}$/);
-  expect(READER_NAMES.map((name) => name.replace(/ #\d+$/, ""))).toContain(
-    first.replace(/ #\d{4}$/, ""),
-  );
-  expect(toSharedShelf({ ...source, displayName: null }).displayName).toBe(
-    first,
-  );
-  expect(READER_NAMES.every((name) => name.length <= 40)).toBe(true);
 });
 
 // ---------- what the catalog adds: the next volume, and "has them all" ----------

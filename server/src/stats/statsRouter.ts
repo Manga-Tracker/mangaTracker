@@ -7,10 +7,7 @@
 //                 most readers of the price pages aren't signed in
 import { Router, type Request, type Response } from "express";
 import { body, matchedData } from "express-validator";
-import {
-  isOwnersName,
-  requireOwnerOfSite,
-} from "../middlewares/ownerOfSite.js";
+import { requireOwnerOfSite } from "../middlewares/ownerOfSite.js";
 import { rateLimit } from "../middlewares/rateLimit.js";
 import { rejectInvalid } from "../middlewares/validate.js";
 import userQueries from "../models/userQueries.js";
@@ -25,7 +22,7 @@ const perMinute = (max: number) => rateLimit({ max, windowMs: 60_000 });
 async function isTheOwner(req: Request) {
   const { userId } = req.session;
   if (!userId) return false;
-  return isOwnersName((await userQueries.getAccount(userId))?.username);
+  return Boolean((await userQueries.getAccount(userId))?.isSiteOwner);
 }
 
 export const statsRouter = Router();

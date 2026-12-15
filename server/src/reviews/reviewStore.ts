@@ -8,7 +8,7 @@ const HOUR_MS = 60 * 60_000;
 
 // a review with who wrote it, and how many readers have called it a spoiler
 const WITH_WRITER = {
-  user: { select: { id: true, displayName: true, avatar: true } },
+  user: { select: { id: true, username: true, avatar: true } },
   _count: { select: { flags: { where: { kind: "spoiler" } } } },
 } as const;
 
