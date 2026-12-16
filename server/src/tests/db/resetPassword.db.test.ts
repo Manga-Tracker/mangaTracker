@@ -1,6 +1,7 @@
 // Resetting a forgotten password with a real database: asking by email, the
 // link's token, and choosing the new password. No email is really sent: the
 // test keeps what would have gone out and reads the link from it.
+import { resetSending } from "../../controllers/authController.js";
 import request from "supertest";
 import { app } from "../../app.js";
 import transporter from "../../config/smtp.js";
@@ -31,8 +32,17 @@ const addReader = async (username = "reader", email = EMAIL) => {
   });
   return id!;
 };
-const ask = (email: unknown) =>
-  request(app).post("/api/auth/initiatePassReset").send({ email });
+// asks for a reset email, and waits for it to go (it's sent after the
+// answer, so how long the answer takes says nothing)
+const ask = (email: unknown) => {
+  const sent = request(app).post("/api/auth/initiatePassReset").send({ email });
+  return {
+    expect: (status: number) =>
+      sent.expect(status).then(async (res) => (await resetSending, res)),
+    then: <A>(done: (res: request.Response) => A, failed?: (e: unknown) => A) =>
+      sent.then(async (res) => (await resetSending, res)).then(done, failed),
+  };
+};
 const choose = (token: string, newPassword: string, confirmPassword: string) =>
   request(app)
     .post(`/api/auth/resetPassword/${token}`)

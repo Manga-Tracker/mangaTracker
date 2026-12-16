@@ -9,7 +9,7 @@ import {
   serpApiKeys,
   usageLabel,
 } from "./serpapiKeys.js";
-import { currentSpender, mayPay, notePaid } from "../spender.js";
+import { claimPaid, currentSpender, releasePaid } from "../spender.js";
 
 const SEARCH_URL = "https://serpapi.com/search.json";
 
@@ -31,8 +31,9 @@ export async function searchSerpApi<T extends { error?: string }>(
   signal: AbortSignal,
 ): Promise<T> {
   // a visit that may not pay (not clearly a person's, or its visitor's
-  // searches for today spent): the free stores' prices only (spender.ts)
-  if (!(await mayPay()))
+  // searches for today spent): the free stores' prices only (spender.ts).
+  // Taken from the visitor's day before it's spent, given back if it isn't
+  if (!(await claimPaid()))
     throw new SearchesUsedUp("No paid searches for this visit");
   const data = await searchWithKeys<T>({
     keys: KEYS,
@@ -55,8 +56,14 @@ export async function searchSerpApi<T extends { error?: string }>(
         answer.error ?? (res.ok ? undefined : `responded ${res.status}`);
       return { answer: readAnswer(res.status, error), data: answer, error };
     },
+  }).catch(async (e: unknown) => {
+    await releasePaid();
+    throw e;
   });
-  if (!data) throw new SearchesUsedUp("Every SerpApi key is used up for now");
+  if (!data) {
+    await releasePaid();
+    throw new SearchesUsedUp("Every SerpApi key is used up for now");
+  }
   // answered, so spent: on the books of whoever it was for. A count that
   // fails to save mustn't cost them the prices
   const spender = currentSpender();
@@ -64,7 +71,6 @@ export async function searchSerpApi<T extends { error?: string }>(
     await priceQueries
       .recordSearch(spender)
       .catch((e: Error) => console.error("search count failed:", e.message));
-    await notePaid();
   }
   return data;
 }

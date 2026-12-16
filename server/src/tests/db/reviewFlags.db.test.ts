@@ -28,6 +28,16 @@ afterAll(async () => {
   await closeDb();
 });
 
+// a reader whose account is over a week old: only their reports count
+const settled = async (name: string) => {
+  const id = await member(name, null);
+  await prisma.user.update({
+    where: { id },
+    data: { createdAt: new Date(Date.now() - 8 * 86_400_000) },
+  });
+  return id;
+};
+
 const page = async (n: number) =>
   (
     await request(app)
@@ -64,9 +74,15 @@ test("a spoiler: said by the writer, or by two other readers", async () => {
 test("three reports hide a review until the site's owner keeps or removes it", async () => {
   const writerId = await member("writer", { owned: [1] });
   const { id } = await writeReview(writerId, ISBN(1), good);
+  // accounts made today report, and nothing happens
+  for (const name of ["freshone", "freshtwo", "freshthree"])
+    await flagReview(id, await member(name, null), "report");
+  expect((await page(1)).reviews).toHaveLength(1);
+  const reporters: number[] = [];
   for (const name of ["reportone", "reporttwo", "reportthree"]) {
     expect((await page(1)).reviews).toHaveLength(1);
-    await flagReview(id, await member(name, null), "report");
+    reporters.push(await settled(name));
+    await flagReview(id, reporters.at(-1)!, "report");
   }
   // gone for everyone but its writer, who is told
   expect(await page(1)).toMatchObject({ count: 0, reviews: [] });
@@ -89,13 +105,17 @@ test("three reports hide a review until the site's owner keeps or removes it", a
   const owner = await signedIn("theowner");
   const list = (await owner.get("/api/reviews/reported").expect(200)).body;
   expect(list).toHaveLength(1);
-  expect(list[0]).toMatchObject({ id, reports: 3, hidden: true });
+  expect(list[0]).toMatchObject({ id, reports: 6, hidden: true });
 
   // kept: it shows again, with a clean slate
   await owner
     .post(`/api/reviews/${id}/decide`)
     .send({ keep: true })
     .expect(204);
+  expect((await page(1)).reviews).toHaveLength(1);
+  expect((await owner.get("/api/reviews/reported")).body).toEqual([]);
+  // the same readers can't report it away again
+  for (const reader of reporters) await flagReview(id, reader, "report");
   expect((await page(1)).reviews).toHaveLength(1);
   expect((await owner.get("/api/reviews/reported")).body).toEqual([]);
   // removed: gone for good
@@ -131,7 +151,7 @@ test("readers the writer blocked can't report a review away; blocking and report
   const writerId = await member("writer", { owned: [1] });
   const { id } = await writeReview(writerId, ISBN(1), good);
   const blocked = await Promise.all(
-    ["pestone", "pesttwo", "pestthree"].map((name) => member(name, null)),
+    ["pestone", "pesttwo", "pestthree"].map((name) => settled(name)),
   );
   await prisma.userBlock.createMany({
     data: blocked.map((blockedId) => ({ blockerId: writerId, blockedId })),
@@ -141,7 +161,7 @@ test("readers the writer blocked can't report a review away; blocking and report
 
   // a reader who blocked the writer: their report counts
   const reporters = await Promise.all(
-    ["fairone", "fairtwo", "fairthree"].map((name) => member(name, null)),
+    ["fairone", "fairtwo", "fairthree"].map((name) => settled(name)),
   );
   await prisma.userBlock.create({
     data: { blockerId: reporters[0]!, blockedId: writerId },

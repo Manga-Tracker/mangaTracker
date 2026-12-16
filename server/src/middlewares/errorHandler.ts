@@ -15,8 +15,7 @@ export function errorHandler(
   _next: NextFunction,
 ) {
   if (err instanceof AppError) {
-    if (err.status >= 500)
-      console.error(`${req.method} ${req.originalUrl}:`, err);
+    if (err.status >= 500) console.error(`${req.method} ${req.path}:`, err);
     sendError(res, err.status, err.message);
     return;
   }
@@ -33,6 +32,6 @@ export function errorHandler(
     );
     return;
   }
-  console.error(`${req.method} ${req.originalUrl}:`, err);
+  console.error(`${req.method} ${req.path}:`, err);
   sendError(res, 500, "Server error! Please try again later.");
 }

@@ -1,5 +1,10 @@
 // The account's own details: profile, optional recovery email, list sharing and
 // deleting it all. Plus the public view of a shared list.
+import {
+  recentSignIn,
+  SIGN_IN_AGAIN,
+  signedInLately,
+} from "../middlewares/recentSignIn.js";
 import { applePurchases } from "../plan/applePurchases.js";
 import { googlePurchases } from "../plan/googlePurchases.js";
 import { planFor, platformOf } from "../plan/plan.js";
@@ -217,19 +222,33 @@ const update = [
     // the recovery email is how a password is reset: changing or removing
     // one that's set takes the password (when the account has one), so
     // someone at a signed-in device can't make the account theirs
+    // Adding a first one counts too (an address someone else added resets
+    // the password to theirs): their password, or a recent sign-in. With
+    // no password to ask for, a recent sign-in either way
     const changesEmail =
       data.recoveryEmail !== undefined &&
-      Boolean(before?.recoveryEmail) &&
-      data.recoveryEmail?.toLowerCase() !==
-        before?.recoveryEmail?.toLowerCase();
+      (data.recoveryEmail ?? "").toLowerCase() !==
+        (before?.recoveryEmail ?? "").toLowerCase();
+    const addsFirst = changesEmail && !before?.recoveryEmail;
+    if (changesEmail && !before?.hasPassword && !signedInLately(req))
+      return sendError(res, 403, SIGN_IN_AGAIN);
     if (changesEmail && before?.hasPassword) {
-      if (!currentPassword)
-        return sendError(res, 403, "Enter your password to change your email.");
-      const right = await userQueries.passwordMatches(
-        req.session.userId!,
-        currentPassword,
-      );
-      if (!right) return sendError(res, 403, "That password isn't right.");
+      const lately = addsFirst && signedInLately(req);
+      if (!currentPassword && !lately)
+        return sendError(
+          res,
+          403,
+          addsFirst
+            ? "Enter your password to add an email."
+            : "Enter your password to change your email.",
+        );
+      if (currentPassword || !lately) {
+        const right = await userQueries.passwordMatches(
+          req.session.userId!,
+          currentPassword ?? "",
+        );
+        if (!right) return sendError(res, 403, "That password isn't right.");
+      }
     }
     // a different address is mailed a confirm link once saved (below): one
     // this account has sent its few today is refused now, before anything
@@ -343,13 +362,16 @@ const unsubscribe = [
 ];
 
 // Deleting the account: proven with their password, or for an account made
-// with Google (no password) by typing their username
+// with Google (no password) by typing their username after a recent sign-in
 const remove = [
   body("password").optional().isString(),
   body("username").optional().isString(),
   rejectInvalid,
   async (req: Request, res: Response) => {
     const { password, username } = matchedData(req);
+    // no password: their username is public, so a recent sign-in too
+    if (!password && !signedInLately(req))
+      return sendError(res, 403, SIGN_IN_AGAIN);
     const deleted = await userQueries.deleteAccount(req.session.userId!, {
       password,
       username,
@@ -371,6 +393,7 @@ const remove = [
 // Settings, Account: this account signs in with Google too. The token from
 // Google's button, checked as at sign-in
 const linkGoogle = [
+  recentSignIn,
   body("credential").isString().isLength({ min: 20, max: 8192 }),
   rejectInvalid,
   async (req: Request, res: Response) => {
@@ -391,6 +414,7 @@ const linkGoogle = [
 // Settings, Account: an account made with Google sets a password, so its
 // username signs in too. Only a first one: changing it is the reset email
 const setPassword = [
+  recentSignIn,
   newPassword,
   rejectInvalid,
   async (req: Request, res: Response) => {

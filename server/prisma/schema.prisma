@@ -72,6 +72,8 @@ model User {
   // the day Apple refunded it: a purchase made before that, sent again, is
   // not taken (src/plan/applePurchases.ts)
   appleRefundedAt     DateTime?          @map("apple_refunded_at") @db.Timestamptz(6)
+  // when the App Store's own payment ends (plan_until is either store's)
+  appleUntil          DateTime?          @map("apple_until") @db.Timestamptz(6)
   planRenews          Boolean?           @map("plan_renews")
   // the Google Play subscription behind a Collector plan
   // (src/plan/googlePurchases.ts): its purchase token, which Google's
@@ -981,4 +983,12 @@ model StoreClick {
 
   @@id([day, store, affiliate])
   @@map("store_clicks")
+}
+
+// Google Play purchases refunded: never taken again (src/plan/googlePurchases.ts)
+model GoogleRefund {
+  token String   @id @db.VarChar(512)
+  at    DateTime @default(now()) @db.Timestamptz(6)
+
+  @@map("google_refunds")
 }

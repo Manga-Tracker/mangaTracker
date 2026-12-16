@@ -5,6 +5,7 @@ import config from "../../config/config.js";
 import { humanCheck } from "../../prices/human.js";
 import {
   asSpender,
+  claimPaid,
   mayPay,
   notePaid,
   PAID_A_DAY,
@@ -60,4 +61,32 @@ test("the human check says yes, no, or unsure when Cloudflare can't be reached",
   }) as typeof fetch;
   expect(await humanCheck("token")).toBe("unsure");
   expect(await humanCheck(undefined)).toBe("no");
+});
+
+test("a paid search is claimed before it's spent; an account counts at its address too", async () => {
+  const place = "fedcba9876543210";
+  const day = new Date().toISOString().slice(0, 10);
+  // the address has had its day already, through other accounts
+  await prisma.apiUsage.create({
+    data: {
+      provider: `pd:v${place}:${day}`,
+      month: new Date(`${day.slice(0, 7)}-01`),
+      calls: PAID_A_DAY,
+    },
+  });
+  const account = { userId: 99, place };
+  expect(await asSpender(account, () => claimPaid())).toBe(false);
+  // nothing was kept on the account's own count
+  const own = await prisma.apiUsage.findFirst({
+    where: { provider: paidLabel(account, day) },
+  });
+  expect(own?.calls ?? 0).toBe(0);
+  // a fresh visitor: searches started together never pass the limit
+  const racer = { visitor: "1111222233334444", userAgent: null };
+  const claims = await Promise.all(
+    Array.from({ length: PAID_A_DAY + 10 }, () =>
+      asSpender(racer, () => claimPaid()),
+    ),
+  );
+  expect(claims.filter(Boolean)).toHaveLength(PAID_A_DAY);
 });

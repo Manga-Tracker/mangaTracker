@@ -27,7 +27,11 @@ test("a visitor's id is the same each time, and gives nothing away", () => {
 });
 
 test("signed in is counted by account, anyone else by visitor", () => {
-  expect(spenderOf(request(7, "1.2.3.4", "Firefox"))).toEqual({ userId: 7 });
+  // an account's paid searches count at its address too
+  expect(spenderOf(request(7, "1.2.3.4", "Firefox"))).toEqual({
+    userId: 7,
+    place: visitorId("1.2.3.4", "", process.env.SECRET!),
+  });
   const guest = spenderOf(request(undefined, "1.2.3.4", "Firefox"));
   expect(guest).toEqual({
     visitor: visitorId("1.2.3.4", "Firefox", process.env.SECRET!),

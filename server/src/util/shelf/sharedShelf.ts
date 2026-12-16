@@ -4,6 +4,7 @@
 // call, 2026-11-11): visitors tap a series to see them
 import type { VolumeFacts } from "./sharedVolumes.js";
 import { topOf } from "./shareTop.js";
+import { shareableCover } from "../../prices/coverHosts.js";
 import { readTrackBy, tracksOf } from "../releases/releaseStatus.js";
 
 type SharedSource = {
@@ -71,7 +72,8 @@ export const toSharedShelf = ({
   ),
   manga: manga.map((m, i) => ({
     name: m.name,
-    image: m.image,
+    // only a cover from a known image host (coverHosts.ts)
+    image: shareableCover(m.image),
     genre: m.genre,
     status: m.status,
     planned: m.planned,

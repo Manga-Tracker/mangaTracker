@@ -158,6 +158,8 @@ async function freeGoogleUsername(name: string | null) {
   if (!base) return readerUsername();
   for (let n = 1; n <= 50; n++) {
     const candidate = n === 1 ? base : `${base}${n}`;
+    // a number can make a kept name ("owner" + "2"): never given
+    if (!canBeUsername(candidate)) continue;
     const alike = await prisma.user.findFirst({
       where: { username: exactly(candidate) },
       select: { id: true },
@@ -427,6 +429,8 @@ export async function updateAccount(id: number, patch: AccountPatch) {
     emailCode?: string | null;
     emailAddedAt?: Date | null;
     weeklyEmail?: boolean;
+    reset_token?: null;
+    reset_token_expiry?: null;
   } = { ...patch };
   const current = await prisma.user.findUnique({
     where: { id },
@@ -448,6 +452,9 @@ export async function updateAccount(id: number, patch: AccountPatch) {
     patch.recoveryEmail !== undefined &&
     patch.recoveryEmail !== (current?.recoveryEmail ?? null);
   if (emailChanged) {
+    // a reset link mailed to the old address stops working
+    data.reset_token = null;
+    data.reset_token_expiry = null;
     data.emailConfirmed = false;
     data.emailCode = patch.recoveryEmail ? newEmailCode() : null;
     data.emailAddedAt = patch.recoveryEmail ? new Date() : null;

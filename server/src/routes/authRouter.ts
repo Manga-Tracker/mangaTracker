@@ -4,6 +4,7 @@ import { isProd } from "../config/config.js";
 import auth from "../controllers/authController.js";
 import { requireSignIn } from "../middlewares/auth.js";
 import { rateLimit } from "../middlewares/rateLimit.js";
+import { limitKey } from "../util/clientIp.js";
 import { verifyResetPasswordToken } from "../middlewares/verifyToken.js";
 import type { Response, Request, RequestHandler } from "express";
 
@@ -31,17 +32,25 @@ const resetEmailsToday = rateLimit({
   max: isProd ? 15 : 2000,
   windowMs: 24 * 60 * 60_000,
 });
-// One account's password guessed from many places: wrong ones for a name are
-// counted whoever sends them. Plenty for a forgetful owner
+// One account's password guessed: wrong ones for a name from one place,
+// and (far more) from everywhere. Counted per place first, so someone
+// guessing from one place can't lock the real owner out from theirs
+const nameOf = (req: { body?: { username?: unknown } }) =>
+  String(req.body?.username ?? "")
+    .trim()
+    .toLowerCase()
+    .slice(0, 100);
 const wrongPasswords = rateLimit({
-  max: isProd ? 40 : 2000,
+  max: isProd ? 20 : 2000,
   windowMs: 60 * 60_000,
   counts: (status) => status === 401,
-  keyOf: (req) =>
-    `name:${String(req.body?.username ?? "")
-      .trim()
-      .toLowerCase()
-      .slice(0, 100)}`,
+  keyOf: (req) => `name:${nameOf(req)}:${limitKey(req)}`,
+});
+const wrongPasswordsEverywhere = rateLimit({
+  max: isProd ? 300 : 20000,
+  windowMs: 60 * 60_000,
+  counts: (status) => status === 401,
+  keyOf: (req) => `name:${nameOf(req)}`,
 });
 // Opening a reset link and choosing the password: counted apart from the
 // emails, so a mistyped password or two never locks the link out
@@ -50,7 +59,13 @@ const resetLinkTries = rateLimit({
   windowMs: 60 * 60_000,
 });
 export const authRouter = Router();
-authRouter.post("/login", signInLimit, wrongPasswords, auth.login);
+authRouter.post(
+  "/login",
+  signInLimit,
+  wrongPasswords,
+  wrongPasswordsEverywhere,
+  auth.login,
+);
 authRouter.post("/signup", signUpTries, signUpAccounts, auth.signup);
 // Google's button: signs in, or makes the account (201), so it's counted as
 // both a sign-in and, when it makes one, an account
