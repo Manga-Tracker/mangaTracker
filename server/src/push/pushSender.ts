@@ -36,6 +36,7 @@ import {
   withoutTold,
   type Alert,
   type TargetItem,
+  withVia,
 } from "./pushRules.js";
 import { DROP_AGAIN_DAYS } from "../digest/digestRules.js";
 import { getCheapestCopies } from "../models/priceHistory.js";
@@ -577,7 +578,7 @@ export async function sendAnnouncement(
     kind: "releases",
     keys: [item],
     ...message,
-    url: `${message.url}${message.url.includes("?") ? "&" : "?"}via=push-news`,
+    url: withVia(message.url, "push-news"),
   };
   let readers = 0;
   let failed = 0;

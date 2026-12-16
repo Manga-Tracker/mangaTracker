@@ -534,7 +534,7 @@ export function startMail(
   const says = shelf
     ? "Your shelf is still empty, so there's nothing for us to watch yet. Add one series you collect, and we'll tell you when its next volume is out and where it's cheapest."
     : next
-      ? `Your shelf is set. One more step: watch the price of ${next.name}. Tap "+ To buy" on its prices, then "Tell me when it's cheaper", and we'll tell you when any store gets there.`
+      ? `Your shelf is set. One more step: watch the price of ${next.name}. Add it to your To buy list and set a price alert, and we'll tell you when any store gets there.`
       : "Your shelf is set. One more step: put a volume you want on your To buy list and name your price. When any store gets there, we'll tell you.";
   const url = shelf
     ? from(`${home}/series`, via)

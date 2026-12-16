@@ -238,3 +238,26 @@ test("the address is at the foot of each email", async () => {
   expect(outbox[0]!.mail.html).toContain("PO Box 1, Testville");
   expect(outbox[0]!.mail.text).toContain("PO Box 1, Testville");
 });
+
+test("never to a reader suspended, closing their account, or unconfirmed", async () => {
+  await reader("suspended", { suspendedUntil: new Date(now.getTime() + DAY) });
+  await reader("closing", { deletingAt: new Date(now.getTime() + DAY) });
+  await reader("unconfirmd", { emailConfirmed: false });
+  await reader("nocode", { emailCode: null });
+  await sendDueLifeEmails(now, 10, keep);
+  expect(outbox).toEqual([]);
+});
+
+test("two readers in one run: each mail to its own reader, with their own name", async () => {
+  await reader("firstone");
+  await reader("secondone");
+  await sendDueLifeEmails(now, 10, keep);
+  expect(outbox).toHaveLength(2);
+  for (const { to, mail } of outbox) {
+    const name = to.split("@")[0]!;
+    expect(mail.text).toContain(`Hi ${name}`);
+    expect(mail.html).toContain(`/email/unsubscribe/${name}-code-`);
+    const other = name === "firstone" ? "secondone" : "firstone";
+    expect(mail.html).not.toContain(other);
+  }
+});

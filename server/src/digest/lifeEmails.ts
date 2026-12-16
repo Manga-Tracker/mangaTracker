@@ -14,6 +14,7 @@ import { isAwake } from "../push/readerTime.js";
 import { mailingAddress } from "../owner/siteSettings.js";
 import { oneAtATime } from "../util/oneAtATime.js";
 import sendEmail from "../util/email/sendEmail.js";
+import { mailErrorCode } from "../util/email/mailError.js";
 import { shelfOf } from "./digestData.js";
 import { backMail, startMail, welcomeMail, type Mail } from "./digestEmail.js";
 import { digestSwitchOn } from "./digestSender.js";
@@ -32,7 +33,12 @@ import {
 const FROM = "updates@mangatracker.xyz";
 const HOUR_MS = 60 * 60_000;
 const PAUSE_MS = 600;
+// the most of these a day (UTC), all readers together
+export const LIFE_PER_DAY = 15;
 const pause = (ms: number) => new Promise((done) => setTimeout(done, ms));
+
+// said once a process, not every hour: the emails wait for an address
+const saidWaiting = { life: false };
 
 // readers looked at and found with nothing due: left a day
 const looked = triedLately(DAY_MS);
@@ -48,7 +54,10 @@ export async function sendDueLifeEmails(
 ) {
   // as the weekly email: no postal address in Settings, nothing goes
   if (!mailingAddress()) {
-    console.log("life emails: waiting for a mailing address in Settings");
+    if (!saidWaiting.life) {
+      saidWaiting.life = true;
+      console.log("life emails: waiting for a mailing address in Settings");
+    }
     return { due: 0, sent: 0, quiet: 0, failed: 0 };
   }
   const newSince = new Date(
@@ -130,7 +139,10 @@ export async function sendDueLifeEmails(
   let quiet = 0;
   let failed = 0;
   const day = now.toISOString().slice(0, 10);
-  const share = `weekly-email:${day}`;
+  // their own share of the day's mail, small: Resend's free plan takes 100
+  // a day in all, and the weekly email (DIGEST_PER_DAY) and confirm links
+  // have theirs, so room is left for password resets
+  const share = `life-email:${day}`;
   const month = `${day.slice(0, 7)}-01`;
   for (const user of due) {
     if (sent >= most) break;
@@ -181,7 +193,7 @@ export async function sendDueLifeEmails(
         quiet++;
         continue;
       }
-      if (!(await claimApiCall(share, config.DIGEST_PER_DAY, month))) break;
+      if (!(await claimApiCall(share, LIFE_PER_DAY, month))) break;
       unspent = true;
       // noted first, only if no other server noted it in the meantime: an
       // email that went is never sent twice
@@ -233,7 +245,9 @@ export async function sendDueLifeEmails(
       if (unspent) await releaseApiCall(share, month).catch(() => {});
       looked.mark(key, now.getTime());
       failed++;
-      console.error(`life email for user ${user.id} failed:`, e);
+      console.error(
+        `life email for user ${user.id} failed: ${mailErrorCode(e)}`,
+      );
     }
   }
   return { due: due.length, sent, quiet, failed };

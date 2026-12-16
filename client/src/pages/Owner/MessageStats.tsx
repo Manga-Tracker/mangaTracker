@@ -42,7 +42,8 @@ export default function MessageStats() {
       </h2>
       <p className={styles.note}>
         The last 30 days: visits that came by a link in an email or alert, and
-        the store links followed in those visits.
+        the store links followed in those visits. Website only for now: a tap
+        that opens the phone app isn't counted yet, so alert rows read low.
       </p>
       {problem && (
         <p role="alert" className={styles.problem}>

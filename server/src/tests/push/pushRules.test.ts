@@ -385,3 +385,10 @@ test("a release alert with its book known opens the book's prices", () => {
   );
   expect(alert!.url).toBe("/prices/9781421520544?via=push-out");
 });
+
+test("an announcement's link keeps where it came from, before any #", async () => {
+  const { withVia } = await import("../../push/pushRules.js");
+  expect(withVia("/deals", "push-news")).toBe("/deals?via=push-news");
+  expect(withVia("/deals?x=1", "push-news")).toBe("/deals?x=1&via=push-news");
+  expect(withVia("/deals#top", "push-news")).toBe("/deals?via=push-news#top");
+});

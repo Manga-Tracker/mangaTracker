@@ -11,6 +11,7 @@ import config from "../config/config.js";
 import { prisma } from "../config/prisma.js";
 import { DAY_MS, startEvery, triedLately } from "../collector/fillShared.js";
 import sendEmail from "../util/email/sendEmail.js";
+import { mailErrorCode } from "../util/email/mailError.js";
 import { digestFor } from "./digestData.js";
 import { confirmMail, digestMail, type Mail } from "./digestEmail.js";
 import { isEmpty, keysOf } from "./digestRules.js";
@@ -123,7 +124,7 @@ async function sendConfirmLink(userId: number, user: ConfirmReader | null) {
   return send(user.recoveryEmail, mail)
     .then(() => true)
     .catch((e: Error) => {
-      console.error("confirm email failed:", e.message);
+      console.error(`confirm email failed: ${mailErrorCode(e)}`);
       return false;
     });
 }
@@ -150,6 +151,9 @@ export const digestSwitchOn = () =>
   Boolean(config.SMTP_USER) &&
   (config.EMAIL_DIGEST === "on" || config.ENV === "PROD");
 
+// said once a process, not every hour: the email waits for an address
+let saidWaiting = false;
+
 // readers with nothing to say, or whose mail failed: left alone for a day
 const looked = triedLately(DAY_MS);
 
@@ -162,7 +166,10 @@ export async function sendDueDigests(
   // Mail that sells must carry a postal address (CAN-SPAM): none set in
   // Settings, nothing goes, and the log says why
   if (!mailingAddress()) {
-    console.log("weekly email: waiting for a mailing address in Settings");
+    if (!saidWaiting) {
+      saidWaiting = true;
+      console.log("weekly email: waiting for a mailing address in Settings");
+    }
     return { due: 0, sent: 0, quiet: 0, failed: 0 };
   }
   const due = await prisma.user.findMany({
@@ -290,7 +297,9 @@ export async function sendDueDigests(
           .catch(() => {});
       looked.mark(key, now.getTime());
       failed++;
-      console.error(`weekly email for user ${user.id} failed:`, e);
+      console.error(
+        `weekly email for user ${user.id} failed: ${mailErrorCode(e)}`,
+      );
     }
   }
   return { due: due.length, sent, quiet, failed };

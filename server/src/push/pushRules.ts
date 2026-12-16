@@ -405,3 +405,10 @@ export const payloadOf = (alert: Alert) =>
     url: alert.url,
     tag: alert.tag,
   });
+
+// a link with where it came from, before any "#" (else it'd be lost there)
+export function withVia(url: string, via: string) {
+  const [path = "", hash] = url.split(/#(.*)/s);
+  const tagged = `${path}${path.includes("?") ? "&" : "?"}via=${via}`;
+  return hash === undefined ? tagged : `${tagged}#${hash}`;
+}

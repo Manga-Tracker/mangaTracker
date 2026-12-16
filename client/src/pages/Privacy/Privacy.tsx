@@ -8,7 +8,7 @@ import { usePageMeta } from "../../lib/seo";
 import { acknowledgementsStyles as styles } from "../Acknowledgements/styles";
 
 // the day this page last changed in what it says
-const UPDATED = "December 15, 2026";
+const UPDATED = "December 16, 2026";
 
 type Entry = { name: string; body: string };
 
@@ -56,7 +56,7 @@ const KEPT: Entry[] = [
   },
   {
     name: "Your email, if you add one",
-    body: "Added by you, or from Google or Apple if you sign in with them. Used for password reset links and the weekly email. Signing up with Google turns the weekly email on; switch it off any time in Settings or from a link in any email. Never shown to anyone else.",
+    body: "Added by you, or from Google or Apple if you sign in with them. Used for password reset links and the weekly email. Signing up with an email, or with Google or Apple, turns the weekly email on. With it on you also get a welcome, a tip a few days later, and a note when volumes for your shelf are waiting after you've been away a month. Switch it off any time in Settings or from a link in any email, and all of these stop. Never shown to anyone else.",
   },
   {
     name: "Your shelf",
@@ -76,7 +76,7 @@ const KEPT: Entry[] = [
   },
   {
     name: "How Manga Tracker is used",
-    body: "The days you open it while signed in, to see how many people come back. Store links followed are counted by store and day, with nothing about who followed them. Both stay on Manga Tracker's own server.",
+    body: "The days you open it while signed in, to see how many people come back and to know when you've been away a month (for the note above). Store links followed are counted by store and day, with nothing about who followed them. Visits that came by a link in an email or alert are counted by the kind of message and the day, with nothing about who came; the browser remembers which kind for up to an hour, so a store link followed then is counted with it. All of it stays on Manga Tracker's own server.",
   },
   {
     name: "Alerts on your phone",
@@ -114,7 +114,7 @@ const OTHERS: Entry[] = [
   },
   {
     name: "Resend",
-    body: "Sends Manga Tracker's emails (password resets, confirm links, the weekly email). It sees your email address and the email.",
+    body: "Sends Manga Tracker's emails (password resets, confirm links, the weekly email and the welcome, tip and away notes). It sees your email address and the email.",
   },
   {
     name: "Google sign-in",
