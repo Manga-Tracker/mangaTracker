@@ -176,6 +176,16 @@ const schema = z.object({
     blankToUndefined,
     z.string().default("xyz.mangatracker.app,xyz.mangatracker.app.rn"),
   ),
+  // Revoking Sign in with Apple when an account is deleted (Apple asks it of
+  // apps; src/auth/appleRevoke.ts): the team ID, and a Sign in with Apple
+  // key (Apple Developer, Keys) as its ID and its .p8 file's text. Without
+  // them nothing is revoked, and everything else works as before
+  APPLE_TEAM_ID: z.preprocess(
+    blankToUndefined,
+    z.string().default("84JH94RQR3"),
+  ),
+  APPLE_SIGNIN_KEY_ID: optional,
+  APPLE_SIGNIN_KEY: optional,
   // the website's Services ID (Apple Developer, Identifiers), the only one a
   // token from the website's "Continue with Apple" may be made out to
   APPLE_WEB_ID: z.preprocess(

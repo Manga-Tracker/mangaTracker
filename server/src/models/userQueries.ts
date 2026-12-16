@@ -5,6 +5,7 @@ import {
   placeLearned,
 } from "../digest/emailConsent.js";
 import config from "../config/config.js";
+import { appleRevoke } from "../auth/appleRevoke.js";
 import { isSiteOwner } from "../util/siteOwner.js";
 import { exactly } from "./exactly.js";
 import { randomBytes } from "node:crypto";
@@ -637,7 +638,12 @@ export async function deleteAccount(
 ) {
   const user = await prisma.user.findUnique({
     where: { id },
-    select: { password: true, username: true },
+    select: {
+      password: true,
+      username: true,
+      appleRefreshToken: true,
+      appleClientId: true,
+    },
   });
   if (!user) return false;
   const proven = user.password
@@ -646,7 +652,26 @@ export async function deleteAccount(
   if (!proven) return false;
   await prisma.user.delete({ where: { id } });
   await prisma.$executeRaw`DELETE FROM session WHERE (sess->>'userId')::int = ${id}`;
+  // signed in with Apple: its token handed back, as Apple asks (after the
+  // account is gone; nothing waits on Apple, and a failure is only logged)
+  if (user.appleRefreshToken && user.appleClientId)
+    void appleRevoke
+      .revoke(user.appleRefreshToken, user.appleClientId)
+      .catch(() => {});
   return true;
+}
+
+// Apple's refresh token for this account's Sign in with Apple, kept to
+// revoke when it's deleted (auth/appleRevoke.ts)
+export async function setAppleToken(
+  id: number,
+  token: string,
+  clientId: string,
+) {
+  await prisma.user.updateMany({
+    where: { id },
+    data: { appleRefreshToken: token, appleClientId: clientId },
+  });
 }
 
 // whether this is the account's password (false for one with none)
@@ -799,6 +824,7 @@ export default {
   confirmEmailByCode,
   unsubscribeByCode,
   deleteAccount,
+  setAppleToken,
   getUserByGoogleId,
   addGoogleUser,
   getUserByAppleId,

@@ -20,6 +20,8 @@ const keys = createRemoteJWKSet(new URL(`${APPLE}/auth/keys`));
 type AppleAccount = {
   appleId: string;
   email: string | null;
+  // the app (bundle ID) or website (Services ID) the token was made for
+  clientId: string;
 };
 
 // the Apple account, or null for a token that isn't good. `webNonce`: the
@@ -44,7 +46,8 @@ async function accountOf(
       (payload.email_verified === true || payload.email_verified === "true")
         ? payload.email.toLowerCase()
         : null;
-    return { appleId: payload.sub, email };
+    const aud = Array.isArray(payload.aud) ? payload.aud[0] : payload.aud;
+    return { appleId: payload.sub, email, clientId: aud ?? "" };
   } catch {
     return null;
   }

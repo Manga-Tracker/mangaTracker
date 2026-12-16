@@ -3,6 +3,7 @@
 import request from "supertest";
 import { app } from "../../app.js";
 import { appleSignIn } from "../../auth/appleSignIn.js";
+import { appleRevoke } from "../../auth/appleRevoke.js";
 import { closeDb, emptyDb, prisma } from "./testDb.js";
 
 const EMAILS: Record<string, string> = {
@@ -14,7 +15,13 @@ appleSignIn.accountOf = async (token: string, webNonce?: string) => {
   const who = token.match(/^apple-token-for-(\w+)-/)?.[1];
   if (webNonce !== undefined && !token.endsWith(`-nonce-${webNonce}`))
     return null;
-  return who ? { appleId: `apple.${who}`, email: EMAILS[who] ?? null } : null;
+  return who
+    ? {
+        appleId: `apple.${who}`,
+        email: EMAILS[who] ?? null,
+        clientId: webNonce === undefined ? "xyz.mangatracker.app" : "web",
+      }
+    : null;
 };
 const tokenFor = (who: string) => `apple-token-for-${who}-${"x".repeat(30)}`;
 
@@ -185,4 +192,57 @@ test("the website: a failure on our side still goes back to sign in", async () =
   } finally {
     appleSignIn.accountOf = real;
   }
+});
+
+// Apple's tokens, kept and handed back (auth/appleRevoke.ts): a stand-in
+// for Apple that remembers what it was asked
+test("Apple's token is kept at sign-in and revoked when the account goes", async () => {
+  const realToken = appleRevoke.refreshTokenOf;
+  const realRevoke = appleRevoke.revoke;
+  const revoked: string[] = [];
+  appleRevoke.refreshTokenOf = async (code) =>
+    code === "code-1" ? "refresh-1" : null;
+  appleRevoke.revoke = async (token, clientId) => {
+    revoked.push(`${clientId}:${token}`);
+    return true;
+  };
+  try {
+    const agent = request.agent(app);
+    await agent
+      .post("/api/auth/apple")
+      .send({
+        identityToken: tokenFor("mia"),
+        name: "Mia",
+        authorizationCode: "code-1",
+      })
+      .expect(201);
+    // kept after the answer: a moment for it
+    await new Promise((done) => setTimeout(done, 50));
+    const user = await prisma.user.findFirstOrThrow({
+      where: { appleId: "apple.mia" },
+    });
+    expect(user.appleRefreshToken).toBe("refresh-1");
+    expect(user.appleClientId).toBe("xyz.mangatracker.app");
+    await agent
+      .delete("/api/account")
+      .send({ username: user.username })
+      .expect(204);
+    await new Promise((done) => setTimeout(done, 50));
+    expect(revoked).toEqual(["xyz.mangatracker.app:refresh-1"]);
+  } finally {
+    appleRevoke.refreshTokenOf = realToken;
+    appleRevoke.revoke = realRevoke;
+  }
+});
+
+test("an older app sends no code: signed in all the same, nothing kept", async () => {
+  const agent = request.agent(app);
+  await agent
+    .post("/api/auth/apple")
+    .send({ identityToken: tokenFor("mia") })
+    .expect(201);
+  const user = await prisma.user.findFirstOrThrow({
+    where: { appleId: "apple.mia" },
+  });
+  expect(user.appleRefreshToken).toBeNull();
 });

@@ -46,6 +46,11 @@ model User {
   googleId            String?            @unique @map("google_id") @db.VarChar(64)
   // the Apple account they sign in with (Apple's "sub" for this app)
   appleId             String?            @unique @map("apple_id") @db.VarChar(64)
+  // Apple's refresh token for this sign-in, and the app it was made for:
+  // sent back to Apple to revoke it when the account is deleted, as Apple
+  // asks of apps with Sign in with Apple (auth/appleRevoke.ts)
+  appleRefreshToken   String?            @map("apple_refresh_token") @db.Text
+  appleClientId       String?            @map("apple_client_id") @db.VarChar(100)
   // display preferences: { background, theme }
   prefs               Json               @default("{}")
   // not used since usernames became the name others see; kept so the
