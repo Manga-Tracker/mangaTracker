@@ -142,6 +142,10 @@ test("each email says where its links came from, and how to stop it", () => {
     backMail(who, [line, { ...line, mangaId: 8, from: 3, to: 3 }]).subject,
   ).toBe("4 volumes out for your shelf that you don't have yet");
   expect(startMail(who, "shelf").subject).toMatch(/series/);
+  // the price nudge only with a postal address; without, never the app
+  applySetting("MAILING_ADDRESS", null);
+  expect(startMail(who, "prices").html).not.toContain("apps.apple.com");
+  applySetting("MAILING_ADDRESS", "PO Box 1, Testville");
   expect(startMail(who, "prices").subject).toMatch(/price/);
 });
 

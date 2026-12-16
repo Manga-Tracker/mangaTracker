@@ -133,3 +133,22 @@ test("an off they chose themselves stays off when their place is learned", async
   await userQueries.updatePrefs(id, { timeZone: "America/Chicago" });
   expect(await weekly(id)).toBe(false);
 });
+
+test("decided once: a later place (another browser, a trip) changes nothing", async () => {
+  const id = await google("traveller2");
+  await userQueries.updatePrefs(id, { timeZone: "Europe/Berlin" });
+  expect(await weekly(id)).toBe(false);
+  // a privacy browser, then home in the US: still the first decision
+  await userQueries.updatePrefs(id, { timeZone: "UTC" });
+  await userQueries.updatePrefs(id, { timeZone: "America/New_York" });
+  expect(await weekly(id)).toBe(false);
+});
+
+test("stopped for them (a bounce, a spam report): never switched back on", async () => {
+  const id = await google("bounced");
+  await prisma.digestItem.create({
+    data: { userId: id, item: "stopped:weekly", sentAt: new Date() },
+  });
+  await userQueries.updatePrefs(id, { timeZone: "America/Denver" });
+  expect(await weekly(id)).toBe(false);
+});

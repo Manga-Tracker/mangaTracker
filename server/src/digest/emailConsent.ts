@@ -8,6 +8,8 @@
 // (client components/weeklyEmailPeek). Nothing known, nothing sent.
 // Accounts made before this are left as they are.
 import { prisma } from "../config/prisma.js";
+import { launchedAt } from "./launch.js";
+import { LIFE_EMAILS_SINCE } from "./lifeRules.js";
 import type { Prefs } from "../models/userQueries.js";
 
 // Canada's time zones (IANA), besides any "Europe/..." one
@@ -137,22 +139,49 @@ export async function placeLearned(
       before.country !== "ca" &&
       !placeKnown(before.timeZone));
   if (!firstPlace) return false;
-  if (needsYesFirst({ ...before, ...patch })) return false;
-  const { count } = await prisma.user.updateMany({
-    where: {
-      id: userId,
-      weeklyEmail: false,
-      password: null,
-      emailConfirmed: true,
-      recoveryEmail: { not: null },
-      OR: [{ googleId: { not: null } }, { appleId: { not: null } }],
-      // (only the first place known turns it on)
-      createdAt: { gte: new Date(now.getTime() - NEW_ACCOUNT_MS) },
-      // never if they've switched it themselves (models/userQueries.ts
-      // choseWeekly): an "off" they chose stays off
-      digestItems: { none: { item: "chose:weekly" } },
-    },
-    data: { weeklyEmail: true },
+  // decided once: whichever way it goes, the place that decided it is noted
+  // and nothing switches it later (a second browser, a trip)
+  const decidedAlready = await prisma.digestItem.findFirst({
+    where: { userId, item: { in: [PLACED, ...LEFT_OFF] } },
+    select: { item: true },
   });
+  if (decidedAlready) return false;
+  const launched = (await launchedAt()) ?? LIFE_EMAILS_SINCE;
+  const on = !needsYesFirst({ ...before, ...patch });
+  const { count } = !on
+    ? { count: 0 }
+    : await prisma.user.updateMany({
+        where: {
+          id: userId,
+          weeklyEmail: false,
+          password: null,
+          emailConfirmed: true,
+          recoveryEmail: { not: null },
+          OR: [{ googleId: { not: null } }, { appleId: { not: null } }],
+          // (only the first place known turns it on)
+          createdAt: {
+            gte: new Date(
+              Math.max(now.getTime() - NEW_ACCOUNT_MS, launched.getTime()),
+            ),
+          },
+          // never if they switched it themselves (models/userQueries.ts
+          // choseWeekly), or it was stopped for them (a bounce, a spam report:
+          // emailEvents.ts), or it was decided once already
+          digestItems: { none: { item: { in: [PLACED, ...LEFT_OFF] } } },
+        },
+        data: { weeklyEmail: true },
+      });
+  await prisma.digestItem
+    .upsert({
+      where: { userId_item: { userId, item: PLACED } },
+      create: { userId, item: PLACED, sentAt: now },
+      update: {},
+    })
+    .catch(() => {});
   return count > 0;
 }
+
+// notes in digest_items that keep a weekly email as it is: switched by the
+// reader, or stopped for them; and the one first decision by place
+const PLACED = "consent:placed";
+export const LEFT_OFF = ["chose:weekly", "stopped:weekly"];

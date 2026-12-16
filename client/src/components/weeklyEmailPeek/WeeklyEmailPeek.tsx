@@ -91,6 +91,8 @@ export default function WeeklyEmailPeek({ blocked }: Props) {
   };
   const yes = async () => {
     markAsked();
+    // they said yes here: not told it's on as news next time
+    markTold();
     try {
       await switchWeekly(true);
       setNote("yes");

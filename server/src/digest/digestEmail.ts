@@ -667,7 +667,9 @@ export function startMail(
   const home = site();
   const via = "email-start";
   const unsubscribeUrl = `${home}/email/unsubscribe/${reader.code}`;
-  const shelf = missing === "shelf";
+  // the price nudge points to the app: it sells, so never without a postal
+  // address in Settings, whoever asks for it (lifeEmails.ts doesn't)
+  const shelf = missing === "shelf" || !mailingAddress();
   const subject = shelf
     ? "Add one series and we'll watch it for you"
     : next

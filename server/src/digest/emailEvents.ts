@@ -89,10 +89,24 @@ export async function resendEvents(req: Request, res: Response) {
   }
   const addresses = addressesToStop(event);
   if (addresses.length) {
+    const stopping = await prisma.user.findMany({
+      where: { recoveryEmail: { in: addresses } },
+      select: { id: true },
+    });
     const { count } = await prisma.user.updateMany({
       where: { recoveryEmail: { in: addresses }, weeklyEmail: true },
       data: { weeklyEmail: false },
     });
+    // noted, so it's never switched back on for them (emailConsent.ts)
+    if (stopping.length)
+      await prisma.digestItem.createMany({
+        data: stopping.map((u) => ({
+          userId: u.id,
+          item: "stopped:weekly",
+          sentAt: new Date(),
+        })),
+        skipDuplicates: true,
+      });
     if (count)
       console.log(
         `weekly email stopped for ${count} account(s): ${event.type}`,

@@ -23,6 +23,7 @@ import { oneAtATime } from "../util/oneAtATime.js";
 import sendEmail from "../util/email/sendEmail.js";
 import { mailErrorCode } from "../util/email/mailError.js";
 import { mailingAddress } from "../owner/siteSettings.js";
+import { launchedAt } from "./launch.js";
 import { shelfOf } from "./digestData.js";
 import { backMail, startMail, welcomeMail, type Mail } from "./digestEmail.js";
 import { digestSwitchOn } from "./digestSender.js";
@@ -172,7 +173,7 @@ export async function sendDueLifeEmails(
   let sent = 0;
   let quiet = 0;
   let failed = 0;
-  const since = await launchedAt();
+  const since = (await launchedAt()) ?? undefined;
   const day = now.toISOString().slice(0, 10);
   // the day's mail, counted with the weekly email's (lifeRules.ts)
   const share = readerMailShare(day);
@@ -359,21 +360,6 @@ export async function welcomeByCode(code: string) {
   } catch (e) {
     console.error(`welcome after a confirm link: ${mailErrorCode(e)}`);
   }
-}
-
-// When these emails began on this server: the moment the migration that
-// shipped with them was applied (it runs as the new code first starts).
-// Read once; LIFE_EMAILS_SINCE (lifeRules.ts) if it can't be
-const SHIPPED_WITH = "20261231620000_message_visits";
-let launched: Date | undefined;
-async function launchedAt() {
-  if (launched) return launched;
-  const rows = await prisma.$queryRaw<{ finished_at: Date | null }[]>`
-    SELECT finished_at FROM _prisma_migrations
-    WHERE migration_name = ${SHIPPED_WITH} AND finished_at IS NOT NULL
-    LIMIT 1`.catch(() => []);
-  launched = rows[0]?.finished_at ?? undefined;
-  return launched;
 }
 
 // a note of an email taken back: as it was before this run
