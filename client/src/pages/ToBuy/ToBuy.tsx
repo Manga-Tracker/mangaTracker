@@ -43,6 +43,9 @@ import { useToBuy } from "../../store/toBuy";
 import { pricesStyles } from "../Prices/styles";
 import ClearListModal from "./ClearListModal";
 import AddSeriesModal from "./AddSeriesModal";
+import PriceAlert from "./PriceAlert";
+import PriceAlertDialog from "./PriceAlertDialog";
+import { bestCentsOf } from "./centsOf";
 import { runsText } from "../../lib/volumeRuns";
 import Toast from "../../components/toast/Toast";
 import { toastAction } from "../../components/toast/toastStyles";
@@ -265,6 +268,16 @@ export default function ToBuy() {
 
   const items = list?.items;
   const sorted = useMemo(() => sortToBuy(items ?? [], sort), [items, sort]);
+  // ?alert=<isbn>: a link straight to a volume's price alert, opened in its
+  // dialog wherever it is in the list. Gone from the address once it's
+  // saved or put off
+  const alertFor = items?.find((item) => item.isbn13 === params.get("alert"));
+  const doneAlerting = (said: string | null) => {
+    if (said) setNote(said);
+    const next = new URLSearchParams(params);
+    next.delete("alert");
+    setParams(next, { replace: true });
+  };
   const { pageItems, pager } = useUrlPages(sorted, "to-buy-list");
   return (
     // pulled down in the app: the list and its prices asked again
@@ -359,6 +372,17 @@ export default function ToBuy() {
               )}
             </div>
           </section>
+          {/* a "?alert=" link: that volume's price alert, open at once */}
+          {alertFor && (
+            <PriceAlertDialog
+              key={alertFor.isbn13}
+              isbn13={alertFor.isbn13}
+              name={nameOf(alertFor)}
+              alertCents={alertFor.alertCents ?? null}
+              bestCents={bestCentsOf(alertFor)}
+              onClose={doneAlerting}
+            />
+          )}
           <div className={styles.controls}>
             <SortMenu
               sortBy={sort}
@@ -434,6 +458,11 @@ export default function ToBuy() {
                         <span>No price yet</span>
                       ))}
                   </p>
+                  <PriceAlert
+                    item={item}
+                    name={nameOf(item)}
+                    onDone={(said) => said && setNote(said)}
+                  />
                 </div>
                 <div className={styles.actions}>
                   {/* out now: bought or ordered; a preorder can only be

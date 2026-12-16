@@ -100,8 +100,8 @@ export default function EmailLink({
         title="Email confirmed"
       >
         <p className={styles.lead}>
-          Your weekly email is on. It comes when a volume for your shelf is out,
-          or a price drops on your To buy list.
+          Your weekly email is on. It comes when there&apos;s news for your
+          shelf: volumes out and release days coming up.
         </p>
         <ToTheShelf />
       </Spread>

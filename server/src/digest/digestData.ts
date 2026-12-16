@@ -10,6 +10,7 @@ import { getSavedVolume } from "../models/savedVolumes.js";
 import type { Prefs } from "../models/userQueries.js";
 import { placeFor } from "../util/releases/releaseStatus.js";
 import { shopName } from "../prices/volumeNames.js";
+import { mailingAddress } from "../owner/siteSettings.js";
 import {
   alertFreshSince,
   arrivedBooks,
@@ -18,6 +19,8 @@ import {
   type ToBuyBook,
 } from "../push/pushRules.js";
 import {
+  EMAIL_BEHIND_UP_TO,
+  EMAIL_SOON_DAYS,
   priceDrops,
   releaseNews,
   withoutSent,
@@ -27,7 +30,7 @@ import {
 } from "./digestRules.js";
 
 // their shelf, as the rules read it
-async function shelfOf(
+export async function shelfOf(
   userId: number,
   trackBy?: unknown,
 ): Promise<DigestSeries[]> {
@@ -40,6 +43,7 @@ async function shelfOf(
   return manga.map((m) => ({
     mangaId: m.id,
     name: m.name,
+    image: m.image,
     // by the volume only when they track volumes, as the release check
     // reads it (util/releases/releaseStatus.ts placeFor): an old "read up
     // to vol. 12" a chapter reader still has saved isn't where they are
@@ -147,6 +151,55 @@ async function pricedVolumes(
   }));
 }
 
+// The next volume of each series on their shelf, once it's out and not
+// theirs yet: its price is watched too, not only their To buy list's (few
+// keep one). Single volumes only (an edition's next book is its own
+// question), each with its usual price. A To buy volume isn't counted twice
+async function nextVolumesPriced(
+  shelf: DigestSeries[],
+  onToBuy: Set<string>,
+  country: "us" | "ca",
+  today: string,
+): Promise<PricedVolume[]> {
+  const next = shelf.flatMap((series) => {
+    if (series.line) return [];
+    const whole = series.owned.filter((v) => Number.isInteger(v) && v >= 1);
+    const furthest = Math.max(0, series.readVolume ?? 0, ...whole);
+    if (furthest < 1) return [];
+    const volume = series.volumes.find((v) => v.volume === furthest + 1);
+    const isbn13 = volume?.isbn13?.trim();
+    // out: a day that's come (a month alone, from its 1st)
+    const out = volume?.published && volume.published.slice(0, 10) <= today;
+    if (!isbn13 || !out || onToBuy.has(isbn13)) return [];
+    return [
+      {
+        isbn13,
+        title: volume!.title ?? `${series.name}, Vol. ${furthest + 1}`,
+      },
+    ];
+  });
+  if (!next.length) return [];
+  const isbns = next.map((n) => n.isbn13);
+  const [copies, usual] = await Promise.all([
+    getCheapestCopies(isbns, undefined, country),
+    newMedians(isbns, country),
+  ]);
+  return next.flatMap(({ isbn13, title }) => {
+    const copy = copies.get(isbn13)?.new;
+    if (!copy) return [];
+    return [
+      {
+        isbn13,
+        title,
+        cents: copy.cents,
+        store: shopName(copy.store),
+        checkedAt: copy.checkedAt,
+        usualCents: usual.get(isbn13) ?? null,
+      },
+    ];
+  });
+}
+
 // A reader's news as it stands, before what they've been told is taken off,
 // and what they've been told (by email, and as alerts on their phone: an
 // alert's items start "push:"). The weekly email and the alerts both start
@@ -171,9 +224,44 @@ export async function newsFor(
       select: { item: true, sentAt: true },
     }),
   ]);
+  // Prices only with a postal address in Settings: an email that sends
+  // readers to stores (affiliate links) is commercial mail, which US law
+  // (CAN-SPAM) says must carry one. Without it the email is their shelf's
+  // news alone, and price drops reach them as phone alerts; the prices
+  // aren't looked up for an email that won't show them
+  const withPrices = Boolean(mailingAddress());
+  const needPrices = forAlerts || withPrices;
+  // price drops on their To buy list, and on their shelf's next volumes
+  const [toBuyPriced, nextPriced] = !needPrices
+    ? [[], []]
+    : await Promise.all([
+        pricedVolumes(toBuy, country),
+        nextVolumesPriced(
+          shelf,
+          new Set(toBuy.map((b) => b.isbn13)),
+          country,
+          today,
+        ).catch((e: unknown) => {
+          console.error(`shelf price watch for user ${user.id}:`, e);
+          return [];
+        }),
+      ]);
   const news: Digest = {
     ...releaseNews(shelf, today),
-    drops: priceDrops(await pricedVolumes(toBuy, country), now),
+    drops: priceDrops([...toBuyPriced, ...nextPriced], now),
+  };
+  // the weekly email's own: further ahead (preorders), a short run they're
+  // behind on, and their price targets met
+  const releases = releaseNews(
+    shelf,
+    today,
+    EMAIL_SOON_DAYS,
+    EMAIL_BEHIND_UP_TO,
+  );
+  const emailNews: Digest = {
+    ...releases,
+    drops: withPrices ? news.drops : [],
+    targets: withPrices ? targetHits(toBuy, now) : [],
   };
   const alertNews: PushNews = {
     ...news,
@@ -182,7 +270,7 @@ export async function newsFor(
     arrived: forAlerts ? arrivedBooks(toBuy, today) : [],
     targets: forAlerts ? targetHits(toBuy, now) : [],
   };
-  return { news, alertNews, told };
+  return { news, emailNews, alertNews, told };
 }
 
 // what the weekly email would say: their news less what it's already said
@@ -190,12 +278,23 @@ export async function digestFor(
   user: { id: number; prefs: unknown },
   now = new Date(),
 ): Promise<Digest> {
-  const { news, told } = await newsFor(user, now);
-  return withoutSent(
-    news,
+  const { emailNews, told } = await newsFor(user, now);
+  const digest = withoutSent(
+    emailNews,
     told.filter((t) => !t.item.startsWith(PUSH_PREFIX)),
     now,
   );
+  // a volume said once in an email: at their price, not "cheaper than
+  // usual" too; just out, its line goes to its prices. Only what this one
+  // says: a volume told as out last week can be a drop this week
+  const saidOnce = new Set([
+    ...(digest.targets ?? []).map((t) => t.isbn13),
+    ...digest.out.flatMap((r) => (r.isbn13 ? [r.isbn13] : [])),
+  ]);
+  return {
+    ...digest,
+    drops: digest.drops.filter((d) => !saidOnce.has(d.isbn13)),
+  };
 }
 
 // an alert's item in digest_items: "push:out:812:15"

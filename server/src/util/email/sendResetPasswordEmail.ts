@@ -1,5 +1,6 @@
 import { emailTemplate } from "./emailTemplate.js";
 import sendEmail from "./sendEmail.js";
+import { mailErrorCode } from "./mailError.js";
 
 const sendResetPasswordEmail = async (
   resetToken: string,
@@ -21,7 +22,8 @@ const sendResetPasswordEmail = async (
     });
     return true;
   } catch (err) {
-    console.error(err);
+    // only its code: the error can quote the reader's address
+    console.error(`reset email failed: ${mailErrorCode(err)}`);
     return false;
   }
 };

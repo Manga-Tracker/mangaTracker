@@ -114,7 +114,7 @@ test("only readers with alerts on, on a device that shows them, never closed or 
     { sendExpo, now: noon },
   );
   expect(sentTo).toEqual([
-    `ExponentPushToken[amyreads-device-token]:Hello:/deals`,
+    `ExponentPushToken[amyreads-device-token]:Hello:/deals?via=push-news`,
   ]);
   expect(result).toMatchObject({ readers: 1, failed: 0 });
   await sendAnnouncement(

@@ -1,7 +1,10 @@
-// Asking a Google reader if they'd like the weekly email, when theirs is
-// off: an account made before 2026-11-22 (new Google accounts start with it
-// on: server models/userQueries.ts addGoogleUser), or one that switched it
-// off. A tap on "Yes, send it" turns it on.
+// Asking a Google or Apple reader if they'd like the weekly email, when theirs is
+// off: one somewhere that asks first (Europe, Canada, Japan, South Korea,
+// Australia: a new Google or Apple
+// account's goes on by itself elsewhere, once its place is known: server
+// digest/emailConsent.ts), one made before that, or one that switched it
+// off. Not while a new account's place isn't known yet (weeklyWaitsForPlace).
+// A tap on "Yes, send it" turns it on.
 //
 // Decided by the account, not by the moment it was made, so every device
 // they use asks: a Google reader with an email and the weekly email off.
@@ -33,12 +36,41 @@ export function markAsked() {
 // confirmed (Google checked it), the weekly email not on
 export const weeklyAskFits = (account: Account | null) =>
   Boolean(
-    account?.google &&
+    (account?.google || account?.apple) &&
     account.recoveryEmail &&
     account.emailConfirmed &&
-    !account.weeklyEmail,
+    !account.weeklyEmail &&
+    !account.weeklyWaitsForPlace,
   );
 
 // worth asking on this device now
 export const weeklyAskDue = (account: Account | null, asked: boolean) =>
   !asked && weeklyAskFits(account);
+
+// Telling, not asking: a reader who signed up with Google or Apple has the
+// weekly email on from the start (outside the places that ask first, where it's
+// asked first: server digest/emailConsent.ts). Each device says so once,
+// with a way to turn it off there and then
+const TOLD_KEY = "weeklyEmailTold";
+export const toldOnThisDevice = () => {
+  try {
+    return localStorage.getItem(TOLD_KEY) === "yes";
+  } catch {
+    return true;
+  }
+};
+export function markTold() {
+  try {
+    localStorage.setItem(TOLD_KEY, "yes");
+  } catch {
+    // nothing to keep it in; Settings has the switch
+  }
+}
+export const weeklyTellDue = (account: Account | null, told: boolean) =>
+  !told &&
+  Boolean(
+    (account?.google || account?.apple) &&
+    account.recoveryEmail &&
+    account.emailConfirmed &&
+    account.weeklyEmail,
+  );

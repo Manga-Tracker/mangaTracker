@@ -36,6 +36,7 @@ import {
   withoutTold,
   type Alert,
   type TargetItem,
+  withVia,
 } from "./pushRules.js";
 import { DROP_AGAIN_DAYS } from "../digest/digestRules.js";
 import { getCheapestCopies } from "../models/priceHistory.js";
@@ -572,7 +573,13 @@ export async function sendAnnouncement(
   if (!pushSwitchOn()) return { readers: 0, failed: 0, asleep: 0 };
   const audience = await announcementAudience(userIds);
   const item = `announce:${id}`;
-  const alert: Alert = { kind: "releases", keys: [item], ...message };
+  // (its link says it came from the owner's alert: stats/messageVisits.ts)
+  const alert: Alert = {
+    kind: "releases",
+    keys: [item],
+    ...message,
+    url: withVia(message.url, "push-news"),
+  };
   let readers = 0;
   let failed = 0;
   let asleep = 0;

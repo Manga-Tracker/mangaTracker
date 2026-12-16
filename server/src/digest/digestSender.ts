@@ -11,12 +11,14 @@ import config from "../config/config.js";
 import { prisma } from "../config/prisma.js";
 import { DAY_MS, startEvery, triedLately } from "../collector/fillShared.js";
 import sendEmail from "../util/email/sendEmail.js";
+import { mailErrorCode } from "../util/email/mailError.js";
 import { digestFor } from "./digestData.js";
 import { confirmMail, digestMail, type Mail } from "./digestEmail.js";
 import { isEmpty, keysOf } from "./digestRules.js";
 import userQueries, { type Prefs } from "../models/userQueries.js";
 import { isAwake, readerClock } from "../push/readerTime.js";
 import { claimApiCall, releaseApiCall } from "../models/apiAllowance.js";
+import { MAILS_APART_MS, readerMailShare } from "./lifeRules.js";
 
 const pause = (ms: number) => new Promise((done) => setTimeout(done, ms));
 
@@ -122,7 +124,7 @@ async function sendConfirmLink(userId: number, user: ConfirmReader | null) {
   return send(user.recoveryEmail, mail)
     .then(() => true)
     .catch((e: Error) => {
-      console.error("confirm email failed:", e.message);
+      console.error(`confirm email failed: ${mailErrorCode(e)}`);
       return false;
     });
 }
@@ -175,6 +177,14 @@ export async function sendDueDigests(
         { digestSentAt: null },
         { digestSentAt: { lt: new Date(now.getTime() - SINCE_LAST_MS) } },
       ],
+      // not too soon after one of the other emails (lifeRules.ts
+      // MAILS_APART_MS): one on Saturday morning still leaves Sunday
+      digestItems: {
+        none: {
+          item: { startsWith: "life:" },
+          sentAt: { gte: new Date(now.getTime() - MAILS_APART_MS) },
+        },
+      },
     },
     // whoever has waited longest first
     orderBy: [{ digestSentAt: { sort: "asc", nulls: "first" } }, { id: "asc" }],
@@ -198,7 +208,7 @@ export async function sendDueDigests(
     if (!looked.isDue(key, now.getTime())) continue;
     // today's share of Resend's mail (DIGEST_PER_DAY), counted per UTC day
     const day = now.toISOString().slice(0, 10);
-    const share = `weekly-email:${day}`;
+    const share = readerMailShare(day);
     const month = `${day.slice(0, 7)}-01`;
     // a place taken in the share, not yet spent on a mail that went
     let unspent = false;
@@ -218,8 +228,19 @@ export async function sendDueDigests(
       // Marked sent first: a mail that went is never sent again (Sunday's
       // catch-up) because a later write failed. Only if no other server
       // marked it in the meantime
+      // (and not if one of the other emails went since this run's list was
+      // read: their job runs beside this one, lifeRules.ts MAILS_APART_MS)
       const { count: mine } = await prisma.user.updateMany({
-        where: { id: user.id, digestSentAt: user.digestSentAt },
+        where: {
+          id: user.id,
+          digestSentAt: user.digestSentAt,
+          digestItems: {
+            none: {
+              item: { startsWith: "life:" },
+              sentAt: { gte: new Date(now.getTime() - MAILS_APART_MS) },
+            },
+          },
+        },
         data: { digestSentAt: now },
       });
       if (!mine) {
@@ -275,7 +296,9 @@ export async function sendDueDigests(
           .catch(() => {});
       looked.mark(key, now.getTime());
       failed++;
-      console.error(`weekly email for user ${user.id} failed:`, e);
+      console.error(
+        `weekly email for user ${user.id} failed: ${mailErrorCode(e)}`,
+      );
     }
   }
   return { due: due.length, sent, quiet, failed };
@@ -299,7 +322,8 @@ export function startDigestSender() {
         50 * 60_000,
       );
       if (result === "locked") return;
-      if (result.sent || result.failed)
+      // every run that looked at anyone: "no news" is worth seeing too
+      if (result.sent + result.failed + result.quiet)
         console.log(
           `weekly email: ${result.sent} sent, ${result.failed} failed, ${result.quiet} with no news`,
         );

@@ -16,12 +16,17 @@ import { bookName, type EditionLine } from "../prices/editionLines.js";
 import { comesAfter, editionPlaceOf } from "../util/shelf/editionPlace.js";
 import { pastTheEdition } from "../util/shelf/pastTheEdition.js";
 import type { ListedVolume } from "../collector/shelfMath.js";
+import type { TargetItem } from "../push/pushRules.js";
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 // a book that came out up to this long ago is still news
 export const NEW_FOR_DAYS = 45;
 // a book due within this long is worth a line
 export const SOON_WITHIN_DAYS = 60;
+// the email's own reach: a book due this far ahead is news there (up for
+// preorder), and a reader this many books behind still hears of the newest
+export const EMAIL_SOON_DAYS = 180;
+export const EMAIL_BEHIND_UP_TO = 2;
 // a price counts as a drop at this share of the usual price or less, and
 // when that saves at least a dollar
 export const DROP_SHARE = 0.85;
@@ -35,6 +40,8 @@ export const DROP_AGAIN_DAYS = 28;
 export type DigestSeries = {
   mangaId: number;
   name: string;
+  // the series' cover, for the email when a volume has none of its own
+  image?: string | null;
   readVolume: number | null;
   // the volumes they own
   owned: number[];
@@ -82,6 +89,11 @@ export type ReleaseItem = {
   // the book itself, when the saved list names it (a To buy alert about
   // the same book is then not sent as well: push/pushRules.ts)
   isbn13?: string | null;
+  // its cover (else the series'), for the email
+  coverUrl?: string | null;
+  // how many of the series' volumes they own, for the email ("You own 14");
+  // not for a series they collect in an edition (its books aren't volumes)
+  owned?: number;
 };
 
 export type DropItem = {
@@ -101,6 +113,9 @@ export type Digest = {
   out: ReleaseItem[];
   soon: ReleaseItem[];
   drops: DropItem[];
+  // a To buy volume at or under the price they named (the email's; the
+  // phone alerts have their own)
+  targets?: TargetItem[];
 };
 
 const fullDay = (published?: string | null) =>
@@ -124,7 +139,11 @@ function singleVolumeNews(
   series: DigestSeries,
   today: string,
   soonWithin: number,
+  // books out after their furthest that still count as news (the email's)
+  behindUpTo = 0,
 ): ReleaseItem | null {
+  if (behindUpTo > 0)
+    return emailSingleNews(series, today, soonWithin, behindUpTo);
   const whole = series.owned.filter((v) => Number.isInteger(v) && v >= 1);
   const furthest = Math.max(0, series.readVolume ?? 0, ...whole);
   // nothing of it yet: it isn't theirs to hear about
@@ -152,6 +171,51 @@ function singleVolumeNews(
     book: `Vol. ${volume}`,
     day,
     isbn13: next?.isbn13?.trim() || null,
+  };
+}
+
+// The email's own reading of a series in single volumes: the run of
+// volumes out since their furthest, each by its full day come, unbroken.
+// Where it stops (a day still to come, a month alone, no day) nothing more
+// is claimed, so a caught-up reader hears "Vol. 15 is out" even when
+// vol. 16 has only a month. A short run ("Vol. 15-16") is told by its
+// newest, while that one is new; a longer one is a backlog, not news.
+// Nothing out: what's coming, as for the alerts
+function emailSingleNews(
+  series: DigestSeries,
+  today: string,
+  soonWithin: number,
+  behindUpTo: number,
+): ReleaseItem | null {
+  const whole = series.owned.filter((v) => Number.isInteger(v) && v >= 1);
+  const furthest = Math.max(0, series.readVolume ?? 0, ...whole);
+  if (furthest < 1) return null;
+  const numbered = (n: number) => series.volumes.find((v) => v.volume === n);
+  let last = furthest;
+  let lastDay: string | null = null;
+  for (let n = furthest + 1; ; n++) {
+    const d = fullDay(numbered(n)?.published);
+    if (!d || d > today) break;
+    last = n;
+    lastDay = d;
+  }
+  if (last === furthest || !lastDay)
+    return singleVolumeNews(series, today, soonWithin, 0);
+  if (last - furthest > behindUpTo + 1) return null;
+  if (daysBetween(lastDay, today) > NEW_FOR_DAYS) return null;
+  if (dismissed(series, last)) return null;
+  // the ones dismissed at its start aren't named
+  let first = furthest + 1;
+  while (first < last && dismissed(series, first)) first++;
+  return {
+    key: `out:${series.mangaId}:${last}`,
+    kind: "out",
+    mangaId: series.mangaId,
+    series: series.name,
+    book: first === last ? `Vol. ${last}` : `Vol. ${first}-${last}`,
+    day: lastDay,
+    // the first they lack: its prices are the next to buy
+    isbn13: numbered(first)?.isbn13?.trim() || null,
   };
 }
 
@@ -261,6 +325,23 @@ function pastEditionNews(
   };
 }
 
+// a release's cover: its own volume's from the saved list, else the
+// series'; and how many they own
+function withCover(item: ReleaseItem, series: DigestSeries): ReleaseItem {
+  const own =
+    (item.isbn13 &&
+      series.volumes.find((v) => v.isbn13?.trim() === item.isbn13)?.coverUrl) ||
+    null;
+  const coverUrl = own || series.image || null;
+  // whole volumes only: a .5 or a special isn't one of the run
+  const owned = series.line ? 0 : series.owned.filter(Number.isInteger).length;
+  return {
+    ...item,
+    ...(coverUrl ? { coverUrl } : {}),
+    ...(owned ? { owned } : {}),
+  };
+}
+
 // `soonWithin`: how far ahead a coming book still counts. The email's 60
 // days by default; the phone alerts ask for every one with a day, however
 // far (a book going up for preorder is their news: push/pushRules.ts)
@@ -268,12 +349,14 @@ export function releaseNews(
   shelf: DigestSeries[],
   today: string,
   soonWithin = SOON_WITHIN_DAYS,
+  // the email's: a short run of books they're behind on still counts
+  behindUpTo = 0,
 ) {
   const items = shelf.flatMap((series) => {
     const item = series.line
       ? editionNews(series, series.line, today, soonWithin)
-      : singleVolumeNews(series, today, soonWithin);
-    return item ? [item] : [];
+      : singleVolumeNews(series, today, soonWithin, behindUpTo);
+    return item ? [withCover(item, series)] : [];
   });
   const byDay = (a: ReleaseItem, b: ReleaseItem) => a.day.localeCompare(b.day);
   return {
@@ -334,13 +417,22 @@ export function withoutSent(
     drops: digest.drops.filter(
       (i) => (sentAt.get(i.key) ?? 0) < dropAgainAfter,
     ),
+    // (a price at their target is told again after a while, as a drop is)
+    targets: (digest.targets ?? []).filter(
+      (i) => (sentAt.get(i.key) ?? 0) < dropAgainAfter,
+    ),
   };
 }
 
 export const isEmpty = (d: Digest) =>
-  d.out.length + d.soon.length + d.drops.length === 0;
-export const keysOf = (d: Digest) =>
-  [...d.out, ...d.soon, ...d.drops].map((i) => i.key);
+  d.out.length + d.soon.length + d.drops.length + (d.targets?.length ?? 0) ===
+  0;
+// (a price target told stands for that volume's plain drop too, as the
+// alerts do: push/pushRules.ts targetAlert)
+export const keysOf = (d: Digest) => [
+  ...[...d.out, ...d.soon, ...d.drops, ...(d.targets ?? [])].map((i) => i.key),
+  ...(d.targets ?? []).map((t) => `drop:${t.isbn13}`),
+];
 
 // the most lines of each kind one email carries: the rest wait for the site
 export const MOST_PER_KIND = 8;

@@ -110,6 +110,7 @@ export default function SignUp() {
           <SignInWith
             onError={(message) => setErrors(message ? [{ msg: message }] : [])}
             onBusy={setLoading}
+            emailNote
           />
 
           <form
@@ -176,7 +177,7 @@ export default function SignUp() {
                 aria-describedby={describedBy("email-hint")}
               />
               <span id="email-hint" className={styles.hint}>
-                Handy if you forget passwords.
+                For password resets and the weekly email.
               </span>
             </div>
 

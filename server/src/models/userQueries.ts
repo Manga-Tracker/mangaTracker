@@ -1,4 +1,9 @@
 // Accounts and their display preferences.
+import {
+  NEW_ACCOUNT_MS,
+  placeKnown,
+  placeLearned,
+} from "../digest/emailConsent.js";
 import config from "../config/config.js";
 import { isSiteOwner } from "../util/siteOwner.js";
 import { exactly } from "./exactly.js";
@@ -201,7 +206,9 @@ export async function addGoogleUser(google: {
           emailAddedAt: email ? new Date() : null,
           // for the unsubscribe links in the weekly email
           emailCode: email ? newEmailCode() : null,
-          weeklyEmail: Boolean(email),
+          // off until their place is known: on then, unless it's somewhere
+          // that asks first (digest/emailConsent.ts placeLearned)
+          weeklyEmail: false,
         },
         select: { id: true },
       });
@@ -226,7 +233,7 @@ export const getUserByAppleId = (appleId: string) =>
 
 // A new account for an Apple account, as for a Google one (addGoogleUser):
 // no password, their first name as its username when Apple gave one, and
-// Apple's email, confirmed, with the weekly email on
+// Apple's email, confirmed; the weekly email on once their place is known
 export async function addAppleUser(apple: {
   appleId: string;
   name: string | null;
@@ -248,7 +255,8 @@ export async function addAppleUser(apple: {
           emailConfirmed: Boolean(email),
           emailAddedAt: email ? new Date() : null,
           emailCode: email ? newEmailCode() : null,
-          weeklyEmail: Boolean(email),
+          // off until their place is known (as a Google account's)
+          weeklyEmail: false,
         },
         select: { id: true },
       });
@@ -350,11 +358,37 @@ export async function updatePrefs(
   userId: number,
   patch: Prefs,
 ): Promise<Prefs> {
+  // what was there before, when the place may be learned now (a first time
+  // zone, or Canada): a new Google or Apple account there is asked before
+  // any weekly email (digest/emailConsent.ts)
+  const learnsPlace = patch.timeZone !== undefined || patch.country === "ca";
+  const before = learnsPlace
+    ? (((
+        await prisma.user.findUnique({
+          where: { id: userId },
+          select: { prefs: true },
+        })
+      )?.prefs as Prefs | null) ?? {})
+    : {};
   const rows = await prisma.$queryRaw<{ prefs: Prefs }[]>`
     UPDATE users SET prefs = prefs || ${JSON.stringify(patch)}::jsonb
     WHERE id = ${userId}
     RETURNING prefs
   `;
+  if (learnsPlace) {
+    const on = await placeLearned(userId, before, patch).catch((e: unknown) => {
+      console.error(`email consent for user ${userId}:`, String(e));
+      return false;
+    });
+    // their weekly email just went on: the welcome, now, not waited for
+    // (loaded here, as the mail code itself reads accounts from this file)
+    if (on)
+      void import("../digest/lifeEmails.js")
+        .then((m) => m.welcomeNow(userId))
+        .catch((e: unknown) =>
+          console.error(`welcome for user ${userId}:`, String(e)),
+        );
+  }
   return rows[0]?.prefs ?? {};
 }
 
@@ -377,22 +411,37 @@ const ACCOUNT_FIELDS = {
 const SIGN_IN_FIELDS = {
   password: true,
   googleId: true,
+  appleId: true,
   ownerAs: true,
   role: true,
+  // to say whether the weekly email waits for their place (below)
+  prefs: true,
+  createdAt: true,
 } as const;
-const withSignIn = <T extends { username: string }>({
+const withSignIn = <T extends { username: string; weeklyEmail: boolean }>({
   password,
   googleId,
+  appleId,
   ownerAs,
   role,
+  prefs,
+  createdAt,
   ...account
 }: T & {
   password: string | null;
   googleId: string | null;
+  appleId: string | null;
   ownerAs: string | null;
   role?: string | null;
+  prefs: unknown;
+  createdAt: Date;
 }) => ({
   ...account,
+  // a new Google or Apple account whose place isn't known yet: its weekly
+  // email is off only until it is (digest/emailConsent.ts), so the site
+  // doesn't ask about it meanwhile (client lib/weeklyAsk.ts)
+  ...(waitsForPlace({ password, googleId, appleId, prefs, createdAt }) &&
+    !account.weeklyEmail && { weeklyWaitsForPlace: true }),
   // someone the owner gave a role in the owner area (owner/roles.ts): the
   // menu shows them the way in too
   ...(role && { ownerRole: role }),
@@ -403,7 +452,25 @@ const withSignIn = <T extends { username: string }>({
   }),
   hasPassword: password != null,
   google: googleId != null,
+  // signed up with Apple: the site asks them about the weekly email too
+  apple: appleId != null,
 });
+
+function waitsForPlace(user: {
+  password: string | null;
+  googleId: string | null;
+  appleId: string | null;
+  prefs: unknown;
+  createdAt: Date;
+}) {
+  const zone = ((user.prefs ?? {}) as Prefs).timeZone;
+  return (
+    user.password === null &&
+    (user.googleId !== null || user.appleId !== null) &&
+    !placeKnown(zone) &&
+    Date.now() - user.createdAt.getTime() < NEW_ACCOUNT_MS
+  );
+}
 
 export async function getAccount(id: number) {
   const user = await prisma.user.findUnique({
@@ -489,6 +556,7 @@ export async function setWeeklyEmail(id: number, on: boolean) {
     select: { emailCode: true },
   });
   if (!user) return null;
+  await choseWeekly(id);
   return prisma.user.update({
     where: { id },
     data: {
@@ -535,7 +603,28 @@ export async function unsubscribeByCode(code: string) {
     where: { emailCode: code },
     data: { weeklyEmail: false },
   });
+  const user =
+    count > 0
+      ? await prisma.user.findUnique({
+          where: { emailCode: code },
+          select: { id: true },
+        })
+      : null;
+  if (user) await choseWeekly(user.id);
   return count > 0;
+}
+
+// The reader switched the weekly email themselves (on or off, in Settings,
+// the site's question, or an unsubscribe link): noted, so it's never
+// switched for them again when their place becomes known
+// (digest/emailConsent.ts placeLearned)
+export const CHOSE_WEEKLY = "chose:weekly";
+async function choseWeekly(userId: number) {
+  await prisma.digestItem.upsert({
+    where: { userId_item: { userId, item: CHOSE_WEEKLY } },
+    create: { userId, item: CHOSE_WEEKLY, sentAt: new Date() },
+    update: { sentAt: new Date() },
+  });
 }
 
 // false when what they typed doesn't prove it's them: their password, or for

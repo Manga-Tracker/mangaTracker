@@ -17,7 +17,8 @@ import userQueries from "../models/userQueries.js";
 import { isCrawler } from "../prices/crawlers.js";
 import { siteUse } from "./siteUse.js";
 import { waitingForOwner } from "./waiting.js";
-import { countClick } from "./storeClicks.js";
+import { countClick, storeOfLink } from "./storeClicks.js";
+import { countMessageVisit, messageVisits, VIA } from "./messageVisits.js";
 
 const perMinute = (max: number) => rateLimit({ max, windowMs: 60_000 });
 
@@ -54,11 +55,42 @@ statsRouter.post(
   "/click",
   perMinute(30),
   body("url").isString().isLength({ min: 1, max: 2000 }),
+  // the email or alert this visit came by, when it did
+  body("via").optional().isString().matches(VIA),
   rejectInvalid,
   async (req: Request, res: Response) => {
-    const { url } = matchedData(req);
-    if (!isCrawler(req.get("user-agent")) && !(await isTheOwner(req)))
+    const { url, via } = matchedData(req);
+    if (!isCrawler(req.get("user-agent")) && !(await isTheOwner(req))) {
       await countClick(url);
+      if (via && storeOfLink(url)) await countMessageVisit(via, "click");
+    }
     res.status(204).end();
+  },
+);
+
+// POST /arrived { via }  a visit that came by an email's or alert's link
+statsRouter.post(
+  "/arrived",
+  perMinute(30),
+  body("via").isString().matches(VIA),
+  rejectInvalid,
+  async (req: Request, res: Response) => {
+    const { via } = matchedData(req);
+    if (!isCrawler(req.get("user-agent")) && !(await isTheOwner(req)))
+      await countMessageVisit(via, "visit");
+    res.status(204).end();
+  },
+);
+
+// GET /messages  the owner's: what each kind of email and alert brought,
+// the last 30 days
+statsRouter.get(
+  "/messages",
+  perMinute(30),
+  requireOwnerOfSite,
+  async (_req: Request, res: Response) => {
+    res
+      .set("Cache-Control", "no-store")
+      .json({ sources: await messageVisits() });
   },
 );

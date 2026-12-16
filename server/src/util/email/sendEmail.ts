@@ -1,3 +1,4 @@
+import { mailErrorCode } from "./mailError.js";
 import transporter from "../../config/smtp.js";
 
 const isValidEmail = (email: string) => {
@@ -40,7 +41,9 @@ const sendEmail = async ({
     });
     return true;
   } catch (e) {
-    console.log(`failed to send ${subject} email `, e);
+    // never the subject or the whole error: a subject names a reader's books
+    // and prices, and a refusal often quotes their address
+    console.log(`an email didn't send: ${mailErrorCode(e)}`);
     throw e;
   }
 };

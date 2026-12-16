@@ -221,15 +221,21 @@ test("a username taken in other capitals counts as taken", async () => {
   expect((await agent.get("/api/account")).body.username).toBe("sarah2");
 });
 
-test("Google's verified email is saved, confirmed, with the weekly email on and nothing mailed", async () => {
+test("Google's verified email is saved, confirmed; the weekly email on once their place is known, nothing mailed", async () => {
   const agent = request.agent(app);
   await withGoogle(agent, "sarah");
   const account = (await agent.get("/api/account")).body;
+  // off until their place is known (digest/emailConsent.ts)
   expect(account).toMatchObject({
     recoveryEmail: "sarah.lee@example.com",
     emailConfirmed: true,
-    weeklyEmail: true,
+    weeklyEmail: false,
   });
+  const user = await prisma.user.findFirstOrThrow({
+    where: { recoveryEmail: "sarah.lee@example.com" },
+  });
+  await userQueries.updatePrefs(user.id, { timeZone: "America/New_York" });
+  expect((await agent.get("/api/account")).body.weeklyEmail).toBe(true);
   expect(sent).toEqual([]);
 });
 

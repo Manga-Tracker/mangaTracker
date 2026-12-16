@@ -17,9 +17,15 @@ type Props = {
   onError: (message: string) => void;
   // while the server checks Google's answer
   onBusy: (busy: boolean) => void;
+  // the line about the weekly email: on sign-up, where accounts are made
+  emailNote?: boolean;
 };
 
-export default function SignInWith({ onError, onBusy }: Props) {
+export default function SignInWith({
+  onError,
+  onBusy,
+  emailNote = false,
+}: Props) {
   const navigate = useNavigate();
   const [params] = useSearchParams();
   const signedIn = useAuth((s) => s.signedIn);
@@ -57,6 +63,13 @@ export default function SignInWith({ onError, onBusy }: Props) {
       <div className="flex flex-col gap-2">
         <GoogleButton text="continue_with" onCredential={withGoogle} />
         <AppleButton next={afterSignIn(params)} />
+        {/* said before the account is made: with Google or Apple it starts
+            with the weekly email on (asked first in Europe, Canada, Japan, South Korea and Australia) */}
+        {emailNote && (
+          <p className="text-center text-[0.8rem] leading-snug text-ink-soft">
+            Know when your next volume is out or its price drops.
+          </p>
+        )}
       </div>
       <p className="flex items-center gap-3 font-mono text-[0.8rem] text-muted before:h-px before:flex-1 before:bg-line after:h-px after:flex-1 after:bg-line">
         or

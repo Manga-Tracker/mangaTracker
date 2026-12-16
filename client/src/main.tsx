@@ -1,6 +1,8 @@
 // Browser entry point: mount the router into #root.
-// first, before the router reads the address (lib/appLaunch.ts)
+// first, before the router reads the address (lib/appLaunch.ts), and a
+// message link's "?via=" taken off it (lib/arrival.ts)
 import "./lib/appLaunch";
+import "./lib/arrival";
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 import { RouterProvider } from "react-router";

@@ -1,4 +1,5 @@
 // The weekly email as it's sent (src/digest/digestEmail.ts)
+import { applySetting } from "../../owner/siteSettings.js";
 import {
   confirmMail,
   digestMail,
@@ -36,7 +37,7 @@ test("the subject names the first thing in it", () => {
     "Vagabond Vol. 9 comes out Dec 8",
   );
   expect(digestSubject({ ...empty, drops: [drop] })).toBe(
-    "Vagabond, Vol. 12 is $10.99",
+    "Price drop: Vagabond, Vol. 12, $10.99 (usually $14.99)",
   );
   expect(
     digestSubject({ out: [release({})], soon: [soon], drops: [drop] }),
@@ -51,8 +52,11 @@ test("every link is to the site, and each email can be unsubscribed from", () =>
   });
   const links = [...mail.html.matchAll(/href="([^"]+)"/g)].map((m) => m[1]!);
   expect(links.length).toBeGreaterThan(3);
+  // the site's, and the app's two stores (never a shop's)
   const hosts = new Set(links.map((link) => new URL(link).host));
-  expect(hosts.size).toBe(1);
+  expect(
+    [...hosts].filter((h) => h !== "apps.apple.com" && h !== "play.google.com"),
+  ).toHaveLength(1);
   expect(mail.html).toContain(`/email/unsubscribe/${reader.code}`);
   expect(mail.text).toContain(`/email/unsubscribe/${reader.code}`);
   expect(mail.text).toContain("$10.99 at Books-A-Million, usually $14.99");
@@ -61,7 +65,8 @@ test("every link is to the site, and each email can be unsubscribed from", () =>
 test("a series name is never read as HTML", () => {
   const named = release({ series: `<img src=x onerror="alert(1)">` });
   const mail = digestMail(reader, { ...empty, out: [named] });
-  expect(mail.html).not.toContain("<img");
+  expect(mail.html).not.toContain("<img src=x");
+  expect(mail.html).not.toContain('onerror="');
   expect(mail.html).toContain("&lt;img");
 });
 
@@ -70,8 +75,8 @@ test("only so many lines of a kind: the rest are a link to the site", () => {
     release({ key: `out:${i}:1`, mangaId: i, series: `Series ${i}` }),
   );
   const mail = digestMail(reader, { ...empty, out: many });
-  expect(mail.html).toContain("Series 7 ");
-  expect(mail.html).not.toContain("Series 8 ");
+  expect(mail.html).toContain(">Series 7<");
+  expect(mail.html).not.toContain(">Series 8<");
   expect(mail.html).toContain("and 4 more on your shelf");
 });
 
@@ -86,7 +91,9 @@ test("a reader in Canada sees CA$, and prices are only mentioned with prices", (
     { ...reader, country: "ca" },
     { ...empty, drops: [drop] },
   );
-  expect(canada.subject).toBe("Vagabond, Vol. 12 is CA$10.99");
+  expect(canada.subject).toBe(
+    "Price drop: Vagabond, Vol. 12, CA$10.99 (usually CA$14.99)",
+  );
   expect(canada.html).toContain("CA$10.99");
   expect(canada.text).toContain(
     "CA$10.99 at Books-A-Million, usually CA$14.99",
@@ -94,4 +101,66 @@ test("a reader in Canada sees CA$, and prices are only mentioned with prices", (
   expect(canada.html).toContain("Prices were checked");
   const noPrices = digestMail(reader, { ...empty, out: [release({})] });
   expect(noPrices.html).not.toContain("Prices were checked");
+});
+
+test("no postal address: shelf news alone, nothing that sells", () => {
+  applySetting("MAILING_ADDRESS", null);
+  const plain = digestMail(reader, {
+    ...empty,
+    out: [release({ isbn13: "9781421520544" })],
+  });
+  // each volume to its series, not its prices; no app, no prices
+  expect(plain.html).toContain("/details/1?via=email");
+  expect(plain.html).not.toContain("/prices/");
+  expect(plain.html).not.toContain("See prices");
+  expect(plain.html).not.toContain("apps.apple.com");
+  expect(plain.html).not.toMatch(/\$\d/);
+});
+
+test("with a postal address: each line goes to its book's prices", () => {
+  applySetting("MAILING_ADDRESS", "PO Box 1, Testville");
+  const mail = digestMail(reader, {
+    ...empty,
+    out: [release({ isbn13: "9781421520544" })],
+    targets: [
+      {
+        key: "target:9781421520551:1000",
+        isbn13: "9781421520551",
+        title: "Vagabond, Vol. 13",
+        cents: 950,
+        targetCents: 1000,
+        store: "Amazon",
+        used: false,
+      },
+    ],
+  });
+  expect(mail.html).toContain("/prices/9781421520544?via=email");
+  expect(mail.html).toContain("See prices");
+  expect(mail.html).toContain("At your price");
+  expect(mail.html).toContain("/prices/9781421520551?via=email");
+  expect(mail.text).toContain("AT YOUR PRICE");
+  // a book with no ISBN known: its series' page, tagged too
+  const noBook = digestMail(reader, { ...empty, out: [release({})] });
+  expect(noBook.html).toContain("/details/1?via=email");
+  expect(noBook.html).not.toContain("See prices");
+  applySetting("MAILING_ADDRESS", null);
+});
+
+test("the subject names a price target when it's the only news", () => {
+  expect(
+    digestSubject({
+      ...empty,
+      targets: [
+        {
+          key: "t",
+          isbn13: "9781421520551",
+          title: "Vagabond, Vol. 13",
+          cents: 950,
+          targetCents: 1000,
+          store: "Amazon",
+          used: false,
+        },
+      ],
+    }),
+  ).toBe("Vagabond, Vol. 13 is $9.50, at your price");
 });

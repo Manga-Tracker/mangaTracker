@@ -1,5 +1,6 @@
 // The account's own details: profile, optional recovery email, list sharing and
 // deleting it all. Plus the public view of a shared list.
+import { welcomeByCode, welcomeNow } from "../digest/lifeEmails.js";
 import {
   recentSignIn,
   SIGN_IN_AGAIN,
@@ -312,10 +313,14 @@ const weeklyEmail = [
       return sendError(res, 429, LINKS_USED_UP);
     const mailed = on ? await mailConfirmLink(userId) : true;
     if (!on) await userQueries.setWeeklyEmail(userId, false);
+    const now = await userQueries.getAccount(userId);
     res.json({
-      ...withNames(await userQueries.getAccount(userId)),
+      ...withNames(now),
       ...(mailed ? {} : { confirmNotSent: true }),
     });
+    // on, to a confirmed address: their welcome now, if it's due (an
+    // unconfirmed one gets it when the link is pressed)
+    if (on && now?.weeklyEmail && now.emailConfirmed) void welcomeNow(userId);
   },
 ];
 
@@ -346,9 +351,12 @@ const confirmEmail = [
   linkCode,
   rejectInvalid,
   async (req: Request, res: Response) => {
-    const done = await userQueries.confirmEmailByCode(matchedData(req).code);
+    const { code } = matchedData(req);
+    const done = await userQueries.confirmEmailByCode(code);
     if (!done) return sendError(res, 404, "This link doesn't work any more.");
     res.sendStatus(204);
+    // their address confirmed: the welcome now, if it's due (it says so)
+    void welcomeByCode(code);
   },
 ];
 const unsubscribe = [

@@ -154,7 +154,15 @@ export async function saveToBuyAlert(
     method: "PATCH",
     body: { alertCents },
   });
-  if (!res.ok) throw new Error("That didn't save. Try again.");
+  if (!res.ok) {
+    // the server's own words when it says why (a free account's limit)
+    const data = (await res.json().catch(() => null)) as {
+      error?: { msg?: string }[];
+    } | null;
+    throw new Error(
+      data?.error?.[0]?.msg ?? orOffline("That didn't save. Try again."),
+    );
+  }
 }
 
 // their own order for the list, first to last

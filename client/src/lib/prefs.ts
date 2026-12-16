@@ -278,6 +278,13 @@ export const syncPrefs = async () => {
     if (zone && stored.timeZone !== zone) missing.timeZone = zone;
     if (Object.keys(missing).length) {
       await apiFetch("/api/prefs", { method: "PUT", body: missing });
+      // their first place known: a new Google or Apple account's weekly
+      // email may have just gone on (server digest/emailConsent.ts), so the
+      // account is read again before anything asks them about it
+      if (missing.timeZone && !stored.timeZone)
+        void import("../store/account").then(({ useAccount }) =>
+          useAccount.getState().load(),
+        );
     }
   } catch {
     // keep the local preferences

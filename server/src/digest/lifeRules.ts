@@ -1,0 +1,159 @@
+// The emails beside the weekly one, each to a reader with the weekly email
+// on (it's their yes to email; switching it off stops these too), and each
+// at most once:
+//   welcome  in their first two weeks, once their address is confirmed:
+//            what the site does for them, and the three things to do
+//   start    three days on, only if their shelf or their prices are still
+//            unwatched: the one step that makes the email say anything
+//   back     away a month, with volumes out for their shelf they don't
+//            have: what's waiting to catch up on (all of it, not only
+//            what came out while they were away: the copy says so). Again
+//            after 90 days at most, never the week their weekly email went
+// Nothing here asks the database: lifeEmails.ts gathers, this decides.
+import type { DigestSeries } from "./digestRules.js";
+
+const DAY_MS = 24 * 60 * 60 * 1000;
+export const WELCOME_WITHIN_DAYS = 14;
+export const START_AFTER_DAYS = 3;
+export const START_WITHIN_DAYS = 21;
+// after the welcome, before the nudge: never two days running
+export const START_AFTER_WELCOME_DAYS = 2;
+export const AWAY_DAYS = 30;
+export const BACK_AGAIN_DAYS = 90;
+// the weekly email went this lately: no second email that week
+export const WEEKLY_LATELY_DAYS = 5;
+// the most series an away email lists
+export const BACK_MOST_LINES = 8;
+
+export type LifeKind = "welcome" | "start" | "back";
+// in digest_items: told once ("life:welcome"), or again after a while
+export const lifeKey = (kind: LifeKind) => `life:${kind}`;
+
+// No two of our emails to a reader this close together, whichever went
+// first: the weekly one (digestSender.ts) and these (lifeEmails.ts) each
+// wait this long after the other. Under a day, so a welcome on Saturday
+// morning still leaves Sunday's weekly email
+export const MAILS_APART_MS = 20 * 60 * 60_000;
+
+// The day's mail all our emails to readers share (weekly and these alike):
+// one count, so together they keep to DIGEST_PER_DAY and leave Resend's
+// daily room for confirm and reset emails
+export const readerMailShare = (day: string) => `weekly-email:${day}`;
+
+// a series with volumes out past where they are: "Blue Box, vols. 15-17"
+export type BacklogLine = {
+  mangaId: number;
+  series: string;
+  from: number;
+  to: number;
+  // the first of them, when its ISBN is known: its prices are next to buy
+  isbn13?: string | null;
+  // its cover (else the series'), for the email
+  coverUrl?: string | null;
+};
+
+export type LifeReader = {
+  createdAt: Date;
+  // their life emails, and when each went
+  sent: Map<string, Date>;
+  // the last day they opened the site or app (null: never, since visits
+  // were counted)
+  lastVisit: Date | null;
+  digestSentAt: Date | null;
+  series: number;
+  toBuy: number;
+  backlog: BacklogLine[];
+  // when these emails began on this server (lifeEmails.ts launchedAt);
+  // LIFE_EMAILS_SINCE when it isn't known
+  since?: Date;
+};
+
+const daysSince = (then: Date, now: Date) =>
+  (now.getTime() - then.getTime()) / DAY_MS;
+
+// the one email a reader is due now, if any (the first that fits)
+// The welcome and the day-3 nudge are for accounts made from when they
+// shipped: readers who signed up before are left as they were (no late
+// welcome). When they shipped is read from the database (lifeEmails.ts);
+// this date only stands in when it can't be
+export const LIFE_EMAILS_SINCE = new Date("2026-12-17T00:00:00Z");
+
+export function lifeEmailFor(r: LifeReader, now: Date): LifeKind | null {
+  const age = daysSince(r.createdAt, now);
+  const welcomed = r.sent.get(lifeKey("welcome"));
+  const newSinceLaunch = r.createdAt >= (r.since ?? LIFE_EMAILS_SINCE);
+  if (!welcomed && newSinceLaunch && age <= WELCOME_WITHIN_DAYS)
+    return "welcome";
+  if (
+    welcomed &&
+    newSinceLaunch &&
+    !r.sent.has(lifeKey("start")) &&
+    age >= START_AFTER_DAYS &&
+    age <= START_WITHIN_DAYS &&
+    daysSince(welcomed, now) >= START_AFTER_WELCOME_DAYS &&
+    (r.series === 0 || r.toBuy === 0)
+  )
+    return "start";
+  const back = r.sent.get(lifeKey("back"));
+  if (
+    r.lastVisit &&
+    daysSince(r.lastVisit, now) >= AWAY_DAYS &&
+    (!back || daysSince(back, now) >= BACK_AGAIN_DAYS) &&
+    (!r.digestSentAt || daysSince(r.digestSentAt, now) >= WEEKLY_LATELY_DAYS) &&
+    r.backlog.length > 0
+  )
+    return "back";
+  return null;
+}
+
+// The volumes out for their shelf past where they are, by series: single
+// volumes only (an edition's books are their own question), each out by its
+// day, or its month from the 1st. Most first; so many series at most
+export function backlogOf(shelf: DigestSeries[], today: string) {
+  const lines = shelf.flatMap((series): BacklogLine[] => {
+    if (series.line) return [];
+    const whole = series.owned.filter((v) => Number.isInteger(v) && v >= 1);
+    const furthest = Math.max(0, series.readVolume ?? 0, ...whole);
+    if (furthest < 1) return [];
+    const mine = new Set(whole);
+    const out = series.volumes
+      .filter(
+        (v) =>
+          v.volume != null &&
+          Number.isInteger(v.volume) &&
+          v.volume > furthest &&
+          !mine.has(v.volume) &&
+          v.published != null &&
+          /^\d{4}-\d{2}(-\d{2})?$/.test(v.published) &&
+          (v.published.length === 7 ? `${v.published}-01` : v.published) <=
+            today,
+      )
+      .map((v) => v.volume!);
+    if (!out.length) return [];
+    // from the one after theirs, as far as it runs unbroken
+    const has = new Set(out);
+    let to = furthest + 1;
+    if (!has.has(to)) return [];
+    while (has.has(to + 1)) to++;
+    const first = series.volumes.find((v) => v.volume === furthest + 1);
+    return [
+      {
+        mangaId: series.mangaId,
+        series: series.name,
+        from: furthest + 1,
+        to,
+        isbn13: first?.isbn13?.trim() || null,
+        ...((first?.coverUrl || series.image) && {
+          coverUrl: first?.coverUrl || series.image,
+        }),
+      },
+    ];
+  });
+  return lines
+    .sort((a, b) => b.to - b.from - (a.to - a.from))
+    .slice(0, BACK_MOST_LINES);
+}
+
+// "Vol. 15", "Vols. 15-17"
+export const volumesText = (line: BacklogLine) =>
+  line.from === line.to ? `Vol. ${line.from}` : `Vols. ${line.from}-${line.to}`;

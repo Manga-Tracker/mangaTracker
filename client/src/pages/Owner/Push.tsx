@@ -6,6 +6,10 @@
 // src/owner/pushRouter.ts)
 import { pricesStyles } from "../Prices/styles";
 import { useRef, useState } from "react";
+
+// words a promotional alert is made of
+const PROMO =
+  /\b(sale|sales|discount|discounts|coupon|coupons|promo|deal|deals|premium|subscribe|upgrade|% off|percent off|black friday|cyber monday)\b|\d+\s*% off/i;
 import clsx from "clsx";
 import { usePrivatePage } from "../../lib/seo";
 import {
@@ -41,6 +45,8 @@ export default function Push() {
   const [counting, setCounting] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
   const [sent, setSent] = useState<string | null>(null);
+  // reads like an ad: sent only once the owner says it's news
+  const [isNews, setIsNews] = useState(false);
 
   const to: PushTo = {
     audience: audience ?? "reader",
@@ -70,7 +76,12 @@ export default function Push() {
     }
   };
 
+  // Apple's rule 4.5.4: no promotional alerts readers didn't ask for. These
+  // reach readers who turned on release alerts, so a sale or Premium
+  // message needs a second look
+  const promotional = PROMO.test(`${title} ${body}`);
   const ready =
+    (!promotional || isNews) &&
     audience !== null &&
     title.trim().length > 0 &&
     body.trim().length > 0 &&
@@ -183,6 +194,25 @@ export default function Push() {
             onChange={(e) => setUrl(e.target.value)}
           />
         </label>
+        {promotional && (
+          <div className="flex flex-col gap-2 border-[1.5px] border-line bg-paper-2 p-3">
+            <p className="text-[0.92rem]">
+              This reads like an ad (a sale, a discount or Premium). Alerts only
+              reach readers who turned on release alerts, and Apple doesn&apos;t
+              allow promotional ones they didn&apos;t ask for: the app can be
+              pulled for it. Put sales on the site instead.
+            </p>
+            <label className="flex items-start gap-2 text-[0.92rem]">
+              <input
+                type="checkbox"
+                className="mt-1"
+                checked={isNews}
+                onChange={(e) => setIsNews(e.target.checked)}
+              />
+              It&apos;s news about the site or their books, not an ad
+            </label>
+          </div>
+        )}
         {(title || body) && (
           <div
             className="flex max-w-sm flex-col gap-1 border-[1.5px] border-line bg-paper px-3 py-2"

@@ -2,6 +2,7 @@
 // address, what's mailed and that nothing is mailed twice, and the
 // unsubscribe link. No email is really sent: the test keeps what would have
 // gone out.
+import { applySetting } from "../../owner/siteSettings.js";
 import { createHmac } from "node:crypto";
 import config from "../../config/config.js";
 import request from "supertest";
@@ -41,6 +42,8 @@ const day = (offset: number) =>
   new Date(now.getTime() + offset * DAY).toISOString().slice(0, 10);
 
 beforeEach(async () => {
+  // mail that sells carries a postal address: set, or nothing goes
+  applySetting("MAILING_ADDRESS", "PO Box 1, Testville");
   sent.length = 0;
   forgetLooked();
   forgetConfirmsSent();
@@ -133,14 +136,18 @@ test("a confirmed reader is mailed their news once, and not again", async () => 
   const mail = lastMail();
   expect(mail.to).toBe(EMAIL);
   expect(mail.subject).toBe(`${SERIES} Vol. 3 is out`);
-  expect(mail.html).toContain(`/details/`);
+  // straight to the volume's prices, saying it came from the email
+  expect(mail.html).toMatch(/\/prices\/97\d{11}\?via=email/);
   expect(mail.text).toContain("OUT NOW");
   // every link is to the site: no store is linked from an email
   expect(mail.html).not.toMatch(/amazon|ebay|booksamillion/i);
   expect(codeIn("unsubscribe")).toMatch(/^[\w-]{20,40}$/);
 
   const series = await prisma.manga.findFirstOrThrow({ where: { userId: id } });
-  const told = await prisma.digestItem.findMany({ where: { userId: id } });
+  // what was mailed (not "chose:weekly", their own switch)
+  const told = await prisma.digestItem.findMany({
+    where: { userId: id, NOT: { item: { startsWith: "chose:" } } },
+  });
   expect(told.map((t) => t.item)).toEqual([`out:${series.id}:3`]);
 
   // the same hour, the next day, and a week on: nothing new to say

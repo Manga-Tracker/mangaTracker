@@ -1,7 +1,8 @@
 // What one reader's weekly email would say, gathered from a real database
 // (src/digest/digestData.ts): their shelf's saved volume lists and edition
 // lines, their To buy list's prices on file, less what they've been told.
-import { digestFor } from "../../digest/digestData.js";
+import { applySetting } from "../../owner/siteSettings.js";
+import { digestFor, newsFor } from "../../digest/digestData.js";
 import { editionsKey } from "../../prices/editionSource.js";
 import { volumesKey } from "../../prices/volumesKey.js";
 import userQueries from "../../models/userQueries.js";
@@ -114,6 +115,8 @@ const clean = async () => {
 
 let userId: number;
 beforeEach(async () => {
+  // prices are in the email only with a postal address set
+  applySetting("MAILING_ADDRESS", "PO Box 1, Testville");
   await emptyDb();
   await clean();
   userId = (await userQueries.addUser("digest", "a long password"))!;
@@ -172,4 +175,68 @@ test("a reader in Canada: Canadian prices, and none on file is no drop", async (
   const digest = await digestFor(await user(), now);
   expect(digest.drops).toEqual([]);
   expect(digest.out).toHaveLength(2);
+});
+
+test("the next volume of a series on their shelf is watched for a drop too", async () => {
+  // Singles: owns 1-2, vol. 3 out (not on their To buy list)
+  const next = "9799999912000";
+  await prisma.book.upsert({
+    where: { isbn13: next },
+    create: { isbn13: next, title: `${SINGLES}, Vol. 3` },
+    update: {},
+  });
+  const old = new Date(now.getTime() - 20 * DAY);
+  await prisma.priceSample.createMany({
+    data: [0, 1, 2].map((i) => ({
+      isbn13: next,
+      store: "Amazon",
+      source: "amazon",
+      priceCents: 1299,
+      fetchedAt: new Date(old.getTime() + i * DAY),
+    })),
+  });
+  const lately = new Date(now.getTime() - DAY);
+  await prisma.priceSample.create({
+    data: {
+      isbn13: next,
+      store: "Amazon",
+      source: "amazon",
+      priceCents: 899,
+      fetchedAt: lately,
+    },
+  });
+  await prisma.priceSourceCheck.create({
+    data: { isbn13: next, source: "amazon", checkedAt: lately },
+  });
+  try {
+    // the alerts hear of the drop
+    const { news } = await newsFor(await user(), now);
+    expect(news.drops).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({ isbn13: next, cents: 899, usualCents: 1299 }),
+        expect.objectContaining({ isbn13: DROP_ISBN }),
+      ]),
+    );
+    // the email names vol. 3 once, as out (its line goes to its prices),
+    // not as a drop too
+    const digest = await digestFor(await user(), now);
+    expect(digest.out.some((i) => i.isbn13 === next)).toBe(true);
+    expect(digest.drops.map((d) => d.isbn13)).toEqual([DROP_ISBN]);
+    // told as out: next week its drop is news
+    await prisma.digestItem.createMany({
+      data: digest.out.map((i) => ({ userId, item: i.key, sentAt: now })),
+    });
+    const later = await digestFor(await user(), now);
+    expect(later.drops.map((d) => d.isbn13)).toContain(next);
+  } finally {
+    await prisma.book.deleteMany({ where: { isbn13: next } });
+  }
+});
+
+test("no postal address: the email has the shelf's news, no prices", async () => {
+  applySetting("MAILING_ADDRESS", null);
+  const digest = await digestFor(await user(), now);
+  expect(digest.out.length).toBeGreaterThan(0);
+  expect(digest.drops).toEqual([]);
+  expect(digest.targets ?? []).toEqual([]);
 });

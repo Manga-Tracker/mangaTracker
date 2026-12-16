@@ -3,6 +3,7 @@
 // only answers the owner's account (ADMIN_USERNAME); anyone else sees the
 // not-found page. The numbers are the server's (src/stats/siteUse.ts)
 import ReaderStats from "./ReaderStats";
+import MessageStats from "./MessageStats";
 import { useEffect, useState } from "react";
 import { HttpError } from "../../lib/api";
 import { usePrivatePage } from "../../lib/seo";
@@ -226,6 +227,8 @@ export default function Stats() {
       </header>
       <ReaderStats />
       <Numbers use={use} />
+      {/* what the emails and alerts brought */}
+      <MessageStats />
       <div className={styles.pair}>
         <DayBars
           title="Joined"
