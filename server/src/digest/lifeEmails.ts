@@ -11,6 +11,7 @@ import { DAY_MS, startEvery, triedLately } from "../collector/fillShared.js";
 import { claimApiCall, releaseApiCall } from "../models/apiAllowance.js";
 import type { Prefs } from "../models/userQueries.js";
 import { isAwake } from "../push/readerTime.js";
+import { mailingAddress } from "../owner/siteSettings.js";
 import { oneAtATime } from "../util/oneAtATime.js";
 import sendEmail from "../util/email/sendEmail.js";
 import { shelfOf } from "./digestData.js";
@@ -45,6 +46,11 @@ export async function sendDueLifeEmails(
   send: (to: string, mail: Mail) => Promise<unknown> = (to, mail) =>
     sendEmail({ from: FROM, to, ...mail }),
 ) {
+  // as the weekly email: no postal address in Settings, nothing goes
+  if (!mailingAddress()) {
+    console.log("life emails: waiting for a mailing address in Settings");
+    return { due: 0, sent: 0, quiet: 0, failed: 0 };
+  }
   const newSince = new Date(
     now.getTime() - Math.max(WELCOME_WITHIN_DAYS, START_WITHIN_DAYS) * DAY_MS,
   );

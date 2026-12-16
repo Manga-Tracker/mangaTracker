@@ -1,5 +1,6 @@
 // The emails beside the weekly one, sent from a real database
 // (src/digest/lifeEmails.ts): to whom, once, and put back when one fails
+import { applySetting } from "../../owner/siteSettings.js";
 import {
   forgetLifeLooked,
   sendDueLifeEmails,
@@ -36,6 +37,8 @@ const keep = async (to: string, mail: Mail) => {
 };
 
 beforeEach(async () => {
+  // mail that sells carries a postal address: set, or nothing goes
+  applySetting("MAILING_ADDRESS", "PO Box 1, Testville");
   await emptyDb();
   forgetLifeLooked();
   outbox = [];
@@ -220,4 +223,18 @@ test("away by their visits: told once, and not if the weekly email just went", a
   } finally {
     await prisma.seriesVolumes.deleteMany({ where: { key } });
   }
+});
+
+test("no mailing address in Settings: nothing goes", async () => {
+  await reader("noaddress");
+  applySetting("MAILING_ADDRESS", null);
+  expect((await sendDueLifeEmails(now, 10, keep)).sent).toBe(0);
+  expect(outbox).toEqual([]);
+});
+
+test("the address is at the foot of each email", async () => {
+  await reader("footreader");
+  await sendDueLifeEmails(now, 10, keep);
+  expect(outbox[0]!.mail.html).toContain("PO Box 1, Testville");
+  expect(outbox[0]!.mail.text).toContain("PO Box 1, Testville");
 });

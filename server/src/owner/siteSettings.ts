@@ -91,7 +91,7 @@ export const SETTINGS: SettingDef[] = [
     key: "MAILING_ADDRESS",
     group: "Email",
     name: "Mailing address in emails",
-    help: "Shown at the foot of every email, as US law (CAN-SPAM) asks of mail that sells: a PO box or a virtual mailbox is fine. Empty: none shown.",
+    help: "Shown at the foot of every email, as US law (CAN-SPAM) asks of mail that sells: a PO box or a virtual mailbox is fine. Until it's set, the weekly email and the welcome, tips and away emails wait; confirm and reset emails still go.",
     type: "text",
     max: 200,
     applies: "now",

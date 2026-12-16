@@ -2,6 +2,7 @@
 // address, what's mailed and that nothing is mailed twice, and the
 // unsubscribe link. No email is really sent: the test keeps what would have
 // gone out.
+import { applySetting } from "../../owner/siteSettings.js";
 import { createHmac } from "node:crypto";
 import config from "../../config/config.js";
 import request from "supertest";
@@ -41,6 +42,8 @@ const day = (offset: number) =>
   new Date(now.getTime() + offset * DAY).toISOString().slice(0, 10);
 
 beforeEach(async () => {
+  // mail that sells carries a postal address: set, or nothing goes
+  applySetting("MAILING_ADDRESS", "PO Box 1, Testville");
   sent.length = 0;
   forgetLooked();
   forgetConfirmsSent();
