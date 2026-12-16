@@ -239,11 +239,16 @@ test("box sets: added with a safe link only, found ones hidden", async () => {
     },
   ];
   const shown = await withOwnerSets(SLUG, found);
+  // among the found ones by price, the hidden one gone
   expect(shown.map((s) => s.url)).toEqual([
+    "https://found.example/b",
     "https://store.example/set",
+  ]);
+  expect(shown[1]).toMatchObject({ owner: true, affiliate: false });
+  // a Canadian page: Canada's prices only, never the owner's US one
+  expect((await withOwnerSets(SLUG, found, "ca")).map((s) => s.url)).toEqual([
     "https://found.example/b",
   ]);
-  expect(shown[0]).toMatchObject({ owner: true, affiliate: false });
 });
 
 test("After the anime: a season set, then taken off, and undone", async () => {
@@ -269,4 +274,42 @@ test("After the anime: a season set, then taken off, and undone", async () => {
   expect(
     (await prisma.animeFix.findUnique({ where: { id: made.body.id } }))!.status,
   ).toBe("accepted");
+});
+
+test("a second edit's undo puts back the first; a number is one book's; days exist", async () => {
+  const boss = await reader(OWNER);
+  const put = (isbn: string, body: object) =>
+    boss
+      .put(`/api/owner/catalog/volumes/${isbn}`)
+      .send({ ...series, seriesSlug: SLUG, ...body, ...why });
+  await put("9781974725762", { title: "A" }).expect(204);
+  await put("9781974725762", { title: "B" }).expect(204);
+  expect((await undoLast(boss)).status).toBe(204);
+  expect(
+    (await prisma.ownerVolume.findUnique({
+      where: { isbn13: "9781974725762" },
+    }))!.title,
+  ).toBe("A");
+  // hidden as a string from a form: still a yes or no
+  await put("9781974725762", { hidden: "false" }).expect(204);
+  // vol. 2 placed: another book can't be vol. 2 as well
+  await put("9781974725762", { volume: 2 }).expect(204);
+  await put("9781974727919", { volume: 2 }).expect(409);
+  for (const published of ["2026-02-31", "1066-10-14"])
+    await put("9781974727919", { published }).expect(400);
+  await put("9781974727919", { published: "2024-02-29" }).expect(204);
+});
+
+test("a Google cover only as its own image, never another Google address", async () => {
+  const boss = await reader(OWNER);
+  const put = (coverUrl: string) =>
+    boss
+      .put("/api/owner/catalog/volumes/9781974725762")
+      .send({ ...series, seriesSlug: SLUG, coverUrl, ...why });
+  await put("https://books.google.com/url?q=http://169.254.169.254/").expect(
+    400,
+  );
+  await put(
+    "https://books.google.com/books/content?id=abc123&printsec=frontcover&img=1&zoom=1",
+  ).expect(204);
 });

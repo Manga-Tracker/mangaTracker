@@ -1167,7 +1167,9 @@ export async function getSeriesWithVolumes(
     main.incomplete || (anOtherNameFailed && volumes.length < 3);
   // the list every other part of the site reads (finalKey): saved whenever
   // it's whole and has changed
-  if (!incomplete && !skipped) saveFinalList(name, volumes);
+  // (with the owner's titles and days, so every page reads them)
+  if (!incomplete && !skipped)
+    saveFinalList(name, withOwnerDetails(volumes, ownerRows));
 
   const isbns = volumes.map((v) => v.isbn13);
   // readers' reviews of a volume written before we had its book are that
@@ -1249,6 +1251,7 @@ export async function getSeriesWithVolumes(
     boxSets: await withOwnerSets(
       ownerSlug,
       boxSetRows([...pricedSets, ...scannedSets], country),
+      country,
     ),
     // whether the series' box sets have ever been looked for, by name
     boxSetsScanned: Boolean(scanned),

@@ -25,8 +25,12 @@ import Reasoned from "./Reasoned";
 const dollars = (cents: number) => `$${(cents / 100).toFixed(2)}`;
 // "" is "none": back to the catalogs'
 const orNull = (text: string) => text.trim() || null;
-const numberOrNull = (text: string) =>
-  text.trim() === "" ? null : Number(text);
+// a number typed, null for none; something else is left out (undefined)
+const numberOrNull = (text: string) => {
+  if (text.trim() === "") return null;
+  const n = Number(text);
+  return Number.isFinite(n) ? n : undefined;
+};
 const DAY = "2026-03-17, or 2026-03 for a month";
 
 export default function Catalog() {
@@ -56,10 +60,18 @@ export default function Catalog() {
     );
     return () => controller.abort();
   }, [asked, loads]);
-  const reload = () => setLoads((n) => n + 1);
+  // the editor starts afresh after a change (its key), so it's said here
+  const [said, setSaid] = useState<string | null>(null);
+  const reload = () => {
+    setLoads((n) => n + 1);
+    setSaid(
+      "Saved. Pages show it within a few minutes, a new cover within the hour.",
+    );
+  };
 
   const open = (e: FormEvent) => {
     e.preventDefault();
+    setSaid(null);
     if (typed.trim()) setParams({ series: typed.trim() });
   };
 
@@ -88,13 +100,17 @@ export default function Catalog() {
           {problem}
         </p>
       )}
+      <p role="status" className={styles.note}>
+        {said ?? ""}
+      </p>
       {asked && !series && !problem && (
         <div className="skeleton h-64" aria-busy="true" />
       )}
       {series && (
         <SeriesEditor
-          // a fresh editor for each series: nothing typed carries over
-          key={series.slug}
+          // a fresh editor for each series, and after each change: what
+          // the forms show is always what's saved now
+          key={`${series.slug}:${loads}`}
           series={series}
           canEdit={canEdit}
           onChanged={reload}
@@ -147,7 +163,8 @@ function Facts({ series, canEdit, onChanged }: Part) {
         Facts
       </h3>
       <p className={styles.note}>
-        Leave one empty to use the catalogs&apos; (shown faded).
+        Leave one empty to use the catalogs&apos; (shown faded). The status and
+        volume count also decide where the page&apos;s list of volumes ends.
       </p>
       <label className={form.field}>
         <span className={form.label}>Description</span>
@@ -221,7 +238,6 @@ function Facts({ series, canEdit, onChanged }: Part) {
               reason,
             )
           }
-          done="Saved. Pages show it within a few minutes."
           onDone={onChanged}
         />
       )}
@@ -661,8 +677,8 @@ function Anime({ series, canEdit, onChanged }: Part) {
               series,
               {
                 label: label.trim(),
-                chapter: numberOrNull(chapter),
-                volume: numberOrNull(volume),
+                chapter: numberOrNull(chapter) ?? null,
+                volume: numberOrNull(volume) ?? null,
               },
               reason,
             )

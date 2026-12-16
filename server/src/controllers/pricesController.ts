@@ -524,7 +524,12 @@ const cover = [
     const chosen = ownerCover(isbn);
     if (chosen) {
       try {
-        if ((await sendCover(res, null, chosen, width)) === "sent") return;
+        // kept an hour, not a month: a change or an undo shows soon
+        const sent = await sendImage(res, chosen, width, {
+          kept: "public, max-age=3600",
+          mustNotBeBlank: true,
+        });
+        if (sent) return;
       } catch (e) {
         console.error("owner's cover failed:", (e as Error).message);
       }

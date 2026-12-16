@@ -16,7 +16,6 @@ import { prisma } from "../config/prisma.js";
 import { slugify } from "../prices/stores/match.js";
 import {
   ANILIST_COVER,
-  GOOGLE_COVER,
   HARDCOVER_COVER,
   MANGADEX_COVER,
   MANGAUPDATES_COVER,
@@ -35,13 +34,17 @@ export const STATUSES = [
 // a cover the owner may choose: an address on one of the image hosts the
 // cover routes already fetch from (coverHosts.ts), so an edit can't make
 // this server fetch anything else
+// Google's only as its own cover image (its other addresses redirect
+// anywhere)
+const GOOGLE_BOOK_COVER =
+  /^https:\/\/books\.google(?:usercontent)?\.com\/books\/(?:publisher\/)?content\?[\w=&%.-]+$/;
 export const COVER_HOSTS = [
   ANILIST_COVER,
   MANGAUPDATES_COVER,
   HARDCOVER_COVER,
   PRH_COVER,
   MANGADEX_COVER,
-  GOOGLE_COVER,
+  GOOGLE_BOOK_COVER,
 ];
 export const coverAllowed = (url: string) =>
   url.length <= 300 && COVER_HOSTS.some((host) => host.test(url));
@@ -178,13 +181,22 @@ export type ShownSet = {
   owner?: true;
 };
 
-// the page's box sets: the owner's first, then the found ones the owner
-// didn't hide
-export async function withOwnerSets(slug: string, found: ShownSet[]) {
+// the page's box sets: the found ones the owner didn't hide, with the
+// owner's among them by price. The owner's are US prices: a Canadian page
+// shows only Canada's (never a mix)
+export async function withOwnerSets(
+  slug: string,
+  found: ShownSet[],
+  country: "us" | "ca" = "us",
+) {
   const hidden = new Set(facts.get(slug)?.hiddenSetUrls ?? []);
-  const added = await prisma.ownerBoxSet
-    .findMany({ where: { seriesSlug: slug }, orderBy: { priceCents: "asc" } })
-    .catch(() => []);
+  const added =
+    country === "us"
+      ? await prisma.ownerBoxSet
+          .findMany({ where: { seriesSlug: slug } })
+          .catch(() => [])
+      : [];
+  const paid = (s: ShownSet) => s.priceCents + (s.shippingCents ?? 0);
   return [
     ...added.map((s): ShownSet => ({
       store: s.store,
@@ -196,5 +208,5 @@ export async function withOwnerSets(slug: string, found: ShownSet[]) {
       owner: true,
     })),
     ...found.filter((s) => !s.url || !hidden.has(s.url)),
-  ];
+  ].sort((a, b) => paid(a) - paid(b));
 }

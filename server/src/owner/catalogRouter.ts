@@ -42,12 +42,20 @@ const actor = (res: Response) =>
 const SLUG = param("slug")
   .isString()
   .matches(/^[a-z0-9-]{1,80}$/);
-const DAY = /^\d{4}-(0[1-9]|1[0-2])(-(0[1-9]|[12]\d|3[01]))?$/;
+const DAY = /^(19|20)\d{2}-(0[1-9]|1[0-2])(-(0[1-9]|[12]\d|3[01]))?$/;
+// a day or month that exists ("2026-02-31" doesn't)
+const dayOk = (text: string) => {
+  if (!DAY.test(text)) return false;
+  if (text.length === 7) return true;
+  const d = new Date(`${text}T00:00:00Z`);
+  return d.toISOString().slice(0, 10) === text;
+};
 
 // after an edit: the copies in memory read again, and the page built once
 // more so the list the rest of the site reads (finalKey) has the edit
-const refresh = (name?: string) => {
-  void loadCatalog().catch((e: Error) => console.error("catalog:", e.message));
+// (read here before answering, so the page the owner reloads has it)
+const refresh = async (name?: string) => {
+  await loadCatalog().catch((e: Error) => console.error("catalog:", e.message));
   if (name) void getSeries(name).catch(() => null);
 };
 
@@ -200,7 +208,7 @@ catalogRouter.put(
         await setFacts(tx, slug, next, by);
       },
     );
-    refresh(req.body.name);
+    await refresh(req.body.name);
     res.sendStatus(204);
   },
 );
@@ -213,7 +221,7 @@ catalogRouter.put(
   SLUG,
   body("name").isString().trim().isLength({ min: 1, max: 200 }),
   body("url").isString().isLength({ min: 1, max: 2000 }),
-  body("hidden").isBoolean(),
+  body("hidden").isBoolean().toBoolean(),
   reasonRule,
   rejectInvalid,
   async (req: Request, res: Response) => {
@@ -240,7 +248,7 @@ catalogRouter.put(
         await setFacts(tx, slug, next, actor(res).name);
       },
     );
-    refresh(req.body.name);
+    await refresh(req.body.name);
     res.sendStatus(204);
   },
 );
@@ -326,7 +334,7 @@ catalogRouter.put(
     ),
   body("published")
     .optional({ values: "undefined" })
-    .custom((v) => v === null || (typeof v === "string" && DAY.test(v)))
+    .custom((v) => v === null || (typeof v === "string" && dayOk(v)))
     .withMessage('A day like "2026-03-17", or a month like "2026-03".'),
   body("coverUrl")
     .optional({ values: "undefined" })
@@ -334,7 +342,7 @@ catalogRouter.put(
     .withMessage(
       "A cover from AniList, MangaUpdates, Hardcover, Penguin Random House, MangaDex or Google Books.",
     ),
-  body("hidden").optional().isBoolean(),
+  body("hidden").optional().isBoolean().toBoolean(),
   reasonRule,
   rejectInvalid,
   async (req: Request, res: Response) => {
@@ -355,14 +363,17 @@ catalogRouter.put(
             "That book is already edited under another series.",
             409,
           );
-        const next: VolumeEdit = had ?? {
-          isbn13,
-          seriesSlug: req.body.seriesSlug,
-          volume: null,
-          title: null,
-          published: null,
-          coverUrl: null,
-          hidden: false,
+        // a copy: `had` stays what was there, for the log and its undo
+        const next: VolumeEdit = {
+          ...(had ?? {
+            isbn13,
+            seriesSlug: req.body.seriesSlug,
+            volume: null,
+            title: null,
+            published: null,
+            coverUrl: null,
+            hidden: false,
+          }),
         };
         for (const key of [
           "volume",
@@ -376,12 +387,27 @@ catalogRouter.put(
               typeof req.body[key] === "string"
                 ? req.body[key].trim() || null
                 : req.body[key];
+        if (next.volume !== null && !next.hidden) {
+          const twin = await tx.ownerVolume.findFirst({
+            where: {
+              seriesSlug: next.seriesSlug,
+              volume: next.volume,
+              hidden: false,
+              NOT: { isbn13 },
+            },
+          });
+          if (twin)
+            throw new AppError(
+              `Vol. ${next.volume} is already set to ${twin.isbn13}. Change that one instead.`,
+              409,
+            );
+        }
         line.before = { isbn13, row: had };
         line.after = { isbn13, row: next };
         await setVolume(tx, isbn13, next, actor(res).name);
       },
     );
-    refresh(req.body.name);
+    await refresh(req.body.name);
     res.sendStatus(204);
   },
 );
@@ -414,7 +440,7 @@ catalogRouter.delete(
         await setVolume(tx, isbn13, null, actor(res).name);
       },
     );
-    refresh(req.body.name);
+    await refresh(req.body.name);
     res.sendStatus(204);
   },
 );
@@ -476,7 +502,7 @@ catalogRouter.post(
         return row;
       },
     );
-    refresh(req.body.name);
+    await refresh(req.body.name);
     res.status(201).json({ id: made.id });
   },
 );
@@ -502,7 +528,7 @@ catalogRouter.delete(
         await tx.ownerBoxSet.delete({ where: { id } });
       },
     );
-    refresh(req.body.name);
+    await refresh(req.body.name);
     res.sendStatus(204);
   },
 );
