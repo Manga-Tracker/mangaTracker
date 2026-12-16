@@ -67,7 +67,7 @@ export default function SignInWith({
             with the weekly email on (asked first in Europe and Canada) */}
         {emailNote && (
           <p className="text-center text-[0.8rem] leading-snug text-ink-soft">
-            We can email you new volumes for your shelf. Unsubscribe any time.
+            Know when your next volume is out or its price drops.
           </p>
         )}
       </div>
