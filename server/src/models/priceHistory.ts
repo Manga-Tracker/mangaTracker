@@ -312,7 +312,11 @@ export async function getKnownPrices(
       .map(deliveredCents)
       .filter((cents) => cents !== null);
     const priceCents = paid.length ? Math.min(...paid) : null;
-    const at = checkedAt.get(isbn);
+    // a volume priced only by the owner (owner/ownerPrices.ts) has no
+    // check: it's as of now
+    const at =
+      checkedAt.get(isbn) ??
+      (group.some((r) => r.source === "owner") ? new Date() : undefined);
     if (priceCents !== null && at)
       known.set(isbn, { priceCents, checkedAt: at });
   }

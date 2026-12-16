@@ -32,6 +32,7 @@ import {
   saveCheck,
   getSourceChecks,
   getCurrentRows,
+  getCheckedRows,
   getCurrentOffers,
   getOlderOffers,
 } from "./priceBooks.js";
@@ -104,6 +105,7 @@ export default {
   saveCheck,
   getSourceChecks,
   getCurrentRows,
+  getCheckedRows,
   getCurrentOffers,
   getOlderOffers,
   getPriceHistory,

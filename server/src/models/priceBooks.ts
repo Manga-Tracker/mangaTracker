@@ -291,6 +291,18 @@ export const lookedAt = async (isbns: string[], country: Country = "us") => {
   return groups;
 };
 
+// What the checks themselves found, without the owner's word: a check is
+// judged against these (volumeService, canadaPrices), so an owner's price
+// never stands in for a store the checks should look at, nor drops what
+// they find
+export async function getCheckedRows(isbn13: string, country: Country = "us") {
+  const [rows, looked] = await Promise.all([
+    checkedRows([isbn13], country),
+    lookedAt([isbn13], country),
+  ]);
+  return currentOf(rows, looked.get(isbn13), country);
+}
+
 // a volume's prices now: each source group's from its last check, each
 // saying which group it came from
 export async function getCurrentRows(isbn13: string, country: Country = "us") {

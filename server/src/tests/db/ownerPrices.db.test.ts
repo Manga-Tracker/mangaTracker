@@ -6,7 +6,8 @@ import request from "supertest";
 import { app } from "../../app.js";
 import config from "../../config/config.js";
 import userQueries from "../../models/userQueries.js";
-import { getCurrentRows } from "../../models/priceBooks.js";
+import { getCheckedRows, getCurrentRows } from "../../models/priceBooks.js";
+import { getKnownPrices } from "../../models/priceHistory.js";
 import { dealHidden, loadOwnerPrices } from "../../owner/ownerPrices.js";
 import { closeDb, emptyDb, prisma } from "./testDb.js";
 
@@ -18,7 +19,9 @@ const clean = async () => {
   await prisma.ownerPrice.deleteMany();
   await prisma.ownerPriceHide.deleteMany();
   await prisma.ownerDealHide.deleteMany();
-  await prisma.book.deleteMany({ where: { isbn13: ISBN } });
+  await prisma.book.deleteMany({
+    where: { isbn13: { in: [ISBN, "9781974727919"] } },
+  });
 };
 beforeEach(async () => {
   await emptyDb();
@@ -178,4 +181,40 @@ test("prices are the owner's: a moderator and a viewer only look", async () => {
   }
   const amy = await reader("amyreads");
   await amy.get(`/api/owner/prices/${ISBN}`).expect(404);
+});
+
+test("an added price never reaches the checks, stands over its store's, and counts on series pages", async () => {
+  await prisma.ownerPrice.create({
+    data: {
+      isbn13: ISBN,
+      store: "Wrongbooks",
+      priceCents: 1099,
+      url: "https://wrongbooks.example/right",
+      until: new Date(Date.now() + 86_400_000),
+    },
+  });
+  await loadOwnerPrices();
+  // the checks judge what they find by their own rows only
+  expect(
+    (await getCheckedRows(ISBN)).map((r) => `${r.store}:${r.priceCents}`),
+  ).toEqual(["Wrongbooks:199"]);
+  // pages: the owner's, over the same store's checked one
+  expect(await stores()).toEqual(["Wrongbooks:1099"]);
+  // a volume no check has priced: the owner's price is its known price
+  await prisma.book.create({
+    data: { isbn13: "9781974727919", title: "Frieren, Vol. 2" },
+  });
+  await prisma.ownerPrice.create({
+    data: {
+      isbn13: "9781974727919",
+      store: "Barnes & Noble",
+      priceCents: 999,
+      url: "https://www.barnesandnoble.com/w/frieren-2",
+      until: new Date(Date.now() + 86_400_000),
+    },
+  });
+  await loadOwnerPrices();
+  const known = await getKnownPrices(["9781974727919"]);
+  expect(known.get("9781974727919")?.priceCents).toBe(999);
+  await prisma.book.delete({ where: { isbn13: "9781974727919" } });
 });

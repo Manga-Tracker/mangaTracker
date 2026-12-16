@@ -244,7 +244,8 @@ export async function fetchProviders(
   // this volume's usual new price for judging what's found (read once):
   // read together
   const [current, usual] = await Promise.all([
-    priceQueries.getCurrentRows(isbn13),
+    // (the checks' own rows: the owner's prices never decide a check)
+    priceQueries.getCheckedRows(isbn13),
     priceQueries.getNewPriceMedian(isbn13),
   ]);
   const kept = current.filter((o) => !groups.has(o.source));

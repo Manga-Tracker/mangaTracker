@@ -260,7 +260,8 @@ async function runCheck(
   // judged with the other groups' current prices, as a US check is: an
   // eBay.ca-only look still drops a "new" copy far above Amazon.ca's
   const [current, usual] = await Promise.all([
-    priceQueries.getCurrentRows(isbn13, "ca"),
+    // (the checks' own rows: the owner's prices never decide a check)
+    priceQueries.getCheckedRows(isbn13, "ca"),
     priceQueries.getNewPriceMedian(isbn13, "ca"),
   ]);
   const kept = current.filter((o) => !fresh.has(o.source));

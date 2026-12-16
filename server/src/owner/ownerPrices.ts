@@ -65,7 +65,7 @@ export async function loadOwnerPrices(now = new Date()) {
           currency: p.country === "ca" ? "CAD" : "USD",
           inStock: true,
           url: p.url,
-          // its age is the owner's: pages date it as any price
+          // dated as it's read (withOwnerPrices)
           fetchedAt: p.createdAt,
           shippingCents: null,
         },
@@ -104,11 +104,14 @@ export function withOwnerPrices<T extends Row>(
       )
     : rows;
   if (!kept.prices.size) return shown;
-  // (one that ended since the last read isn't shown)
+  // (one that ended since the last read isn't shown). Dated now while it
+  // runs: never aged off the cards like an old check, and the newest copy
+  // of its store, so it stands over that store's checked price until it
+  // ends (priceBooks currentOf keeps the newest)
   const added = isbns.flatMap((isbn) =>
     (kept.prices.get(where(isbn, country)) ?? [])
       .filter((p) => p.until > now)
-      .map((p) => p.row),
+      .map((p) => ({ ...p.row, fetchedAt: now })),
   );
   return [...shown, ...(added as T[])];
 }

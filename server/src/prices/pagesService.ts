@@ -519,6 +519,7 @@ export type DealCard = {
 // the deals worked out again at the next ask (an owner's edit)
 export const forgetDeals = () => {
   dealsPage = null;
+  highlightsPage = null;
 };
 
 export function getDealsPage(): Promise<DealCard[]> {

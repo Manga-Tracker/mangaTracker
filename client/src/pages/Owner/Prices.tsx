@@ -29,8 +29,9 @@ const day = (iso: string) =>
     year: "numeric",
   });
 // an ISBN typed or pasted with dashes, or a volume page's address
+// (13 digits, dashes between them allowed; nothing after the last)
 const isbnIn = (text: string) =>
-  /97[89][\d-]{10,14}/.exec(text.replace(/\s/g, ""))?.[0].replace(/-/g, "") ??
+  /97[89](?:-?\d){10}/.exec(text.replace(/\s/g, ""))?.[0].replace(/-/g, "") ??
   text.trim();
 
 export default function Prices() {
@@ -73,7 +74,8 @@ export default function Prices() {
       <p className={styles.sub}>
         A volume&apos;s prices as readers see them. Add a price a store has that
         the checks miss, hide a wrong one, or keep it off the deals. The price
-        checks never undo these.
+        checks never undo these. An added price stands over that store&apos;s
+        checked one until it ends.
       </p>
       <form className="flex flex-wrap gap-2" onSubmit={open}>
         <input
@@ -97,7 +99,8 @@ export default function Prices() {
       )}
       {volume && (
         <VolumeEditor
-          key={volume.isbn13}
+          // afresh after each change: the add form empties
+          key={`${volume.isbn13}:${loads}`}
           volume={volume}
           canEdit={canEdit}
           onChanged={reload}
@@ -141,7 +144,7 @@ function VolumeEditor({
             <ul className={styles.rows}>
               {volume.prices[country].map((p) => (
                 <li
-                  key={`${p.store}|${p.condition}|${p.source}`}
+                  key={`${p.store}|${p.format}|${p.condition}|${p.source}`}
                   className={styles.row}
                 >
                   <span>

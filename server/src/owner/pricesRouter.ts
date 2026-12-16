@@ -7,7 +7,7 @@ import { body, param } from "express-validator";
 import { prisma } from "../config/prisma.js";
 import { AppError, NotFoundError } from "../errors/AppError.js";
 import { rejectInvalid } from "../middlewares/validate.js";
-import { ownerArea } from "./ownerAccess.js";
+import { freshSignIn, ownerArea } from "./ownerAccess.js";
 import { changedSince, ownerChange, registerUndo } from "./ownerLog.js";
 import { reasonRule } from "./reasonRule.js";
 import { loadOwnerPrices } from "./ownerPrices.js";
@@ -25,7 +25,7 @@ const ISBN = param("isbn")
   .customSanitizer(toIsbn13)
   .custom((v) => v !== null && isbn13Ok(v))
   .withMessage("That isn't a valid ISBN.");
-const COUNTRY = body("country").optional().isIn(["us", "ca"]);
+const COUNTRY = body("country").optional().isString().isIn(["us", "ca"]);
 const MOST_DAYS = 365;
 
 // after a change: read again here, and the deals worked out afresh
@@ -98,6 +98,8 @@ type Added = {
 ownerPricesRouter.post(
   "/:isbn",
   ownerArea("owner"),
+  // what readers are told to pay: a recent sign-in, as undoing needs
+  freshSignIn,
   ISBN,
   COUNTRY,
   body("store").isString().trim().isLength({ min: 1, max: 60 }),
@@ -149,6 +151,7 @@ ownerPricesRouter.post(
 ownerPricesRouter.delete(
   "/added/:id",
   ownerArea("owner"),
+  freshSignIn,
   param("id").isInt({ min: 1, max: 2_147_483_647 }).toInt(),
   reasonRule,
   rejectInvalid,
@@ -193,10 +196,12 @@ registerUndo("price.add", async (tx, line) => {
 ownerPricesRouter.put(
   "/:isbn/hidden",
   ownerArea("owner"),
+  // what readers are told to pay: a recent sign-in, as undoing needs
+  freshSignIn,
   ISBN,
   COUNTRY,
   body("store").isString().trim().isLength({ min: 1, max: 60 }),
-  body("hidden").isBoolean(),
+  body("hidden").isBoolean().toBoolean(),
   reasonRule,
   rejectInvalid,
   async (req: Request, res: Response) => {
@@ -254,8 +259,10 @@ registerUndo("price.hide", async (tx, line) => {
 ownerPricesRouter.put(
   "/:isbn/deal",
   ownerArea("owner"),
+  // what readers are told to pay: a recent sign-in, as undoing needs
+  freshSignIn,
   ISBN,
-  body("hidden").isBoolean(),
+  body("hidden").isBoolean().toBoolean(),
   reasonRule,
   rejectInvalid,
   async (req: Request, res: Response) => {
