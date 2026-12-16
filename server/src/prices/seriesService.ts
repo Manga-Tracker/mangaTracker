@@ -673,6 +673,19 @@ export function isSequelName(name: string, other: string) {
   );
 }
 
+// "Naoki Urasawa's Monster": the series' name after its first author's,
+// as some English editions are titled. None without an author in English
+// letters, or for a name that already says it
+export function authorTitle(
+  name: string,
+  info: Pick<SeriesInfo, "authors"> | null,
+) {
+  const author = info?.authors?.[0]?.trim();
+  if (!author || !/^[\p{Script=Latin}\s.'-]+$/u.test(author)) return null;
+  if (seriesOf(name).includes(seriesOf(author))) return null;
+  return `${author}'s ${name}`;
+}
+
 // AniList's official English name plus up to three other English names,
 // skipping any that are the link's own name, or a sequel's (isSequelName)
 const otherNamesFor = (name: string, info: SeriesInfo | null) => {
@@ -870,6 +883,19 @@ async function askEveryCatalog(name: string) {
       !isNovelName(name);
     if (searchJapanese)
       lookups.push(seriesVolumes(name, { searchAs: japaneseName, hasPage }));
+    // under its author's name too: VIZ sells some runs titled that way
+    // ("Naoki Urasawa's Monster, Vol. 2"), and under a common word alone
+    // ("Monster") the catalogs bury them. Its books count as the series'
+    const byAuthor = authorTitle(info?.name || name, info);
+    if (byAuthor && !isNovelName(name))
+      lookups.push(
+        seriesVolumes(name, {
+          searchAs: byAuthor,
+          alsoTitled: [byAuthor],
+          hasPage,
+          besides: true,
+        }),
+      );
     return Promise.all(lookups);
   });
   // Google Books, once, under AniList's official English name (it knows

@@ -1,4 +1,5 @@
 import {
+  authorTitle,
   backgroundRetryMs,
   catalogQueries,
   failedLately,
@@ -413,4 +414,22 @@ test("searches too short for Open Library are left out", () => {
   expect(catalogQueries("Vinland Saga", "ヴィンランド・サガ")).toEqual([
     "ヴィンランド・サガ",
   ]);
+});
+
+test("a run titled under its author's name is the series' (Naoki Urasawa's Monster)", () => {
+  const monster = { authors: ["Naoki Urasawa"] };
+  expect(authorTitle("Monster", monster)).toBe("Naoki Urasawa's Monster");
+  // none without an author in English letters, or when the name says it
+  expect(authorTitle("Monster", { authors: ["浦沢直樹"] })).toBeNull();
+  expect(authorTitle("Monster", null)).toBeNull();
+  expect(authorTitle("Naoki Urasawa's Monster", monster)).toBeNull();
+  // VIZ's books, found under that name, count as Monster's volumes
+  const viz = [2, 3, 13].map((n) =>
+    found(`Naoki Urasawa's Monster, Vol. ${n}`, n),
+  );
+  const other = [found("Monster Hunter Stories, Vol. 2", 2)];
+  const volumes = volumesOfSeries([...viz, ...other], "Monster", false, [
+    "Naoki Urasawa's Monster",
+  ]);
+  expect(volumes.map((v) => v.volume)).toEqual([2, 3, 13]);
 });
