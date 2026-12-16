@@ -11,7 +11,6 @@ import { DAY_MS, startEvery, triedLately } from "../collector/fillShared.js";
 import { claimApiCall, releaseApiCall } from "../models/apiAllowance.js";
 import type { Prefs } from "../models/userQueries.js";
 import { isAwake } from "../push/readerTime.js";
-import { mailingAddress } from "../owner/siteSettings.js";
 import { oneAtATime } from "../util/oneAtATime.js";
 import sendEmail from "../util/email/sendEmail.js";
 import { mailErrorCode } from "../util/email/mailError.js";
@@ -37,9 +36,6 @@ const PAUSE_MS = 600;
 export const LIFE_PER_DAY = 15;
 const pause = (ms: number) => new Promise((done) => setTimeout(done, ms));
 
-// said once a process, not every hour: the emails wait for an address
-const saidWaiting = { life: false };
-
 // readers looked at and found with nothing due: left a day
 const looked = triedLately(DAY_MS);
 export const forgetLifeLooked = () => looked.clear();
@@ -52,14 +48,6 @@ export async function sendDueLifeEmails(
   send: (to: string, mail: Mail) => Promise<unknown> = (to, mail) =>
     sendEmail({ from: FROM, to, ...mail }),
 ) {
-  // as the weekly email: no postal address in Settings, nothing goes
-  if (!mailingAddress()) {
-    if (!saidWaiting.life) {
-      saidWaiting.life = true;
-      console.log("life emails: waiting for a mailing address in Settings");
-    }
-    return { due: 0, sent: 0, quiet: 0, failed: 0 };
-  }
   const newSince = new Date(
     now.getTime() - Math.max(WELCOME_WITHIN_DAYS, START_WITHIN_DAYS) * DAY_MS,
   );

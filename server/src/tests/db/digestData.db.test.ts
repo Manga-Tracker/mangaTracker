@@ -1,6 +1,7 @@
 // What one reader's weekly email would say, gathered from a real database
 // (src/digest/digestData.ts): their shelf's saved volume lists and edition
 // lines, their To buy list's prices on file, less what they've been told.
+import { applySetting } from "../../owner/siteSettings.js";
 import { digestFor, newsFor } from "../../digest/digestData.js";
 import { editionsKey } from "../../prices/editionSource.js";
 import { volumesKey } from "../../prices/volumesKey.js";
@@ -114,6 +115,8 @@ const clean = async () => {
 
 let userId: number;
 beforeEach(async () => {
+  // prices are in the email only with a postal address set
+  applySetting("MAILING_ADDRESS", "PO Box 1, Testville");
   await emptyDb();
   await clean();
   userId = (await userQueries.addUser("digest", "a long password"))!;
@@ -228,4 +231,12 @@ test("the next volume of a series on their shelf is watched for a drop too", asy
   } finally {
     await prisma.book.deleteMany({ where: { isbn13: next } });
   }
+});
+
+test("no postal address: the email has the shelf's news, no prices", async () => {
+  applySetting("MAILING_ADDRESS", null);
+  const digest = await digestFor(await user(), now);
+  expect(digest.out.length).toBeGreaterThan(0);
+  expect(digest.drops).toEqual([]);
+  expect(digest.targets ?? []).toEqual([]);
 });

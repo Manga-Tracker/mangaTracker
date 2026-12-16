@@ -225,11 +225,12 @@ test("away by their visits: told once, and not if the weekly email just went", a
   }
 });
 
-test("no mailing address in Settings: nothing goes", async () => {
+test("no mailing address in Settings: still sent, with no prices or address", async () => {
   await reader("noaddress");
   applySetting("MAILING_ADDRESS", null);
-  expect((await sendDueLifeEmails(now, 10, keep)).sent).toBe(0);
-  expect(outbox).toEqual([]);
+  expect((await sendDueLifeEmails(now, 10, keep)).sent).toBe(1);
+  expect(outbox[0]!.mail.html).not.toContain("/prices/");
+  expect(outbox[0]!.mail.html).not.toContain("PO Box");
 });
 
 test("the address is at the foot of each email", async () => {

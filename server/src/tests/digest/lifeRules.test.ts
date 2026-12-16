@@ -122,7 +122,6 @@ test("each email says where its links came from, and how to stop it", () => {
   for (const mail of [
     welcomeMail(who),
     startMail(who, "shelf"),
-    startMail(who, "prices"),
     backMail(who, [line]),
   ]) {
     expect(mail.html).toMatch(/\?via=email-(welcome|start|back)/);
@@ -149,13 +148,17 @@ test("a reader's name is never read as HTML", () => {
   expect(mail.html).not.toContain("<b>x</b>");
 });
 
-test("the day-3 nudge names their next volume and goes to its prices", () => {
+test("the day-3 nudge names their next volume and points to the app", () => {
   const mail = startMail(who, "prices", {
     name: "Blue Box Vol. 15",
     isbn13: "9781974700015",
   });
-  expect(mail.html).toContain("/prices/9781974700015?via=email-start");
-  expect(mail.html).toContain("See prices for Blue Box Vol. 15");
+  expect(mail.html).toContain("price alert on Blue Box Vol. 15");
+  expect(mail.html).toContain("apps.apple.com");
+  expect(mail.html).toContain("play.google.com");
+  expect(mail.text).toContain("Android: https://play.google.com");
+  // no store links, no prices
+  expect(mail.html).not.toContain("/prices/");
   // a welcome to a reader with series already doesn't ask for the first
   expect(welcomeMail(who, 3).html).toContain("Add the rest of your series");
   // the app, for both phones

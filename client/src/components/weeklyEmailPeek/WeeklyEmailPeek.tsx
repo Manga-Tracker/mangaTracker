@@ -103,7 +103,7 @@ export default function WeeklyEmailPeek({ blocked }: Props) {
     <>
       <p>Want a weekly email for your shelf?</p>
       <p className="support-peek-more">
-        New volumes and price drops, sent to your email.
+        New volumes for your shelf, sent to your email.
       </p>
       <button type="button" onClick={yes}>
         Yes, send it
@@ -115,8 +115,8 @@ export default function WeeklyEmailPeek({ blocked }: Props) {
       <>
         <p>Your weekly email is on!</p>
         <p className="support-peek-more">
-          New volumes and price drops for your shelf, only when there&apos;s
-          news. Plus a welcome and a tip.
+          New volumes for your shelf, only when there&apos;s news. Plus a
+          welcome and a tip.
         </p>
         <button type="button" onClick={() => void turnOff()}>
           Turn it off

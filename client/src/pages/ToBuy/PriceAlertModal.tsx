@@ -124,8 +124,8 @@ export default function PriceAlertModal({
             </span>
           </label>
           <p className="text-[0.82rem] text-ink-soft">
-            We&apos;ll tell you by phone alert or in your weekly email,
-            whichever you have on.
+            We&apos;ll send you an alert. Get the app, or turn on alerts in
+            Settings.
           </p>
         </div>
         {problem && (

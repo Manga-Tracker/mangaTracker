@@ -1,4 +1,5 @@
 // The weekly email as it's sent (src/digest/digestEmail.ts)
+import { applySetting } from "../../owner/siteSettings.js";
 import {
   confirmMail,
   digestMail,
@@ -98,7 +99,19 @@ test("a reader in Canada sees CA$, and prices are only mentioned with prices", (
   expect(noPrices.html).not.toContain("Prices were checked");
 });
 
-test("each line goes to its book's prices, saying it came from the email", () => {
+test("no postal address: each line goes to its series, with no prices", () => {
+  applySetting("MAILING_ADDRESS", null);
+  const plain = digestMail(reader, {
+    ...empty,
+    out: [release({ isbn13: "9781421520544" })],
+  });
+  expect(plain.html).toContain("/details/1?via=email");
+  expect(plain.html).not.toContain("/prices/");
+  expect(plain.html).not.toContain("See prices");
+});
+
+test("with a postal address: each line goes to its book's prices", () => {
+  applySetting("MAILING_ADDRESS", "PO Box 1, Testville");
   const mail = digestMail(reader, {
     ...empty,
     out: [release({ isbn13: "9781421520544" })],
@@ -123,6 +136,7 @@ test("each line goes to its book's prices, saying it came from the email", () =>
   const noBook = digestMail(reader, { ...empty, out: [release({})] });
   expect(noBook.html).toContain("/details/1?via=email");
   expect(noBook.html).not.toContain("See prices");
+  applySetting("MAILING_ADDRESS", null);
 });
 
 test("the subject names a price target when it's the only news", () => {

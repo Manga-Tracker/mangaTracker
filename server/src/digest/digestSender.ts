@@ -18,7 +18,6 @@ import { isEmpty, keysOf } from "./digestRules.js";
 import userQueries, { type Prefs } from "../models/userQueries.js";
 import { isAwake, readerClock } from "../push/readerTime.js";
 import { claimApiCall, releaseApiCall } from "../models/apiAllowance.js";
-import { mailingAddress } from "../owner/siteSettings.js";
 
 const pause = (ms: number) => new Promise((done) => setTimeout(done, ms));
 
@@ -151,9 +150,6 @@ export const digestSwitchOn = () =>
   Boolean(config.SMTP_USER) &&
   (config.EMAIL_DIGEST === "on" || config.ENV === "PROD");
 
-// said once a process, not every hour: the email waits for an address
-let saidWaiting = false;
-
 // readers with nothing to say, or whose mail failed: left alone for a day
 const looked = triedLately(DAY_MS);
 
@@ -163,15 +159,6 @@ export async function sendDueDigests(
   now = new Date(),
   most = config.DIGEST_PER_RUN,
 ) {
-  // Mail that sells must carry a postal address (CAN-SPAM): none set in
-  // Settings, nothing goes, and the log says why
-  if (!mailingAddress()) {
-    if (!saidWaiting) {
-      saidWaiting = true;
-      console.log("weekly email: waiting for a mailing address in Settings");
-    }
-    return { due: 0, sent: 0, quiet: 0, failed: 0 };
-  }
   const due = await prisma.user.findMany({
     where: {
       weeklyEmail: true,

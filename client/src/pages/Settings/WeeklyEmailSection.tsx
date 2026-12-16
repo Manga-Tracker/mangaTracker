@@ -42,10 +42,9 @@ export function WeeklyEmailSection({ account }: { account: Account }) {
         Weekly email
       </h3>
       <p className={styles.body}>
-        New volumes for your shelf, and price drops on your To buy list and on
-        the next volume of your series. Only sent when there's news. It also
-        brings a welcome and a tip, and a note when volumes for your shelf are
-        waiting after you've been away.
+        New volumes for your shelf, only when there's news, plus a welcome, a
+        tip, and a note when volumes are waiting after you've been away. Price
+        drops come as alerts.
       </p>
       {account.recoveryEmail ? (
         <>

@@ -174,17 +174,18 @@ export function digestMail(
   const country = reader.country ?? "us";
   const money = moneyIn(country);
   const home = site();
-  // a book's own price page when it's known (the stores, cheapest first),
-  // else its series' page
+  // With prices (a postal address set: digestData.ts), a book's line goes
+  // to its price page (the stores, cheapest first); else to its series
+  const withPrices = Boolean(mailingAddress());
   const seriesUrl = (item: ReleaseItem) =>
     from(
-      item.isbn13
+      withPrices && item.isbn13
         ? `${home}/prices/${item.isbn13}`
         : `${home}/details/${item.mangaId}`,
     );
   const pricesOf = (isbn13: string) => from(`${home}/prices/${isbn13}`);
   const seePrices = (item: ReleaseItem) =>
-    item.isbn13
+    withPrices && item.isbn13
       ? ` · <a href="${seriesUrl(item)}" target="_blank" style="color:${RED};">See prices</a>`
       : "";
   const unsubscribeUrl = `${home}/email/unsubscribe/${reader.code}`;
@@ -238,7 +239,7 @@ export function digestMail(
     );
 
   const subject = digestSubject(digest, country);
-  const firstOut = digest.out.find((i) => i.isbn13);
+  const firstOut = withPrices ? digest.out.find((i) => i.isbn13) : undefined;
   const firstPrice = targets[0] ?? digest.drops[0];
   const topBuy = firstOut
     ? { name: bookOf(firstOut), isbn13: firstOut.isbn13! }
@@ -494,15 +495,9 @@ export function welcomeMail(reader: LifeReaderMail, series = 0): Mail {
       url: from(`${home}/series`, via),
     },
     {
-      title: "Set a price alert",
+      title: "Get price drops on your phone",
       detail:
-        "Add a volume to To buy and name your price. We'll tell you when a store gets there.",
-      url: from(`${home}/deals`, via),
-    },
-    {
-      title: "Take your shelf with you",
-      detail:
-        "Scan a book's barcode to add it in a second, and get price drops on your phone.",
+        "In the app, name your price on a volume and it tells you the moment a store gets there. Scanning a barcode adds a book in a second.",
       links: appButtons(),
     },
   ];
@@ -522,7 +517,7 @@ export function welcomeMail(reader: LifeReaderMail, series = 0): Mail {
     subject,
     html: page(
       subject,
-      "Three quick steps, and we'll watch new volumes and prices for you.",
+      "Two quick steps, and we'll watch new volumes and prices for you.",
       card,
       lifeFooter(unsubscribeUrl),
     ),
@@ -558,33 +553,26 @@ export function startMail(
   const shelf = missing === "shelf";
   const subject = shelf
     ? "Add one series and we'll do the rest"
-    : "Name a price, and we'll watch the stores";
+    : "Get told when the price drops";
   const says = shelf
-    ? "Your shelf is still empty, so there's nothing for us to watch yet. Add one series you collect, and we'll tell you when its next volume is out and where it's cheapest."
+    ? "Your shelf is still empty, so there's nothing for us to watch yet. Add one series you collect, and we'll tell you when its next volume is out."
     : next
-      ? `Your shelf is set. One more step: watch the price of ${next.name}. Add it to your To buy list and set a price alert, and we'll tell you when any store gets there.`
-      : "Your shelf is set. One more step: put a volume you want on your To buy list and name your price. When any store gets there, we'll tell you.";
-  const url = shelf
-    ? from(`${home}/series`, via)
-    : next
-      ? from(`${home}/prices/${next.isbn13}`, via)
-      : from(`${home}/new-releases`, via);
-  const label = shelf
-    ? "Find a series"
-    : next
-      ? `See prices for ${next.name}`
-      : "See what's out";
+      ? `Your shelf is set. One more step: get the app and set a price alert on ${next.name}. It tells you the moment a store gets to your price.`
+      : "Your shelf is set. One more step: get the app and set a price alert on a volume you want. It tells you the moment a store gets to your price.";
+  const url = from(`${home}/series`, via);
   const card = [
-    heading(shelf ? "Add your first series" : "Watch a price"),
+    heading(shelf ? "Add your first series" : "Get price drops on your phone"),
     paragraph(`Hi ${esc(reader.username)}. ${esc(says)}`),
-    button(label, url),
+    shelf
+      ? button("Find a series", url)
+      : `              <div style="font-size:0;">${appButtons()}</div>`,
   ].join("\n");
   return {
     subject,
     html: page(subject, says, card, lifeFooter(unsubscribeUrl)),
     text: [
       `Hi ${reader.username}. ${says}`,
-      url,
+      ...(shelf ? [url] : [`iPhone: ${APP_STORE}`, `Android: ${GOOGLE_PLAY}`]),
       ...lifeFooterText(unsubscribeUrl),
     ].join("\n"),
     headers: unsubscribeHeaders(reader.code),
@@ -603,9 +591,13 @@ export function backMail(reader: LifeReaderMail, lines: BacklogLine[]): Mail {
       ? `${first!.series}: ${volumesText(first!)} out, waiting for your shelf`
       : `${count} volumes out for your shelf that you don't have yet`;
   // each to the prices of the first one they lack, else its series
+  // to its series (to the first one's prices only when the email may carry
+  // prices: a postal address set, as the weekly email)
   const urlOf = (l: BacklogLine) =>
     from(
-      l.isbn13 ? `${home}/prices/${l.isbn13}` : `${home}/details/${l.mangaId}`,
+      mailingAddress() && l.isbn13
+        ? `${home}/prices/${l.isbn13}`
+        : `${home}/details/${l.mangaId}`,
       via,
     );
   const rows = lines.map((l) => row(esc(l.series), urlOf(l), volumesText(l)));

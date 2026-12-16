@@ -10,6 +10,7 @@ import { getSavedVolume } from "../models/savedVolumes.js";
 import type { Prefs } from "../models/userQueries.js";
 import { placeFor } from "../util/releases/releaseStatus.js";
 import { shopName } from "../prices/volumeNames.js";
+import { mailingAddress } from "../owner/siteSettings.js";
 import {
   alertFreshSince,
   arrivedBooks,
@@ -247,10 +248,15 @@ export async function newsFor(
     EMAIL_SOON_DAYS,
     EMAIL_BEHIND_UP_TO,
   );
+  // Prices only with a postal address in Settings: an email that sends
+  // readers to stores (affiliate links) is commercial mail, which US law
+  // (CAN-SPAM) says must carry one. Without it the email is their shelf's
+  // news alone, and price drops reach them as phone alerts
+  const withPrices = Boolean(mailingAddress());
   const emailNews: Digest = {
     ...releases,
-    drops: news.drops,
-    targets: targetHits(toBuy, now),
+    drops: withPrices ? news.drops : [],
+    targets: withPrices ? targetHits(toBuy, now) : [],
   };
   const alertNews: PushNews = {
     ...news,
