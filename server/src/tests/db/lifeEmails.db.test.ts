@@ -52,7 +52,7 @@ test("a new reader is welcomed once; one with the weekly email off isn't", async
   const first = await sendDueLifeEmails(now, 10, keep);
   expect(first.sent).toBe(1);
   expect(outbox.map((o) => o.to)).toEqual(["newreader@example.com"]);
-  expect(outbox[0]!.mail.subject).toBe("Welcome to Manga Tracker");
+  expect(outbox[0]!.mail.subject).toBe("Welcome to Manga Tracker, newreader");
   expect(await prisma.digestItem.findMany({ where: { userId: id } })).toEqual([
     expect.objectContaining({ item: "life:welcome" }),
   ]);
@@ -255,7 +255,7 @@ test("two readers in one run: each mail to its own reader, with their own name",
   expect(outbox).toHaveLength(2);
   for (const { to, mail } of outbox) {
     const name = to.split("@")[0]!;
-    expect(mail.text).toContain(`Hi ${name}`);
+    expect(mail.text).toContain(`Welcome, ${name}!`);
     expect(mail.html).toContain(`/email/unsubscribe/${name}-code-`);
     const other = name === "firstone" ? "secondone" : "firstone";
     expect(mail.html).not.toContain(other);

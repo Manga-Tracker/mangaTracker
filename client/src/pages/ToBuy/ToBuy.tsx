@@ -44,6 +44,8 @@ import { pricesStyles } from "../Prices/styles";
 import ClearListModal from "./ClearListModal";
 import AddSeriesModal from "./AddSeriesModal";
 import PriceAlert from "./PriceAlert";
+import PriceAlertModal from "./PriceAlertModal";
+import { bestCentsOf } from "./centsOf";
 import { runsText } from "../../lib/volumeRuns";
 import Toast from "../../components/toast/Toast";
 import { toastAction } from "../../components/toast/toastStyles";
@@ -266,9 +268,9 @@ export default function ToBuy() {
 
   const items = list?.items;
   const sorted = useMemo(() => sortToBuy(items ?? [], sort), [items, sort]);
-  // ?alert=<isbn>: "Tell me when it's cheaper" on a price page, just after
-  // "+ To buy": that volume's price alert, open at the top, wherever it is
-  // in the list. Gone from the address once it's saved or put off
+  // ?alert=<isbn>: a link straight to a volume's price alert, opened in its
+  // dialog wherever it is in the list. Gone from the address once it's
+  // saved or put off
   const alertFor = items?.find((item) => item.isbn13 === params.get("alert"));
   const doneAlerting = (said: string | null) => {
     if (said) setNote(said);
@@ -370,22 +372,16 @@ export default function ToBuy() {
               )}
             </div>
           </section>
+          {/* a "?alert=" link: that volume's price alert, open at once */}
           {alertFor && (
-            <section
-              className="flex flex-col gap-2"
-              aria-label={`Price alert for ${nameOf(alertFor)}`}
-            >
-              <h2 className="text-[1rem] font-semibold">
-                A price alert for {nameOf(alertFor)}
-              </h2>
-              <PriceAlert
-                key={alertFor.isbn13}
-                item={alertFor}
-                name={nameOf(alertFor)}
-                startOpen
-                onDone={doneAlerting}
-              />
-            </section>
+            <PriceAlertModal
+              key={alertFor.isbn13}
+              isbn13={alertFor.isbn13}
+              name={nameOf(alertFor)}
+              alertCents={alertFor.alertCents ?? null}
+              bestCents={bestCentsOf(alertFor)}
+              onClose={doneAlerting}
+            />
           )}
           <div className={styles.controls}>
             <SortMenu
@@ -462,14 +458,11 @@ export default function ToBuy() {
                         <span>No price yet</span>
                       ))}
                   </p>
-                  {/* the one opened at the top isn't open twice */}
-                  {alertFor?.isbn13 !== item.isbn13 && (
-                    <PriceAlert
-                      item={item}
-                      name={nameOf(item)}
-                      onDone={(said) => said && setNote(said)}
-                    />
-                  )}
+                  <PriceAlert
+                    item={item}
+                    name={nameOf(item)}
+                    onDone={(said) => said && setNote(said)}
+                  />
                 </div>
                 <div className={styles.actions}>
                   {/* out now: bought or ordered; a preorder can only be

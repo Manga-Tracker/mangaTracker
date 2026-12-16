@@ -157,5 +157,11 @@ test("the day-3 nudge names their next volume and goes to its prices", () => {
   expect(mail.html).toContain("/prices/9781974700015?via=email-start");
   expect(mail.html).toContain("See prices for Blue Box Vol. 15");
   // a welcome to a reader with series already doesn't ask for the first
-  expect(welcomeMail(who, 3).html).toContain("Add the other series");
+  expect(welcomeMail(who, 3).html).toContain("Add the rest of your series");
+  // the app, for both phones
+  const welcome = welcomeMail(who);
+  expect(welcome.html).toContain("apps.apple.com");
+  expect(welcome.html).toContain("play.google.com");
+  expect(welcome.html).toContain(">iPhone<");
+  expect(welcome.html).toContain(">Android<");
 });

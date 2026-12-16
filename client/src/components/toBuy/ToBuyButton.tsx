@@ -7,6 +7,9 @@ import { NavLink } from "react-router";
 import { isDemo } from "../../lib/demo";
 import { useAuth } from "../../store/auth";
 import { loadToBuyOnce, useToBuy } from "../../store/toBuy";
+import { formatCents, novelParts } from "../../lib/prices";
+import PriceAlertModal from "../../pages/ToBuy/PriceAlertModal";
+import { bestCentsOf } from "../../pages/ToBuy/centsOf";
 
 // filled with the price stamps' green ("Cheapest new" wears it), so it's
 // told apart from the shelf's own buttons at a glance
@@ -31,6 +34,8 @@ export default function ToBuyButton({
   const [error, setError] = useState("");
   // just put on the list here: asked at once whether to watch its price
   const [justAdded, setJustAdded] = useState(false);
+  // its price alert's dialog, open
+  const [alerting, setAlerting] = useState(false);
 
   useEffect(() => {
     if (isSignedIn && !isDemo()) loadToBuyOnce();
@@ -38,7 +43,8 @@ export default function ToBuyButton({
 
   if (!isSignedIn || isDemo()) return null;
 
-  const onList = Boolean(list?.items.some((item) => item.isbn13 === isbn13));
+  const item = list?.items.find((one) => one.isbn13 === isbn13);
+  const onList = Boolean(item);
   const toggle = async () => {
     setSaving(true);
     setError("");
@@ -56,31 +62,54 @@ export default function ToBuyButton({
     <>
       <button
         type="button"
-        className={clsx("btn", !full && "btn-sm", onList ? ON_LIST : OFFERED)}
+        className={clsx(
+          "group/tobuy btn",
+          !full && "btn-sm",
+          onList ? ON_LIST : OFFERED,
+        )}
+        aria-label={onList ? "On your To buy list. Remove it" : undefined}
         aria-pressed={onList}
         // until the list is in, it can't say which way the tap goes
         disabled={saving || !list}
         onClick={toggle}
       >
         {onList ? (
-          // the short words on a phone, where it shares a row
+          // what a tap does, said on hover and focus: it takes it off. The
+          // short words on a phone, where it shares a row
           <>
-            <span className="upto-720:hidden">On your To buy list</span>
-            <span className="hidden upto-720:inline">On To buy</span>
+            <span className="group-hover/tobuy:hidden group-focus-visible/tobuy:hidden">
+              <span className="upto-720:hidden">✓ On your To buy list</span>
+              <span className="hidden upto-720:inline">✓ On To buy</span>
+            </span>
+            <span className="hidden group-hover/tobuy:inline group-focus-visible/tobuy:inline">
+              Remove from To buy
+            </span>
           </>
         ) : (
           "+ To buy"
         )}
       </button>
-      {onList && justAdded && (
-        // the moment it's wanted: on a phone too
-        <NavLink
-          to={`/to-buy?alert=${isbn13}`}
+      {onList && justAdded && item && (
+        // the moment it's wanted, on a phone too: its price alert, here
+        <button
+          type="button"
+          aria-haspopup="dialog"
           className="tap text-[0.88rem] font-medium underline decoration-line-soft underline-offset-3 hover:decoration-accent"
-          viewTransition
+          onClick={() => setAlerting(true)}
         >
-          Tell me when it's cheaper
-        </NavLink>
+          {item.alertCents
+            ? `Alert under ${formatCents(item.alertCents)}`
+            : "Tell me when it's cheaper"}
+        </button>
+      )}
+      {alerting && item && (
+        <PriceAlertModal
+          isbn13={isbn13}
+          name={novelParts(item.title).title}
+          alertCents={item.alertCents ?? null}
+          bestCents={bestCentsOf(item)}
+          onClose={() => setAlerting(false)}
+        />
       )}
       {onList && !justAdded && (
         // not on a phone: under the button it pushed it out of line with the

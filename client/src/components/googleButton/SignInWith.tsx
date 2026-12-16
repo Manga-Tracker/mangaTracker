@@ -60,8 +60,7 @@ export default function SignInWith({ onError, onBusy }: Props) {
         {/* said before the account is made: with Google or Apple it starts
             with the weekly email on (asked first in Europe and Canada) */}
         <p className="text-[0.8rem] leading-snug text-ink-soft">
-          New here? Your account comes with a weekly email of news for your
-          shelf. Switch it off any time in Settings.
+          New accounts get a weekly shelf email. Turn it off in Settings.
         </p>
       </div>
       <p className="flex items-center gap-3 font-mono text-[0.8rem] text-muted before:h-px before:flex-1 before:bg-line after:h-px after:flex-1 after:bg-line">

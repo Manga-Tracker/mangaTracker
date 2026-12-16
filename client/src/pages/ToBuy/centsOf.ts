@@ -6,3 +6,12 @@ export function centsOf(text: string) {
   const cents = Math.round(Number(plain) * 100);
   return cents >= 1 && cents <= 100_000 ? cents : null;
 }
+
+// the cheapest copy now of a To buy volume, new or used, in cents
+export const bestCentsOf = (item: {
+  new?: { cents: number } | null;
+  used?: { cents: number } | null;
+}) =>
+  [item.new?.cents, item.used?.cents]
+    .filter((c): c is number => typeof c === "number")
+    .sort((a, b) => a - b)[0] ?? null;

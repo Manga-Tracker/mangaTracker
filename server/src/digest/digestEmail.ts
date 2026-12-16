@@ -448,68 +448,84 @@ const APP_STORE =
 const GOOGLE_PLAY =
   "https://play.google.com/store/apps/details?id=xyz.mangatracker.app";
 
-// a list of short steps, each with its link (and an extra link, plain)
-const steps = (
-  items: { title: string; detail: string; url: string; also?: string }[],
-) =>
-  section(
-    "Three things to do",
-    items.map((s) =>
-      rowWithDetail(esc(s.title), s.url, esc(s.detail) + (s.also ?? "")),
-    ),
-  );
+// a list of short steps: what to do (a link to do it, or plain when the
+// links are underneath), and a line on why
+type Step = { title: string; detail: string; url?: string; links?: string };
+const stepRow = (step: Step) =>
+  `                <tr>
+                  <td style="padding:12px 0; border-bottom:1px dashed #d6ccb7; ${FONT} font-size:16px; line-height:1.4; color:${INK};">
+                    ${
+                      step.url
+                        ? `<a href="${step.url}" target="_blank" style="color:${INK}; font-weight:bold; text-decoration:underline;">${esc(step.title)}</a>`
+                        : `<strong>${esc(step.title)}</strong>`
+                    }
+                    <div style="padding-top:3px; font-size:14px; color:${SOFT};">${esc(step.detail)}</div>${
+                      step.links
+                        ? `
+                    <div style="padding-top:6px; font-size:14px; font-weight:bold;">${step.links}</div>`
+                        : ""
+                    }
+                  </td>
+                </tr>`;
+const appLink = (label: string, url: string) =>
+  `<a href="${url}" target="_blank" style="color:${RED}; text-decoration:underline;">${label}</a>`;
 
 // Welcome: what the site does for them, and the three things that make it
-// work (a shelf, a price to watch, the app)
+// work (their series, a price to watch, the app)
 export function welcomeMail(reader: LifeReaderMail, series = 0): Mail {
   const home = site();
   const via = "email-welcome";
   const unsubscribeUrl = `${home}/email/unsubscribe/${reader.code}`;
-  const items = [
+  const items: Step[] = [
     {
-      title: series
-        ? "Add the other series you collect"
-        : "Add the series you collect",
-      detail: "We'll tell you when the next volume is out, or up for preorder.",
+      title: series ? "Add the rest of your series" : "Add your series",
+      detail: "We'll tell you when the next volume is out or up for preorder.",
       url: from(`${home}/series`, via),
     },
     {
-      title: "Watch a price",
+      title: "Set a price alert",
       detail:
-        "Put a volume on To buy and name your price: we'll tell you when a store gets there.",
+        "Add a volume to To buy and name your price. We'll tell you when a store gets there.",
       url: from(`${home}/deals`, via),
     },
     {
-      title: "Get the app for iPhone",
-      detail: "Scan a book's barcode to add it, and get alerts on your phone.",
-      url: APP_STORE,
-      also: ` <a href="${GOOGLE_PLAY}" target="_blank" style="color:${RED};">On Android: Google Play</a>`,
+      title: "Get the app",
+      detail: "Scan a barcode to add a book, and get alerts on your phone.",
+      links: `${appLink("iPhone", APP_STORE)} &nbsp;·&nbsp; ${appLink("Android", GOOGLE_PLAY)}`,
     },
   ];
-  const subject = "Welcome to Manga Tracker";
+  const subject = `Welcome to Manga Tracker, ${reader.username}`;
+  const intro =
+    "We watch the series you collect, so you know when the next volume is out and where it's cheapest.";
   const card = [
-    heading("Welcome to Manga Tracker"),
-    paragraph(
-      `Hi ${esc(reader.username)}, we keep track of the manga you collect: what's coming out next, and which store has it cheapest.`,
-    ),
-    steps(items),
+    heading(`Welcome, ${reader.username}!`),
+    paragraph(intro),
+    section("Get started", items.map(stepRow)),
     `              <div style="height:24px; line-height:24px; font-size:0;">&nbsp;</div>`,
-    button("Open my shelf", from(`${home}/shelf`, via)),
+    series
+      ? button("Open my shelf", from(`${home}/shelf`, via))
+      : button("Add my first series", from(`${home}/series`, via)),
   ].join("\n");
   return {
     subject,
     html: page(
       subject,
-      "What's out next for your shelf, and where it's cheapest.",
+      "Three quick steps, and we'll watch new volumes and prices for you.",
       card,
       lifeFooter(unsubscribeUrl),
     ),
     text: [
-      `Hi ${reader.username}, we keep track of the manga you collect: what's coming out next, and which store has it cheapest.`,
+      `Welcome, ${reader.username}!`,
+      intro,
       "",
-      "THREE THINGS TO DO",
-      ...items.map((s) => `${s.title}: ${s.detail}\n  ${s.url}`),
-      `On Android: ${GOOGLE_PLAY}`,
+      "GET STARTED",
+      ...items.map((s) =>
+        s.url
+          ? `${s.title}: ${s.detail}\n  ${s.url}`
+          : `${s.title}: ${s.detail}`,
+      ),
+      `  iPhone: ${APP_STORE}`,
+      `  Android: ${GOOGLE_PLAY}`,
       ...lifeFooterText(unsubscribeUrl),
     ].join("\n"),
     headers: unsubscribeHeaders(reader.code),
