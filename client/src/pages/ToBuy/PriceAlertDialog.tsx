@@ -15,7 +15,6 @@ export default function PriceAlertDialog(props: {
   if (inApp()) return <PriceAlertModal {...props} />;
   return (
     <GetAppModal
-      name={props.name}
       alertCents={props.alertCents}
       onClose={() => props.onClose(null)}
     />

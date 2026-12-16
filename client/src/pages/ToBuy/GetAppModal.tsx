@@ -21,12 +21,9 @@ const stores = () => {
 };
 
 export default function GetAppModal({
-  name,
   alertCents,
   onClose,
 }: {
-  // "Vagabond, Vol. 12"
-  name: string;
   // a price alert already set (in the app), if any
   alertCents: number | null;
   onClose: () => void;
@@ -54,26 +51,27 @@ export default function GetAppModal({
         </h2>
         <p id={`${id}-body`} className={styles.confirmBody}>
           {alertCents != null
-            ? `Your alert for ${name} is set at ${formatCents(alertCents)}. Change it in the Manga Tracker app.`
-            : `Name your price on ${name} in the Manga Tracker app, and we'll alert you when a store gets there.`}
+            ? `Your alert is set at ${formatCents(alertCents)}. Change it any time in the app.`
+            : "Pick your price in the app, and we'll ping you when any store hits it. Free on iPhone and Android."}
         </p>
-        <div className="mt-2 flex flex-wrap gap-2">
-          {stores().map((store) => (
+        {/* this phone's store leads; the other is there, quieter */}
+        <div className="mt-6 flex flex-wrap gap-3">
+          {stores().map((store, i) => (
             <a
               key={store.name}
               href={store.url}
               target="_blank"
               rel="noreferrer"
-              className="btn btn-primary"
+              className={`btn ${i === 0 ? "btn-primary" : "btn-secondary"} min-w-[10rem] flex-1 justify-center`}
             >
               {store.name}
             </a>
           ))}
         </div>
-        <div className={styles.confirmActions}>
+        <div className="mt-5 flex justify-center border-t-[1.5px] border-dashed border-line-soft pt-4">
           <button
             type="button"
-            className="btn btn-ghost"
+            className="tap text-[0.9rem] font-medium text-ink-soft underline decoration-line-soft underline-offset-3 hover:text-ink hover:decoration-accent"
             onClick={() => dialog.current?.close()}
           >
             Not now
