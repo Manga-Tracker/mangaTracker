@@ -57,6 +57,7 @@ export default function ReportedReviews() {
   // ticked, to act on together; and the one the keyboard is on
   const [ticked, setTicked] = useState<Set<number>>(new Set());
   const [at, setAt] = useState(0);
+  const [keepingAll, setKeepingAll] = useState(false);
   const items = useRef(new Map<number, HTMLLIElement>());
   const isOwner = reaches(useOwnerMe((s) => s.me)?.role, "owner");
 
@@ -102,7 +103,10 @@ export default function ReportedReviews() {
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (!reviews?.length || typing(e.target)) return;
-      if (e.metaKey || e.ctrlKey || e.altKey) return;
+      // a held key, a save under way, or a form open: no shortcut
+      if (e.metaKey || e.ctrlKey || e.altKey || e.repeat) return;
+      if (saving !== null || keepingAll) return;
+      if (e.target instanceof Element && e.target.closest("form")) return;
       const review = reviews[Math.min(at, reviews.length - 1)];
       if (!review) return;
       const key = e.key.toLowerCase();
@@ -132,16 +136,18 @@ export default function ReportedReviews() {
     return () => window.removeEventListener("keydown", onKey);
     // keep() is the same each render in what it does
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [reviews, at, mayDecide]);
+  }, [reviews, at, mayDecide, saving, keepingAll]);
 
   if (refused) return <ErrorPage />;
   if (!reviews) return <div className="skeleton h-56" aria-busy="true" />;
 
   const chosen = reviews.filter((r) => ticked.has(r.id));
   const keepAll = async () => {
+    setKeepingAll(true);
     const kept: number[] = [];
     for (const review of chosen)
       if (await decideReview(review.id, true)) kept.push(review.id);
+    setKeepingAll(false);
     decided(...kept);
     sayDone({
       text:
@@ -179,7 +185,7 @@ export default function ReportedReviews() {
             ? `${reviews.length} to look at. `
             : "Nothing waiting. All caught up. "}
           Keep clears its reports and shows it again. Take it down hides it from
-          every page; you can put it back from Reviews or undo it from the Log.
+          every page; you can put it back from Reviews.
         </p>
         {reviews.length > 0 && (
           <p className={clsx(styles.note, "upto-720:hidden")}>
@@ -204,15 +210,16 @@ export default function ReportedReviews() {
             <button
               type="button"
               className="btn btn-primary"
+              disabled={keepingAll}
               onClick={() => void keepAll()}
             >
-              Keep {chosen.length}
+              {keepingAll ? "Keeping…" : `Keep ${chosen.length}`}
             </button>
             <Reasoned
               label={`Take ${chosen.length} down`}
               danger
-              summary={`Hides ${plural(chosen.length, "review")} from every page. Each can be put back from Reviews or undone from the Log.`}
-              done={`Took ${plural(chosen.length, "review")} down. Each can be undone from the Log.`}
+              summary={`Hides ${plural(chosen.length, "review")} from every page. Each can be put back from Reviews.`}
+              done={`Took ${plural(chosen.length, "review")} down. Put any back from Reviews.`}
               run={takeDownAll}
             />
             <button

@@ -159,13 +159,18 @@ test("every review is found, taken down, put back and undone", async () => {
   await prisma.reviewFlag.create({
     data: { reviewId: rude.id, userId: ben.id, kind: "report" },
   });
-  await mod.agent
+  const takenDown = await mod.agent
     .post(`/api/owner/reviews/${rude.id}/remove`)
     .send(why)
     .expect(204);
   expect(
     (await prisma.volumeReview.findUnique({ where: { id: rude.id } }))!.status,
   ).toBe("removed");
+  // the answer names the log line it wrote, and that it can be undone
+  const written = await prisma.ownerAction.findFirst({
+    orderBy: { id: "desc" },
+  });
+  expect(takenDown.headers["x-owner-line"]).toBe(`${written!.id};undo`);
   const shown = (
     await request(app).get("/api/reviews/volume/9781974725762").expect(200)
   ).body;

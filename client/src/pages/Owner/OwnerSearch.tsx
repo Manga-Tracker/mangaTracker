@@ -114,8 +114,6 @@ export default function OwnerSearch({ role }: { role: OwnerRole }) {
         maxLength={100}
         placeholder="Search here  /"
         autoComplete="off"
-        aria-controls={listId}
-        aria-expanded={open && places.length > 0}
         onFocus={() => setOpen(true)}
         onChange={(e) => {
           setWords(e.target.value);
@@ -126,6 +124,9 @@ export default function OwnerSearch({ role }: { role: OwnerRole }) {
         <ul
           id={listId}
           aria-label="Where to look"
+          // (a click keeps the field's focus: Safari doesn't focus a link
+          // it clicks, and the list would close before the click landed)
+          onMouseDown={(e) => e.preventDefault()}
           className="absolute right-0 z-20 mt-1 flex w-72 flex-col border-[1.5px] border-line bg-card py-1 shadow-ink upto-520:w-full"
         >
           {places.map((place) => (

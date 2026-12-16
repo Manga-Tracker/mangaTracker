@@ -132,7 +132,7 @@ export default function Reasoned({
       close();
       // said along the foot, with Undo when it can be (ChangeNote.tsx)
       sayDone({
-        text: done ?? `${label}: done.`,
+        text: done ?? `Done: ${label.toLowerCase()}.`,
         line: line?.undoable ? line.id : null,
         refresh: onUndone ?? onDone,
       });
@@ -258,7 +258,7 @@ function LeaveGuard({ dirty }: { dirty: boolean }) {
   }, [dirty]);
   if (blocker.state !== "blocked") return null;
   return (
-    <Toast onGone={() => blocker.reset()}>
+    <Toast onGone={() => blocker.reset()} shownMs={10 * 60_000}>
       <span>You were writing a change. Leave it unsaved?</span>
       <button
         type="button"

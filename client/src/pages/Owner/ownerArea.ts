@@ -49,7 +49,7 @@ export const HOW: Record<string, string[]> = {
   ],
   "/owner/reviews": [
     "Every review on the site, newest first. Search by words, writer or series.",
-    "Taking one down hides it everywhere; its writer still sees their own. Put it back here, or undo it from the Log.",
+    "Taking one down hides it everywhere; its writer still sees their own. Put it back here.",
   ],
   "/owner/people": [
     "Every reader. Search by username; the owner also finds readers by email or share code.",

@@ -134,8 +134,8 @@ export default function AllReviews() {
       <h1 className={pricesStyles.sectionTitle}>Reviews</h1>
       <p className={styles.sub}>
         Every review, newest first. Take down one that breaks the rules: no page
-        shows it, and you can put it back or undo it from the Log. Reported
-        reviews also wait in To review.
+        shows it, and you can put it back here. Reported reviews also wait in To
+        review.
       </p>
 
       <form

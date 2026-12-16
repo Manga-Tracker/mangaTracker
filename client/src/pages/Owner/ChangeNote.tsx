@@ -48,7 +48,10 @@ function OneNote({
                   note.refresh?.();
                   // the queues' counts too: an undone take-down waits again
                   void useWaiting.getState().load();
-                  sayDone({ text: "Undone.", line: null });
+                  sayDone({
+                    text: `Undone: ${note.text.replace(/\.$/, "")}.`,
+                    line: null,
+                  });
                 },
                 (e: Error) =>
                   setProblem(

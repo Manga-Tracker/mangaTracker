@@ -85,7 +85,7 @@ export async function ownerSend(
     if (line) {
       const [id, undo] = line.split(";");
       lastWritten = { id: id!, undoable: undo === "undo" };
-    }
+    } else lastWritten = null;
     return res.status === 204 ? null : res.json().catch(() => null);
   }
   const data = (await res.json().catch(() => null)) as {

@@ -96,8 +96,21 @@ function SettingRow({
       <div className="flex flex-wrap items-start gap-2">
         {field}
         {changed && (
+          <p className={clsx(styles.note, "basis-full font-medium text-ink")}>
+            Not saved yet: still {setting.value || "the default"}.{" "}
+            <button
+              type="button"
+              className={styles.link}
+              onClick={() => setValue(setting.value)}
+            >
+              Put it back
+            </button>
+          </p>
+        )}
+        {changed && (
           <Reasoned
             label="Save"
+            done={`Saved ${setting.name}.`}
             run={(reason) =>
               saveSetting(setting.key, value, reason).then((r) =>
                 onSaved(r.applies),
