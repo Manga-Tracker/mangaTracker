@@ -121,7 +121,7 @@ export default function People() {
           Find
         </button>
         <select
-          className={clsx(form.input, "w-auto!")}
+          className={clsx(form.select, "w-auto!")}
           value={sort}
           aria-label="Sort"
           onChange={(e) =>

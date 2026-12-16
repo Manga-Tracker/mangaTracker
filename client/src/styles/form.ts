@@ -10,7 +10,12 @@ const input =
 // the label above a field; <b> is the required star
 const label = "text-[0.9rem] font-semibold [&_b]:text-accent";
 
+// a drop-down: a field with the site's own chevron, and room for it, so the
+// choice never runs under the arrow
+const select = `${input} select-chevron cursor-pointer pr-10`;
+
 export const formStyles = {
+  select,
   page: "mx-auto max-w-[900px] upto-760:mt-0",
   // back link + title on the left, the one-line pitch on the right
   pageHead:

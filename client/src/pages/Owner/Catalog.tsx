@@ -194,7 +194,7 @@ function Facts({ series, canEdit, onChanged }: Part) {
         <label className={form.field}>
           <span className={form.label}>Status</span>
           <select
-            className={form.input}
+            className={form.select}
             value={status}
             disabled={!canEdit}
             onChange={(e) => setStatus(e.target.value)}

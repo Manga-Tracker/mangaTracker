@@ -92,7 +92,7 @@ export default function Team({ onChanged }: { onChanged: () => void }) {
           <label className={form.field}>
             <span className={form.label}>Role</span>
             <select
-              className={form.input}
+              className={form.select}
               value={role}
               onChange={(e) => setRoleChoice(e.target.value as Given)}
             >

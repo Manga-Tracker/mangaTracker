@@ -318,7 +318,7 @@ function AddPrice({
         <label className={form.field}>
           <span className={form.label}>Where</span>
           <select
-            className={form.input}
+            className={form.select}
             value={country}
             onChange={(e) => setCountry(e.target.value as PriceCountry)}
           >
@@ -329,7 +329,7 @@ function AddPrice({
         <label className={form.field}>
           <span className={form.label}>Condition</span>
           <select
-            className={form.input}
+            className={form.select}
             value={condition}
             onChange={(e) => setCondition(e.target.value as "new" | "used")}
           >

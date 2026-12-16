@@ -142,7 +142,7 @@ function ShelfRow({
             <label className={form.field}>
               <span className={form.label}>Their rating</span>
               <select
-                className={form.input}
+                className={form.select}
                 value={rating}
                 onChange={(e) => setRating(e.target.value)}
               >

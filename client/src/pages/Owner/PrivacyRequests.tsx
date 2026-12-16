@@ -234,7 +234,7 @@ function AddRequest({ onChanged }: { onChanged: () => void }) {
         <label className={form.field}>
           <span className={form.label}>What they asked for</span>
           <select
-            className={form.input}
+            className={form.select}
             value={kind}
             onChange={(e) => setKind(e.target.value as PrivacyKind)}
           >

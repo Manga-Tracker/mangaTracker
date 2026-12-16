@@ -46,7 +46,7 @@ function SettingRow({
   const field =
     setting.type === "switch" || setting.type === "choice" ? (
       <select
-        className={clsx(form.input, "w-auto!")}
+        className={clsx(form.select, "w-auto!")}
         value={value}
         onChange={(e) => setValue(e.target.value)}
         aria-label={setting.name}
