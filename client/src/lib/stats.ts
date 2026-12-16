@@ -64,6 +64,57 @@ export const getSiteUse = (signal?: AbortSignal) =>
 export type Waiting = { reviews: number; fixes: number; books: number };
 export const getWaiting = () => getJson<Waiting>("/api/stats/waiting");
 
+// The email or alert this visit came by: a link of theirs carries
+// "?via=email" or "?via=push-drop" (server digest/digestEmail.ts, push/
+// pushRules.ts). Counted once on arrival, kept for the visit (an hour at
+// most) so its store clicks say so too, and taken off the address, so a
+// copied or bookmarked link doesn't count again
+const VIA = /^(email|push)(-[a-z]{2,12})?$/;
+const CAME_BY = "cameBy";
+const VISIT_MS = 60 * 60_000;
+function cameBy(): { via?: string } {
+  try {
+    const kept = JSON.parse(sessionStorage.getItem(CAME_BY) ?? "null") as {
+      via: string;
+      at: number;
+    } | null;
+    return kept && VIA.test(kept.via) && Date.now() - kept.at < VISIT_MS
+      ? { via: kept.via }
+      : {};
+  } catch {
+    return {};
+  }
+}
+export function noteMessageArrival() {
+  const url = new URL(location.href);
+  const via = url.searchParams.get("via");
+  if (!via) return;
+  url.searchParams.delete("via");
+  history.replaceState(history.state, "", url.pathname + url.search + url.hash);
+  if (!VIA.test(via) || isDemo()) return;
+  try {
+    sessionStorage.setItem(CAME_BY, JSON.stringify({ via, at: Date.now() }));
+  } catch {
+    // storage blocked: the visit is still counted, its clicks aren't
+  }
+  fetch(`${API_URL}/api/stats/arrived`, {
+    method: "POST",
+    credentials: "include",
+    keepalive: true,
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ via }),
+  }).catch(() => {});
+}
+
+// what each kind of email and alert brought, the last 30 days (the owner's)
+export type MessageSource = {
+  via: string;
+  visits: number;
+  storeClicks: number;
+};
+export const getMessageVisits = (signal?: AbortSignal) =>
+  getJson<{ sources: MessageSource[] }>("/api/stats/messages", signal);
+
 // One listener for the whole page, so no store link has to remember to say
 // it was followed. The server keeps only the store and the day, and drops
 // links to anywhere that isn't a store
@@ -81,7 +132,7 @@ export function countStoreClicks() {
       credentials: "include",
       keepalive: true,
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ url: link.href }),
+      body: JSON.stringify({ url: link.href, ...cameBy() }),
     }).catch(() => {});
   };
   // on the way down, before a link's own handler can stop it

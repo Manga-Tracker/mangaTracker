@@ -93,12 +93,12 @@ test("a release out today or lately is an alert; an older one, or one far off, i
     [
       "Blue Box Vol. 3 is out",
       "Out today. Tap to see where to buy it.",
-      "/details/7",
+      "/details/7?via=push-out",
     ],
     [
       "Dandadan Vol. 9 is out",
       "Out yesterday. Tap to see where to buy it.",
-      "/details/8",
+      "/details/8?via=push-out",
     ],
   ]);
   expect(alerts[0]!.keys).toEqual(["push:out:7:3"]);
@@ -109,7 +109,7 @@ test("a price drop, in the reader's own money", () => {
   expect([us!.title, us!.body, us!.url]).toEqual([
     "Vagabond, Vol. 12: $10.99",
     "At Books-A-Million. Usually $14.99.",
-    "/prices/9781421520544",
+    "/prices/9781421520544?via=push-drop",
   ]);
   const [ca] = alertsFrom({ ...empty, drops: [drop] }, today, "ca");
   expect(ca!.title).toBe("Vagabond, Vol. 12: CA$10.99");
@@ -129,7 +129,7 @@ test("the day's alerts are one: the first, with the rest counted", () => {
   expect(batch.body).toBe(
     "Out today. Tap to see where to buy it. Also: Series 1 Vol. 3 is out, and 4 more.",
   );
-  expect(batch.url).toBe("/new-releases");
+  expect(batch.url).toBe("/new-releases?via=push-today");
   // every item is told
   expect(batch.keys).toHaveLength(6);
   // one thing is itself; nothing is nothing
@@ -159,7 +159,7 @@ test("what the phone is sent", () => {
   expect(JSON.parse(payloadOf(alert!))).toEqual({
     title: "Blue Box Vol. 3 is out",
     body: "Out today. Tap to see where to buy it.",
-    url: "/details/7",
+    url: "/details/7?via=push-out",
     tag: "out-7",
   });
 });
@@ -236,7 +236,7 @@ test("a next book with a day far off is up for preorder, once", () => {
   expect(alert).toMatchObject({
     keys: ["push:preorder:7:4"],
     title: "Blue Box Vol. 4 is up for preorder",
-    url: "/details/7",
+    url: "/details/7?via=push-soon",
   });
   // told: not again, however long it stays ahead
   const told = [{ item: "preorder:7:4", sentAt: noon }];
@@ -281,7 +281,7 @@ test("a copy at or under the price they named is an alert, new or used", () => {
   expect(targetAlert(hits[0]!, "us")).toMatchObject({
     title: "Vagabond, Vol. 12: $9.00",
     body: "Used, at eBay. Under your $10.00.",
-    url: "/prices/9781421520544",
+    url: "/prices/9781421520544?via=push-target",
   });
 });
 
@@ -376,4 +376,12 @@ test("one batch a day, by their own day", () => {
   expect(
     alertedToday([{ item: "preorder:seen", sentAt: new Date(0) }], today),
   ).toBe(false);
+});
+
+test("a release alert with its book known opens the book's prices", () => {
+  const [alert] = alertsFrom(
+    { ...empty, out: [out({ isbn13: "9781421520544" })] },
+    today,
+  );
+  expect(alert!.url).toBe("/prices/9781421520544?via=push-out");
 });

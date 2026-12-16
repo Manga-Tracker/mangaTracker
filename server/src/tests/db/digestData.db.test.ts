@@ -173,3 +173,47 @@ test("a reader in Canada: Canadian prices, and none on file is no drop", async (
   expect(digest.drops).toEqual([]);
   expect(digest.out).toHaveLength(2);
 });
+
+test("the next volume of a series on their shelf is watched for a drop too", async () => {
+  // Singles: owns 1-2, vol. 3 out (not on their To buy list)
+  const next = "9799999912000";
+  await prisma.book.upsert({
+    where: { isbn13: next },
+    create: { isbn13: next, title: `${SINGLES}, Vol. 3` },
+    update: {},
+  });
+  const old = new Date(now.getTime() - 20 * DAY);
+  await prisma.priceSample.createMany({
+    data: [0, 1, 2].map((i) => ({
+      isbn13: next,
+      store: "Amazon",
+      source: "amazon",
+      priceCents: 1299,
+      fetchedAt: new Date(old.getTime() + i * DAY),
+    })),
+  });
+  const lately = new Date(now.getTime() - DAY);
+  await prisma.priceSample.create({
+    data: {
+      isbn13: next,
+      store: "Amazon",
+      source: "amazon",
+      priceCents: 899,
+      fetchedAt: lately,
+    },
+  });
+  await prisma.priceSourceCheck.create({
+    data: { isbn13: next, source: "amazon", checkedAt: lately },
+  });
+  try {
+    const digest = await digestFor(await user(), now);
+    expect(digest.drops).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({ isbn13: next, cents: 899, usualCents: 1299 }),
+        expect.objectContaining({ isbn13: DROP_ISBN }),
+      ]),
+    );
+  } finally {
+    await prisma.book.deleteMany({ where: { isbn13: next } });
+  }
+});

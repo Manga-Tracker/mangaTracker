@@ -8,6 +8,7 @@
 // link opens has the store buttons.
 import config from "../config/config.js";
 import { site } from "../util/email/emailTemplate.js";
+import { mailingAddress } from "../owner/siteSettings.js";
 import { MOST_PER_KIND, type Digest, type ReleaseItem } from "./digestRules.js";
 
 export type Mail = {
@@ -24,6 +25,17 @@ const esc = (text: string) =>
     .replace(/</g, "&lt;")
     .replace(/>/g, "&gt;")
     .replace(/"/g, "&quot;");
+
+// where a visit came from: every link in an email says so (counted on
+// arrival: stats/messageVisits.ts), "email" or "email-welcome"
+export const from = (url: string, via = "email") =>
+  `${url}${url.includes("?") ? "&" : "?"}via=${via}`;
+
+// the foot every email ends with: the address the law asks for, when given
+export const addressLine = () => {
+  const address = mailingAddress();
+  return address ? `<br>Manga Tracker · ${esc(address)}` : "";
+};
 
 // "Nov 24"
 const dayText = (day: string) =>
@@ -135,14 +147,20 @@ const bookOf = (item: ReleaseItem) => `${item.series} ${item.book}`;
 // 2 more for your shelf"
 export function digestSubject(digest: Digest, country: "us" | "ca" = "us") {
   const money = moneyIn(country);
-  const count = digest.out.length + digest.soon.length + digest.drops.length;
+  const count =
+    digest.out.length +
+    digest.soon.length +
+    digest.drops.length +
+    (digest.targets?.length ?? 0);
   const rest = count > 1 ? `, and ${count - 1} more for your shelf` : "";
   const [out] = digest.out;
   if (out) return `${bookOf(out)} is out${rest}`;
   const [soon] = digest.soon;
   if (soon) return `${bookOf(soon)} comes out ${dayText(soon.day)}${rest}`;
-  const drop = digest.drops[0]!;
-  return `${drop.title} is ${money(drop.cents)}${rest}`;
+  const [drop] = digest.drops;
+  if (drop) return `${drop.title} is ${money(drop.cents)}${rest}`;
+  const target = digest.targets![0]!;
+  return `${target.title} is ${money(target.cents)}, at your price${rest}`;
 }
 
 // the weekly email for one reader. `code` is the code in their links;
@@ -154,33 +172,67 @@ export function digestMail(
   const country = reader.country ?? "us";
   const money = moneyIn(country);
   const home = site();
-  const seriesUrl = (item: ReleaseItem) => `${home}/details/${item.mangaId}`;
+  // a book's own price page when it's known (the stores, cheapest first),
+  // else its series' page
+  const seriesUrl = (item: ReleaseItem) =>
+    from(
+      item.isbn13
+        ? `${home}/prices/${item.isbn13}`
+        : `${home}/details/${item.mangaId}`,
+    );
+  const pricesOf = (isbn13: string) => from(`${home}/prices/${isbn13}`);
+  const seePrices = (item: ReleaseItem) =>
+    item.isbn13
+      ? ` · <a href="${seriesUrl(item)}" target="_blank" style="color:${RED};">See prices</a>`
+      : "";
   const unsubscribeUrl = `${home}/email/unsubscribe/${reader.code}`;
   const shown = <T>(items: T[]) => items.slice(0, MOST_PER_KIND);
   const extra = (items: unknown[]) => Math.max(0, items.length - MOST_PER_KIND);
 
   const outRows = shown(digest.out).map((item) =>
-    row(esc(bookOf(item)), seriesUrl(item), `out ${dayText(item.day)}`),
+    row(
+      esc(bookOf(item)),
+      seriesUrl(item),
+      `out ${dayText(item.day)}${seePrices(item)}`,
+    ),
   );
   if (extra(digest.out))
     outRows.push(
-      moreRow(extra(digest.out), `${home}/new-releases`, "on your shelf"),
+      moreRow(extra(digest.out), from(`${home}/new-releases`), "on your shelf"),
     );
   const soonRows = shown(digest.soon).map((item) =>
-    row(esc(bookOf(item)), seriesUrl(item), dayText(item.day)),
+    row(
+      esc(bookOf(item)),
+      seriesUrl(item),
+      `${dayText(item.day)}${seePrices(item)}`,
+    ),
   );
   if (extra(digest.soon))
-    soonRows.push(moreRow(extra(digest.soon), `${home}/calendar`, "coming"));
+    soonRows.push(
+      moreRow(extra(digest.soon), from(`${home}/calendar`), "coming"),
+    );
   const dropRows = shown(digest.drops).map((item) =>
     rowWithDetail(
       esc(item.title),
-      `${home}/prices/${item.isbn13}`,
+      pricesOf(item.isbn13),
       `<strong style="color:${RED};">${money(item.cents)}</strong> at ${esc(item.store)}, usually ${money(item.usualCents)}`,
+    ),
+  );
+  const targets = digest.targets ?? [];
+  const targetRows = shown(targets).map((item) =>
+    rowWithDetail(
+      esc(item.title),
+      pricesOf(item.isbn13),
+      `<strong style="color:${RED};">${money(item.cents)}</strong>${item.used ? " used" : ""} at ${esc(item.store)}, your price ${money(item.targetCents)}`,
     ),
   );
   if (extra(digest.drops))
     dropRows.push(
-      moreRow(extra(digest.drops), `${home}/to-buy`, "on your To buy list"),
+      moreRow(
+        extra(digest.drops),
+        from(`${home}/to-buy`),
+        "on your To buy list",
+      ),
     );
 
   const subject = digestSubject(digest, country);
@@ -189,17 +241,19 @@ export function digestMail(
     `              <p style="margin:0; ${FONT} font-size:16px; line-height:1.55; color:${SOFT};">Hi ${esc(reader.username)}, here's what changed this week.</p>`,
     section("Out now", outRows),
     section("Coming soon", soonRows),
+    section("At your price", targetRows),
     section("Cheaper than usual", dropRows),
     `              <div style="height:24px; line-height:24px; font-size:0;">&nbsp;</div>`,
-    button("Open my shelf", `${home}/shelf`),
+    button("Open my shelf", from(`${home}/shelf`)),
   ]
     .filter(Boolean)
     .join("\n");
-  const pricesNote = digest.drops.length
-    ? " · Prices were checked in the last few days and can change."
-    : "";
+  const pricesNote =
+    digest.drops.length + targets.length
+      ? " · Prices were checked in the last few days and can change."
+      : "";
   const footer = `              You get this because you said yes to the weekly email on Manga Tracker. It only comes when there's news.<br>
-              <a href="${unsubscribeUrl}" target="_blank" style="color:${FAINT}; text-decoration:underline;">Unsubscribe</a>${pricesNote}`;
+              <a href="${unsubscribeUrl}" target="_blank" style="color:${FAINT}; text-decoration:underline;">Unsubscribe</a>${pricesNote}${addressLine()}`;
 
   const lines = [
     `Hi ${reader.username}, here's what changed this week.`,
@@ -216,17 +270,25 @@ export function digestMail(
       ),
     ),
     ...textSection(
+      "AT YOUR PRICE",
+      targets.map(
+        (i) =>
+          `${i.title}: ${money(i.cents)} at ${i.store}, your price ${money(i.targetCents)}\n  ${pricesOf(i.isbn13)}`,
+      ),
+    ),
+    ...textSection(
       "CHEAPER THAN USUAL",
       digest.drops.map(
         (i) =>
-          `${i.title}: ${money(i.cents)} at ${i.store}, usually ${money(i.usualCents)}\n  ${home}/prices/${i.isbn13}`,
+          `${i.title}: ${money(i.cents)} at ${i.store}, usually ${money(i.usualCents)}\n  ${pricesOf(i.isbn13)}`,
       ),
     ),
     "",
-    `Your shelf: ${home}/shelf`,
+    `Your shelf: ${from(`${home}/shelf`)}`,
     "",
     "You get this because you said yes to the weekly email on Manga Tracker.",
     `Unsubscribe: ${unsubscribeUrl}`,
+    ...(mailingAddress() ? [`Manga Tracker · ${mailingAddress()}`] : []),
   ];
 
   return {
@@ -246,6 +308,9 @@ function previewOf(digest: Digest, money: (cents: number) => string) {
     ...digest.out.map((i) => `${bookOf(i)} is out`),
     ...digest.soon.map((i) => `${bookOf(i)} on ${dayText(i.day)}`),
     ...digest.drops.map((i) => `${i.title} at ${money(i.cents)}`),
+    ...(digest.targets ?? []).map(
+      (i) => `${i.title} at ${money(i.cents)}, your price`,
+    ),
   ];
   return names.slice(1, 4).join(" · ") || "From your Manga Tracker shelf.";
 }

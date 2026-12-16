@@ -8,12 +8,14 @@ import router from "./pages/routes";
 import { listenForInstall } from "./lib/install";
 import { markInApp } from "./lib/inApp";
 import { startRipples } from "./lib/ripple";
-import { countStoreClicks } from "./lib/stats";
+import { countStoreClicks, noteMessageArrival } from "./lib/stats";
 
 // running as an app (that, or added to a home screen): marked for the
 // styles and the parts that behave like an app there (lib/inApp.ts)
 markInApp();
 startRipples();
+// before the router reads the address: a "?via=" is taken off it
+noteMessageArrival();
 countStoreClicks();
 
 // the browser offers to install the site as an app once, early: kept for

@@ -87,6 +87,15 @@ export const SETTINGS: SettingDef[] = [
     max: 200,
     applies: "now",
   },
+  {
+    key: "MAILING_ADDRESS",
+    group: "Email",
+    name: "Mailing address in emails",
+    help: "Shown at the foot of every email, as US law (CAN-SPAM) asks of mail that sells: a PO box or a virtual mailbox is fine. Empty: none shown.",
+    type: "text",
+    max: 200,
+    applies: "now",
+  },
   // ---- background jobs ----
   {
     key: "PRICE_FILL",
@@ -264,6 +273,7 @@ const NOT_CONFIG = new Set([
   "APP_MIN_IOS",
   "APP_MIN_ANDROID",
   "APP_NOTICE",
+  "MAILING_ADDRESS",
 ]);
 // whether a setting is laid over config. Decided by the list, never by
 // what config holds: an optional variable Railway leaves unset isn't in
@@ -373,6 +383,10 @@ const VERSION = /^\d{1,3}(\.\d{1,4}){0,3}$/;
 
 // what the phone apps read at start: the oldest version each may run, and
 // a notice of their own (else the website's)
+// the address every email shows at its foot, when the owner gave one
+export const mailingAddress = () =>
+  saved.get("MAILING_ADDRESS")?.trim() || null;
+
 export function appControls() {
   const version = (key: string) => {
     const v = saved.get(key)?.trim();

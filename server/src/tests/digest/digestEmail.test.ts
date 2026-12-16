@@ -95,3 +95,49 @@ test("a reader in Canada sees CA$, and prices are only mentioned with prices", (
   const noPrices = digestMail(reader, { ...empty, out: [release({})] });
   expect(noPrices.html).not.toContain("Prices were checked");
 });
+
+test("each line goes to its book's prices, saying it came from the email", () => {
+  const mail = digestMail(reader, {
+    ...empty,
+    out: [release({ isbn13: "9781421520544" })],
+    targets: [
+      {
+        key: "target:9781421520551:1000",
+        isbn13: "9781421520551",
+        title: "Vagabond, Vol. 13",
+        cents: 950,
+        targetCents: 1000,
+        store: "Amazon",
+        used: false,
+      },
+    ],
+  });
+  expect(mail.html).toContain("/prices/9781421520544?via=email");
+  expect(mail.html).toContain("See prices");
+  expect(mail.html).toContain("At your price");
+  expect(mail.html).toContain("/prices/9781421520551?via=email");
+  expect(mail.text).toContain("AT YOUR PRICE");
+  // a book with no ISBN known: its series' page, tagged too
+  const noBook = digestMail(reader, { ...empty, out: [release({})] });
+  expect(noBook.html).toContain("/details/1?via=email");
+  expect(noBook.html).not.toContain("See prices");
+});
+
+test("the subject names a price target when it's the only news", () => {
+  expect(
+    digestSubject({
+      ...empty,
+      targets: [
+        {
+          key: "t",
+          isbn13: "9781421520551",
+          title: "Vagabond, Vol. 13",
+          cents: 950,
+          targetCents: 1000,
+          store: "Amazon",
+          used: false,
+        },
+      ],
+    }),
+  ).toBe("Vagabond, Vol. 13 is $9.50, at your price");
+});

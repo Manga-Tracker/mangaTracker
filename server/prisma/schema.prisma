@@ -987,6 +987,19 @@ model UserVisit {
 
 // Store links followed, counted by day and store (src/stats/storeClicks.ts).
 // Nothing about who followed them is kept
+// Visits that came from an email or an alert, and the store links followed
+// in them, by day and source ("email", "push-drop"): never who, or which
+// book (src/stats/messageVisits.ts)
+model MessageVisit {
+  day         DateTime @db.Date
+  via         String   @db.VarChar(30)
+  visits      Int      @default(0)
+  storeClicks Int      @default(0) @map("store_clicks")
+
+  @@id([day, via])
+  @@map("message_visits")
+}
+
 model StoreClick {
   day       DateTime @db.Date
   store     String   @db.VarChar(40)

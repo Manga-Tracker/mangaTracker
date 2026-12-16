@@ -299,7 +299,8 @@ export function startDigestSender() {
         50 * 60_000,
       );
       if (result === "locked") return;
-      if (result.sent || result.failed)
+      // every run that looked at anyone: "no news" is worth seeing too
+      if (result.due)
         console.log(
           `weekly email: ${result.sent} sent, ${result.failed} failed, ${result.quiet} with no news`,
         );

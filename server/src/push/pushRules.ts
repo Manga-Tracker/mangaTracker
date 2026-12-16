@@ -241,7 +241,7 @@ function releaseAlert(item: ReleaseItem, today: string): Alert {
     keys: [`push:${item.key}`],
     title: `${item.series} ${item.book} is out`,
     body: `${when} Tap to see where to buy it.`,
-    url: `/details/${item.mangaId}`,
+    url: bookUrl(item),
     tag: `out-${item.mangaId}`,
   };
 }
@@ -252,7 +252,7 @@ function dropAlert(item: DropItem, country: "us" | "ca"): Alert {
     keys: [`push:${item.key}`],
     title: `${item.title}: ${money(item.cents, country)}`,
     body: `At ${item.store}. Usually ${money(item.usualCents, country)}.`,
-    url: `/prices/${item.isbn13}`,
+    url: `/prices/${item.isbn13}?via=push-drop`,
     tag: `drop-${item.isbn13}`,
   };
 }
@@ -264,7 +264,7 @@ export function targetAlert(item: TargetItem, country: "us" | "ca"): Alert {
     keys: [`push:${item.key}`, `push:drop:${item.isbn13}`],
     title: `${item.title}: ${money(item.cents, country)}`,
     body: `${item.used ? "Used, at" : "At"} ${item.store}. Under your ${money(item.targetCents, country)}.`,
-    url: `/prices/${item.isbn13}`,
+    url: `/prices/${item.isbn13}?via=push-target`,
     tag: `drop-${item.isbn13}`,
   };
 }
@@ -278,10 +278,16 @@ function arrivedAlert(item: ArrivedItem, today: string): Alert {
     keys: [`push:${item.key}`],
     title: `${item.title} is out`,
     body: `${when} It's on your To buy list.`,
-    url: `/prices/${item.isbn13}`,
+    url: `/prices/${item.isbn13}?via=push-arrived`,
     tag: `out-${item.isbn13}`,
   };
 }
+
+// a release alert opens the book's own prices when its ISBN is known (the
+// stores, cheapest first: one tap from buying), else its series' page. The
+// link says it came from an alert (counted: stats/messageVisits.ts)
+const bookUrl = (item: ReleaseItem) =>
+  `${item.isbn13 ? `/prices/${item.isbn13}` : `/details/${item.mangaId}`}?via=push-${item.kind === "out" ? "out" : "soon"}`;
 
 // a book due in this many days is worth an alert of its own
 export const SOON_WITHIN_DAYS = 7;
@@ -303,7 +309,7 @@ function comingAlert(item: ReleaseItem, today: string): Alert {
     keys: [`push:${item.key}`, `push:${preorderKey(item)}`],
     title: `${item.series} ${item.book} comes out ${when}`,
     body: `${DAY_WORDS.format(new Date(`${item.day}T00:00:00Z`))}. Tap to see where to buy it.`,
-    url: `/details/${item.mangaId}`,
+    url: bookUrl(item),
     tag: `soon-${item.mangaId}`,
   };
 }
@@ -314,7 +320,7 @@ function preorderAlert(item: ReleaseItem): Alert {
     keys: [`push:${preorderKey(item)}`],
     title: `${item.series} ${item.book} is up for preorder`,
     body: `Out ${DAY_WORDS.format(new Date(`${item.day}T00:00:00Z`))}. Tap to see where to buy it.`,
-    url: `/details/${item.mangaId}`,
+    url: bookUrl(item),
     tag: `soon-${item.mangaId}`,
   };
 }
@@ -385,7 +391,7 @@ export function batchOf(alerts: Alert[]): Alert | null {
     keys: alerts.flatMap((alert) => alert.keys),
     title: first.title,
     body: `${first.body} ${also}`,
-    url: "/new-releases",
+    url: "/new-releases?via=push-today",
     tag: "today",
   };
 }

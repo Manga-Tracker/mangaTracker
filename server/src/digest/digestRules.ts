@@ -16,12 +16,17 @@ import { bookName, type EditionLine } from "../prices/editionLines.js";
 import { comesAfter, editionPlaceOf } from "../util/shelf/editionPlace.js";
 import { pastTheEdition } from "../util/shelf/pastTheEdition.js";
 import type { ListedVolume } from "../collector/shelfMath.js";
+import type { TargetItem } from "../push/pushRules.js";
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 // a book that came out up to this long ago is still news
 export const NEW_FOR_DAYS = 45;
 // a book due within this long is worth a line
 export const SOON_WITHIN_DAYS = 60;
+// the email's own reach: a book due this far ahead is news there (up for
+// preorder), and a reader this many books behind still hears of the newest
+export const EMAIL_SOON_DAYS = 180;
+export const EMAIL_BEHIND_UP_TO = 2;
 // a price counts as a drop at this share of the usual price or less, and
 // when that saves at least a dollar
 export const DROP_SHARE = 0.85;
@@ -101,6 +106,9 @@ export type Digest = {
   out: ReleaseItem[];
   soon: ReleaseItem[];
   drops: DropItem[];
+  // a To buy volume at or under the price they named (the email's; the
+  // phone alerts have their own)
+  targets?: TargetItem[];
 };
 
 const fullDay = (published?: string | null) =>
@@ -124,6 +132,8 @@ function singleVolumeNews(
   series: DigestSeries,
   today: string,
   soonWithin: number,
+  // books out after their furthest that still count as news (the email's)
+  behindUpTo = 0,
 ): ReleaseItem | null {
   const whole = series.owned.filter((v) => Number.isInteger(v) && v >= 1);
   const furthest = Math.max(0, series.readVolume ?? 0, ...whole);
@@ -136,11 +146,36 @@ function singleVolumeNews(
   const kind = whenOf(day, today, soonWithin);
   if (!kind) return null;
   // out, and the one after it is out too: they're behind, which isn't news.
-  // (One after it with no day may be out as well, so nothing is claimed)
+  // (One after it with no day may be out as well, so nothing is claimed).
+  // The email still tells of a short run ("Vol. 15-16 are out"), by its
+  // newest, when every book of it has its day
   const after = numbered(furthest + 2);
   if (kind === "out" && after) {
     const afterDay = fullDay(after.published);
-    if (!afterDay || afterDay <= today) return null;
+    if (!afterDay || afterDay <= today) {
+      if (!behindUpTo) return null;
+      let last = furthest + 1;
+      let lastDay = day;
+      for (let n = furthest + 2; numbered(n); n++) {
+        const nDay = fullDay(numbered(n)!.published);
+        if (!nDay) return null;
+        if (nDay > today) break;
+        last = n;
+        lastDay = nDay;
+      }
+      if (last - furthest > behindUpTo + 1) return null;
+      if (daysBetween(lastDay, today) > NEW_FOR_DAYS) return null;
+      if (dismissed(series, last)) return null;
+      return {
+        key: `out:${series.mangaId}:${last}`,
+        kind: "out",
+        mangaId: series.mangaId,
+        series: series.name,
+        book: `Vol. ${furthest + 1}-${last}`,
+        day: lastDay,
+        isbn13: next?.isbn13?.trim() || null,
+      };
+    }
   }
   const volume = furthest + 1;
   if (dismissed(series, volume)) return null;
@@ -268,11 +303,13 @@ export function releaseNews(
   shelf: DigestSeries[],
   today: string,
   soonWithin = SOON_WITHIN_DAYS,
+  // the email's: a short run of books they're behind on still counts
+  behindUpTo = 0,
 ) {
   const items = shelf.flatMap((series) => {
     const item = series.line
       ? editionNews(series, series.line, today, soonWithin)
-      : singleVolumeNews(series, today, soonWithin);
+      : singleVolumeNews(series, today, soonWithin, behindUpTo);
     return item ? [item] : [];
   });
   const byDay = (a: ReleaseItem, b: ReleaseItem) => a.day.localeCompare(b.day);
@@ -334,13 +371,18 @@ export function withoutSent(
     drops: digest.drops.filter(
       (i) => (sentAt.get(i.key) ?? 0) < dropAgainAfter,
     ),
+    // (a price at their target is told again after a while, as a drop is)
+    targets: (digest.targets ?? []).filter(
+      (i) => (sentAt.get(i.key) ?? 0) < dropAgainAfter,
+    ),
   };
 }
 
 export const isEmpty = (d: Digest) =>
-  d.out.length + d.soon.length + d.drops.length === 0;
+  d.out.length + d.soon.length + d.drops.length + (d.targets?.length ?? 0) ===
+  0;
 export const keysOf = (d: Digest) =>
-  [...d.out, ...d.soon, ...d.drops].map((i) => i.key);
+  [...d.out, ...d.soon, ...d.drops, ...(d.targets ?? [])].map((i) => i.key);
 
 // the most lines of each kind one email carries: the rest wait for the site
 export const MOST_PER_KIND = 8;
