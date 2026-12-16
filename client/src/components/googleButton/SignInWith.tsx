@@ -11,6 +11,7 @@ import { orOffline } from "../../lib/offline";
 import { useAuth } from "../../store/auth";
 import AppleButton from "./AppleButton";
 import GoogleButton from "./GoogleButton";
+import { BellIcon } from "../icons/Icons";
 
 type Props = {
   // what went wrong, said where the page says its other problems
@@ -59,9 +60,18 @@ export default function SignInWith({ onError, onBusy }: Props) {
         <AppleButton next={afterSignIn(params)} />
         {/* said before the account is made: with Google or Apple it starts
             with the weekly email on (asked first in Europe and Canada) */}
-        <p className="text-[0.8rem] leading-snug text-ink-soft">
-          Get an email when your next volume is out or a price drops.
-          Unsubscribe anytime.
+        <p className="mt-1 flex items-start gap-2 text-[0.82rem] leading-snug text-ink-soft">
+          <BellIcon
+            aria-hidden
+            className="mt-[0.15em] size-3.5 shrink-0 text-accent"
+          />
+          <span>
+            <span className="font-medium text-ink">
+              We&apos;ll email you when your next volume is out or a price
+              drops.
+            </span>{" "}
+            Unsubscribe anytime.
+          </span>
         </p>
       </div>
       <p className="flex items-center gap-3 font-mono text-[0.8rem] text-muted before:h-px before:flex-1 before:bg-line after:h-px after:flex-1 after:bg-line">
