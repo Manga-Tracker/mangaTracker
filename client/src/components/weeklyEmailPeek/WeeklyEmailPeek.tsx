@@ -116,7 +116,7 @@ export default function WeeklyEmailPeek({ blocked }: Props) {
         <p>Your weekly email is on!</p>
         <p className="support-peek-more">
           New volumes for your shelf, only when there&apos;s news. Plus a
-          welcome and a tip.
+          welcome, a tip, and a note if you&apos;re away a while.
         </p>
         <button type="button" onClick={() => void turnOff()}>
           Turn it off
@@ -128,7 +128,7 @@ export default function WeeklyEmailPeek({ blocked }: Props) {
       <>
         <p>Off. No emails.</p>
         <p className="support-peek-more">
-          Settings, Account can turn it back on.
+          Turn it back on in Settings, New releases.
         </p>
       </>
     );

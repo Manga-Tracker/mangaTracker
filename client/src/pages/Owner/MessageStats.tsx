@@ -54,7 +54,7 @@ export default function MessageStats() {
         <div className="skeleton h-24" aria-busy="true" />
       )}
       {sources?.length === 0 && (
-        <p className={styles.note}>None yet: nothing has come by one so far.</p>
+        <p className={styles.note}>No visits from emails or alerts yet.</p>
       )}
       {sources && sources.length > 0 && (
         <table className="w-full text-[0.92rem]">

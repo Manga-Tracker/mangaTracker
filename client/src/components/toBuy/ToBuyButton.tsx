@@ -67,7 +67,9 @@ export default function ToBuyButton({
           !full && "btn-sm",
           onList ? ON_LIST : OFFERED,
         )}
-        aria-label={onList ? "On your To buy list. Remove it" : undefined}
+        aria-label={
+          onList ? "On your To buy list. Remove it from the list" : undefined
+        }
         aria-pressed={onList}
         // until the list is in, it can't say which way the tap goes
         disabled={saving || !list}
@@ -82,7 +84,7 @@ export default function ToBuyButton({
               <span className="hidden upto-720:inline">✓ On To buy</span>
             </span>
             <span className="hidden group-hover/tobuy:inline group-focus-visible/tobuy:inline">
-              Remove from To buy
+              Remove from list
             </span>
           </>
         ) : (

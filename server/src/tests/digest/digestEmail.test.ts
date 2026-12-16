@@ -52,8 +52,11 @@ test("every link is to the site, and each email can be unsubscribed from", () =>
   });
   const links = [...mail.html.matchAll(/href="([^"]+)"/g)].map((m) => m[1]!);
   expect(links.length).toBeGreaterThan(3);
+  // the site's, and the app's two stores (never a shop's)
   const hosts = new Set(links.map((link) => new URL(link).host));
-  expect(hosts.size).toBe(1);
+  expect(
+    [...hosts].filter((h) => h !== "apps.apple.com" && h !== "play.google.com"),
+  ).toHaveLength(1);
   expect(mail.html).toContain(`/email/unsubscribe/${reader.code}`);
   expect(mail.text).toContain(`/email/unsubscribe/${reader.code}`);
   expect(mail.text).toContain("$10.99 at Books-A-Million, usually $14.99");

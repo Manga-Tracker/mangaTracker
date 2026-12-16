@@ -153,7 +153,8 @@ test("the day-3 nudge names their next volume and points to the app", () => {
     name: "Blue Box Vol. 15",
     isbn13: "9781974700015",
   });
-  expect(mail.html).toContain("price alert on Blue Box Vol. 15");
+  expect(mail.html).toContain("Blue Box Vol. 15 on your To buy list");
+  expect(mail.subject).toBe("Name your price on Blue Box Vol. 15");
   expect(mail.html).toContain("apps.apple.com");
   expect(mail.html).toContain("play.google.com");
   expect(mail.text).toContain("Android: https://play.google.com");

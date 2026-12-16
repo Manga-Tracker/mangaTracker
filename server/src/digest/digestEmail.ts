@@ -196,7 +196,7 @@ export function digestMail(
     row(
       esc(bookOf(item)),
       seriesUrl(item),
-      `out ${dayText(item.day)}${seePrices(item)}`,
+      `${dayText(item.day)}${seePrices(item)}`,
     ),
   );
   if (extra(digest.out))
@@ -262,6 +262,8 @@ export function digestMail(
           from(`${home}/prices/${topBuy.isbn13}`),
         )
       : button("Open my shelf", from(`${home}/shelf`)),
+    // no prices in this email: price drops come as alerts, in the app
+    withPrices ? "" : appNote(),
   ]
     .filter(Boolean)
     .join("\n");
@@ -468,6 +470,11 @@ const stepRow = (step: Step) =>
                     }
                   </td>
                 </tr>`;
+// the weekly email's one line for the app, when it carries no prices: where
+// price drops are
+const appNote = () =>
+  `              <p style="margin:18px 0 0 0; ${FONT} font-size:14px; line-height:1.5; color:${SOFT};">Want it cheaper? Set a price alert in the app and we'll tell you when it drops. <a href="${APP_STORE}" target="_blank" style="color:${RED};">iPhone</a> · <a href="${GOOGLE_PLAY}" target="_blank" style="color:${RED};">Android</a></p>`;
+
 // a store button for the app: the main button's shape, quieter (paper with
 // an ink border), so the email's own red button stays the first thing to
 // do. Inline, so on a narrow phone the second wraps under the first
@@ -491,13 +498,14 @@ export function welcomeMail(reader: LifeReaderMail, series = 0): Mail {
   const items: Step[] = [
     {
       title: series ? "Add the rest of your series" : "Add your series",
-      detail: "We'll tell you when the next volume is out or up for preorder.",
+      detail:
+        "We'll tell you when the next volume is out or up for preorder. In the app, scanning a barcode adds a book in a second.",
       url: from(`${home}/series`, via),
     },
     {
       title: "Get price drops on your phone",
       detail:
-        "In the app, name your price on a volume and it tells you the moment a store gets there. Scanning a barcode adds a book in a second.",
+        "In the app, name your price on a volume and we'll alert you when a store gets there.",
       links: appButtons(),
     },
   ];
@@ -552,13 +560,15 @@ export function startMail(
   const unsubscribeUrl = `${home}/email/unsubscribe/${reader.code}`;
   const shelf = missing === "shelf";
   const subject = shelf
-    ? "Add one series and we'll do the rest"
-    : "Get told when the price drops";
+    ? "Add one series and we'll watch it for you"
+    : next
+      ? `Name your price on ${next.name}`
+      : "Name your price, we'll watch it";
   const says = shelf
     ? "Your shelf is still empty, so there's nothing for us to watch yet. Add one series you collect, and we'll tell you when its next volume is out."
     : next
-      ? `Your shelf is set. One more step: get the app and set a price alert on ${next.name}. It tells you the moment a store gets to your price.`
-      : "Your shelf is set. One more step: get the app and set a price alert on a volume you want. It tells you the moment a store gets to your price.";
+      ? `Your shelf is set. One more step: get the app, put ${next.name} on your To buy list and name your price. We'll alert you when a store gets there.`
+      : "Your shelf is set. One more step: get the app, put a volume you want on your To buy list and name your price. We'll alert you when a store gets there.";
   const url = from(`${home}/series`, via);
   const card = [
     heading(shelf ? "Add your first series" : "Get price drops on your phone"),
@@ -602,13 +612,13 @@ export function backMail(reader: LifeReaderMail, lines: BacklogLine[]): Mail {
     );
   const rows = lines.map((l) => row(esc(l.series), urlOf(l), volumesText(l)));
   const card = [
-    heading("New volumes are waiting"),
+    heading("Waiting for your shelf"),
     paragraph(
-      `Hi ${esc(reader.username)}! New volumes of the series you collect are out, and they're not on your shelf yet.`,
+      `Hi ${esc(reader.username)}, it's been a while! These are out for the series you collect, and they're not on your shelf yet.`,
     ),
     section("Out now", rows),
     `              <div style="height:24px; line-height:24px; font-size:0;">&nbsp;</div>`,
-    button("See what's new", from(`${home}/new-releases`, via)),
+    button("Catch up on your shelf", from(`${home}/new-releases`, via)),
   ].join("\n");
   return {
     subject,
@@ -622,7 +632,7 @@ export function backMail(reader: LifeReaderMail, lines: BacklogLine[]): Mail {
       lifeFooter(unsubscribeUrl),
     ),
     text: [
-      `Hi ${reader.username}! New volumes of the series you collect are out, and they're not on your shelf yet.`,
+      `Hi ${reader.username}, it's been a while! These are out for the series you collect, and they're not on your shelf yet.`,
       "",
       "OUT NOW",
       ...lines.map((l) => `${l.series}: ${volumesText(l)}\n  ${urlOf(l)}`),

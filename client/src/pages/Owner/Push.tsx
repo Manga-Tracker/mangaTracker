@@ -200,8 +200,7 @@ export default function Push() {
               This reads like an ad (a sale, a discount or Premium). Alerts only
               reach readers who turned on release alerts, and Apple doesn&apos;t
               allow promotional ones they didn&apos;t ask for: the app can be
-              pulled for it. Put sales in the weekly email or on the site
-              instead.
+              pulled for it. Put sales on the site instead.
             </p>
             <label className="flex items-start gap-2 text-[0.92rem]">
               <input

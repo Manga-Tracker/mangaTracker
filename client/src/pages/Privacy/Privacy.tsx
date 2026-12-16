@@ -56,7 +56,7 @@ const KEPT: Entry[] = [
   },
   {
     name: "Your email, if you add one",
-    body: "Added by you, or from Google or Apple if you sign in with them. Used for password reset links and the weekly email. Signing up with an email, or with Google or Apple, turns the weekly email on (in Europe and Canada, a Google or Apple sign-up is asked first). With it on you also get a welcome, a tip a few days later, and a note when volumes for your shelf are waiting after you've been away a month. Switch it off any time in Settings or from a link in any email, and all of these stop. Never shown to anyone else.",
+    body: "Added by you, or from Google or Apple if you sign in with them. Used for password reset links and the weekly email. Signing up with an email, or with Google or Apple, turns the weekly email on (in Europe and Canada, a Google or Apple sign-up is asked first). With it on you also get a welcome, a tip a few days later if your shelf or prices aren't set up yet, and a note when volumes for your shelf are waiting after you've been away a month. Switch it off any time in Settings or from a link in any email, and all of these stop. Never shown to anyone else.",
   },
   {
     name: "Your shelf",

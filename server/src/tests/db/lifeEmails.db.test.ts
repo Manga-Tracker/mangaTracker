@@ -87,7 +87,7 @@ test("three days on with an empty shelf: the nudge to add a series", async () =>
   });
   await sendDueLifeEmails(now, 10, keep);
   expect(outbox.map((o) => o.mail.subject)).toEqual([
-    "Add one series and we'll do the rest",
+    "Add one series and we'll watch it for you",
   ]);
 });
 

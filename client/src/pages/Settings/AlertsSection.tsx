@@ -125,8 +125,9 @@ export function AlertsSection() {
         Alerts on this device
       </h3>
       <p className={styles.body}>
-        A volume for your shelf the day it's out or a week before, and price
-        drops on your To buy list and on the next volume of your series.
+        A volume for your shelf the day it's out or a week before, price drops
+        on your To buy list and your series' next volumes, and when one hits
+        your price.
       </p>
       {way === "installFirst" && (
         <>

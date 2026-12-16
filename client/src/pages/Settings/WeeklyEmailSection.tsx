@@ -42,9 +42,9 @@ export function WeeklyEmailSection({ account }: { account: Account }) {
         Weekly email
       </h3>
       <p className={styles.body}>
-        New volumes for your shelf, only when there's news, plus a welcome, a
-        tip, and a note when volumes are waiting after you've been away. Price
-        drops come as alerts.
+        New volumes for your shelf, only when there's news. Also a welcome, a
+        tip, and a note if volumes pile up while you're away. Price drops come
+        as alerts (above).
       </p>
       {account.recoveryEmail ? (
         <>

@@ -1,6 +1,5 @@
 // A To buy volume's price alert, in a dialog: the price they want to be told
-// at (an alert on their phone and a line in the weekly email when a copy is
-// at or under it: server push/pushRules.ts targetHits). Set, changed or
+// at (an alert on their phone or browser when a copy is at or under it: server push/pushRules.ts targetHits). Set, changed or
 // taken off; opened from its chip on To buy (PriceAlert.tsx) and from "Tell
 // me when it's cheaper" on a volume's price page (components/toBuy/
 // ToBuyButton.tsx). The same native dialog as "Clear your To buy list?"
@@ -57,7 +56,7 @@ export default function PriceAlertModal({
       said.current =
         cents == null
           ? `No price alert for ${name} now.`
-          : `You'll be told when ${name} is ${formatCents(cents)} or less.`;
+          : `Price alert set: we'll tell you when ${name} is ${formatCents(cents)} or less.`;
       dialog.current?.close();
     } catch (e) {
       setProblem((e as Error).message);
@@ -124,8 +123,9 @@ export default function PriceAlertModal({
             </span>
           </label>
           <p className="text-[0.82rem] text-ink-soft">
-            We&apos;ll send you an alert. Get the app, or turn on alerts in
-            Settings.
+            We&apos;ll alert you when a store has it at or under this price, new
+            or used. Alerts come in the app, or in this browser once
+            they&apos;re on in Settings, New releases.
           </p>
         </div>
         {problem && (
