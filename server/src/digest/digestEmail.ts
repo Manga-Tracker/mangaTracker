@@ -553,42 +553,6 @@ const numberedSection = (title: string, steps: Step[]) =>
     steps.map((step, i) => numberedRow(i + 1, step)),
   );
 
-// Series many readers start with, each a tap from being added (the site's
-// add page, searched for it): somewhere to begin for an empty shelf
-const STARTERS = [
-  "Frieren",
-  "One Piece",
-  "Chainsaw Man",
-  "Dandadan",
-  "Blue Box",
-  "Jujutsu Kaisen",
-];
-const starterChip = (name: string, url: string) =>
-  `<table role="presentation" cellpadding="0" cellspacing="0" border="0" style="display:inline-table; margin:0 8px 8px 0; vertical-align:top;">
-                      <tr>
-                        <td bgcolor="${CARD}" style="background-color:${CARD}; border:2px solid ${INK};">
-                          <a href="${esc(url)}" target="_blank" style="display:inline-block; padding:7px 12px; ${FONT} font-size:14px; font-weight:bold; color:${INK}; text-decoration:none; white-space:nowrap;">+ ${esc(name)}</a>
-                        </td>
-                      </tr>
-                    </table>`;
-const startersBlock = (home: string, via: string) =>
-  [
-    `              <p style="margin:22px 0 10px 0; ${FONT} font-size:14px; font-weight:bold; color:${INK};">Not sure where to start? Readers often begin with:</p>`,
-    `              <div style="font-size:0;">${STARTERS.map((name) =>
-      starterChip(
-        name,
-        from(`${home}/add?title=${encodeURIComponent(name)}`, via),
-      ),
-    ).join("")}</div>`,
-  ].join("\n");
-const startersText = (home: string, via: string) => [
-  "Not sure where to start? Readers often begin with:",
-  ...STARTERS.map(
-    (name) =>
-      `  ${name}: ${from(`${home}/add?title=${encodeURIComponent(name)}`, via)}`,
-  ),
-];
-
 type Step = { title: string; detail: string; url?: string; links?: string };
 // the weekly email's one line for the app, when it carries no prices: where
 // price drops are
@@ -660,7 +624,6 @@ export function welcomeMail(reader: LifeReaderMail, series = 0): Mail {
     series
       ? button("Open my shelf", from(`${home}/shelf`, via))
       : button("Add my first series", addUrl),
-    series ? "" : startersBlock(home, via),
   ]
     .filter(Boolean)
     .join("\n");
@@ -685,7 +648,6 @@ export function welcomeMail(reader: LifeReaderMail, series = 0): Mail {
       ...(withApp
         ? [`   iPhone: ${APP_STORE}`, `   Android: ${GOOGLE_PLAY}`]
         : []),
-      ...(series ? [] : ["", ...startersText(home, via)]),
       ...lifeFooterText(unsubscribeUrl),
     ].join("\n"),
     headers: unsubscribeHeaders(reader.code),
@@ -721,7 +683,6 @@ export function startMail(
     shelf
       ? button("Find a series", url)
       : `              <div style="font-size:0;">${appButtons()}</div>`,
-    shelf ? startersBlock(home, via) : "",
   ]
     .filter(Boolean)
     .join("\n");
@@ -730,9 +691,7 @@ export function startMail(
     html: page(subject, says, card, lifeFooter(unsubscribeUrl)),
     text: [
       `Hi ${reader.username}. ${says}`,
-      ...(shelf
-        ? [url, "", ...startersText(home, via)]
-        : [`iPhone: ${APP_STORE}`, `Android: ${GOOGLE_PLAY}`]),
+      ...(shelf ? [url] : [`iPhone: ${APP_STORE}`, `Android: ${GOOGLE_PLAY}`]),
       ...lifeFooterText(unsubscribeUrl),
     ].join("\n"),
     headers: unsubscribeHeaders(reader.code),
