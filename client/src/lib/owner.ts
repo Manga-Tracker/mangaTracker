@@ -115,6 +115,7 @@ const ACTIONS: Record<string, string> = {
   "price.add": "Added or removed a price",
   "price.hide": "Hid or showed a store's price",
   "deal.hide": "Took a volume off the deals, or put it back",
+  "push.send": "Sent an alert to readers",
 };
 export function actionName(action: string) {
   const undo = action.endsWith(".undo");
@@ -613,3 +614,30 @@ export const priceActions = {
   deal: (isbn: string, hidden: boolean, reason: string) =>
     ownerSend(`${prices}/${isbn}/deal`, "PUT", { hidden, reason }),
 };
+
+// ---------- Push (server src/owner/pushRouter.ts) ----------
+
+export type PushAudience = "everyone" | "premium" | "series" | "reader";
+export type PushTo = {
+  audience: PushAudience;
+  series?: string;
+  username?: string;
+};
+export async function countPush(to: PushTo) {
+  return (await ownerSend("/api/owner/push/count", "POST", to)) as {
+    readers: number;
+    devices: number;
+  };
+}
+export const sendPush = (
+  to: PushTo,
+  message: { title: string; body: string; url: string },
+  expectReaders: number,
+  reason: string,
+) =>
+  ownerSend("/api/owner/push/send", "POST", {
+    ...to,
+    ...message,
+    expectReaders,
+    reason,
+  });

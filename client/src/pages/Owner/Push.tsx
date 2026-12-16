@@ -1,0 +1,237 @@
+// /owner/push  An alert to readers' phones and browsers: everyone, Premium
+// readers, the readers of one series, or one reader. First how many it
+// would reach; sending names that number, so it never goes to more people
+// than shown. Only readers who left release alerts on get it, never a
+// closed or suspended account. It can't be unsent (server
+// src/owner/pushRouter.ts)
+import { useState } from "react";
+import clsx from "clsx";
+import { usePrivatePage } from "../../lib/seo";
+import {
+  countPush,
+  sendPush,
+  type PushAudience,
+  type PushTo,
+} from "../../lib/owner";
+import { formStyles as form } from "../../styles/form";
+import { ownerStyles as styles } from "./ownerStyles";
+import Reasoned from "./Reasoned";
+
+const AUDIENCES: [PushAudience, string][] = [
+  ["everyone", "Everyone with alerts on"],
+  ["premium", "Premium readers"],
+  ["series", "Readers with one series on their shelf"],
+  ["reader", "One reader"],
+];
+
+export default function Push() {
+  usePrivatePage("Push");
+  const [audience, setAudience] = useState<PushAudience>("everyone");
+  const [series, setSeries] = useState("");
+  const [username, setUsername] = useState("");
+  const [title, setTitle] = useState("");
+  const [body, setBody] = useState("");
+  const [url, setUrl] = useState("/");
+  const [count, setCount] = useState<{
+    readers: number;
+    devices: number;
+  } | null>(null);
+  const [counting, setCounting] = useState(false);
+  const [problem, setProblem] = useState<string | null>(null);
+  const [sent, setSent] = useState<string | null>(null);
+
+  const to: PushTo = {
+    audience,
+    ...(audience === "series" && { series: series.trim() }),
+    ...(audience === "reader" && { username: username.trim() }),
+  };
+  // anything about who gets it changed: count again before sending
+  const changed = () => setCount(null);
+
+  const look = async () => {
+    setCounting(true);
+    setSent(null);
+    setProblem(null);
+    try {
+      setCount(await countPush(to));
+    } catch (e) {
+      setProblem((e as Error).message);
+    } finally {
+      setCounting(false);
+    }
+  };
+
+  const ready =
+    title.trim().length > 0 &&
+    body.trim().length > 0 &&
+    (audience !== "series" || series.trim()) &&
+    (audience !== "reader" || username.trim());
+
+  return (
+    <div className={styles.page}>
+      <p className={styles.sub}>
+        An alert on readers&apos; phones and browsers. It only reaches readers
+        who left release alerts on, and it can&apos;t be taken back once sent.
+      </p>
+
+      <section className={styles.panel} aria-labelledby="push-who">
+        <h2 id="push-who" className={styles.title}>
+          Who
+        </h2>
+        <div className={styles.choices} role="radiogroup" aria-label="Who">
+          {AUDIENCES.map(([value, name]) => (
+            <label
+              key={value}
+              className={clsx(
+                styles.choice,
+                audience === value ? styles.choiceOn : styles.choiceOff,
+              )}
+            >
+              <input
+                type="radio"
+                className="sr-only"
+                name="audience"
+                checked={audience === value}
+                onChange={() => {
+                  setAudience(value);
+                  changed();
+                }}
+              />
+              {name}
+            </label>
+          ))}
+        </div>
+        {audience === "series" && (
+          <label className={form.field}>
+            <span className={form.label}>The series, as shelves name it</span>
+            <input
+              className={form.input}
+              value={series}
+              maxLength={200}
+              placeholder="Frieren: Beyond Journey's End"
+              onChange={(e) => {
+                setSeries(e.target.value);
+                changed();
+              }}
+            />
+          </label>
+        )}
+        {audience === "reader" && (
+          <label className={form.field}>
+            <span className={form.label}>Their username</span>
+            <input
+              className={form.input}
+              value={username}
+              maxLength={40}
+              onChange={(e) => {
+                setUsername(e.target.value);
+                changed();
+              }}
+            />
+          </label>
+        )}
+      </section>
+
+      <section className={styles.panel} aria-labelledby="push-what">
+        <h2 id="push-what" className={styles.title}>
+          What
+        </h2>
+        <label className={form.field}>
+          <span className={form.label}>Title ({65 - title.length} left)</span>
+          <input
+            className={form.input}
+            value={title}
+            maxLength={65}
+            placeholder="New: box sets on every series page"
+            onChange={(e) => setTitle(e.target.value)}
+          />
+        </label>
+        <label className={form.field}>
+          <span className={form.label}>Message ({240 - body.length} left)</span>
+          <textarea
+            className={clsx(form.input, "min-h-20")}
+            value={body}
+            maxLength={240}
+            onChange={(e) => setBody(e.target.value)}
+          />
+        </label>
+        <label className={form.field}>
+          <span className={form.label}>
+            The page it opens (on this site: /deals, /calendar)
+          </span>
+          <input
+            className={form.input}
+            value={url}
+            maxLength={200}
+            onChange={(e) => setUrl(e.target.value)}
+          />
+        </label>
+        {(title || body) && (
+          <div
+            className="flex max-w-sm flex-col gap-1 border-[1.5px] border-line bg-paper px-3 py-2"
+            aria-label="How it looks"
+          >
+            <span className={styles.note}>Manga Tracker · now</span>
+            <b className="leading-tight">{title || "Title"}</b>
+            <span className="text-[0.9rem] leading-snug">
+              {body || "Message"}
+            </span>
+          </div>
+        )}
+      </section>
+
+      <section className={styles.panel} aria-labelledby="push-send">
+        <h2 id="push-send" className={styles.title}>
+          Send
+        </h2>
+        <button
+          type="button"
+          className="btn self-start"
+          disabled={counting || !ready}
+          onClick={() => void look()}
+        >
+          {counting ? "Counting…" : "Count who gets it"}
+        </button>
+        {count && (
+          <p role="status">
+            Reaches <b>{count.readers}</b>{" "}
+            {count.readers === 1 ? "reader" : "readers"} on {count.devices}{" "}
+            {count.devices === 1 ? "device" : "devices"}.
+          </p>
+        )}
+        {problem && (
+          <p role="alert" className={styles.problem}>
+            {problem}
+          </p>
+        )}
+        <p role="status" className={styles.note}>
+          {sent ?? ""}
+        </p>
+        {count && count.readers > 0 && ready && (
+          <Reasoned
+            label={`Send to ${count.readers} ${count.readers === 1 ? "reader" : "readers"}`}
+            doing="Sending…"
+            danger
+            confirm={String(count.readers)}
+            run={(reason) =>
+              sendPush(
+                to,
+                { title: title.trim(), body: body.trim(), url: url.trim() },
+                count.readers,
+                reason,
+              )
+            }
+            onDone={() => {
+              setSent(
+                `Sent to ${count.readers} ${count.readers === 1 ? "reader" : "readers"}. It reaches phones over the next minute.`,
+              );
+              setCount(null);
+              setTitle("");
+              setBody("");
+            }}
+          />
+        )}
+      </section>
+    </div>
+  );
+}

@@ -523,3 +523,63 @@ export function startAlertSender() {
     { everyMs: HOUR_MS, firstAfterMs: 12 * 60_000 },
   );
 }
+
+// ---------- the owner's announcements (owner area, Push) ----------
+
+// Who an announcement reaches: readers with a device for alerts, among
+// `userIds` (null: everyone), who haven't switched release alerts off (an
+// announcement rides that kind and its phone channel), on their devices
+// that show it. Closed and suspended accounts never (devicesByReader)
+async function announcementAudience(userIds: number[] | null) {
+  if (userIds && !userIds.length) return [];
+  const byUser = await devicesByReader(userIds ?? undefined);
+  return [...byUser.values()].filter(
+    ({ user, devices }) =>
+      wantedKinds((user.prefs ?? {}) as Prefs).has("releases") &&
+      devices.some((d) => deviceShows(d, "releases")),
+  );
+}
+
+// how many readers and devices an announcement would reach
+export async function countAnnouncement(userIds: number[] | null) {
+  const audience = await announcementAudience(userIds);
+  return {
+    readers: audience.length,
+    devices: audience.reduce(
+      (n, { devices }) =>
+        n + devices.filter((d) => deviceShows(d, "releases")).length,
+      0,
+    ),
+  };
+}
+
+// Sends it: to each reader's devices that show it, kept a day for a phone
+// that's off. Never throws for one reader; says how many it reached
+export async function sendAnnouncement(
+  userIds: number[] | null,
+  message: { title: string; body: string; url: string; tag: string },
+  { send = realSend, sendExpo = sendToExpo }: Partial<Senders> = {},
+) {
+  if (!pushSwitchOn()) return { readers: 0, devices: 0, failed: 0 };
+  const audience = await announcementAudience(userIds);
+  const alert: Alert = { kind: "releases", keys: [], ...message };
+  let readers = 0;
+  let failed = 0;
+  for (const { user, devices } of audience) {
+    try {
+      const sent = await deliver(
+        user.id,
+        devices,
+        (d) => (deviceShows(d, "releases") ? alert : null),
+        { send, sendExpo },
+        24 * 60 * 60,
+      );
+      failed += sent.failed;
+      if (sent.failed < devices.length) readers++;
+    } catch (e) {
+      failed++;
+      console.error(`announcement for user ${user.id}:`, (e as Error).message);
+    }
+  }
+  return { readers, failed };
+}

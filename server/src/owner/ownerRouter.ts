@@ -22,6 +22,7 @@ import { peopleRouter } from "./peopleRouter.js";
 import { operationsRouter } from "./operationsRouter.js";
 import { catalogRouter } from "./catalogRouter.js";
 import { ownerPricesRouter } from "./pricesRouter.js";
+import { ownerPushRouter } from "./pushRouter.js";
 import { reasonRule } from "./reasonRule.js";
 
 export const ownerRouter = Router();
@@ -165,3 +166,5 @@ ownerRouter.use(operationsRouter);
 ownerRouter.use("/catalog", catalogRouter);
 // the owner's word on prices and deals (pricesRouter.ts)
 ownerRouter.use("/prices", ownerPricesRouter);
+// an alert to readers' phones and browsers (pushRouter.ts)
+ownerRouter.use("/push", ownerPushRouter);
