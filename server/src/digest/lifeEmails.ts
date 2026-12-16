@@ -49,35 +49,38 @@ export async function sendDueLifeEmails(
     now.getTime() - Math.max(WELCOME_WITHIN_DAYS, START_WITHIN_DAYS) * DAY_MS,
   );
   const awaySince = new Date(now.getTime() - AWAY_DAYS * DAY_MS);
-  // readers away a month: their last visit before then, the most lately
-  // gone first (a cap keeps the list of ids within reason)
-  const away = await prisma.userVisit.groupBy({
-    by: ["userId"],
-    _max: { day: true },
-    having: { day: { _max: { lt: awaySince } } },
-    orderBy: { _max: { day: "desc" } },
-    take: 2000,
-  });
+  const backSince = new Date(now.getTime() - BACK_AGAIN_DAYS * DAY_MS);
+  const weeklyLately = new Date(now.getTime() - WEEKLY_LATELY_DAYS * DAY_MS);
+  // readers away a month who could hear "back": one query, every filter
+  // before the cap, the most lately gone first (the cap keeps it in reason)
+  const away = await prisma.$queryRaw<{ user_id: number; last: Date }[]>`
+    SELECT v.user_id, max(v.day) AS last
+    FROM user_visits v JOIN users u ON u.id = v.user_id
+    WHERE u.weekly_email AND u.email_confirmed AND u.deleting_at IS NULL
+      AND (u.digest_sent_at IS NULL OR u.digest_sent_at < ${weeklyLately})
+      AND NOT EXISTS (
+        SELECT 1 FROM digest_items d
+        WHERE d.user_id = u.id AND d.item = ${lifeKey("back")}
+          AND d.sent_at >= ${backSince})
+    GROUP BY v.user_id
+    HAVING max(v.day) < ${awaySince}
+    ORDER BY last DESC
+    LIMIT 2000`;
   const lastVisitOf = new Map<number, Date | null>(
-    away.map((a) => [a.userId, a._max.day]),
+    away.map((a) => [a.user_id, a.last]),
   );
-  // "back" is only possible for one not told in 90 days, and whose weekly
-  // email didn't go this week: asked of the database, not reader by reader
+  // Visits have only been counted since visit counting began (the first
+  // day on record). A reader with none since: their shelf's last change, or
+  // that first day, whichever is later. So nobody is "away" by this until
+  // counting has run a month
+  const countingSince =
+    (await prisma.userVisit.aggregate({ _min: { day: true } }))._min.day ?? now;
+  const noVisitsYet = countingSince < awaySince;
   const mayComeBack = {
     digestItems: {
-      none: {
-        item: lifeKey("back"),
-        sentAt: { gte: new Date(now.getTime() - BACK_AGAIN_DAYS * DAY_MS) },
-      },
+      none: { item: lifeKey("back"), sentAt: { gte: backSince } },
     },
-    OR: [
-      { digestSentAt: null },
-      {
-        digestSentAt: {
-          lt: new Date(now.getTime() - WEEKLY_LATELY_DAYS * DAY_MS),
-        },
-      },
-    ],
+    OR: [{ digestSentAt: null }, { digestSentAt: { lt: weeklyLately } }],
   };
   const due = await prisma.user.findMany({
     where: {
@@ -91,14 +94,17 @@ export async function sendDueLifeEmails(
         {
           OR: [
             { createdAt: { gte: newSince } },
-            { id: { in: [...lastVisitOf.keys()] }, ...mayComeBack },
-            // no visit on record (visits have only been counted lately):
-            // their shelf's last change says when they were last here
-            {
-              createdAt: { lt: awaySince },
-              visits: { none: {} },
-              ...mayComeBack,
-            },
+            { id: { in: [...lastVisitOf.keys()] } },
+            // no visit on record: judged by their shelf (lastSeenWithout)
+            ...(noVisitsYet
+              ? [
+                  {
+                    createdAt: { lt: awaySince },
+                    visits: { none: {} },
+                    ...mayComeBack,
+                  },
+                ]
+              : []),
           ],
         },
       ],
@@ -139,7 +145,7 @@ export async function sendDueLifeEmails(
       const lastVisit = lastVisitOf.has(user.id)
         ? (lastVisitOf.get(user.id) ?? null)
         : user.createdAt < awaySince
-          ? await lastShelfChange(user.id, user.createdAt)
+          ? await lastSeenWithout(user.id, user.createdAt, countingSince)
           : null;
       const facts = {
         createdAt: user.createdAt,
@@ -244,15 +250,25 @@ function mailOf(
 // their shelf is read
 const PLACEHOLDER_LINE = { mangaId: 0, series: "", from: 1, to: 1 };
 
-// when a reader with no visit on record was last here: their shelf's last
-// change, else when they joined
-async function lastShelfChange(userId: number, joined: Date) {
+// when a reader with no visit on record was last here, as near as can be
+// told: the latest of their shelf's last change, when they joined, and
+// when visits began to be counted (they may have come any day before it)
+async function lastSeenWithout(
+  userId: number,
+  joined: Date,
+  countingSince: Date,
+) {
   const latest = await prisma.manga.aggregate({
     where: { userId },
     _max: { updatedAt: true },
   });
-  const changed = latest._max.updatedAt;
-  return changed && changed > joined ? changed : joined;
+  return new Date(
+    Math.max(
+      joined.getTime(),
+      countingSince.getTime(),
+      latest._max.updatedAt?.getTime() ?? 0,
+    ),
+  );
 }
 
 // the next volume to buy on their shelf: the first series whose next single

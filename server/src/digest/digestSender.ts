@@ -175,11 +175,12 @@ export async function sendDueDigests(
         { digestSentAt: null },
         { digestSentAt: { lt: new Date(now.getTime() - SINCE_LAST_MS) } },
       ],
-      // never the day after one of the other emails (digest/lifeEmails.ts)
+      // not within a day and a half of one of the other emails (digest/
+      // lifeEmails.ts): one on Friday evening still leaves Sunday's catch-up
       digestItems: {
         none: {
           item: { startsWith: "life:" },
-          sentAt: { gte: new Date(now.getTime() - 2 * DAY_MS) },
+          sentAt: { gte: new Date(now.getTime() - 36 * HOUR_MS) },
         },
       },
     },

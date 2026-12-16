@@ -241,23 +241,16 @@ export async function newsFor(
   };
   // the weekly email's own: further ahead (preorders), a short run they're
   // behind on, and their price targets met
-  // a volume at their price isn't "cheaper than usual" as well, and one
-  // just out is told with its prices once (its line links to them)
   const releases = releaseNews(
     shelf,
     today,
     EMAIL_SOON_DAYS,
     EMAIL_BEHIND_UP_TO,
   );
-  const targets = targetHits(toBuy, now);
-  const saidOnce = new Set([
-    ...targets.map((t) => t.isbn13),
-    ...releases.out.flatMap((r) => (r.isbn13 ? [r.isbn13] : [])),
-  ]);
   const emailNews: Digest = {
     ...releases,
-    drops: news.drops.filter((d) => !saidOnce.has(d.isbn13)),
-    targets,
+    drops: news.drops,
+    targets: targetHits(toBuy, now),
   };
   const alertNews: PushNews = {
     ...news,
@@ -275,11 +268,22 @@ export async function digestFor(
   now = new Date(),
 ): Promise<Digest> {
   const { emailNews, told } = await newsFor(user, now);
-  return withoutSent(
+  const digest = withoutSent(
     emailNews,
     told.filter((t) => !t.item.startsWith(PUSH_PREFIX)),
     now,
   );
+  // a volume said once in an email: at their price, not "cheaper than
+  // usual" too; just out, its line goes to its prices. Only what this one
+  // says: a volume told as out last week can be a drop this week
+  const saidOnce = new Set([
+    ...(digest.targets ?? []).map((t) => t.isbn13),
+    ...digest.out.flatMap((r) => (r.isbn13 ? [r.isbn13] : [])),
+  ]);
+  return {
+    ...digest,
+    drops: digest.drops.filter((d) => !saidOnce.has(d.isbn13)),
+  };
 }
 
 // an alert's item in digest_items: "push:out:812:15"

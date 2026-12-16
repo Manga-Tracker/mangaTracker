@@ -82,6 +82,15 @@ export default function PriceAlert({
         : chip.current;
       if (target) target.focus();
       else if (tries > 0) setTimeout(() => focusChip(tries - 1), 50);
+      // on another page of the list: the page's heading, so focus isn't lost
+      else {
+        const heading = document.querySelector<HTMLElement>("main h1, h1");
+        if (heading) {
+          if (!heading.hasAttribute("tabindex"))
+            heading.setAttribute("tabindex", "-1");
+          heading.focus();
+        }
+      }
     };
     requestAnimationFrame(() => focusChip(5));
   };

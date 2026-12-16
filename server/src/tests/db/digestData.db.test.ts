@@ -219,6 +219,12 @@ test("the next volume of a series on their shelf is watched for a drop too", asy
     const digest = await digestFor(await user(), now);
     expect(digest.out.some((i) => i.isbn13 === next)).toBe(true);
     expect(digest.drops.map((d) => d.isbn13)).toEqual([DROP_ISBN]);
+    // told as out: next week its drop is news
+    await prisma.digestItem.createMany({
+      data: digest.out.map((i) => ({ userId, item: i.key, sentAt: now })),
+    });
+    const later = await digestFor(await user(), now);
+    expect(later.drops.map((d) => d.isbn13)).toContain(next);
   } finally {
     await prisma.book.deleteMany({ where: { isbn13: next } });
   }

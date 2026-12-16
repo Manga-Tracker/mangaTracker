@@ -131,6 +131,18 @@ test("away a month with no visit on record: what's waiting for their shelf", asy
         updatedAt: new Date(now.getTime() - 60 * DAY),
       },
     });
+    // visits counted only lately: nobody is "away" by their shelf yet
+    const other = await reader("countstarter", { weeklyEmail: false });
+    await prisma.userVisit.create({
+      data: { userId: other, day: new Date(now.getTime() - 5 * DAY) },
+    });
+    await sendDueLifeEmails(now, 10, keep);
+    expect(outbox).toEqual([]);
+    // counted for months: their shelf's last change, 60 days ago, says away
+    forgetLifeLooked();
+    await prisma.userVisit.create({
+      data: { userId: other, day: new Date(now.getTime() - 100 * DAY) },
+    });
     await sendDueLifeEmails(now, 10, keep);
     expect(outbox.map((o) => o.mail.subject)).toEqual([
       `${NAME}: Vols. 2-3 out, waiting for your shelf`,
@@ -149,6 +161,62 @@ test("away a month with no visit on record: what's waiting for their shelf", asy
     });
     await sendDueLifeEmails(now, 10, keep);
     expect(outbox).toEqual([]);
+  } finally {
+    await prisma.seriesVolumes.deleteMany({ where: { key } });
+  }
+});
+
+test("away by their visits: told once, and not if the weekly email just went", async () => {
+  const NAME = "Zzlife Visit Manga";
+  const key = volumesKey(NAME);
+  await prisma.seriesVolumes.deleteMany({ where: { key } });
+  await prisma.seriesVolumes.create({
+    data: {
+      key,
+      volumes: [1, 2].map((n) => ({
+        volume: n,
+        isbn13: `979999997000${n}`,
+        title: `${NAME}, Vol. ${n}`,
+        published: new Date(now.getTime() - (300 - n * 100) * DAY)
+          .toISOString()
+          .slice(0, 10),
+      })),
+    },
+  });
+  try {
+    const id = await reader("visitgone", {
+      createdAt: new Date(now.getTime() - 300 * DAY),
+      digestSentAt: new Date(now.getTime() - 2 * DAY),
+    });
+    await prisma.digestItem.create({
+      data: {
+        userId: id,
+        item: "life:welcome",
+        sentAt: new Date(now.getTime() - 299 * DAY),
+      },
+    });
+    await prisma.manga.create({
+      data: { userId: id, name: NAME, volumesOwned: 1 },
+    });
+    await prisma.userVisit.create({
+      data: { userId: id, day: new Date(now.getTime() - 45 * DAY) },
+    });
+    // the weekly email went two days ago: not this week
+    await sendDueLifeEmails(now, 10, keep);
+    expect(outbox).toEqual([]);
+    forgetLifeLooked();
+    await prisma.user.update({
+      where: { id },
+      data: { digestSentAt: new Date(now.getTime() - 9 * DAY) },
+    });
+    await sendDueLifeEmails(now, 10, keep);
+    expect(outbox.map((o) => o.mail.subject)).toEqual([
+      `${NAME}: Vol. 2 out, waiting for your shelf`,
+    ]);
+    // told: not again
+    forgetLifeLooked();
+    await sendDueLifeEmails(now, 10, keep);
+    expect(outbox).toHaveLength(1);
   } finally {
     await prisma.seriesVolumes.deleteMany({ where: { key } });
   }
