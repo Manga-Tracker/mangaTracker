@@ -7,6 +7,7 @@ import {
   type LifeReader,
 } from "../../digest/lifeRules.js";
 import { backMail, startMail, welcomeMail } from "../../digest/digestEmail.js";
+import { applySetting } from "../../owner/siteSettings.js";
 import type { DigestSeries } from "../../digest/digestRules.js";
 
 const DAY = 24 * 60 * 60 * 1000;
@@ -149,6 +150,8 @@ test("a reader's name is never read as HTML", () => {
 });
 
 test("the day-3 nudge names their next volume and points to the app", () => {
+  // the app pointed to only with a postal address set
+  applySetting("MAILING_ADDRESS", "PO Box 1, Testville");
   const mail = startMail(who, "prices", {
     name: "Blue Box Vol. 15",
     isbn13: "9781974700015",
@@ -168,4 +171,10 @@ test("the day-3 nudge names their next volume and points to the app", () => {
   expect(welcome.html).toContain("play.google.com");
   expect(welcome.html).toContain(">iPhone app<");
   expect(welcome.html).toContain(">Android app<");
+  // without the address: the welcome is the account alone, no app
+  applySetting("MAILING_ADDRESS", null);
+  const plain = welcomeMail(who);
+  expect(plain.html).not.toContain("apps.apple.com");
+  expect(plain.html).not.toContain("Get price drops on your phone");
+  expect(plain.html).toContain("Add your series");
 });

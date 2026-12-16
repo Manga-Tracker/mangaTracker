@@ -32,15 +32,17 @@ test("which places need a yes first", () => {
   expect(needsYesFirst({})).toBe(false);
 });
 
-test("a new Google account in Europe: off once its place is known", async () => {
+test("a new Google account starts off, and in Europe stays off (asked)", async () => {
   const id = await google("berliner");
-  expect(await weekly(id)).toBe(true);
+  // nothing known yet: nothing sent
+  expect(await weekly(id)).toBe(false);
   await userQueries.updatePrefs(id, { timeZone: "Europe/Berlin" });
   expect(await weekly(id)).toBe(false);
 });
 
-test("a new Google account in the US keeps it on", async () => {
+test("a new Google account in the US: on once its place is known", async () => {
   const id = await google("newyorker");
+  expect(await weekly(id)).toBe(false);
   await userQueries.updatePrefs(id, { timeZone: "America/New_York" });
   expect(await weekly(id)).toBe(true);
 });
@@ -49,10 +51,18 @@ test("an account already made is left as it is", async () => {
   const id = await google("oldtimer");
   await prisma.user.update({
     where: { id },
-    data: { createdAt: new Date(Date.now() - 10 * DAY) },
+    data: { createdAt: new Date(Date.now() - 10 * DAY), weeklyEmail: true },
   });
   await userQueries.updatePrefs(id, { timeZone: "Europe/Paris" });
   expect(await weekly(id)).toBe(true);
+  // nor switched on, off for long enough
+  const other = await google("oldquiet");
+  await prisma.user.update({
+    where: { id: other },
+    data: { createdAt: new Date(Date.now() - 10 * DAY) },
+  });
+  await userQueries.updatePrefs(other, { timeZone: "America/Chicago" });
+  expect(await weekly(other)).toBe(false);
 });
 
 test("only the first place learned: a yes given later isn't undone", async () => {

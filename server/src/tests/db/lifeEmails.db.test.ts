@@ -313,3 +313,18 @@ test("away with nothing out for them: noted, and their shelf isn't read again fo
   );
   expect(again.due).toBe(0);
 });
+
+test("just signed up: the welcome goes now, whatever their hour", async () => {
+  // 2 a.m. in Tokyo: the hourly run waits for their morning
+  const id = await reader("nightowl", { prefs: { timeZone: "Asia/Tokyo" } });
+  await sendDueLifeEmails(now, 10, keep);
+  expect(outbox).toEqual([]);
+  // on the site this minute (welcomeNow): sent
+  await sendDueLifeEmails(now, 1, keep, id);
+  expect(outbox.map((o) => o.mail.subject)).toEqual([
+    "Welcome to Manga Tracker, nightowl",
+  ]);
+  // and only once
+  await sendDueLifeEmails(now, 1, keep, id);
+  expect(outbox).toHaveLength(1);
+});

@@ -1,5 +1,6 @@
 // The account's own details: profile, optional recovery email, list sharing and
 // deleting it all. Plus the public view of a shared list.
+import { welcomeByCode } from "../digest/lifeEmails.js";
 import {
   recentSignIn,
   SIGN_IN_AGAIN,
@@ -346,9 +347,12 @@ const confirmEmail = [
   linkCode,
   rejectInvalid,
   async (req: Request, res: Response) => {
-    const done = await userQueries.confirmEmailByCode(matchedData(req).code);
+    const { code } = matchedData(req);
+    const done = await userQueries.confirmEmailByCode(code);
     if (!done) return sendError(res, 404, "This link doesn't work any more.");
     res.sendStatus(204);
+    // their address confirmed: the welcome now, if it's due (it says so)
+    void welcomeByCode(code);
   },
 ];
 const unsubscribe = [

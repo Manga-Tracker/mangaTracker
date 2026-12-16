@@ -91,7 +91,7 @@ export const SETTINGS: SettingDef[] = [
     key: "MAILING_ADDRESS",
     group: "Email",
     name: "Mailing address in emails",
-    help: "Optional. Without it, emails carry no prices or store links (US law, CAN-SPAM, asks an address of mail that sells), and price drops come as phone alerts only. Set it, a PO box or virtual mailbox is fine, and the weekly email adds price drops and links to prices; it shows at the foot of every email.",
+    help: "Optional. Without it, emails are shelf news and account basics only, nothing that sells (US and Canadian law ask an address of mail that sells): no prices, no links to prices, no app pitch, and no day-3 nudge to name a price. Set it (a PO box or virtual mailbox is fine) and all of those come on at once; it shows at the foot of every email.",
     type: "text",
     max: 200,
     applies: "now",

@@ -202,7 +202,9 @@ export async function addGoogleUser(google: {
           emailAddedAt: email ? new Date() : null,
           // for the unsubscribe links in the weekly email
           emailCode: email ? newEmailCode() : null,
-          weeklyEmail: Boolean(email),
+          // off until their place is known: on then, unless it's somewhere
+          // that asks first (digest/emailConsent.ts placeLearned)
+          weeklyEmail: false,
         },
         select: { id: true },
       });
@@ -227,7 +229,7 @@ export const getUserByAppleId = (appleId: string) =>
 
 // A new account for an Apple account, as for a Google one (addGoogleUser):
 // no password, their first name as its username when Apple gave one, and
-// Apple's email, confirmed, with the weekly email on
+// Apple's email, confirmed; the weekly email on once their place is known
 export async function addAppleUser(apple: {
   appleId: string;
   name: string | null;
@@ -249,7 +251,8 @@ export async function addAppleUser(apple: {
           emailConfirmed: Boolean(email),
           emailAddedAt: email ? new Date() : null,
           emailCode: email ? newEmailCode() : null,
-          weeklyEmail: Boolean(email),
+          // off until their place is known (as a Google account's)
+          weeklyEmail: false,
         },
         select: { id: true },
       });
@@ -368,10 +371,16 @@ export async function updatePrefs(
     WHERE id = ${userId}
     RETURNING prefs
   `;
-  if (learnsPlace)
-    await placeLearned(userId, before, patch).catch((e: unknown) =>
-      console.error(`email consent for user ${userId}:`, String(e)),
-    );
+  if (learnsPlace) {
+    const on = await placeLearned(userId, before, patch).catch((e: unknown) => {
+      console.error(`email consent for user ${userId}:`, String(e));
+      return false;
+    });
+    // their weekly email just went on: the welcome, now, not waited for
+    // (loaded here, as the mail code itself reads accounts from this file)
+    if (on)
+      void import("../digest/lifeEmails.js").then((m) => m.welcomeNow(userId));
+  }
   return rows[0]?.prefs ?? {};
 }
 

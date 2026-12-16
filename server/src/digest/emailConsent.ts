@@ -1,11 +1,12 @@
 // Where marketing email needs a clear yes first (Canada's CASL; the EU's
 // and UK's rules), and where an unsubscribe link is enough (the US's
 // CAN-SPAM, and elsewhere). A new account made with Google or Apple starts
-// with the weekly email on (models/userQueries.ts addGoogleUser,
+// with the weekly email off (models/userQueries.ts addGoogleUser,
 // addAppleUser); the first time its place is known (the time zone the site
-// or app saves on its first visit, or Canada chosen for prices) and it's
-// one of these, the email goes off again and the site asks (client
-// components/weeklyEmailPeek). Accounts already made are left as they are.
+// or app saves on its first visit, or Canada chosen for prices) it goes on,
+// unless the place is one of these: there it stays off and the site asks
+// (client components/weeklyEmailPeek). Nothing known, nothing sent.
+// Accounts made before this are left as they are.
 import { prisma } from "../config/prisma.js";
 import type { Prefs } from "../models/userQueries.js";
 
@@ -87,10 +88,10 @@ export function needsYesFirst(place: { timeZone?: string; country?: string }) {
 // its first visit saves its place well within it
 export const NEW_ACCOUNT_MS = 2 * 24 * 60 * 60 * 1000;
 
-// After a reader's settings change: if this is the first time their place
-// is known, the account is new and made with Google or Apple, and the place
-// needs a yes first, its weekly email goes off (the site then asks). True
-// when it was switched off
+// After a reader's settings change: the first time a new Google or Apple
+// account's place is known, its weekly email goes on, unless the place
+// needs a yes first (then it stays off, and the site asks). True when it
+// was switched on
 export async function placeLearned(
   userId: number,
   before: Prefs,
@@ -101,16 +102,20 @@ export async function placeLearned(
     (patch.timeZone && !before.timeZone) ||
     (patch.country === "ca" && before.country !== "ca" && !before.timeZone);
   if (!firstPlace) return false;
-  if (!needsYesFirst({ ...before, ...patch })) return false;
+  if (needsYesFirst({ ...before, ...patch })) return false;
   const { count } = await prisma.user.updateMany({
     where: {
       id: userId,
-      weeklyEmail: true,
+      weeklyEmail: false,
       password: null,
+      emailConfirmed: true,
+      recoveryEmail: { not: null },
       OR: [{ googleId: { not: null } }, { appleId: { not: null } }],
+      // (only the first place known turns it on: the site saves it on the
+      // first visit, before the reader could turn the email off themselves)
       createdAt: { gte: new Date(now.getTime() - NEW_ACCOUNT_MS) },
     },
-    data: { weeklyEmail: false },
+    data: { weeklyEmail: true },
   });
   return count > 0;
 }

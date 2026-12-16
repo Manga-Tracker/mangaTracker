@@ -33,7 +33,8 @@ test("a first Apple sign-in makes an account named by first name, signed in", as
   expect(account).toMatchObject({
     recoveryEmail: "mia@example.com",
     emailConfirmed: true,
-    weeklyEmail: true,
+    // off until their place is known (digest/emailConsent.ts)
+    weeklyEmail: false,
   });
   const user = await prisma.user.findFirst({ where: { appleId: "apple.mia" } });
   expect(user?.password).toBeNull();

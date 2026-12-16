@@ -17,6 +17,7 @@ import { isAwake } from "../push/readerTime.js";
 import { oneAtATime } from "../util/oneAtATime.js";
 import sendEmail from "../util/email/sendEmail.js";
 import { mailErrorCode } from "../util/email/mailError.js";
+import { mailingAddress } from "../owner/siteSettings.js";
 import { shelfOf } from "./digestData.js";
 import { backMail, startMail, welcomeMail, type Mail } from "./digestEmail.js";
 import { digestSwitchOn } from "./digestSender.js";
@@ -57,6 +58,9 @@ export async function sendDueLifeEmails(
   most = config.DIGEST_PER_RUN,
   send: (to: string, mail: Mail) => Promise<unknown> = (to, mail) =>
     sendEmail({ from: FROM, to, ...mail }),
+  // one reader only, now: just signed up or confirmed their address, so on
+  // the site this minute (welcomeNow). Their waking hours aren't waited for
+  only?: number,
 ) {
   const newSince = new Date(
     now.getTime() - Math.max(WELCOME_WITHIN_DAYS, START_WITHIN_DAYS) * DAY_MS,
@@ -106,6 +110,7 @@ export async function sendDueLifeEmails(
   };
   const due = await prisma.user.findMany({
     where: {
+      ...(only !== undefined ? { id: only } : {}),
       weeklyEmail: true,
       emailConfirmed: true,
       recoveryEmail: { not: null },
@@ -159,9 +164,9 @@ export async function sendDueLifeEmails(
   for (const user of due) {
     if (sent >= most) break;
     const prefs = (user.prefs ?? {}) as Prefs;
-    if (!isAwake(prefs.timeZone, now)) continue;
+    if (only === undefined && !isAwake(prefs.timeZone, now)) continue;
     const key = String(user.id);
-    if (!looked.isDue(key, now.getTime())) continue;
+    if (only === undefined && !looked.isDue(key, now.getTime())) continue;
     let unspent = false;
     try {
       const [told, series, toBuy] = await Promise.all([
@@ -200,6 +205,9 @@ export async function sendDueLifeEmails(
         facts.backlog = backlogOf(shelf, day);
         kind = lifeEmailFor(facts, now);
       }
+      // the nudge to name a price points to the app: it sells, so only with
+      // a postal address in Settings. Without one, only "add a series" goes
+      if (kind === "start" && series > 0 && !mailingAddress()) kind = null;
       if (!kind) {
         looked.mark(key, now.getTime());
         if (couldComeBack)
@@ -269,6 +277,28 @@ export async function sendDueLifeEmails(
     }
   }
   return { due: due.length, sent, quiet, failed };
+}
+
+// The welcome, as soon as it can go: when a new reader's weekly email goes
+// on (their place known: emailConsent.ts) or their address is confirmed.
+// Only what the hourly run would send them (lifeRules.ts), with the same
+// checks; nothing when the weekly email isn't sent from this server.
+// Never throws: the hourly run tries again
+export async function welcomeNow(userId: number) {
+  if (!digestSwitchOn()) return;
+  await sendDueLifeEmails(new Date(), 1, undefined, userId).catch(
+    (e: unknown) =>
+      console.error(`welcome for user ${userId} failed: ${mailErrorCode(e)}`),
+  );
+}
+
+// the same, for the reader whose confirm link this was
+export async function welcomeByCode(code: string) {
+  const user = await prisma.user.findUnique({
+    where: { emailCode: code },
+    select: { id: true },
+  });
+  if (user) await welcomeNow(user.id);
 }
 
 function mailOf(

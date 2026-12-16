@@ -219,14 +219,14 @@ export function digestMail(
   const country = reader.country ?? "us";
   const money = moneyIn(country);
   const home = site();
-  // A book's line goes to its page on the site, where its prices are (the
-  // email itself names no price and no store: digestData.ts); its series'
-  // page when the book isn't known, and the line says "See prices" when
-  // it goes there. Prices in the email itself only with a postal address
+  // Without a postal address in Settings the email is the reader's shelf
+  // news alone, nothing that sells: a book's line goes to its series' page.
+  // With one (mailingAddress), it goes to the book's prices and says "See
+  // prices", the email carries prices, and the app is pointed to
   const withPrices = Boolean(mailingAddress());
   const seriesUrl = (item: ReleaseItem) =>
     from(
-      item.isbn13
+      withPrices && item.isbn13
         ? `${home}/prices/${encodeURIComponent(item.isbn13)}`
         : `${home}/details/${item.mangaId}`,
     );
@@ -241,7 +241,7 @@ export function digestMail(
       item,
       seriesUrl(item),
       `Out ${dayText(item.day)}`,
-      Boolean(item.isbn13),
+      withPrices && Boolean(item.isbn13),
     ),
   );
   if (extra(digest.out))
@@ -253,7 +253,7 @@ export function digestMail(
       item,
       seriesUrl(item),
       `Coming ${dayText(item.day)}`,
-      Boolean(item.isbn13),
+      withPrices && Boolean(item.isbn13),
     ),
   );
   if (extra(digest.soon))
@@ -309,7 +309,7 @@ export function digestMail(
         )
       : button("Open my shelf", from(`${home}/shelf`)),
     // no prices in this email: price drops come as alerts, in the app
-    withPrices ? "" : appNote(),
+    withPrices ? appNote() : "",
   ]
     .filter(Boolean)
     .join("\n");
@@ -541,23 +541,32 @@ export function welcomeMail(reader: LifeReaderMail, series = 0): Mail {
   const home = site();
   const via = "email-welcome";
   const unsubscribeUrl = `${home}/email/unsubscribe/${reader.code}`;
+  // the app pointed to only with a postal address in Settings: without
+  // one the welcome is the account alone, nothing that sells
+  const withApp = Boolean(mailingAddress());
   const items: Step[] = [
     {
       title: series ? "Add the rest of your series" : "Add your series",
-      detail:
-        "We'll tell you when the next volume is out or up for preorder. In the app, scanning a barcode adds a book in a second.",
+      detail: withApp
+        ? "We'll tell you when the next volume is out or up for preorder. In the app, scanning a barcode adds a book in a second."
+        : "We'll tell you when the next volume is out or up for preorder.",
       url: from(`${home}/series`, via),
     },
-    {
-      title: "Get price drops on your phone",
-      detail:
-        "In the app, name your price on a volume and we'll alert you when a store gets there.",
-      links: appButtons(),
-    },
+    ...(withApp
+      ? [
+          {
+            title: "Get price drops on your phone",
+            detail:
+              "In the app, name your price on a volume and we'll alert you when a store gets there.",
+            links: appButtons(),
+          },
+        ]
+      : []),
   ];
   const subject = `Welcome to Manga Tracker, ${reader.username}`;
-  const intro =
-    "We watch the series you collect, so you know when the next volume is out and where it's cheapest.";
+  const intro = withApp
+    ? "We watch the series you collect, so you know when the next volume is out and where it's cheapest."
+    : "We watch the series you collect, so you know when the next volume is out.";
   const card = [
     heading(`Welcome, ${reader.username}!`),
     paragraph(intro),
@@ -571,7 +580,9 @@ export function welcomeMail(reader: LifeReaderMail, series = 0): Mail {
     subject,
     html: page(
       subject,
-      "Two quick steps, and we'll watch new volumes and prices for you.",
+      withApp
+        ? "Two quick steps, and we'll watch new volumes and prices for you."
+        : "Add your series, and we'll watch for new volumes.",
       card,
       lifeFooter(unsubscribeUrl),
     ),
@@ -585,8 +596,9 @@ export function welcomeMail(reader: LifeReaderMail, series = 0): Mail {
           ? `${s.title}: ${s.detail}\n  ${s.url}`
           : `${s.title}: ${s.detail}`,
       ),
-      `  iPhone: ${APP_STORE}`,
-      `  Android: ${GOOGLE_PLAY}`,
+      ...(withApp
+        ? [`  iPhone: ${APP_STORE}`, `  Android: ${GOOGLE_PLAY}`]
+        : []),
       ...lifeFooterText(unsubscribeUrl),
     ].join("\n"),
     headers: unsubscribeHeaders(reader.code),
@@ -646,11 +658,12 @@ export function backMail(reader: LifeReaderMail, lines: BacklogLine[]): Mail {
     lines.length === 1
       ? `${first!.series}: ${volumesText(first!)} out, waiting for your shelf`
       : `${count} volumes out for your shelf that you don't have yet`;
-  // each to the prices of the first one they lack, else its series
-  // to the first one's page on the site (its prices), else its series
+  // each to its series; to the prices of the first one they lack only with
+  // a postal address (as the weekly email: nothing that sells without one)
+  const withPrices = Boolean(mailingAddress());
   const urlOf = (l: BacklogLine) =>
     from(
-      l.isbn13
+      withPrices && l.isbn13
         ? `${home}/prices/${encodeURIComponent(l.isbn13)}`
         : `${home}/details/${l.mangaId}`,
       via,
@@ -660,7 +673,7 @@ export function backMail(reader: LifeReaderMail, lines: BacklogLine[]): Mail {
       { series: l.series, book: volumesText(l), coverUrl: l.coverUrl },
       urlOf(l),
       "Out now",
-      Boolean(l.isbn13),
+      withPrices && Boolean(l.isbn13),
     ),
   );
   const card = [
