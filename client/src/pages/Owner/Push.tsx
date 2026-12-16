@@ -209,6 +209,11 @@ export default function Push() {
         >
           {counting ? "Counting…" : "Count who gets it"}
         </button>
+        {!ready && !counting && (
+          <p className={styles.note}>
+            Choose who gets it, and write a title and a message, to count.
+          </p>
+        )}
         {count && (
           <p role="status">
             Reaches <b>{count.readers}</b>{" "}

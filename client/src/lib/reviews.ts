@@ -139,6 +139,7 @@ export type ReportedReview = {
   text: string;
   by: string;
   byId: number;
+  byTeam: boolean;
   writtenAt: string;
   reports: number;
   hidden: boolean;

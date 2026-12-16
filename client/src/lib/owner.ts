@@ -739,7 +739,7 @@ export type OwnerReview = {
   series: string;
   volume: number | null;
   isbn13: string | null;
-  writer: { id: number; username: string };
+  writer: { id: number; username: string; team: boolean };
   reports: number;
 };
 export type ReviewSearch = {

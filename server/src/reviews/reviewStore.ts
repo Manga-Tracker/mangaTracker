@@ -220,7 +220,9 @@ export async function reportedReviews() {
     // (one taken down from the owner area's Reviews isn't asked about)
     where: { flags: { some: { kind: "report" } }, status: { not: "removed" } },
     include: {
-      user: WITH_WRITER.user,
+      user: {
+        select: { ...WITH_WRITER.user.select, ownerAs: true, role: true },
+      },
       _count: { select: { flags: { where: { kind: "report" } } } },
     },
     take: 200,
@@ -246,8 +248,9 @@ export async function keepReview(id: number) {
   await prisma.reviewFlag.deleteMany({
     where: { reviewId: id, kind: "report" },
   });
-  return prisma.volumeReview.update({
-    where: { id },
+  // (never one taken down meanwhile: that's put back from Reviews)
+  return prisma.volumeReview.updateMany({
+    where: { id, status: { not: "removed" } },
     data: { status: "shown" },
   });
 }

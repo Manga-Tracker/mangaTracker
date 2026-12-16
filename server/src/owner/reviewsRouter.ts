@@ -73,7 +73,9 @@ reviewsRouter.get(
         seriesSlug: true,
         volume: true,
         isbn13: true,
-        user: { select: { id: true, username: true } },
+        user: {
+          select: { id: true, username: true, ownerAs: true, role: true },
+        },
         _count: { select: { flags: { where: { kind: "report" } } } },
       },
     });
@@ -89,7 +91,12 @@ reviewsRouter.get(
         series: r.seriesSlug,
         volume: r.volume,
         isbn13: r.isbn13?.trim() ?? null,
-        writer: r.user,
+        // (on the team: only the owner changes theirs)
+        writer: {
+          id: r.user.id,
+          username: r.user.username,
+          team: Boolean(roleOf(r.user)),
+        },
         reports: r._count.flags,
       })),
       more: rows.length > PAGE,
@@ -176,7 +183,8 @@ reviewsRouter.post(
     setStatus(req, res, "review.takedown", "removed"),
 );
 
-// POST /:id/show { reason }  put back (one taken down, or one a report hid)
+// POST /:id/show { reason }  put back one taken down (a reported one is
+// kept or removed in To review)
 reviewsRouter.post(
   "/:id/show",
   ownerArea("moderator"),

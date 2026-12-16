@@ -363,3 +363,43 @@ test("a review taken down stays down when its writer deletes it and writes again
     expect.objectContaining({ id: review.id, status: "removed" }),
   ]);
 });
+
+test("the old decide route keeps the same rules", async () => {
+  const boss = await reader(OWNER);
+  const mod = await reader("helpmod", "moderator");
+  const amy = await reader("amyreads");
+  const make = (userId: number, isbn13: string, status = "hidden") =>
+    prisma.volumeReview.create({
+      data: {
+        userId,
+        isbn13,
+        seriesSlug: "frieren",
+        volume: 1,
+        rating: 2,
+        body: "x",
+        status,
+      },
+    });
+  const decide = (agent: typeof mod.agent, id: number, keep: boolean) =>
+    agent.post(`/api/reviews/${id}/decide`).send({ keep });
+
+  // one taken down isn't brought back from here, by anyone
+  const down = await make(amy.id, "9781974725762", "removed");
+  await decide(mod.agent, down.id, true).expect(409);
+  await decide(boss.agent, down.id, true).expect(409);
+  // a moderator never removes one for good, nor decides the team's
+  const reported = await make(amy.id, "9781974725779");
+  await decide(mod.agent, reported.id, false).expect(403);
+  const theirs = await make(mod.id, "9781974725786");
+  await decide(mod.agent, theirs.id, true).expect(403);
+  // keeping a reader's reported review still works for them; the owner may
+  // remove one for good
+  await decide(mod.agent, reported.id, true).expect(204);
+  await decide(boss.agent, theirs.id, false).expect(204);
+  expect(
+    await prisma.volumeReview.findUnique({ where: { id: theirs.id } }),
+  ).toBeNull();
+  expect(
+    (await prisma.volumeReview.findUnique({ where: { id: down.id } }))!.status,
+  ).toBe("removed");
+});

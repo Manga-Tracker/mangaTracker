@@ -15,7 +15,9 @@ export const ownerStyles = {
   chipTeam: `${chip} border-ink bg-ink text-paper`,
   when: "font-mono text-[0.8rem] text-muted",
   text: "mt-[0.4rem] max-w-[62ch] whitespace-pre-line [overflow-wrap:anywhere]",
-  actions: "mt-3 flex flex-wrap items-center gap-3 upto-520:[&_.btn]:flex-1",
+  // (on a phone the row's own buttons share the width; one inside a form's
+  // wrapper keeps its height)
+  actions: "mt-3 flex flex-wrap items-center gap-3 upto-520:[&>.btn]:flex-1",
   link: "tap text-[0.84rem] text-ink-soft underline decoration-line-soft underline-offset-3 hover:text-ink",
   problem: "mt-2 text-[0.88rem] font-medium text-accent-ink",
 

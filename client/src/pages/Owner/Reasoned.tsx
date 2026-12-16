@@ -3,7 +3,7 @@
 // sign-in for offers to sign in again, and comes back to this page after.
 // `confirm`: a word to type before it goes (a reader's username, before
 // deleting them), so the wrong page or a slip of the mouse can't do it
-import { useId, useState, type ReactNode } from "react";
+import { useId, useRef, useState, type ReactNode } from "react";
 import { create } from "zustand";
 import { SignInAgain } from "../../lib/owner";
 import { formStyles as form } from "../../styles/form";
@@ -57,8 +57,12 @@ export default function Reasoned({
   const id = useId();
   const openId = useOpenForm((s) => s.id);
 
+  // closed (Cancel, Esc, done): the keyboard goes back to its button
+  const refocus = useRef(false);
   const close = () => {
+    refocus.current = true;
     setOpen(false);
+    setSaid(null);
     setReason("");
     setTyped("");
     setProblem(null);
@@ -74,6 +78,12 @@ export default function Reasoned({
       <div className="flex flex-col gap-1">
         <button
           type="button"
+          ref={(el) => {
+            if (el && refocus.current) {
+              refocus.current = false;
+              el.focus();
+            }
+          }}
           className={danger ? `${DESTROY} self-start` : "btn self-start"}
           onClick={() => {
             // afresh: nothing left from a time it was closed by another
@@ -108,6 +118,9 @@ export default function Reasoned({
     } catch (e) {
       setAgain(e instanceof SignInAgain);
       setProblem((e as Error).message);
+      // (said under its button too, in case another form closed this one
+      // while it was sending)
+      setSaid(`Didn't go through: ${(e as Error).message}`);
     } finally {
       setSending(false);
     }

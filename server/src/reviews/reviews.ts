@@ -2,6 +2,7 @@
 // reviews with whether this reader may write one, writing and flagging, and
 // a series' ratings added up. The rules are reviewRules.ts; the database is
 // reviewStore.ts.
+import { roleOf } from "../owner/roles.js";
 import type { Manga } from "../../generated/prisma/client.js";
 import config from "../config/config.js";
 import { prisma } from "../config/prisma.js";
@@ -468,6 +469,8 @@ export async function reviewsToCheck() {
     by: review.user.username,
     // their page in the owner area, to suspend them from
     byId: review.user.id,
+    // on the team: only the owner decides theirs
+    byTeam: Boolean(roleOf(review.user)),
     writtenAt: review.createdAt,
     reports: review._count.flags,
     hidden: review.status !== "shown",
@@ -475,9 +478,38 @@ export async function reviewsToCheck() {
 }
 
 // keep it (its reports are cleared, it shows again) or remove it for good
-export async function decideReview(id: number, keep: boolean) {
-  if (!(await store.findReview(id)))
-    throw new NotFoundError("That review is gone.");
+// `by`: who decides. A moderator never decides their own review or the
+// team's, and only the owner removes one for good (a moderator takes one
+// down instead, from the owner area: owner/reviewsRouter.ts). One taken
+// down there isn't decided here: it's put back from there
+export async function decideReview(
+  id: number,
+  keep: boolean,
+  by: { id: number; role: string },
+) {
+  const review = await prisma.volumeReview.findUnique({
+    where: { id },
+    select: {
+      userId: true,
+      status: true,
+      user: { select: { username: true, ownerAs: true, role: true } },
+    },
+  });
+  if (!review) throw new NotFoundError("That review is gone.");
+  if (review.status === "removed")
+    throw new AppError(
+      "That review was taken down: put it back from Reviews.",
+      409,
+    );
+  if (by.role !== "owner") {
+    if (review.userId === by.id || roleOf(review.user))
+      throw new AppError("Only the owner decides a review by the team.", 403);
+    if (!keep)
+      throw new AppError(
+        "Take it down instead: only the owner removes one for good.",
+        403,
+      );
+  }
   if (keep) await store.keepReview(id);
   else await store.removeReview(id);
 }

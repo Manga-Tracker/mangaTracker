@@ -13,8 +13,8 @@ import {
   type ReportedReview,
 } from "../../lib/reviews";
 import { usePrivatePage } from "../../lib/seo";
-import { reviewActions } from "../../lib/owner";
-import { useWaiting } from "../../store/ownerWaiting";
+import { reaches, reviewActions } from "../../lib/owner";
+import { useOwnerMe, useWaiting } from "../../store/ownerWaiting";
 import ErrorPage from "../Error/Error";
 import { pricesStyles } from "../Prices/styles";
 import { writtenText } from "../Prices/reviews/reviewText";
@@ -28,6 +28,7 @@ export default function ReportedReviews() {
   // the one being saved, and one that didn't save
   const [saving, setSaving] = useState<number | null>(null);
   const [failed, setFailed] = useState<number | null>(null);
+  const isOwner = reaches(useOwnerMe((s) => s.me)?.role, "owner");
 
   useEffect(() => {
     const controller = new AbortController();
@@ -87,20 +88,28 @@ export default function ReportedReviews() {
               {review.text || "(a rating, with no words)"}
             </p>
             <div className={styles.actions}>
-              <button
-                type="button"
-                className="btn btn-primary"
-                disabled={saving === review.id}
-                onClick={() => keep(review)}
-              >
-                Keep
-              </button>
-              <Reasoned
-                label="Take it down"
-                danger
-                run={(reason) => reviewActions.remove(review.id, reason)}
-                onDone={() => decided(review)}
-              />
+              {review.byTeam && !isOwner ? (
+                <p className={styles.note}>
+                  By someone on the team: only the owner decides it.
+                </p>
+              ) : (
+                <>
+                  <button
+                    type="button"
+                    className="btn btn-primary"
+                    disabled={saving === review.id}
+                    onClick={() => keep(review)}
+                  >
+                    Keep
+                  </button>
+                  <Reasoned
+                    label="Take it down"
+                    danger
+                    run={(reason) => reviewActions.remove(review.id, reason)}
+                    onDone={() => decided(review)}
+                  />
+                </>
+              )}
               <NavLink
                 to={`/owner/people/${review.byId}`}
                 className={styles.link}

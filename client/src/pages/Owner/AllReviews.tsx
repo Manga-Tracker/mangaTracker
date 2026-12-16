@@ -3,6 +3,7 @@
 // Taken down: no page shows it (its writer still sees their own), and it
 // can be put back here or undone from the Log. Removing a reported review
 // for good stays in To review. Server src/owner/reviewsRouter.ts
+import { useOwnerMe } from "../../store/ownerWaiting";
 import { pricesStyles } from "../Prices/styles";
 import { useEffect, useRef, useState } from "react";
 import { Link, useSearchParams } from "react-router";
@@ -10,6 +11,7 @@ import clsx from "clsx";
 import { usePrivatePage } from "../../lib/seo";
 import {
   getReviews,
+  reaches,
   reviewActions as act,
   type OwnerReview,
   type ReviewSearch,
@@ -53,7 +55,10 @@ export default function AllReviews() {
     q: params.get("q") ?? undefined,
     writer: params.get("writer") ?? undefined,
     series: params.get("series") ?? undefined,
-    status: (params.get("status") as ReviewSearch["status"]) ?? "all",
+    // (an address with some other status shows them all)
+    status: STATUS_NAMES.some(([value]) => value === params.get("status"))
+      ? (params.get("status") as ReviewSearch["status"])
+      : "all",
   };
   const key = JSON.stringify(search);
   const [list, setList] = useState<{
@@ -228,6 +233,9 @@ function Review({
   review: OwnerReview;
   onChanged: () => void;
 }) {
+  // the team's reviews are the owner's to change
+  const me = useOwnerMe((s) => s.me);
+  const mayChange = reaches(me?.role, "owner") || !review.writer.team;
   return (
     <li className={clsx(styles.panel, "gap-2")}>
       <div className="flex flex-wrap items-baseline justify-between gap-2 text-[0.84rem]">
@@ -277,7 +285,11 @@ function Review({
         {review.reports > 0 &&
           ` · reported by ${review.reports} ${review.reports === 1 ? "reader" : "readers"}`}
       </p>
-      {review.status === "removed" ? (
+      {!mayChange ? (
+        <p className={styles.note}>
+          By someone on the team: only the owner changes it.
+        </p>
+      ) : review.status === "removed" ? (
         <Reasoned
           label="Put it back"
           run={(reason) => act.show(review.id, reason)}

@@ -2,7 +2,7 @@
 // The server only answers the owner's account (ADMIN_USERNAME); anyone else
 // sees the not-found page. What's in it: ownerArea.ts
 import { useEffect } from "react";
-import { Navigate, NavLink, Outlet, useLocation } from "react-router";
+import { Link, Navigate, NavLink, Outlet, useLocation } from "react-router";
 import clsx from "clsx";
 import { reaches } from "../../lib/owner";
 import { useOwnerMe, useWaiting } from "../../store/ownerWaiting";
@@ -74,19 +74,21 @@ export default function Owner() {
             if (!first) return null;
             const open = here!.group === group;
             return (
-              <NavLink
+              <Link
                 key={group}
                 to={first.to}
-                end={first.to === "/owner"}
                 aria-current={open ? "true" : undefined}
                 className={clsx(styles.group, open && styles.groupOn)}
               >
                 {group}
                 {/* what's waiting shows from anywhere */}
                 {group === "Work" && seesQueues && total > 0 && (
-                  <span className={styles.badge}>{total}</span>
+                  <span className={styles.badge}>
+                    {total}
+                    <span className="sr-only"> waiting</span>
+                  </span>
                 )}
-              </NavLink>
+              </Link>
             );
           })}
         </div>
@@ -106,7 +108,10 @@ export default function Owner() {
               >
                 {name}
                 {to === "/owner/review" && total > 0 && (
-                  <span className={styles.badge}>{total}</span>
+                  <span className={styles.badge}>
+                    {total}
+                    <span className="sr-only"> waiting</span>
+                  </span>
                 )}
               </NavLink>
             ))}

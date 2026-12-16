@@ -182,7 +182,7 @@ const decide = [
   rejectInvalid,
   async (req: Request, res: Response) => {
     const { id, keep } = matchedData(req);
-    await decideReview(id, keep);
+    await decideReview(id, keep, res.locals.owner);
     void noteDecision(
       res,
       keep ? "review.keep" : "review.remove",
