@@ -164,6 +164,13 @@ export async function sendDueDigests(
       emailConfirmed: true,
       recoveryEmail: { not: null },
       emailCode: { not: null },
+      // never to an account the owner closed or suspended
+      deletingAt: null,
+      AND: [
+        {
+          OR: [{ suspendedUntil: null }, { suspendedUntil: { lt: now } }],
+        },
+      ],
       OR: [
         { digestSentAt: null },
         { digestSentAt: { lt: new Date(now.getTime() - SINCE_LAST_MS) } },

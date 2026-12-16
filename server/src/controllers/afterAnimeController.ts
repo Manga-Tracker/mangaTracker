@@ -6,7 +6,7 @@ import type { Request, Response } from "express";
 import { body, matchedData, param, query } from "express-validator";
 import { seriesNameIn } from "../middlewares/seriesName.js";
 import { AppError, NotFoundError } from "../errors/AppError.js";
-import { requireOwnerOfSite } from "../middlewares/ownerOfSite.js";
+import { noteDecision, requireModerator } from "../middlewares/ownerOfSite.js";
 import { ROW_ID, rejectInvalid } from "../middlewares/validate.js";
 import {
   getAfterAnime,
@@ -134,7 +134,7 @@ const suggest = [
 
 // GET /fixes  what's waiting and what was decided lately
 const review = [
-  requireOwnerOfSite,
+  requireModerator,
   async (_req: Request, res: Response) => {
     res.json(await fixesToReview());
   },
@@ -142,7 +142,7 @@ const review = [
 
 // POST /fixes/:id  { accept: boolean }
 const decide = [
-  requireOwnerOfSite,
+  requireModerator,
   param("id").isInt(ROW_ID).toInt(),
   body("accept").isBoolean().toBoolean(),
   rejectInvalid,
@@ -150,6 +150,9 @@ const decide = [
     const { id, accept } = matchedData(req);
     const fix = await decideFix(id, accept ? "accepted" : "rejected");
     if (!fix) throw new NotFoundError("That correction is gone.");
+    void noteDecision(res, accept ? "fix.accept" : "fix.reject", `fix:${id}`, {
+      accept,
+    });
     res.json(fix);
   },
 ];

@@ -27,6 +27,8 @@ export type Account = {
   hasPassword: boolean;
   // only on the site owner's own account: the menu links to /owner
   isSiteOwner?: boolean;
+  // a moderator or viewer the owner added: the menu links there too
+  ownerRole?: "moderator" | "viewer";
 };
 
 export type SharedShelf = {
@@ -79,6 +81,7 @@ export async function saveAccount(
       Account,
       | "shareCode"
       | "isSiteOwner"
+      | "ownerRole"
       | "weeklyEmail"
       | "emailConfirmed"
       | "confirmNotSent"

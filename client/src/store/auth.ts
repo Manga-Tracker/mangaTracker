@@ -4,6 +4,7 @@
 //   isSignedIn  null  = still asking the server (pages show a skeleton,
 //                       so they don't flash the guest view)
 //               true / false once it has answered
+import { useOwnerMe } from "./ownerWaiting";
 import { create } from "zustand";
 import { forgetKeptShelf } from "../lib/offline";
 import { forgetChanges, sendChanges } from "../lib/offlineChanges";
@@ -88,6 +89,8 @@ export const useAuth = create<AuthState>()((set) => ({
       useToBuy.getState().reset();
       useBookImport.getState().clear();
       forgetShelfTab();
+      // whoever signs in next is asked afresh what they may do there
+      useOwnerMe.setState({ me: null, problem: null });
       set({ isSignedIn: false });
       remember(false);
     }

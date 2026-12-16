@@ -1,6 +1,7 @@
 // The pages that aren't one volume or one series: the series index, link
 // previews and crawler summaries, the deals page and the price home. Reads
 // only what's stored. Part of the price service (service.ts lists the parts).
+import { dealHidden } from "../owner/ownerPrices.js";
 import { shownCopies } from "../models/priceBooks.js";
 import { pickedPopular } from "./popularPicks.js";
 import { isDealPrice } from "../models/priceLists.js";
@@ -515,6 +516,12 @@ export type DealCard = {
   affiliate: boolean;
 };
 
+// the deals worked out again at the next ask (an owner's edit)
+export const forgetDeals = () => {
+  dealsPage = null;
+  highlightsPage = null;
+};
+
 export function getDealsPage(): Promise<DealCard[]> {
   if (dealsPage && Date.now() - dealsPage.at < DEALS_MS) return dealsPage.deals;
   const deals = workOutDeals();
@@ -540,6 +547,8 @@ async function workOutDeals(): Promise<DealCard[]> {
     rows.map((r) => r.isbn13.trim()),
   );
   const deals = rows
+    // one the owner kept off the deals (owner/ownerPrices.ts)
+    .filter((r) => !dealHidden(r.isbn13))
     .flatMap((r) => {
       const price = known.get(r.isbn13.trim());
       return price && isDealPrice(price.priceCents, r.avgCents)

@@ -378,18 +378,24 @@ const SIGN_IN_FIELDS = {
   password: true,
   googleId: true,
   ownerAs: true,
+  role: true,
 } as const;
 const withSignIn = <T extends { username: string }>({
   password,
   googleId,
   ownerAs,
+  role,
   ...account
 }: T & {
   password: string | null;
   googleId: string | null;
   ownerAs: string | null;
+  role?: string | null;
 }) => ({
   ...account,
+  // someone the owner gave a role in the owner area (owner/roles.ts): the
+  // menu shows them the way in too
+  ...(role && { ownerRole: role }),
   // the owner has an area of their own (client pages/Owner): the menu shows
   // the way to it. Left out for everyone else
   ...(isSiteOwner({ username: account.username, ownerAs }) && {

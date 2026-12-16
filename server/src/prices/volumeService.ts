@@ -134,7 +134,11 @@ export async function dueProviders(
 ): Promise<Provider[]> {
   const [checks, shown, searchesLeft, ebayLeft, cjLeft] = await Promise.all([
     priceQueries.getSourceChecks(isbn13),
-    priceQueries.getCurrentOffers(isbn13),
+    // what the checks found (not the owner's prices, nor less a hidden
+    // store): how often stores are asked goes by the stores alone
+    priceQueries
+      .getCheckedRows(isbn13)
+      .then((rows) => rows.filter((r) => shownOnItsPage(r.fetchedAt))),
     serpApiSearchesLeft().catch(() => true),
     ebayCallsLeft().catch(() => true),
     cjCallsLeft().catch(() => true),
@@ -244,7 +248,8 @@ export async function fetchProviders(
   // this volume's usual new price for judging what's found (read once):
   // read together
   const [current, usual] = await Promise.all([
-    priceQueries.getCurrentRows(isbn13),
+    // (the checks' own rows: the owner's prices never decide a check)
+    priceQueries.getCheckedRows(isbn13),
     priceQueries.getNewPriceMedian(isbn13),
   ]);
   const kept = current.filter((o) => !groups.has(o.source));

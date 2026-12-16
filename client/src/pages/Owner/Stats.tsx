@@ -2,6 +2,7 @@
 // where people stop, what they keep and buy, and each reader. The server
 // only answers the owner's account (ADMIN_USERNAME); anyone else sees the
 // not-found page. The numbers are the server's (src/stats/siteUse.ts)
+import ReaderStats from "./ReaderStats";
 import { useEffect, useState } from "react";
 import { HttpError } from "../../lib/api";
 import { usePrivatePage } from "../../lib/seo";
@@ -223,6 +224,7 @@ export default function Stats() {
             : "No visits counted yet, only days someone changed their shelf."}
         </p>
       </header>
+      <ReaderStats />
       <Numbers use={use} />
       <div className={styles.pair}>
         <DayBars

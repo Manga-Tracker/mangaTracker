@@ -2,14 +2,24 @@
 // (and its route in pages/routes.tsx). A list of things to decide: a line in
 // QUEUES, its page in Review.tsx and its count in the server's
 // src/stats/waiting.ts. A dashboard or script: a line below; Tools draws it
+import type { OwnerRole } from "../../lib/owner";
 import type { Waiting } from "../../lib/stats";
 
-export const TABS = [
-  { to: "/owner", name: "Today" },
-  { to: "/owner/stats", name: "Stats" },
-  { to: "/owner/review", name: "To review" },
-  { to: "/owner/sales", name: "Sales" },
-  { to: "/owner/tools", name: "Tools" },
+// `min`: the least role that sees it (lib/owner.ts). The server checks again
+export const TABS: { to: string; name: string; min: OwnerRole }[] = [
+  { to: "/owner", name: "Today", min: "owner" },
+  { to: "/owner/people", name: "People", min: "viewer" },
+  { to: "/owner/stats", name: "Stats", min: "owner" },
+  { to: "/owner/review", name: "To review", min: "moderator" },
+  { to: "/owner/catalog", name: "Catalog", min: "viewer" },
+  { to: "/owner/prices", name: "Prices", min: "viewer" },
+  { to: "/owner/push", name: "Push", min: "owner" },
+  { to: "/owner/health", name: "Health", min: "owner" },
+  { to: "/owner/privacy", name: "Privacy", min: "owner" },
+  { to: "/owner/sales", name: "Sales", min: "owner" },
+  { to: "/owner/tools", name: "Tools", min: "owner" },
+  { to: "/owner/settings", name: "Settings", min: "owner" },
+  { to: "/owner/log", name: "Log", min: "viewer" },
 ];
 
 export type Queue = keyof Waiting;

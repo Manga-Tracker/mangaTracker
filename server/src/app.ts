@@ -23,6 +23,10 @@ import { pushRouter } from "./push/pushRoutes.js";
 import { mangaRouter } from "./routes/mangaRouter.js";
 import { pricesRouter } from "./routes/pricesRouter.js";
 import { markCrawlerVisits } from "./prices/crawlerVisit.js";
+import { ownerRouter } from "./owner/ownerRouter.js";
+import { siteRouter } from "./owner/siteRouter.js";
+import { readOnlyMode } from "./owner/readOnlyMode.js";
+import { enforceStanding } from "./owner/standing.js";
 import { afterAnimeRouter } from "./routes/afterAnimeRouter.js";
 import { editionsRouter } from "./routes/editionsRouter.js";
 import { reviewsRouter } from "./routes/reviewsRouter.js";
@@ -104,7 +108,11 @@ app.get("/api/health", async (_req, res) => {
     .json({ ok });
 });
 // a search engine gets saved answers, never a catalog lookup (crawlerVisit.ts)
+// a suspended or closing account's session ends on its next request
+app.use(enforceStanding);
 app.use(markCrawlerVisits);
+// maintenance: readers look but don't change (owner/readOnlyMode.ts)
+app.use(readOnlyMode);
 app.use("/api/auth", authRouter);
 app.use("/api/prefs", prefsRouter);
 app.use("/api/account", accountRouter);
@@ -121,6 +129,9 @@ app.use("/api/app", appPassRouter);
 app.use("/api/after-anime", afterAnimeRouter);
 app.use("/api/editions", editionsRouter);
 app.use("/api/reviews", reviewsRouter);
+// the owner area (src/owner/): its log, roles, and the changes it makes
+app.use("/api/owner", ownerRouter);
+app.use("/api/site", siteRouter);
 app.use("/api/to-buy", toBuyRouter);
 app.use("/api/collector", collectorRouter);
 app.use("/api/apple", appleRouter);

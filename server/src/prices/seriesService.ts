@@ -34,6 +34,12 @@ import { canadaBoxSetLinks, canadaOfferLink } from "./canada/canadaLinks.js";
 import { openLibraryTakes, searchVolumesDetailed } from "./sources/catalog.js";
 import { getSeriesInfo, knownSeriesName } from "./sources/anilist.js";
 import {
+  ownerVolumesOf,
+  withOwnerDetails,
+  withOwnerSets,
+  withOwnerVolumes,
+} from "../owner/catalog.js";
+import {
   isSingleVolume,
   normalize,
   seriesOf,
@@ -1131,7 +1137,14 @@ export async function getSeriesWithVolumes(
   const trusted = hasReissue([name, info?.name])
     ? untouched
     : await withTrustedBooks(name, info, catalogVolumes).catch(() => untouched);
-  const volumes = trusted.volumes;
+  // then the owner's word, over all of it (owner/catalog.ts)
+  const ownerSlug = slugify(info?.name ?? name);
+  const ownerRows = await ownerVolumesOf(ownerSlug).catch(() => []);
+  // (a book the owner places always has its number)
+  const volumes = withOwnerVolumes(
+    trusted.volumes,
+    ownerRows,
+  ) as typeof trusted.volumes;
   if (trusted.swaps.length)
     recordSwaps(trustedSeriesKey(info?.name ?? name), trusted.swaps).catch(
       (e: Error) => console.error("trusted book swaps:", e.message),
@@ -1154,7 +1167,9 @@ export async function getSeriesWithVolumes(
     main.incomplete || (anOtherNameFailed && volumes.length < 3);
   // the list every other part of the site reads (finalKey): saved whenever
   // it's whole and has changed
-  if (!incomplete && !skipped) saveFinalList(name, volumes);
+  // (with the owner's titles and days, so every page reads them)
+  if (!incomplete && !skipped)
+    saveFinalList(name, withOwnerDetails(volumes, ownerRows));
 
   const isbns = volumes.map((v) => v.isbn13);
   // readers' reviews of a volume written before we had its book are that
@@ -1208,7 +1223,7 @@ export async function getSeriesWithVolumes(
     // withDaysFilled: a day it lacks, or a more exact one)
     knownDaysOf(isbns).catch(() => new Map<string, KnownDay>()),
   ]);
-  const dated = withDaysFilled(volumes, days);
+  const dated = withOwnerDetails(withDaysFilled(volumes, days), ownerRows);
   const ratingOf = new Map(
     (reviews?.volumes ?? []).map((rated) => [rated.isbn13, rated.average]),
   );
@@ -1233,7 +1248,11 @@ export async function getSeriesWithVolumes(
     incomplete,
     // which country's prices these are, so a page can't show them as the other's
     country,
-    boxSets: boxSetRows([...pricedSets, ...scannedSets], country),
+    boxSets: await withOwnerSets(
+      ownerSlug,
+      boxSetRows([...pricedSets, ...scannedSets], country),
+      country,
+    ),
     // whether the series' box sets have ever been looked for, by name
     boxSetsScanned: Boolean(scanned),
     boxSetLinks:

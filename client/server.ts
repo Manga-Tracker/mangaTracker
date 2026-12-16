@@ -1456,6 +1456,42 @@ app.get("/.well-known/assetlinks.json", (_req, res) => {
     );
 });
 
+// Old addresses the owner sends on to new ones (owner area, Settings):
+// asked of the API every minute, followed with a 302, the query kept. Never
+// for the API or the owner area. One the API can't give leaves the last
+let redirects = new Map<string, string>();
+async function fetchRedirects() {
+  if (!API_URL) return;
+  try {
+    const res = await fetch(`${API_URL}/api/site/redirects`, {
+      signal: AbortSignal.timeout(5000),
+    });
+    if (!res.ok) return;
+    const { redirects: pairs } = (await res.json()) as {
+      redirects: [string, string][];
+    };
+    redirects = new Map(pairs.map(([from, to]) => [from.toLowerCase(), to]));
+  } catch {
+    // the API is busy or down: the last list stands
+  }
+}
+void fetchRedirects();
+setInterval(() => void fetchRedirects(), 60_000).unref();
+// a target on this site only: "//x" and "/\\x" are other websites to a
+// browser. Checked again here, whatever the API stored
+const SAME_SITE = /^\/(?![/\\])[^\s\\]*$/;
+app.use((req, res, next) => {
+  if (!redirects.size || req.method !== "GET") return next();
+  const path = req.path.replace(/\/+$/, "").toLowerCase() || "/";
+  const to = redirects.get(path);
+  if (!to || !SAME_SITE.test(to)) return next();
+  const query = req.originalUrl.slice(req.path.length);
+  // 302, kept briefly: a redirect the owner removes stops at once, where a
+  // 301 would stay in browsers for good
+  res.set("Cache-Control", "public, max-age=300");
+  res.redirect(302, to.includes("?") ? to : to + query);
+});
+
 app.get("/robots.txt", (req, res) => {
   const origin = `${req.protocol}://${req.get("host")}`;
   res.type("text/plain").send(`${robots.trimEnd()}

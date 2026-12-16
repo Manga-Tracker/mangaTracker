@@ -5,7 +5,11 @@
 import type { Request, Response } from "express";
 import { body, matchedData, param, query } from "express-validator";
 import { requireSignIn } from "../middlewares/auth.js";
-import { requireOwnerOfSite } from "../middlewares/ownerOfSite.js";
+import {
+  noteDecision,
+  requireModerator,
+  requireOwnerOfSite,
+} from "../middlewares/ownerOfSite.js";
 import { ROW_ID, rejectInvalid } from "../middlewares/validate.js";
 import { toIsbn13 } from "../prices/sources/catalog.js";
 import { currentIsbn } from "../prices/trustedBooks.js";
@@ -155,7 +159,7 @@ const onShelf = [
 
 // GET /reported  for the site's owner: every review with a report
 const reported = [
-  requireOwnerOfSite,
+  requireModerator,
   async (_req: Request, res: Response) => {
     res.json(await reviewsToCheck());
   },
@@ -172,13 +176,19 @@ const stats = [
 
 // POST /:id/decide  { keep: boolean }  keep a reported review, or remove it
 const decide = [
-  requireOwnerOfSite,
+  requireModerator,
   idParam,
   body("keep").isBoolean().toBoolean(),
   rejectInvalid,
   async (req: Request, res: Response) => {
     const { id, keep } = matchedData(req);
     await decideReview(id, keep);
+    void noteDecision(
+      res,
+      keep ? "review.keep" : "review.remove",
+      `review:${id}`,
+      { keep },
+    );
     res.status(204).end();
   },
 ];

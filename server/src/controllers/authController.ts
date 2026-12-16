@@ -1,5 +1,7 @@
 // Sign in, sign up, sign out, "am I signed in?" and display preferences.
 // Sessions live in Postgres (connect-pg-simple); the cookie only holds its id.
+import { signInRefusal } from "../owner/standing.js";
+import { AppError } from "../errors/AppError.js";
 import { noteVisit } from "../stats/visits.js";
 import { isTimeZone } from "../push/readerTime.js";
 import { appleSignIn } from "../auth/appleSignIn.js";
@@ -82,8 +84,14 @@ const oldPassword = body("password")
   .isLength({ min: 5 })
   .withMessage("Password has to be at least 5 characters long!");
 
-// a fresh session id on every sign in, so an old cookie can't be reused
-const startSession = (req: Request, userId: number) =>
+// a fresh session id on every sign in, so an old cookie can't be reused.
+// Refused (403, with why) for an account the owner suspended or is deleting
+async function startSession(req: Request, userId: number) {
+  const refusal = await signInRefusal(userId);
+  if (refusal) throw new AppError(refusal, 403);
+  await newSession(req, userId);
+}
+const newSession = (req: Request, userId: number) =>
   new Promise<void>((resolve, reject) =>
     req.session.regenerate((err) => {
       if (err) return reject(err);

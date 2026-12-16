@@ -92,6 +92,8 @@ export default function SettingsMenu({ isSignedIn, onLogOut }: Props) {
   const avatar = useAccount((s) => s.account?.avatar);
   const name = useAccount((s) => s.account?.username);
   const isSiteOwner = useAccount((s) => Boolean(s.account?.isSiteOwner));
+  // a helper the owner added: the way in, without the owner's counts
+  const helpsRun = useAccount((s) => Boolean(s.account?.ownerRole));
   const waiting = useWaiting((s) => s.total);
   const loadAccount = useAccount((s) => s.load);
   const clearAccount = useAccount((s) => s.clear);
@@ -256,7 +258,7 @@ export default function SettingsMenu({ isSignedIn, onLogOut }: Props) {
                 </NavLink>
               </li>
               {divider}
-              {isSiteOwner && (
+              {(isSiteOwner || helpsRun) && (
                 <li>
                   <NavLink to="/owner" className={item} viewTransition>
                     <GearIcon />

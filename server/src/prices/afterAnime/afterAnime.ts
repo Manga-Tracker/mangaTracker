@@ -13,6 +13,7 @@ import {
 import { slugify } from "../stores/match.js";
 import type { SeriesInfo } from "../types.js";
 import { withFixes, type ShownStop } from "./animeFixes.js";
+import { withOwnerFacts } from "../../owner/catalog.js";
 import { reachesTheEnd, readAnimeStops, type MangaEnd } from "./animeLines.js";
 import { animeLinesFor } from "./animeSource.js";
 import { acceptedFixes, slugsWithFixes } from "./fixStore.js";
@@ -45,7 +46,8 @@ async function savedSeriesInfo(name: string) {
     where: { slug: slugify(name) },
   });
   const info = saved?.info as SeriesInfo | null | undefined;
-  return info?.name ? info : null;
+  // the owner's facts over it (owner/catalog.ts)
+  return info?.name ? withOwnerFacts(info) : null;
 }
 
 // null when we don't know the series at all. `mayAsk` false reads the

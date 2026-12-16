@@ -5,6 +5,7 @@
 // leaving visitors' series pages without new volumes for 6 hours. A
 // crawler's page loses nothing: the sitemap only lists series whose list is
 // saved, and the background filler keeps those lists fresh
+import { noteCrawler } from "../owner/health.js";
 import { AsyncLocalStorage } from "node:async_hooks";
 import type { NextFunction, Request, Response } from "express";
 import { isCrawler } from "./crawlers.js";
@@ -21,6 +22,9 @@ export function markCrawlerVisits(
   _res: Response,
   next: NextFunction,
 ) {
-  if (isCrawler(req.get("user-agent"))) asCrawlerVisit(next);
-  else next();
+  if (isCrawler(req.get("user-agent"))) {
+    // counted by name for the owner area's Health page
+    noteCrawler(req.get("user-agent"));
+    asCrawlerVisit(next);
+  } else next();
 }

@@ -1,6 +1,7 @@
 // Public price checker endpoints: no account needed. Upstream failures
 // (Open Library, AniList, stores) become 502s with a friendly message, so
 // pages can show "try again" instead of a blank error.
+import { ownerCover } from "../owner/catalog.js";
 import { carriesAppPass } from "../appPass/passes.js";
 import { countScan, roomFor } from "../plan/plan.js";
 import { currentIsbn } from "../prices/trustedBooks.js";
@@ -518,6 +519,21 @@ const cover = [
   async (req: Request, res: Response) => {
     const { isbn } = matchedData(req);
     const width = allowedWidth(req.query.w);
+    // the owner's choice first (owner/catalog.ts): an address on a host the
+    // cover routes already take covers from
+    const chosen = ownerCover(isbn);
+    if (chosen) {
+      try {
+        // kept an hour, not a month: a change or an undo shows soon
+        const sent = await sendImage(res, chosen, width, {
+          kept: "public, max-age=3600",
+          mustNotBeBlank: true,
+        });
+        if (sent) return;
+      } catch (e) {
+        console.error("owner's cover failed:", (e as Error).message);
+      }
+    }
     try {
       const id = await editionCoverId(isbn);
       // none on Open Library: Google Books' cover of this edition, if it has

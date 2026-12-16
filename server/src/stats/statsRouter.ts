@@ -7,7 +7,10 @@
 //                 most readers of the price pages aren't signed in
 import { Router, type Request, type Response } from "express";
 import { body, matchedData } from "express-validator";
-import { requireOwnerOfSite } from "../middlewares/ownerOfSite.js";
+import {
+  requireModerator,
+  requireOwnerOfSite,
+} from "../middlewares/ownerOfSite.js";
 import { rateLimit } from "../middlewares/rateLimit.js";
 import { rejectInvalid } from "../middlewares/validate.js";
 import userQueries from "../models/userQueries.js";
@@ -41,7 +44,7 @@ statsRouter.get(
 statsRouter.get(
   "/waiting",
   perMinute(60),
-  requireOwnerOfSite,
+  requireModerator,
   async (_req: Request, res: Response) => {
     res.set("Cache-Control", "no-store").json(await waitingForOwner());
   },

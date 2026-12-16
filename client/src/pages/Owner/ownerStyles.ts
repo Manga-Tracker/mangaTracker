@@ -24,7 +24,8 @@ export const ownerStyles = {
 
   // the frame: the area's tabs above whichever page is open
   frame: "prices-page flex max-w-[60rem] flex-col gap-6",
-  tabs: "flex gap-x-6 gap-y-1 border-b-[1.5px] border-line upto-520:justify-between upto-520:gap-x-2",
+  // (scrolled sideways when they don't all fit: the page never widens)
+  tabs: "flex gap-x-6 gap-y-1 overflow-x-auto border-b-[1.5px] border-line [scrollbar-width:thin] upto-520:gap-x-4",
   tab: "tap -mb-[1.5px] flex min-h-11 items-center gap-1.5 border-b-[3px] border-transparent font-medium whitespace-nowrap text-ink-soft hover:text-ink upto-520:text-[0.92rem]",
   tabOn: "border-accent! text-ink!",
   // how many are waiting

@@ -23,6 +23,18 @@ model User {
   // the ADMIN_USERNAME they had, for the site's owner after changing their
   // username (src/util/siteOwner.ts)
   ownerAs             String?            @map("owner_as") @db.VarChar(40)
+  // helping run the site (src/owner/roles.ts): "moderator" or "viewer".
+  // The owner is ADMIN_USERNAME, never a role
+  role                String?            @db.VarChar(12)
+  // suspended by the owner (owner/peopleActions.ts) until this moment: they
+  // can't sign in until then, and are told `suspendedReason`
+  suspendedUntil      DateTime?          @map("suspended_until") @db.Timestamptz(6)
+  suspendedReason     String?            @map("suspended_reason") @db.VarChar(500)
+  // deleted by the owner at this moment: kept, hidden and signed out, for 30
+  // days so it can be undone, then erased for good (owner/purgeDeleted.ts)
+  deletingAt          DateTime?          @map("deleting_at") @db.Timestamptz(6)
+  // the owner's private notes on them; never shown to the reader
+  ownerNote           String?            @map("owner_note")
   // when the account was made: a reader's reports of missing edition books
   // count only once it's a week old (util/shelf/editionReports.ts). Accounts
   // made before this was kept carry the day it was added
@@ -121,6 +133,7 @@ model User {
   // readers they've blocked, and who has blocked them (UserBlock)
   blocking            UserBlock[]        @relation("blocker")
   blockedBy           UserBlock[]        @relation("blocked")
+  privacyRequests     PrivacyRequest[]
 
   @@map("users")
 }
@@ -983,6 +996,159 @@ model StoreClick {
 
   @@id([day, store, affiliate])
   @@map("store_clicks")
+}
+
+// A change made from the owner area (src/owner/ownerLog.ts): who, why, and
+// what was there before and after. Never deleted; marked when undone. The
+// actor's name is kept as it was, so a log line outlives a renamed or
+// deleted account
+model OwnerAction {
+  id           BigInt    @id @default(autoincrement())
+  at           DateTime  @default(now()) @db.Timestamptz(6)
+  actorId      Int?      @map("actor_id")
+  actorName    String    @map("actor_name") @db.VarChar(40)
+  action       String    @db.VarChar(60)
+  targetUserId Int?      @map("target_user_id")
+  // what it was done to, when not a reader: "series:frieren", "isbn:978…"
+  target       String?   @db.VarChar(300)
+  reason       String    @db.VarChar(500)
+  before       Json?
+  after        Json?
+  undoneAt     DateTime? @map("undone_at") @db.Timestamptz(6)
+  undoneBy     String?   @map("undone_by") @db.VarChar(40)
+
+  @@index([at(sort: Desc)], map: "owner_actions_at")
+  @@index([targetUserId, at(sort: Desc)], map: "owner_actions_target_user")
+  @@map("owner_actions")
+}
+
+// A switch or limit the owner changed from the owner area's Settings
+// (src/owner/siteSettings.ts), over what Railway's variables say. Read
+// once at startup; the ones read as they're used change at once
+model SiteSetting {
+  key       String   @id @db.VarChar(60)
+  value     String
+  updatedAt DateTime @default(now()) @map("updated_at") @db.Timestamptz(6)
+  updatedBy String   @map("updated_by") @db.VarChar(40)
+
+  @@map("site_settings")
+}
+
+// An old address sent on to a new one (301) by the website's server
+// (client/server.ts), set from the owner area: "/terms" -> "/privacy"
+model SiteRedirect {
+  fromPath  String   @id @map("from_path") @db.VarChar(300)
+  toPath    String   @map("to_path") @db.VarChar(500)
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  @@map("site_redirects")
+}
+
+// ---------- the owner's word on the catalog (owner area, Catalog) ----------
+
+// a series' facts as the owner sets them; null keeps the catalogs'
+model OwnerSeries {
+  slug          String   @id @db.VarChar(80)
+  description   String?
+  status        String?  @db.VarChar(20)
+  volumes       Int?
+  coverUrl      String?  @map("cover_url") @db.VarChar(300)
+  hiddenSetUrls String[] @default([]) @map("hidden_set_urls")
+  updatedAt     DateTime @default(now()) @map("updated_at") @db.Timestamptz(6)
+  updatedBy     String?  @map("updated_by") @db.VarChar(40)
+
+  @@map("owner_series")
+}
+
+// a volume as the owner has it: added, put in another's place, corrected
+// or hidden
+model OwnerVolume {
+  isbn13     String   @id @db.Char(13)
+  seriesSlug String   @map("series_slug") @db.VarChar(80)
+  volume     Float?
+  title      String?  @db.VarChar(300)
+  published  String?  @db.VarChar(10)
+  coverUrl   String?  @map("cover_url") @db.VarChar(300)
+  hidden     Boolean  @default(false)
+  updatedAt  DateTime @default(now()) @map("updated_at") @db.Timestamptz(6)
+  updatedBy  String?  @map("updated_by") @db.VarChar(40)
+
+  @@index([seriesSlug], map: "owner_volumes_series")
+  @@map("owner_volumes")
+}
+
+// a box set the owner added to a series' page
+model OwnerBoxSet {
+  id         Int      @id @default(autoincrement())
+  seriesSlug String   @map("series_slug") @db.VarChar(80)
+  title      String   @db.VarChar(200)
+  store      String   @db.VarChar(60)
+  priceCents Int      @map("price_cents")
+  url        String   @db.VarChar(500)
+  createdAt  DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  createdBy  String?  @map("created_by") @db.VarChar(40)
+
+  @@index([seriesSlug], map: "owner_box_sets_series")
+  @@map("owner_box_sets")
+}
+
+// ---------- the owner's word on prices (owner area, Prices) ----------
+
+// a price the owner adds for a volume, shown as any store's until `until`
+model OwnerPrice {
+  id         Int      @id @default(autoincrement())
+  isbn13     String   @db.Char(13)
+  country    String   @default("us") @db.VarChar(2)
+  store      String   @db.VarChar(60)
+  condition  String   @default("new") @db.VarChar(10)
+  priceCents Int      @map("price_cents")
+  url        String   @db.VarChar(500)
+  until      DateTime @db.Timestamptz(6)
+  createdAt  DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  createdBy  String?  @map("created_by") @db.VarChar(40)
+
+  @@index([isbn13, country], map: "owner_prices_isbn")
+  @@map("owner_prices")
+}
+
+// a store's price for a volume the owner hid
+model OwnerPriceHide {
+  isbn13    String   @db.Char(13)
+  country   String   @default("us") @db.VarChar(2)
+  store     String   @db.VarChar(60)
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  createdBy String?  @map("created_by") @db.VarChar(40)
+
+  @@id([isbn13, country, store])
+  @@map("owner_price_hides")
+}
+
+// a volume kept off the deals page and rows
+model OwnerDealHide {
+  isbn13    String   @id @db.Char(13)
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  createdBy String?  @map("created_by") @db.VarChar(40)
+
+  @@map("owner_deal_hides")
+}
+
+// a privacy request the owner received (owner area, Privacy)
+model PrivacyRequest {
+  id         Int       @id @default(autoincrement())
+  kind       String    @db.VarChar(12)
+  userId     Int?      @map("user_id")
+  user       User?     @relation(fields: [userId], references: [id], onDelete: SetNull, onUpdate: NoAction)
+  contact    String    @db.VarChar(200)
+  details    String?   @db.VarChar(2000)
+  receivedAt DateTime  @default(now()) @map("received_at") @db.Timestamptz(6)
+  dueAt      DateTime  @map("due_at") @db.Timestamptz(6)
+  status     String    @default("open") @db.VarChar(10)
+  doneAt     DateTime? @map("done_at") @db.Timestamptz(6)
+  doneBy     String?   @map("done_by") @db.VarChar(40)
+  outcome    String?   @db.VarChar(1000)
+
+  @@index([status, dueAt], map: "privacy_requests_open")
+  @@map("privacy_requests")
 }
 
 // Google Play purchases refunded: never taken again (src/plan/googlePurchases.ts)

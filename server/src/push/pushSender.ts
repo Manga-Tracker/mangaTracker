@@ -399,7 +399,17 @@ async function devicesByReader(userIds?: number[]) {
   const webReady = pushKeysSet();
   const devices = (
     await prisma.pushSubscription.findMany({
-      where: userIds ? { userId: { in: userIds } } : {},
+      where: {
+        ...(userIds && { userId: { in: userIds } }),
+        // never to an account the owner closed or suspended
+        user: {
+          deletingAt: null,
+          OR: [
+            { suspendedUntil: null },
+            { suspendedUntil: { lt: new Date() } },
+          ],
+        },
+      },
       orderBy: { id: "asc" },
       include: { user: { select: { id: true, prefs: true } } },
     })
@@ -512,4 +522,84 @@ export function startAlertSender() {
     },
     { everyMs: HOUR_MS, firstAfterMs: 12 * 60_000 },
   );
+}
+
+// ---------- the owner's announcements (owner area, Push) ----------
+
+// Who an announcement reaches: readers with a device for alerts, among
+// `userIds` (null: everyone), who haven't switched release alerts off (an
+// announcement rides that kind and its phone channel), on their devices
+// that show it. Closed and suspended accounts never (devicesByReader)
+async function announcementAudience(userIds: number[] | null) {
+  if (userIds && !userIds.length) return [];
+  const byUser = await devicesByReader(userIds ?? undefined);
+  return [...byUser.values()].filter(
+    ({ user, devices }) =>
+      wantedKinds((user.prefs ?? {}) as Prefs).has("releases") &&
+      devices.some((d) => deviceShows(d, "releases")),
+  );
+}
+
+// how many readers and devices an announcement would reach
+export async function countAnnouncement(userIds: number[] | null) {
+  const audience = await announcementAudience(userIds);
+  return {
+    readers: audience.length,
+    devices: audience.reduce(
+      (n, { devices }) =>
+        n + devices.filter((d) => deviceShows(d, "releases")).length,
+      0,
+    ),
+  };
+}
+
+// Sends announcement `id` to whoever of its readers hasn't had it and is
+// awake now (9am to 8pm their time, as every alert): each claimed first,
+// so a second server, a second run, or a run after a restart never sends
+// it to them twice. Readers asleep now are left for a later run (the
+// owner-alerts job, every 15 minutes, for a day). Kept a day for a phone
+// that's off. Never throws for one reader
+export async function sendAnnouncement(
+  id: string,
+  userIds: number[] | null,
+  message: { title: string; body: string; url: string; tag: string },
+  {
+    send = realSend,
+    sendExpo = sendToExpo,
+    now = new Date(),
+  }: Partial<Senders> & { now?: Date } = {},
+) {
+  if (!pushSwitchOn()) return { readers: 0, failed: 0, asleep: 0 };
+  const audience = await announcementAudience(userIds);
+  const item = `announce:${id}`;
+  const alert: Alert = { kind: "releases", keys: [item], ...message };
+  let readers = 0;
+  let failed = 0;
+  let asleep = 0;
+  for (const { user, devices } of audience) {
+    const prefs = (user.prefs ?? {}) as Prefs;
+    if (!isAwake(prefs.timeZone, now)) {
+      asleep++;
+      continue;
+    }
+    if (!(await claim(user.id, item, now).catch(() => false))) continue;
+    try {
+      const sent = await deliver(
+        user.id,
+        devices,
+        (d) => (deviceShows(d, "releases") ? alert : null),
+        { send, sendExpo },
+        secondsUntilEvening(prefs.timeZone, now),
+      );
+      failed += sent.failed;
+      if (sent.reached) readers++;
+      // it reached none of their devices: tried again on a later run
+      else await unclaim(user.id, item, now);
+    } catch (e) {
+      failed++;
+      await unclaim(user.id, item, now).catch(() => {});
+      console.error(`announcement for user ${user.id}:`, (e as Error).message);
+    }
+  }
+  return { readers, failed, asleep };
 }

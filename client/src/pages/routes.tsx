@@ -210,6 +210,69 @@ const routes = [
               (m) => m.default,
             ),
           },
+          {
+            path: "/owner/people",
+            lazy: page(
+              () => import("./Owner/People"),
+              (m) => m.default,
+            ),
+          },
+          {
+            path: "/owner/people/:id",
+            lazy: page(
+              () => import("./Owner/Reader"),
+              (m) => m.default,
+            ),
+          },
+          {
+            path: "/owner/settings",
+            lazy: page(
+              () => import("./Owner/Settings"),
+              (m) => m.default,
+            ),
+          },
+          {
+            path: "/owner/privacy",
+            lazy: page(
+              () => import("./Owner/PrivacyRequests"),
+              (m) => m.default,
+            ),
+          },
+          {
+            path: "/owner/health",
+            lazy: page(
+              () => import("./Owner/Health"),
+              (m) => m.default,
+            ),
+          },
+          {
+            path: "/owner/push",
+            lazy: page(
+              () => import("./Owner/Push"),
+              (m) => m.default,
+            ),
+          },
+          {
+            path: "/owner/prices",
+            lazy: page(
+              () => import("./Owner/Prices"),
+              (m) => m.default,
+            ),
+          },
+          {
+            path: "/owner/catalog",
+            lazy: page(
+              () => import("./Owner/Catalog"),
+              (m) => m.default,
+            ),
+          },
+          {
+            path: "/owner/log",
+            lazy: page(
+              () => import("./Owner/Log"),
+              (m) => m.default,
+            ),
+          },
         ],
       },
       // where the owner's pages were before they had an area
