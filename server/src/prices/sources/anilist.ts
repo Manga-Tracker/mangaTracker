@@ -55,6 +55,7 @@ import {
 } from "./mangabaka.js";
 
 export { slugify };
+import { withOwnerFacts } from "../../owner/catalog.js";
 
 const URL = "https://graphql.anilist.co";
 const SERIES_FRESH_MS = 7 * 24 * 60 * 60 * 1000;
@@ -888,7 +889,8 @@ export async function getSeriesInfo(
   name: string,
   options: { aniListOnly?: boolean } = {},
 ): Promise<SeriesInfo | null> {
-  const info = await savedOrAskedInfo(name, options);
+  // the owner's facts over the catalogs' (owner/catalog.ts)
+  const info = withOwnerFacts(await savedOrAskedInfo(name, options));
   return info ? (await withShownScore([info]))[0]! : null;
 }
 
@@ -910,7 +912,7 @@ export async function savedSeriesInfos(
   const found = new Map<string, SeriesInfo>();
   for (const [name, slug] of slugOf) {
     const info = bySlug.get(slug);
-    if (info) found.set(name, tidy(info));
+    if (info) found.set(name, withOwnerFacts(tidy(info)));
   }
   return found;
 }

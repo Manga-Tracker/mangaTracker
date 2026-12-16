@@ -1,4 +1,5 @@
 // Entry point: start listening. Everything else is in app.ts.
+import { loadCatalog, startCatalog } from "./owner/catalog.js";
 import { app } from "./app.js";
 import config from "./config/config.js";
 import { startFiller } from "./collector/filler.js";
@@ -25,6 +26,11 @@ import { loadSettings } from "./owner/siteSettings.js";
 // the owner's switches and limits, laid over Railway's before the first
 // request is answered or any job starts (owner/siteSettings.ts)
 await loadSettings();
+// the owner's word on the catalog, before the first page (owner/catalog.ts)
+await loadCatalog().catch((e: Error) =>
+  console.error("owner catalog:", e.message),
+);
+startCatalog();
 
 const server = app.listen(config.PORT, () => {
   console.log(`API running on http://localhost:${config.PORT}`);

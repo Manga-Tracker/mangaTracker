@@ -108,6 +108,10 @@ const ACTIONS: Record<string, string> = {
   "fix.reject": "Turned down an anime correction",
   "book.approve": "Added a reported edition book",
   "book.reject": "Turned down a reported edition book",
+  "catalog.facts": "Changed a series' facts",
+  "catalog.volume": "Changed a volume",
+  "catalog.boxset": "Changed a box set",
+  "catalog.anime": "Changed After the anime",
 };
 export function actionName(action: string) {
   const undo = action.endsWith(".undo");
@@ -388,3 +392,153 @@ export const setRedirect = (from: string, to: string, reason: string) =>
   ownerSend("/api/owner/redirects", "PUT", { from, to, reason });
 export const removeRedirect = (from: string, reason: string) =>
   ownerSend("/api/owner/redirects", "DELETE", { from, reason });
+
+// ---------- Catalog (server src/owner/catalog*.ts) ----------
+
+export const SERIES_STATUSES = [
+  ["FINISHED", "Finished"],
+  ["RELEASING", "Still coming out"],
+  ["HIATUS", "On hiatus"],
+  ["CANCELLED", "Cancelled"],
+  ["NOT_YET_RELEASED", "Not out yet"],
+] as const;
+
+export type OwnerVolume = {
+  isbn13: string;
+  seriesSlug: string;
+  volume: number | null;
+  title: string | null;
+  published: string | null;
+  coverUrl: string | null;
+  hidden: boolean;
+};
+export type CatalogSeries = {
+  name: string;
+  slug: string;
+  info: {
+    description: string;
+    status: string | null;
+    volumes: number | null;
+    coverUrl: string | null;
+  } | null;
+  page: {
+    volumes: {
+      isbn13: string;
+      volume: number | null;
+      title: string;
+      published: string | null;
+    }[];
+    boxSets: {
+      store: string;
+      priceCents: number;
+      url: string | null;
+      owner?: true;
+    }[];
+  };
+  facts: {
+    description: string | null;
+    status: string | null;
+    volumes: number | null;
+    coverUrl: string | null;
+    hiddenSetUrls: string[];
+  } | null;
+  volumes: OwnerVolume[];
+  sets: {
+    id: number;
+    title: string;
+    store: string;
+    priceCents: number;
+    url: string;
+  }[];
+  anime: {
+    label: string;
+    endChapter: number | null;
+    nextVolume: number | null;
+    corrected: boolean;
+  }[];
+  fixes: {
+    id: number;
+    label: string;
+    chapter: number | null;
+    volume: number | null;
+    source: string;
+  }[];
+};
+
+export const getCatalogSeries = (name: string, signal?: AbortSignal) =>
+  getJson<CatalogSeries>(
+    `/api/owner/catalog/series?name=${encodeURIComponent(name)}`,
+    signal,
+  );
+
+const catalog = "/api/owner/catalog";
+export const catalogActions = {
+  facts: (
+    s: { name: string; slug: string },
+    facts: Partial<{
+      description: string | null;
+      status: string | null;
+      volumes: number | null;
+      coverUrl: string | null;
+    }>,
+    reason: string,
+  ) =>
+    ownerSend(`${catalog}/series/${s.slug}`, "PUT", {
+      name: s.name,
+      ...facts,
+      reason,
+    }),
+  hideSet: (
+    s: { name: string; slug: string },
+    url: string,
+    hidden: boolean,
+    reason: string,
+  ) =>
+    ownerSend(`${catalog}/series/${s.slug}/hidden-sets`, "PUT", {
+      name: s.name,
+      url,
+      hidden,
+      reason,
+    }),
+  volume: (
+    s: { name: string; slug: string },
+    isbn: string,
+    edit: Partial<Omit<OwnerVolume, "isbn13" | "seriesSlug">>,
+    reason: string,
+  ) =>
+    ownerSend(`${catalog}/volumes/${encodeURIComponent(isbn)}`, "PUT", {
+      name: s.name,
+      seriesSlug: s.slug,
+      ...edit,
+      reason,
+    }),
+  forgetVolume: (s: { name: string }, isbn: string, reason: string) =>
+    ownerSend(`${catalog}/volumes/${encodeURIComponent(isbn)}`, "DELETE", {
+      name: s.name,
+      reason,
+    }),
+  addSet: (
+    s: { name: string; slug: string },
+    set: { title: string; store: string; priceCents: number; url: string },
+    reason: string,
+  ) =>
+    ownerSend(`${catalog}/series/${s.slug}/box-sets`, "POST", {
+      name: s.name,
+      ...set,
+      reason,
+    }),
+  removeSet: (s: { name: string }, id: number, reason: string) =>
+    ownerSend(`${catalog}/box-sets/${id}`, "DELETE", { name: s.name, reason }),
+  anime: (
+    s: { name: string; slug: string },
+    stop: { label: string; chapter: number | null; volume: number | null },
+    reason: string,
+  ) =>
+    ownerSend(`${catalog}/series/${s.slug}/anime`, "POST", {
+      name: s.name,
+      ...stop,
+      reason,
+    }),
+  removeAnime: (id: number, reason: string) =>
+    ownerSend(`${catalog}/anime/${id}`, "DELETE", { reason }),
+};

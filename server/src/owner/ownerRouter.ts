@@ -20,6 +20,7 @@ import {
 import { GIVEN_ROLES, roleOf } from "./roles.js";
 import { peopleRouter } from "./peopleRouter.js";
 import { operationsRouter } from "./operationsRouter.js";
+import { catalogRouter } from "./catalogRouter.js";
 import { reasonRule } from "./reasonRule.js";
 
 export const ownerRouter = Router();
@@ -158,3 +159,6 @@ ownerRouter.use("/people", peopleRouter);
 
 // settings, background jobs, redirects, restarting (operationsRouter.ts)
 ownerRouter.use(operationsRouter);
+// the owner's word on series pages: facts, volumes, box sets, After the
+// anime (catalogRouter.ts)
+ownerRouter.use("/catalog", catalogRouter);
