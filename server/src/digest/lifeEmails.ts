@@ -10,7 +10,12 @@
 // Operations as "life emails".
 import config from "../config/config.js";
 import { prisma } from "../config/prisma.js";
-import { DAY_MS, startEvery, triedLately } from "../collector/fillShared.js";
+import {
+  DAY_MS,
+  jobs,
+  startEvery,
+  triedLately,
+} from "../collector/fillShared.js";
 import { claimApiCall, releaseApiCall } from "../models/apiAllowance.js";
 import type { Prefs } from "../models/userQueries.js";
 import { isAwake } from "../push/readerTime.js";
@@ -150,7 +155,10 @@ export async function sendDueLifeEmails(
         },
       ],
     },
-    orderBy: { id: "asc" },
+    // the newest first (the welcome waits least), and so many a run: the
+    // rest are looked at in the next runs
+    orderBy: { createdAt: "desc" },
+    take: 2000,
     select: {
       id: true,
       username: true,
@@ -234,6 +242,23 @@ export async function sendDueLifeEmails(
       }
       if (!(await claimApiCall(share, config.DIGEST_PER_DAY, month))) break;
       unspent = true;
+      // their weekly email may have gone since this run's list was read
+      // (its own job runs beside this one): the gap is checked again here
+      const weeklyApart = await prisma.user.count({
+        where: {
+          id: user.id,
+          OR: [
+            { digestSentAt: null },
+            { digestSentAt: { lt: new Date(now.getTime() - MAILS_APART_MS) } },
+          ],
+        },
+      });
+      if (!weeklyApart) {
+        await releaseApiCall(share, month);
+        unspent = false;
+        quiet++;
+        continue;
+      }
       // noted first, only if no other server noted it in the meantime: an
       // email that went is never sent twice
       const item = lifeKey(kind);
@@ -299,6 +324,9 @@ export async function sendDueLifeEmails(
 // Never throws: the hourly run tries again
 export async function welcomeNow(userId: number) {
   if (!digestSwitchOn()) return;
+  // paused in Operations (either of our emails' jobs): nothing at once either
+  if (jobs.get("life emails")?.paused || jobs.get("weekly email")?.paused)
+    return;
   await sendDueLifeEmails(new Date(), 1, undefined, userId, "welcome").catch(
     (e: unknown) =>
       console.error(`welcome for user ${userId} failed: ${mailErrorCode(e)}`),

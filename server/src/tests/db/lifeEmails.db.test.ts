@@ -11,7 +11,7 @@ import { volumesKey } from "../../prices/volumesKey.js";
 import { closeDb, emptyDb, prisma } from "./testDb.js";
 
 // midday in New York: everyone's waking hours
-const now = new Date("2026-12-16T17:00:00Z");
+const now = new Date("2027-01-20T17:00:00Z");
 const DAY = 24 * 60 * 60 * 1000;
 
 async function reader(name: string, over: Record<string, unknown> = {}) {

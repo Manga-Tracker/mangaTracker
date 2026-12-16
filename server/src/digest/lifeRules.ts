@@ -69,12 +69,20 @@ const daysSince = (then: Date, now: Date) =>
   (now.getTime() - then.getTime()) / DAY_MS;
 
 // the one email a reader is due now, if any (the first that fits)
+// The welcome and the day-3 nudge are for accounts made from when they
+// shipped: readers who signed up before are left as they were (no late
+// welcome)
+export const LIFE_EMAILS_SINCE = new Date("2026-12-17T00:00:00Z");
+
 export function lifeEmailFor(r: LifeReader, now: Date): LifeKind | null {
   const age = daysSince(r.createdAt, now);
   const welcomed = r.sent.get(lifeKey("welcome"));
-  if (!welcomed && age <= WELCOME_WITHIN_DAYS) return "welcome";
+  const newSinceLaunch = r.createdAt >= LIFE_EMAILS_SINCE;
+  if (!welcomed && newSinceLaunch && age <= WELCOME_WITHIN_DAYS)
+    return "welcome";
   if (
     welcomed &&
+    newSinceLaunch &&
     !r.sent.has(lifeKey("start")) &&
     age >= START_AFTER_DAYS &&
     age <= START_WITHIN_DAYS &&

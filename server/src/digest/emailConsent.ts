@@ -40,6 +40,7 @@ const CANADA_ZONES = new Set([
   "America/Whitehorse",
   "America/Dawson",
   "America/Atikokan",
+  "America/Coral_Harbour",
   "America/Blanc-Sablon",
   "Canada/Atlantic",
   "Canada/Central",

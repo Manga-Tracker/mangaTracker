@@ -228,8 +228,19 @@ export async function sendDueDigests(
       // Marked sent first: a mail that went is never sent again (Sunday's
       // catch-up) because a later write failed. Only if no other server
       // marked it in the meantime
+      // (and not if one of the other emails went since this run's list was
+      // read: their job runs beside this one, lifeRules.ts MAILS_APART_MS)
       const { count: mine } = await prisma.user.updateMany({
-        where: { id: user.id, digestSentAt: user.digestSentAt },
+        where: {
+          id: user.id,
+          digestSentAt: user.digestSentAt,
+          digestItems: {
+            none: {
+              item: { startsWith: "life:" },
+              sentAt: { gte: new Date(now.getTime() - MAILS_APART_MS) },
+            },
+          },
+        },
         data: { digestSentAt: now },
       });
       if (!mine) {

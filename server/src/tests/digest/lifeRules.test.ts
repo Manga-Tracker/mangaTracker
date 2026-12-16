@@ -11,7 +11,8 @@ import { applySetting } from "../../owner/siteSettings.js";
 import type { DigestSeries } from "../../digest/digestRules.js";
 
 const DAY = 24 * 60 * 60 * 1000;
-const now = new Date("2026-12-16T15:00:00Z");
+// after the welcome and nudge shipped (lifeRules.ts LIFE_EMAILS_SINCE)
+const now = new Date("2027-01-20T15:00:00Z");
 const ago = (days: number) => new Date(now.getTime() - days * DAY);
 const reader = (over: Partial<LifeReader> = {}): LifeReader => ({
   createdAt: ago(1),
@@ -177,4 +178,22 @@ test("the day-3 nudge names their next volume and points to the app", () => {
   expect(plain.html).not.toContain("apps.apple.com");
   expect(plain.html).not.toContain("Get price drops on your phone");
   expect(plain.html).toContain("Add your series");
+});
+
+test("readers who signed up before the welcome shipped aren't welcomed late", () => {
+  const before = new Date("2026-12-10T12:00:00Z");
+  expect(
+    lifeEmailFor(
+      {
+        createdAt: before,
+        sent: new Map(),
+        lastVisit: null,
+        digestSentAt: null,
+        series: 0,
+        toBuy: 0,
+        backlog: [],
+      },
+      new Date("2026-12-18T12:00:00Z"),
+    ),
+  ).toBe(null);
 });
