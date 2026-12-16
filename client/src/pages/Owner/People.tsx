@@ -30,8 +30,8 @@ function standing(p: Person) {
   if (p.deletingAt) return <span className={styles.chipHot}>Deleting</span>;
   if (p.suspendedUntil && new Date(p.suspendedUntil) > new Date())
     return <span className={styles.chipHot}>Suspended</span>;
-  if (p.role === "owner") return <span className={styles.chipHot}>Owner</span>;
-  if (p.role) return <span className={styles.chip}>{p.role}</span>;
+  if (p.role === "owner") return <span className={styles.chipTeam}>Owner</span>;
+  if (p.role) return <span className={styles.chipTeam}>{p.role}</span>;
   if (
     p.plan === "collector" &&
     p.premiumUntil &&
@@ -121,7 +121,7 @@ export default function People() {
           Find
         </button>
         <select
-          className={clsx(form.input, "w-auto!")}
+          className={clsx(form.select, "w-auto!")}
           value={sort}
           aria-label="Sort"
           onChange={(e) =>
@@ -196,7 +196,10 @@ export default function People() {
                     )}
                   </td>
                   <td className="px-2 py-2 whitespace-nowrap">
-                    {p.joinedEarlier ? "Before Nov 20" : shortDay(p.joined)}
+                    {p.joinedEarlier
+                      ? // joined before join days were kept (Nov 20, 2026)
+                        "Before Nov 20, 2026"
+                      : shortDay(p.joined)}
                   </td>
                   <td className="px-2 py-2">{SIGN_IN[p.signIn]}</td>
                   <td className="px-2 py-2 text-right tabular-nums">

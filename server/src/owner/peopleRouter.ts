@@ -48,7 +48,7 @@ const endSessions = (tx: Tx, userId: number) =>
 
 // the reader a route names, refused if it's the owner (whom the owner area
 // never changes) or isn't there
-async function readerOf(req: Request) {
+async function readerOf(req: Request, res: Response) {
   const id = Number(req.params.id);
   const user = await prisma.user.findUnique({
     where: { id },
@@ -57,7 +57,26 @@ async function readerOf(req: Request) {
   if (!user) throw new NotFoundError("No such reader.");
   if (roleOf(user) === "owner")
     throw new AppError("The owner's account isn't changed from here.", 409);
+  // a moderator acts on readers, never on someone on the team
+  if (res.locals.owner.role !== "owner" && roleOf(user))
+    throw new AppError("Only the owner changes someone on the team.", 403);
   return user;
+}
+
+// the longest a moderator may suspend someone for: longer is the owner's
+const MODERATOR_MOST_DAYS = 30;
+
+// a suspension longer than a moderator may give is the owner's to change
+function beyondModerator(res: Response, until: Date | null) {
+  if (
+    res.locals.owner.role !== "owner" &&
+    until &&
+    until.getTime() > Date.now() + (MODERATOR_MOST_DAYS + 1) * 86_400_000
+  )
+    throw new AppError(
+      "That suspension is longer than a moderator's: only the owner changes it.",
+      403,
+    );
 }
 
 const idParam = param("id").isInt({ min: 1, max: 2_147_483_647 });
@@ -129,7 +148,11 @@ peopleRouter.get(
             ...page,
             note: "",
             email: null,
-            sharing: { ...page.sharing, code: null },
+            // a moderator looks after shared shelves: they see the link
+            sharing:
+              res.locals.owner.role === "moderator"
+                ? page.sharing
+                : { ...page.sharing, code: null },
             toBuy: page.toBuy.map((t) => ({ ...t, note: null })),
           },
     );
@@ -193,7 +216,7 @@ peopleRouter.put(
   body("note").isString().isLength({ max: 5000 }),
   rejectInvalid,
   async (req: Request, res: Response) => {
-    const user = await readerOf(req);
+    const user = await readerOf(req, res);
     await prisma.user.update({
       where: { id: user.id },
       data: { ownerNote: req.body.note.trim() || null },
@@ -207,14 +230,15 @@ peopleRouter.put(
 // PATCH /:id/username { username, reason }
 peopleRouter.patch(
   "/:id/username",
-  ownerArea("owner"),
+  // moderators too (readers only; see readerOf)
+  ownerArea("moderator"),
   freshSignIn,
   idParam,
   usernameRule(body("username").isString().trim()),
   reasonRule,
   rejectInvalid,
   async (req: Request, res: Response) => {
-    const user = await readerOf(req);
+    const user = await readerOf(req, res);
     const username = String(req.body.username).trim();
     if (username === user.username) return void res.sendStatus(204);
     if (isReservedName(username))
@@ -301,7 +325,7 @@ peopleRouter.put(
   reasonRule,
   rejectInvalid,
   async (req: Request, res: Response) => {
-    const reader = await readerOf(req);
+    const reader = await readerOf(req, res);
     const user = (await prisma.user.findUnique({
       where: { id: reader.id },
       select: {
@@ -383,7 +407,7 @@ peopleRouter.post(
   reasonRule,
   rejectInvalid,
   async (req: Request, res: Response) => {
-    const user = await readerOf(req);
+    const user = await readerOf(req, res);
     const ended = await change(
       req,
       res,
@@ -408,7 +432,8 @@ type Standing = {
 // sign in until then, and are told `message` when they try; signed out now
 peopleRouter.post(
   "/:id/suspend",
-  ownerArea("owner"),
+  // moderators too (readers only; see readerOf)
+  ownerArea("moderator"),
   freshSignIn,
   idParam,
   body("until").isString(),
@@ -416,15 +441,24 @@ peopleRouter.post(
   reasonRule,
   rejectInvalid,
   async (req: Request, res: Response) => {
-    const reader = await readerOf(req);
+    const reader = await readerOf(req, res);
     const until = endOfPacificDay(String(req.body.until));
     if (!until) throw new AppError("That day doesn't exist.", 400);
     if (until < new Date())
       throw new AppError("That day has already passed.", 400);
+    if (
+      res.locals.owner.role !== "owner" &&
+      until.getTime() > Date.now() + (MODERATOR_MOST_DAYS + 1) * 86_400_000
+    )
+      throw new AppError(
+        `A moderator can suspend for up to ${MODERATOR_MOST_DAYS} days.`,
+        403,
+      );
     const user = (await prisma.user.findUnique({
       where: { id: reader.id },
       select: { suspendedUntil: true, suspendedReason: true },
     }))!;
+    beyondModerator(res, user.suspendedUntil);
     const before: Standing = {
       suspendedUntil: user.suspendedUntil?.toISOString() ?? null,
       suspendedReason: user.suspendedReason,
@@ -485,17 +519,19 @@ registerUndo("user.suspend", standingBack);
 // POST /:id/unsuspend { reason }
 peopleRouter.post(
   "/:id/unsuspend",
-  ownerArea("owner"),
+  // moderators too (readers only; see readerOf)
+  ownerArea("moderator"),
   idParam,
   reasonRule,
   rejectInvalid,
   async (req: Request, res: Response) => {
-    const reader = await readerOf(req);
+    const reader = await readerOf(req, res);
     const user = (await prisma.user.findUnique({
       where: { id: reader.id },
       select: { suspendedUntil: true, suspendedReason: true },
     }))!;
     if (!user.suspendedUntil) return void res.sendStatus(204);
+    beyondModerator(res, user.suspendedUntil);
     const before: Standing = {
       suspendedUntil: user.suspendedUntil.toISOString(),
       suspendedReason: user.suspendedReason,
@@ -527,7 +563,7 @@ peopleRouter.post(
   reasonRule,
   rejectInvalid,
   async (req: Request, res: Response) => {
-    const reader = await readerOf(req);
+    const reader = await readerOf(req, res);
     const user = (await prisma.user.findUnique({
       where: { id: reader.id },
       select: { deletingAt: true, shareEnabled: true },
@@ -591,7 +627,7 @@ peopleRouter.post(
   reasonRule,
   rejectInvalid,
   async (req: Request, res: Response) => {
-    const reader = await readerOf(req);
+    const reader = await readerOf(req, res);
     const user = (await prisma.user.findUnique({
       where: { id: reader.id },
       select: { recoveryEmail: true, emailConfirmed: true },
@@ -611,18 +647,25 @@ peopleRouter.post(
 // takedown); they can turn it on again themselves
 peopleRouter.put(
   "/:id/sharing",
-  ownerArea("owner"),
+  // moderators too (readers only; see readerOf)
+  ownerArea("moderator"),
   idParam,
   body("on").isBoolean(),
   reasonRule,
   rejectInvalid,
   async (req: Request, res: Response) => {
-    const reader = await readerOf(req);
+    const reader = await readerOf(req, res);
     const user = (await prisma.user.findUnique({
       where: { id: reader.id },
-      select: { shareEnabled: true },
+      select: { shareEnabled: true, deletingAt: true },
     }))!;
+    if (req.body.on === true && user.deletingAt)
+      throw new AppError("That account is being deleted.", 409);
     const on = Boolean(req.body.on);
+    // only the reader turns their shelf on: a moderator only takes one down,
+    // and an account being deleted stays off
+    if (on && res.locals.owner.role !== "owner")
+      throw new AppError("Only the reader turns their shelf on.", 403);
     if (user.shareEnabled === on) return void res.sendStatus(204);
     await change(
       req,
@@ -688,7 +731,7 @@ peopleRouter.post(
   reasonRule,
   rejectInvalid,
   async (req: Request, res: Response) => {
-    const reader = await readerOf(req);
+    const reader = await readerOf(req, res);
     const name = String(req.body.name).trim();
     const made = await change(
       req,
@@ -763,7 +806,7 @@ peopleRouter.patch(
   reasonRule,
   rejectInvalid,
   async (req: Request, res: Response) => {
-    const reader = await readerOf(req);
+    const reader = await readerOf(req, res);
     const row = await shelfRow(req, reader.id);
     const data: ShelfFields = {};
     if (req.body.owned !== undefined) {
@@ -829,7 +872,7 @@ peopleRouter.delete(
   reasonRule,
   rejectInvalid,
   async (req: Request, res: Response) => {
-    const reader = await readerOf(req);
+    const reader = await readerOf(req, res);
     const row = await shelfRow(req, reader.id);
     const books = await prisma.ownedBook.findMany({
       where: { mangaId: row.id },

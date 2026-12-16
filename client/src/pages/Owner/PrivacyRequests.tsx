@@ -4,6 +4,7 @@
 // done, as the record that it was answered. The work itself is on the
 // reader's page (download their data, delete the account). Server
 // src/owner/privacyRouter.ts
+import { pricesStyles } from "../Prices/styles";
 import { useEffect, useState } from "react";
 import { Link } from "react-router";
 import clsx from "clsx";
@@ -55,6 +56,7 @@ export default function PrivacyRequests() {
 
   return (
     <div className={styles.page}>
+      <h1 className={pricesStyles.sectionTitle}>Privacy requests</h1>
       <p className={styles.sub}>
         When a reader asks for their data, or for it to be deleted or corrected,
         note it here. Answer within 30 days, then mark it done with what you
@@ -232,7 +234,7 @@ function AddRequest({ onChanged }: { onChanged: () => void }) {
         <label className={form.field}>
           <span className={form.label}>What they asked for</span>
           <select
-            className={form.input}
+            className={form.select}
             value={kind}
             onChange={(e) => setKind(e.target.value as PrivacyKind)}
           >

@@ -118,6 +118,8 @@ const ACTIONS: Record<string, string> = {
   "push.send": "Sent an alert to readers",
   "privacy.add": "Noted a privacy request",
   "privacy.status": "Answered a privacy request",
+  "review.takedown": "Took a review down",
+  "review.putback": "Put a review back",
 };
 export function actionName(action: string) {
   const undo = action.endsWith(".undo");
@@ -138,6 +140,7 @@ export const PEOPLE_FILTERS = [
   ["unreviewed", "Finished, no review"],
   ["premium", "Premium"],
   ["team", "Team"],
+  ["sharing", "Sharing a shelf"],
   ["suspended", "Suspended"],
   ["deleting", "Deleting"],
 ] as const;
@@ -720,4 +723,46 @@ export const privacyActions = {
     reason: string,
   ) =>
     ownerSend(`/api/owner/privacy/${id}`, "PUT", { status, outcome, reason }),
+};
+
+// ---------- Reviews (server src/owner/reviewsRouter.ts) ----------
+
+export type ReviewStatus = "shown" | "hidden" | "removed";
+export type OwnerReview = {
+  id: number;
+  rating: number;
+  body: string;
+  spoiler: boolean;
+  status: ReviewStatus;
+  written: string;
+  edited: string | null;
+  series: string;
+  volume: number | null;
+  isbn13: string | null;
+  writer: { id: number; username: string; team: boolean };
+  reports: number;
+};
+export type ReviewSearch = {
+  q?: string;
+  writer?: string;
+  series?: string;
+  status?: ReviewStatus | "all";
+};
+export function getReviews(
+  search: ReviewSearch & { before?: number },
+  signal?: AbortSignal,
+) {
+  const params = new URLSearchParams();
+  for (const [key, value] of Object.entries(search))
+    if (value !== undefined && value !== "") params.set(key, String(value));
+  return getJson<{ reviews: OwnerReview[]; more: boolean }>(
+    `/api/owner/reviews?${params}`,
+    signal,
+  );
+}
+export const reviewActions = {
+  remove: (id: number, reason: string) =>
+    ownerSend(`/api/owner/reviews/${id}/remove`, "POST", { reason }),
+  show: (id: number, reason: string) =>
+    ownerSend(`/api/owner/reviews/${id}/show`, "POST", { reason }),
 };

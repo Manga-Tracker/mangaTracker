@@ -5,21 +5,33 @@
 import type { OwnerRole } from "../../lib/owner";
 import type { Waiting } from "../../lib/stats";
 
-// `min`: the least role that sees it (lib/owner.ts). The server checks again
-export const TABS: { to: string; name: string; min: OwnerRole }[] = [
-  { to: "/owner", name: "Today", min: "owner" },
-  { to: "/owner/people", name: "People", min: "viewer" },
-  { to: "/owner/stats", name: "Stats", min: "owner" },
-  { to: "/owner/review", name: "To review", min: "moderator" },
-  { to: "/owner/catalog", name: "Catalog", min: "viewer" },
-  { to: "/owner/prices", name: "Prices", min: "viewer" },
-  { to: "/owner/push", name: "Push", min: "owner" },
-  { to: "/owner/health", name: "Health", min: "owner" },
-  { to: "/owner/privacy", name: "Privacy", min: "owner" },
-  { to: "/owner/sales", name: "Sales", min: "owner" },
-  { to: "/owner/tools", name: "Tools", min: "owner" },
-  { to: "/owner/settings", name: "Settings", min: "owner" },
-  { to: "/owner/log", name: "Log", min: "viewer" },
+// `min`: the least role that sees it (lib/owner.ts). The server checks again.
+// `group`: the three kinds of work, each a row of its own: Work (what needs
+// doing: the queues and readers), Content (what readers see) and Site (how
+// it runs). Within a group, the order is the order of use: a helper lands on
+// the first tab their role sees, so a moderator's first is To review
+export type TabGroup = "Work" | "Content" | "Site";
+export const GROUPS: TabGroup[] = ["Work", "Content", "Site"];
+export const TABS: {
+  to: string;
+  name: string;
+  min: OwnerRole;
+  group: TabGroup;
+}[] = [
+  { to: "/owner", name: "Today", min: "owner", group: "Work" },
+  { to: "/owner/review", name: "To review", min: "moderator", group: "Work" },
+  { to: "/owner/reviews", name: "Reviews", min: "moderator", group: "Work" },
+  { to: "/owner/people", name: "People", min: "viewer", group: "Work" },
+  { to: "/owner/catalog", name: "Catalog", min: "viewer", group: "Content" },
+  { to: "/owner/prices", name: "Prices", min: "viewer", group: "Content" },
+  { to: "/owner/sales", name: "Sales", min: "owner", group: "Content" },
+  { to: "/owner/push", name: "Push", min: "owner", group: "Content" },
+  { to: "/owner/health", name: "Health", min: "owner", group: "Site" },
+  { to: "/owner/stats", name: "Stats", min: "owner", group: "Site" },
+  { to: "/owner/settings", name: "Settings", min: "owner", group: "Site" },
+  { to: "/owner/tools", name: "Tools", min: "owner", group: "Site" },
+  { to: "/owner/privacy", name: "Privacy", min: "owner", group: "Site" },
+  { to: "/owner/log", name: "Log", min: "viewer", group: "Site" },
 ];
 
 export type Queue = keyof Waiting;

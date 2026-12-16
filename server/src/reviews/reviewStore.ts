@@ -96,8 +96,12 @@ export function saveReview(review: ReviewToSave) {
   });
 }
 
+// (one a moderator took down stays: deleting it and writing it again would
+// put it back up. Writing over it keeps it down)
 export const deleteOwnReview = (userId: number, isbn13: string) =>
-  prisma.volumeReview.deleteMany({ where: { userId, isbn13 } });
+  prisma.volumeReview.deleteMany({
+    where: { userId, isbn13, status: { not: "removed" } },
+  });
 
 // ---------- a volume we have no book for ----------
 // Kept by its series and number, with no ISBN. A reader has one of each;
@@ -131,7 +135,13 @@ export const deleteNoBookReview = (
   volume: number,
 ) =>
   prisma.volumeReview.deleteMany({
-    where: { userId, seriesSlug, volume, isbn13: null },
+    where: {
+      userId,
+      seriesSlug,
+      volume,
+      isbn13: null,
+      status: { not: "removed" },
+    },
   });
 
 // the volume numbers of a series that have a review with no book
@@ -207,9 +217,12 @@ export const hideReview = (id: number) =>
 // then the most reported
 export async function reportedReviews() {
   const rows = await prisma.volumeReview.findMany({
-    where: { flags: { some: { kind: "report" } } },
+    // (one taken down from the owner area's Reviews isn't asked about)
+    where: { flags: { some: { kind: "report" } }, status: { not: "removed" } },
     include: {
-      user: WITH_WRITER.user,
+      user: {
+        select: { ...WITH_WRITER.user.select, ownerAs: true, role: true },
+      },
       _count: { select: { flags: { where: { kind: "report" } } } },
     },
     take: 200,
@@ -235,8 +248,9 @@ export async function keepReview(id: number) {
   await prisma.reviewFlag.deleteMany({
     where: { reviewId: id, kind: "report" },
   });
-  return prisma.volumeReview.update({
-    where: { id },
+  // (never one taken down meanwhile: that's put back from Reviews)
+  return prisma.volumeReview.updateMany({
+    where: { id, status: { not: "removed" } },
     data: { status: "shown" },
   });
 }

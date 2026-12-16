@@ -3,6 +3,7 @@
 // (run now, pause), old addresses sent to new ones, and restarting the
 // server. Each change asks why and goes in the Log. Keys and passwords stay
 // in Railway, never here (server src/owner/siteSettings.ts)
+import Team from "./Team";
 import { useEffect, useState } from "react";
 import clsx from "clsx";
 import { usePrivatePage } from "../../lib/seo";
@@ -45,7 +46,7 @@ function SettingRow({
   const field =
     setting.type === "switch" || setting.type === "choice" ? (
       <select
-        className={clsx(form.input, "w-auto!")}
+        className={clsx(form.select, "w-auto!")}
         value={value}
         onChange={(e) => setValue(e.target.value)}
         aria-label={setting.name}
@@ -55,13 +56,17 @@ function SettingRow({
             {setting.key === "READ_ONLY" ? "off" : "Default (on in production)"}
           </option>
         )}
-        {(setting.type === "switch" ? ["on", "off"] : setting.choices!).map(
-          (choice) => (
-            <option key={choice} value={choice}>
-              {choice}
-            </option>
-          ),
-        )}
+        {(setting.type === "switch"
+          ? // read-only's empty value already says "off": not twice
+            setting.key === "READ_ONLY" && value === ""
+            ? ["on"]
+            : ["on", "off"]
+          : setting.choices!
+        ).map((choice) => (
+          <option key={choice} value={choice}>
+            {choice}
+          </option>
+        ))}
       </select>
     ) : (
       <input
@@ -208,6 +213,8 @@ export default function Settings() {
           {problem}
         </p>
       )}
+      {/* who helps run the site: roles given and taken here */}
+      <Team onChanged={() => {}} />
       {(needsRestart || restarted) && (
         <section className={clsx(styles.panel, "border-accent")}>
           {restarted ? (
@@ -252,7 +259,7 @@ export default function Settings() {
       </div>
 
       <section className={styles.panel}>
-        <h2 className={styles.title}>Background jobs</h2>
+        <h2 className={styles.title}>Run or pause a job</h2>
         <p className={styles.note}>
           What runs on its own. Pausing skips its turns until resumed, restarts
           included.

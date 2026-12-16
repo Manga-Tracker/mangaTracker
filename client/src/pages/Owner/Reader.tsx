@@ -48,10 +48,15 @@ const day = (iso: string) =>
     day: "numeric",
     year: "numeric",
   });
-// a day a month or more out, for a date field
-// a day a month out, as the owner's own calendar has it
-const monthOut = () =>
-  new Date(Date.now() + 31 * 86_400_000).toLocaleDateString("en-CA");
+// a day some days out, as the owner's own calendar has it, for a date field
+const daysOut = (days: number) =>
+  new Date(Date.now() + days * 86_400_000).toLocaleDateString("en-CA");
+// the same, on the site's clock (Pacific), as the server counts a limit
+const pacificDaysOut = (days: number) =>
+  new Date(Date.now() + days * 86_400_000).toLocaleDateString("en-CA", {
+    timeZone: "America/Los_Angeles",
+  });
+const monthOut = () => daysOut(31);
 
 const EVENT_WORDS: Record<string, string> = {
   added: "Added",
@@ -137,7 +142,7 @@ function ShelfRow({
             <label className={form.field}>
               <span className={form.label}>Their rating</span>
               <select
-                className={form.input}
+                className={form.select}
                 value={rating}
                 onChange={(e) => setRating(e.target.value)}
               >
@@ -216,7 +221,8 @@ function Reader({ id }: { id: number }) {
   const [noteSaved, setNoteSaved] = useState(false);
   const [newName, setNewName] = useState("");
   const [premiumUntil, setPremiumUntil] = useState(monthOut());
-  const [suspendUntil, setSuspendUntil] = useState(monthOut());
+  // a week to start with (a moderator may go to 30 days)
+  const [suspendUntil, setSuspendUntil] = useState(daysOut(7));
   const [suspendMessage, setSuspendMessage] = useState("");
   const [addName, setAddName] = useState("");
   usePrivatePage(page?.name ?? "Reader");
@@ -260,6 +266,10 @@ function Reader({ id }: { id: number }) {
   if (!page) return <div className="skeleton h-96" aria-busy="true" />;
 
   const canChange = isOwner && page.role !== "owner";
+  // a moderator looks after readers (never the team): rename, suspend, and
+  // their shared shelf. The rest of the account is the owner's
+  const canModerate =
+    canChange || (reaches(me?.role, "moderator") && !page.role);
   const signIn = [
     page.signIn.google && "Google",
     page.signIn.apple && "Apple",
@@ -294,7 +304,7 @@ function Reader({ id }: { id: number }) {
         <span className={styles.note}>
           Reader #{page.id} · joined {day(page.joined)} · signs in with {signIn}
         </span>
-        {page.role && <span className={styles.chipHot}>{page.role}</span>}
+        {page.role && <span className={styles.chipTeam}>{page.role}</span>}
         {suspended && <span className={styles.chipHot}>Suspended</span>}
         {page.deletingAt && <span className={styles.chipHot}>Deleting</span>}
       </div>
@@ -591,7 +601,7 @@ function Reader({ id }: { id: number }) {
         </div>
       </div>
 
-      {canChange && (
+      {canModerate && (
         <section
           className={clsx(styles.panel, "border-accent")}
           aria-labelledby="actions-title"
@@ -602,6 +612,8 @@ function Reader({ id }: { id: number }) {
           <p className={styles.note}>
             Each asks why, goes in the Log, and most can be undone from there.
             The riskier ones ask you to have signed in within 30 minutes.
+            {!isOwner &&
+              " As a moderator you can rename, suspend for up to 30 days, and turn off a shared shelf."}
           </p>
           <div className="grid grid-cols-2 gap-4 upto-720:grid-cols-1">
             <Reasoned
@@ -619,7 +631,7 @@ function Reader({ id }: { id: number }) {
                 />
               </label>
             </Reasoned>
-            {premiumElsewhere ? (
+            {!isOwner ? null : premiumElsewhere ? (
               <p className={styles.note}>
                 {page.plan.store
                   ? "They pay for Premium through the App Store or Google Play: it's changed there."
@@ -644,7 +656,7 @@ function Reader({ id }: { id: number }) {
                 </label>
               </Reasoned>
             )}
-            {premium && !premiumElsewhere && (
+            {isOwner && premium && !premiumElsewhere && (
               <Reasoned
                 label="Take Premium away"
                 danger
@@ -652,12 +664,14 @@ function Reader({ id }: { id: number }) {
                 onDone={reload}
               />
             )}
-            <Reasoned
-              label="Sign out everywhere"
-              run={(reason) => act.signOut(page.id, reason)}
-              onDone={reload}
-            />
-            {page.email && page.emailConfirmed && (
+            {isOwner && (
+              <Reasoned
+                label="Sign out everywhere"
+                run={(reason) => act.signOut(page.id, reason)}
+                onDone={reload}
+              />
+            )}
+            {isOwner && page.email && page.emailConfirmed && (
               <Reasoned
                 label="Send a password reset link"
                 run={(reason) => act.resetLink(page.id, reason)}
@@ -672,11 +686,13 @@ function Reader({ id }: { id: number }) {
                 onDone={reload}
               />
             )}
-            <Reasoned
-              label="Download their data"
-              run={(reason) => downloadExport(page.id, page.name, reason)}
-              done="Downloaded."
-            />
+            {isOwner && (
+              <Reasoned
+                label="Download their data"
+                run={(reason) => downloadExport(page.id, page.name, reason)}
+                done="Downloaded."
+              />
+            )}
             {suspended ? (
               <Reasoned
                 key="lift"
@@ -707,6 +723,8 @@ function Reader({ id }: { id: number }) {
                     type="date"
                     className={form.input}
                     value={suspendUntil}
+                    // a moderator's suspension is 30 days at most
+                    max={isOwner ? undefined : pacificDaysOut(30)}
                     onChange={(e) => setSuspendUntil(e.target.value)}
                   />
                 </label>
@@ -724,7 +742,7 @@ function Reader({ id }: { id: number }) {
                 </label>
               </Reasoned>
             )}
-            {!page.deletingAt && (
+            {isOwner && !page.deletingAt && (
               <Reasoned
                 label="Delete account"
                 doing="Deleting…"

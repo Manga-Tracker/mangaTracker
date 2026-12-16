@@ -1,7 +1,7 @@
 // /owner/log  Every change made from the owner area, newest first: who made
 // it, to whom or what, why, and what was there before and after. A change
-// that can be undone is undone from here, with a reason of its own. Who
-// helps run the site (Team) is beside it, changed only by the owner
+// that can be undone is undone from here, with a reason of its own. (Who
+// helps run the site is in Settings: Team.tsx)
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Link, useSearchParams } from "react-router";
 import { usePrivatePage } from "../../lib/seo";
@@ -17,7 +17,6 @@ import { pricesStyles } from "../Prices/styles";
 import { useOwnerMe } from "../../store/ownerWaiting";
 import { ownerStyles as styles } from "./ownerStyles";
 import Reasoned from "./Reasoned";
-import Team from "./Team";
 
 const when = (iso: string) =>
   new Date(iso).toLocaleString("en-US", {
@@ -27,18 +26,45 @@ const when = (iso: string) =>
     minute: "2-digit",
   });
 
-// a before or after, short: { role: "moderator" } -> role: moderator
+// a key as words: "suspendedUntil" -> "suspended until", "isbn13" stays
+const words = (key: string) =>
+  key.replace(/([a-z])([A-Z])/g, "$1 $2").toLowerCase();
+// an instant as a day and time on the owner's clock, a day alone as a day
+const ISO_INSTANT = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}/;
+const ISO_DAY = /^\d{4}-\d{2}-\d{2}$/;
+function valueText(value: string) {
+  if (ISO_INSTANT.test(value) && !Number.isNaN(Date.parse(value)))
+    return new Date(value).toLocaleString("en-US", {
+      month: "short",
+      day: "numeric",
+      year: "numeric",
+      hour: "numeric",
+      minute: "2-digit",
+    });
+  if (ISO_DAY.test(value))
+    return new Date(`${value}T12:00:00`).toLocaleDateString("en-US", {
+      month: "short",
+      day: "numeric",
+      year: "numeric",
+    });
+  return value;
+}
+
+// a before or after, in words: { suspendedUntil: "2027-01-06T…" } ->
+// suspended until: Jan 6, 2027, 11:59 PM
 function shown(value: unknown, depth = 0): string {
   if (value === null || value === undefined) return depth ? "none" : "—";
+  if (typeof value === "boolean") return value ? "yes" : "no";
+  if (typeof value === "string") return valueText(value);
   if (typeof value !== "object") return String(value);
   if (Array.isArray(value))
     return value.length
-      ? `[${value.map((v) => shown(v, depth + 1)).join(", ")}]`
+      ? value.map((v) => shown(v, depth + 1)).join(", ")
       : "none";
   const inner = Object.entries(value as Record<string, unknown>)
-    .map(([k, v]) => `${k}: ${shown(v, depth + 1)}`)
+    .map(([k, v]) => `${words(k)}: ${shown(v, depth + 1)}`)
     .join(", ");
-  return depth ? `{ ${inner} }` : inner;
+  return depth ? `(${inner})` : inner;
 }
 
 function Line({ line, onUndone }: { line: LogLine; onUndone: () => void }) {
@@ -205,7 +231,6 @@ export default function Log() {
           </button>
         )}
       </div>
-      <Team onChanged={() => load()} />
     </div>
   );
 }

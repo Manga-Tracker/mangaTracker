@@ -3,6 +3,7 @@
 // store's wrong price hidden, the volume kept off the deals. The price
 // checks never change these. Each change asks why, goes in the Log and can
 // be undone there (server src/owner/ownerPrices.ts). Viewers look
+import { pricesStyles } from "../Prices/styles";
 import { useEffect, useState, type FormEvent } from "react";
 import { Link, useSearchParams } from "react-router";
 import clsx from "clsx";
@@ -71,6 +72,7 @@ export default function Prices() {
 
   return (
     <div className={styles.page}>
+      <h1 className={pricesStyles.sectionTitle}>Prices</h1>
       <p className={styles.sub}>
         A volume&apos;s prices as readers see them. Add a price a store has that
         the checks miss, hide a wrong one, or keep it off the deals. The price
@@ -316,7 +318,7 @@ function AddPrice({
         <label className={form.field}>
           <span className={form.label}>Where</span>
           <select
-            className={form.input}
+            className={form.select}
             value={country}
             onChange={(e) => setCountry(e.target.value as PriceCountry)}
           >
@@ -327,7 +329,7 @@ function AddPrice({
         <label className={form.field}>
           <span className={form.label}>Condition</span>
           <select
-            className={form.input}
+            className={form.select}
             value={condition}
             onChange={(e) => setCondition(e.target.value as "new" | "used")}
           >

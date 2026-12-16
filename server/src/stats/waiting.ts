@@ -15,7 +15,11 @@ export type Waiting = {
 export async function waitingForOwner(): Promise<Waiting> {
   const [reviews, fixes, books] = await Promise.all([
     prisma.volumeReview.count({
-      where: { flags: { some: { kind: "report" } } },
+      // (one taken down in Reviews waits no more)
+      where: {
+        flags: { some: { kind: "report" } },
+        status: { not: "removed" },
+      },
     }),
     prisma.animeFix.count({ where: { status: "pending" } }),
     // which books still wait is worked out from the reports themselves

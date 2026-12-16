@@ -420,7 +420,7 @@ export default function ManageSales() {
                       </button>
                       <button
                         type="button"
-                        className="btn btn-primary"
+                        className="btn btn-destroy"
                         disabled={busy === sale.id}
                         onClick={() => remove(sale)}
                       >

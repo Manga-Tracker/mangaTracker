@@ -2,13 +2,13 @@
 // The server only answers the owner's account (ADMIN_USERNAME); anyone else
 // sees the not-found page. What's in it: ownerArea.ts
 import { useEffect } from "react";
-import { Navigate, NavLink, Outlet, useLocation } from "react-router";
+import { Link, Navigate, NavLink, Outlet, useLocation } from "react-router";
 import clsx from "clsx";
 import { reaches } from "../../lib/owner";
 import { useOwnerMe, useWaiting } from "../../store/ownerWaiting";
 import ErrorPage from "../Error/Error";
 import { ownerStyles as styles } from "./ownerStyles";
-import { TABS } from "./ownerArea";
+import { GROUPS, TABS } from "./ownerArea";
 
 export default function Owner() {
   const { waiting, total, problem, load } = useWaiting();
@@ -41,12 +41,13 @@ export default function Owner() {
       <div className="skeleton h-56" aria-busy="true" />
     );
   const tabs = TABS.filter((tab) => reaches(me.me!.role, tab.min));
-  // a helper's way in is the first tab their role sees
-  const mine = tabs.some((tab) =>
-    tab.to === "/owner"
+  const isThis = (to: string) =>
+    to === "/owner"
       ? pathname === "/owner" || pathname === "/owner/"
-      : pathname.startsWith(tab.to),
-  );
+      : pathname === to || pathname.startsWith(`${to}/`);
+  // a helper's way in is the first tab their role sees
+  const here = tabs.find((tab) => isThis(tab.to));
+  const mine = Boolean(here);
   if (!mine) return <Navigate to={tabs[0]!.to} replace />;
   if (seesQueues && problem === "refused") return <ErrorPage />;
   if (seesQueues && !waiting)
@@ -65,23 +66,56 @@ export default function Owner() {
 
   return (
     <div className={styles.frame}>
-      <nav className={styles.tabs} aria-label="Run the site">
-        {tabs.map(({ to, name }) => (
-          <NavLink
-            key={to}
-            to={to}
-            // Today is the area's own address, which every other starts with
-            end={to === "/owner"}
-            className={({ isActive }) =>
-              clsx(styles.tab, isActive && styles.tabOn)
-            }
-          >
-            {name}
-            {to === "/owner/review" && total > 0 && (
-              <span className={styles.badge}>{total}</span>
-            )}
-          </NavLink>
-        ))}
+      <nav aria-label="Run the site" className="flex flex-col">
+        {/* the three kinds of work; the one open shows its tabs below */}
+        <div className={styles.groups}>
+          {GROUPS.map((group) => {
+            const first = tabs.find((tab) => tab.group === group);
+            if (!first) return null;
+            const open = here!.group === group;
+            return (
+              <Link
+                key={group}
+                to={first.to}
+                aria-current={open ? "true" : undefined}
+                className={clsx(styles.group, open && styles.groupOn)}
+              >
+                {group}
+                {/* what's waiting shows from anywhere */}
+                {group === "Work" && seesQueues && total > 0 && (
+                  <span className={styles.badge}>
+                    {total}
+                    <span className="sr-only"> waiting</span>
+                  </span>
+                )}
+              </Link>
+            );
+          })}
+        </div>
+        <div className={styles.tabs}>
+          {tabs
+            .filter((tab) => tab.group === here!.group)
+            .map(({ to, name }) => (
+              <NavLink
+                key={to}
+                to={to}
+                // Today is the area's own address, which every other
+                // starts with
+                end={to === "/owner"}
+                className={({ isActive }) =>
+                  clsx(styles.tab, isActive && styles.tabOn)
+                }
+              >
+                {name}
+                {to === "/owner/review" && total > 0 && (
+                  <span className={styles.badge}>
+                    {total}
+                    <span className="sr-only"> waiting</span>
+                  </span>
+                )}
+              </NavLink>
+            ))}
+        </div>
       </nav>
       <Outlet />
     </div>

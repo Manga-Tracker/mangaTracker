@@ -10,9 +10,14 @@ export const ownerStyles = {
   meta: "flex flex-wrap items-center gap-x-[0.9rem] gap-y-1 text-[0.86rem] text-ink-soft [&_b]:font-semibold [&_b]:text-ink",
   chip: `${chip} border-line bg-paper text-ink`,
   chipHot: `${chip} border-accent bg-accent text-on-accent`,
+  // someone on the team (owner, moderator, viewer): solid ink, never the
+  // accent, which means trouble (suspended, deleting, overdue)
+  chipTeam: `${chip} border-ink bg-ink text-paper`,
   when: "font-mono text-[0.8rem] text-muted",
   text: "mt-[0.4rem] max-w-[62ch] whitespace-pre-line [overflow-wrap:anywhere]",
-  actions: "mt-3 flex flex-wrap items-center gap-3 upto-520:[&_.btn]:flex-1",
+  // (on a phone the row's own buttons share the width; one inside a form's
+  // wrapper keeps its height)
+  actions: "mt-3 flex flex-wrap items-center gap-3 upto-520:[&>.btn]:flex-1",
   link: "tap text-[0.84rem] text-ink-soft underline decoration-line-soft underline-offset-3 hover:text-ink",
   problem: "mt-2 text-[0.88rem] font-medium text-accent-ink",
 
@@ -24,8 +29,15 @@ export const ownerStyles = {
 
   // the frame: the area's tabs above whichever page is open
   frame: "prices-page flex max-w-[60rem] flex-col gap-6",
-  // (scrolled sideways when they don't all fit: the page never widens)
-  tabs: "flex gap-x-6 gap-y-1 overflow-x-auto border-b-[1.5px] border-line [scrollbar-width:thin] upto-520:gap-x-4",
+  // one group's tabs: a few, so they wrap to a second line on a phone
+  // rather than hide off the side
+  tabs: "flex flex-wrap gap-x-6 gap-y-1 border-b-[1.5px] border-line upto-520:gap-x-4",
+  // the three groups of tabs (Work, Content, Site), lettered like the site's
+  // titles; the open one is filled in ink
+  groups: "flex gap-2 pb-2",
+  group:
+    "tap flex min-h-10 items-center gap-1.5 border-[1.5px] border-line px-3 font-brand text-[1.05rem] tracking-[0.06em] uppercase text-ink-soft hover:text-ink",
+  groupOn: "bg-ink text-paper! hover:text-paper",
   tab: "tap -mb-[1.5px] flex min-h-11 items-center gap-1.5 border-b-[3px] border-transparent font-medium whitespace-nowrap text-ink-soft hover:text-ink upto-520:text-[0.92rem]",
   tabOn: "border-accent! text-ink!",
   // how many are waiting

@@ -49,7 +49,7 @@ export default function Team({ onChanged }: { onChanged: () => void }) {
         {isOwner && (
           <li className={styles.row}>
             <span className={styles.rowName}>{me?.name}</span>
-            <span className={styles.chipHot}>Owner</span>
+            <span className={styles.chipTeam}>Owner</span>
           </li>
         )}
         {team?.map((member) => (
@@ -92,7 +92,7 @@ export default function Team({ onChanged }: { onChanged: () => void }) {
           <label className={form.field}>
             <span className={form.label}>Role</span>
             <select
-              className={form.input}
+              className={form.select}
               value={role}
               onChange={(e) => setRoleChoice(e.target.value as Given)}
             >

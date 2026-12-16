@@ -2,6 +2,8 @@
 // crawlers asking it for things, the outside lookups used this month, and
 // the background jobs. Errors and crawlers are this server's own count
 // since it started (server src/owner/health.ts)
+import { pricesStyles } from "../Prices/styles";
+import clsx from "clsx";
 import { useEffect, useState } from "react";
 import { Link } from "react-router";
 import { usePrivatePage } from "../../lib/seo";
@@ -21,6 +23,40 @@ const upFor = (minutes: number) =>
     : minutes < 2880
       ? `${Math.floor(minutes / 60)} h`
       : `${Math.floor(minutes / 1440)} days`;
+
+// the server counts each service's calls by its own label, often one a day
+// ("gbgap:2026-12-16"): added up here, one line a service, in words
+const SERVICES: [RegExp, string][] = [
+  [/^serpapi|^shop|^pd-budget|^budget/, "Google Shopping (SerpApi)"],
+  [/^gb|^gbooks|^google-?books/, "Google Books"],
+  [/^ann/, "Anime News Network"],
+  [/^ol/, "Open Library"],
+  [/^prh/, "Penguin Random House"],
+  [/^ebay/, "eBay"],
+  [/^cj|^bam/, "Books-A-Million (CJ)"],
+  [/^keepa/, "Keepa"],
+  [/^walmart/, "Walmart"],
+  [/^hardcover/, "Hardcover"],
+  [/^mal/, "MyAnimeList"],
+  [/^anilist/, "AniList"],
+];
+function serviceName(label: string) {
+  const base = label
+    .toLowerCase()
+    .replace(/[:-]?\d{4}-\d{2}(-\d{2})?(t[\d:]+)?$/, "")
+    .replace(/:+$/, "");
+  return SERVICES.find(([test]) => test.test(base))?.[1] ?? base;
+}
+function lookupsByService(lookups: { name: string; calls: number }[]) {
+  const sums = new Map<string, number>();
+  for (const l of lookups) {
+    const name = serviceName(l.name);
+    sums.set(name, (sums.get(name) ?? 0) + l.calls);
+  }
+  return [...sums]
+    .map(([name, calls]) => ({ name, calls }))
+    .sort((a, b) => b.calls - a.calls);
+}
 
 export default function Health() {
   usePrivatePage("Health");
@@ -58,8 +94,32 @@ export default function Health() {
     );
   if (!health) return <div className="skeleton h-64" aria-busy="true" />;
 
+  // one line first: whether anything needs looking at
+  const failing = health.jobs.filter((job) => job.lastError && !job.paused);
+  const verdict =
+    health.errorsToday === 0 && failing.length === 0
+      ? "All good: no server errors in the last day, and every job's last run worked."
+      : [
+          health.errorsToday > 0 &&
+            `${health.errorsToday} server ${health.errorsToday === 1 ? "error" : "errors"} in the last day`,
+          failing.length > 0 &&
+            `${failing.length} ${failing.length === 1 ? "job" : "jobs"} failed last time`,
+        ]
+          .filter(Boolean)
+          .join(", and ") + ": see below.";
   return (
     <div className={styles.page}>
+      <h1 className={pricesStyles.sectionTitle}>Health</h1>
+      <p
+        role="status"
+        className={
+          health.errorsToday === 0 && failing.length === 0
+            ? styles.sub
+            : clsx(styles.sub, "font-medium text-accent-ink")
+        }
+      >
+        {verdict}
+      </p>
       <dl className={styles.numbers}>
         <div className={styles.number}>
           <dt className={styles.note}>Server up</dt>
@@ -135,11 +195,9 @@ export default function Health() {
           </h2>
           {health.lookups.length ? (
             <ul className={styles.rows}>
-              {health.lookups.map((l) => (
+              {lookupsByService(health.lookups).map((l) => (
                 <li key={l.name} className={styles.row}>
-                  <span className="min-w-0 truncate font-mono text-[0.82rem]">
-                    {l.name}
-                  </span>
+                  <span className="min-w-0 truncate">{l.name}</span>
                   <span className="tabular-nums">{l.calls}</span>
                 </li>
               ))}
