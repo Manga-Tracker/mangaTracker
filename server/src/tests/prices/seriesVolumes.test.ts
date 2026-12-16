@@ -1,10 +1,12 @@
 import {
+  authorTitle,
   backgroundRetryMs,
   catalogQueries,
   failedLately,
   forgetFailedLookups,
   isSequelName,
   joinedNamesOf,
+  listKey,
   novelNamesFromComic,
   publisherCheck,
   remember,
@@ -413,4 +415,57 @@ test("searches too short for Open Library are left out", () => {
   expect(catalogQueries("Vinland Saga", "ヴィンランド・サガ")).toEqual([
     "ヴィンランド・サガ",
   ]);
+});
+
+test("a run titled under its author's name is the series' (Naoki Urasawa's Monster)", () => {
+  const monster = { authors: ["Naoki Urasawa"] };
+  expect(authorTitle("Monster", monster)).toBe("Naoki Urasawa's Monster");
+  // none without an author in English letters, or when the name says it
+  expect(authorTitle("Monster", { authors: ["浦沢直樹"] })).toBeNull();
+  expect(authorTitle("Monster", null)).toBeNull();
+  expect(authorTitle("Naoki Urasawa's Monster", monster)).toBeNull();
+  // VIZ's books, found under that name, count as Monster's volumes
+  const viz = [2, 3, 13].map((n) =>
+    found(`Naoki Urasawa's Monster, Vol. ${n}`, n),
+  );
+  const other = [found("Monster Hunter Stories, Vol. 2", 2)];
+  const volumes = volumesOfSeries([...viz, ...other], "Monster", false, [
+    "Naoki Urasawa's Monster",
+  ]);
+  expect(volumes.map((v) => v.volume)).toEqual([2, 3, 13]);
+});
+
+test("the author's-title search is saved apart from the Japanese-name one", () => {
+  const native = listKey("20th Century Boys", "20世紀少年", false);
+  const author = listKey(
+    "20th Century Boys",
+    "Naoki Urasawa's 20th Century Boys",
+    false,
+    true,
+  );
+  expect(native).not.toBe(author);
+  expect(author.endsWith(":author")).toBe(true);
+});
+
+test("the author's-title search keeps only books titled that way", () => {
+  const found_ = [
+    found("Takehiko Inoue's Vagabond, Vol. 2", 2),
+    // some seller's listing under the plain name: not taken from this search
+    found("Vagabond, Volume 3 (Vagabond Vizbig Edition)", 3),
+    found("Vagabond, Vol. 4", 4),
+  ];
+  const only = volumesOfSeries(
+    found_,
+    "Vagabond",
+    false,
+    ["Takehiko Inoue's Vagabond"],
+    true,
+  );
+  expect(only.map((v) => v.volume)).toEqual([2]);
+  // the ordinary searches take the plain name's books, as they always have
+  // (there the main list's own vol. 3 comes first)
+  const all = volumesOfSeries(found_, "Vagabond", false, [
+    "Takehiko Inoue's Vagabond",
+  ]);
+  expect(all.map((v) => v.volume)).toEqual([2, 3, 4]);
 });

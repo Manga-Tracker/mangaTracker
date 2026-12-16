@@ -618,6 +618,8 @@ function Reader({ id }: { id: number }) {
           <div className="grid grid-cols-2 gap-4 upto-720:grid-cols-1">
             <Reasoned
               label="Rename"
+              summary={`Changes ${page.name}'s username to ${newName.trim() || "…"}. Their reviews and shared shelf show the new name; they sign in with it.`}
+              done={`Renamed ${page.name} to ${newName.trim()}.`}
               run={(reason) => act.rename(page.id, newName.trim(), reason)}
               onDone={reload}
             >
@@ -659,6 +661,8 @@ function Reader({ id }: { id: number }) {
             {isOwner && premium && !premiumElsewhere && (
               <Reasoned
                 label="Take Premium away"
+                summary={`Ends ${page.name}'s Premium now. Their shelf stays; the Premium tools go.`}
+                done={`Took Premium away from ${page.name}.`}
                 danger
                 run={(reason) => act.premium(page.id, null, reason)}
                 onDone={reload}
@@ -667,6 +671,8 @@ function Reader({ id }: { id: number }) {
             {isOwner && (
               <Reasoned
                 label="Sign out everywhere"
+                summary={`Signs ${page.name} out on every phone and browser. They can sign in again at once.`}
+                done={`Signed ${page.name} out everywhere.`}
                 run={(reason) => act.signOut(page.id, reason)}
                 onDone={reload}
               />
@@ -681,6 +687,8 @@ function Reader({ id }: { id: number }) {
             {page.sharing.on && (
               <Reasoned
                 label="Turn off their shared shelf"
+                summary={`Turns off ${page.name}'s shared shelf: its link stops working until they turn it on again.`}
+                done={`Turned off ${page.name}'s shared shelf.`}
                 danger
                 run={(reason) => act.sharing(page.id, false, reason)}
                 onDone={reload}
@@ -697,6 +705,8 @@ function Reader({ id }: { id: number }) {
               <Reasoned
                 key="lift"
                 label="Lift the suspension"
+                summary={`Lets ${page.name} sign in again now.`}
+                done={`Lifted ${page.name}'s suspension.`}
                 run={(reason) => act.unsuspend(page.id, reason)}
                 onDone={reload}
               />
@@ -704,6 +714,8 @@ function Reader({ id }: { id: number }) {
               <Reasoned
                 key="suspend"
                 label="Suspend"
+                summary={`Signs ${page.name} out now and stops them signing in until the end of ${suspendUntil} (Pacific)${suspendMessage.trim() ? `, telling them: “${suspendMessage.trim()}”` : ""}.`}
+                done={`Suspended ${page.name} until ${suspendUntil}.`}
                 danger
                 run={(reason) =>
                   act.suspend(
@@ -745,6 +757,8 @@ function Reader({ id }: { id: number }) {
             {isOwner && !page.deletingAt && (
               <Reasoned
                 label="Delete account"
+                summary={`Closes ${page.name}'s account now and erases it for good in 30 days. Until then you can undo it from the Log.`}
+                done={`Deleted ${page.name}'s account. It's erased in 30 days.`}
                 doing="Deleting…"
                 danger
                 confirm={page.name}

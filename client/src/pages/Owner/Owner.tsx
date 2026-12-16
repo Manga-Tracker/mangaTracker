@@ -1,6 +1,8 @@
 // /owner/*  The site owner's area: its tabs, with the open page under them.
 // The server only answers the owner's account (ADMIN_USERNAME); anyone else
 // sees the not-found page. What's in it: ownerArea.ts
+import OwnerSearch from "./OwnerSearch";
+import ChangeNote from "./ChangeNote";
 import { useEffect } from "react";
 import { Link, Navigate, NavLink, Outlet, useLocation } from "react-router";
 import clsx from "clsx";
@@ -8,7 +10,7 @@ import { reaches } from "../../lib/owner";
 import { useOwnerMe, useWaiting } from "../../store/ownerWaiting";
 import ErrorPage from "../Error/Error";
 import { ownerStyles as styles } from "./ownerStyles";
-import { GROUPS, TABS } from "./ownerArea";
+import { GROUPS, HOW, TABS } from "./ownerArea";
 
 export default function Owner() {
   const { waiting, total, problem, load } = useWaiting();
@@ -48,6 +50,9 @@ export default function Owner() {
   // a helper's way in is the first tab their role sees
   const here = tabs.find((tab) => isThis(tab.to));
   const mine = Boolean(here);
+  // a few tabs (a helper's) are one row; the owner's many come in groups,
+  // so no group ever holds a lone tab
+  const grouped = tabs.length > 6;
   if (!mine) return <Navigate to={tabs[0]!.to} replace />;
   if (seesQueues && problem === "refused") return <ErrorPage />;
   if (seesQueues && !waiting)
@@ -69,32 +74,34 @@ export default function Owner() {
       <nav aria-label="Run the site" className="flex flex-col">
         {/* the three kinds of work; the one open shows its tabs below */}
         <div className={styles.groups}>
-          {GROUPS.map((group) => {
-            const first = tabs.find((tab) => tab.group === group);
-            if (!first) return null;
-            const open = here!.group === group;
-            return (
-              <Link
-                key={group}
-                to={first.to}
-                aria-current={open ? "true" : undefined}
-                className={clsx(styles.group, open && styles.groupOn)}
-              >
-                {group}
-                {/* what's waiting shows from anywhere */}
-                {group === "Work" && seesQueues && total > 0 && (
-                  <span className={styles.badge}>
-                    {total}
-                    <span className="sr-only"> waiting</span>
-                  </span>
-                )}
-              </Link>
-            );
-          })}
+          {grouped &&
+            GROUPS.map((group) => {
+              const first = tabs.find((tab) => tab.group === group);
+              if (!first) return null;
+              const open = here!.group === group;
+              return (
+                <Link
+                  key={group}
+                  to={first.to}
+                  aria-current={open ? "true" : undefined}
+                  className={clsx(styles.group, open && styles.groupOn)}
+                >
+                  {group}
+                  {/* what's waiting shows from anywhere */}
+                  {group === "Work" && seesQueues && total > 0 && (
+                    <span className={styles.badge}>
+                      {total}
+                      <span className="sr-only"> waiting</span>
+                    </span>
+                  )}
+                </Link>
+              );
+            })}
+          <OwnerSearch role={me.me.role} />
         </div>
         <div className={styles.tabs}>
           {tabs
-            .filter((tab) => tab.group === here!.group)
+            .filter((tab) => !grouped || tab.group === here!.group)
             .map(({ to, name }) => (
               <NavLink
                 key={to}
@@ -117,7 +124,25 @@ export default function Owner() {
             ))}
         </div>
       </nav>
+      {/* what this page is for, folded until wanted (ownerArea.ts HOW) */}
+      {HOW[here!.to] && (
+        <details className="-mt-3 text-[0.9rem] text-ink-soft">
+          <summary className="tap w-fit cursor-pointer text-[0.86rem] underline decoration-line-soft underline-offset-3 hover:text-ink">
+            How this works
+          </summary>
+          <ul className="mt-2 flex max-w-[65ch] list-disc flex-col gap-1 pl-5">
+            {HOW[here!.to]!.map((line) => (
+              <li key={line}>{line}</li>
+            ))}
+          </ul>
+          <Link className={`${styles.link} mt-2 inline-block`} to="/owner/help">
+            More in Help
+          </Link>
+        </details>
+      )}
       <Outlet />
+      {/* "Suspended amyreads · Undo", after any change */}
+      <ChangeNote />
     </div>
   );
 }

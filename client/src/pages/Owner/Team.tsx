@@ -37,8 +37,9 @@ export default function Team({ onChanged }: { onChanged: () => void }) {
         Team
       </h2>
       <p className={styles.note}>
-        Moderators work the review queues (reported reviews, anime fixes,
-        missing books) and see People and the Log. Viewers only look.
+        Moderators work the review queues and every review, edit the catalog,
+        and can rename a reader, suspend them for up to 30 days and turn off a
+        shared shelf. Viewers only look. Help has the whole list.
       </p>
       {problem && (
         <p role="alert" className={styles.problem}>

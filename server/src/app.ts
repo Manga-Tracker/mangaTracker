@@ -54,6 +54,8 @@ app.use(
     // only the site may call us with cookies
     origin: config.CLIENT_URL ? [config.CLIENT_URL] : false,
     credentials: true,
+    // the owner area's "which log line did that write" (owner/ownerRouter.ts)
+    exposedHeaders: ["X-Owner-Line"],
   }),
 );
 

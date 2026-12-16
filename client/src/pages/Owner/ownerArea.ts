@@ -32,7 +32,64 @@ export const TABS: {
   { to: "/owner/tools", name: "Tools", min: "owner", group: "Site" },
   { to: "/owner/privacy", name: "Privacy", min: "owner", group: "Site" },
   { to: "/owner/log", name: "Log", min: "viewer", group: "Site" },
+  { to: "/owner/help", name: "Help", min: "viewer", group: "Site" },
 ];
+
+// "How this works", folded under each page's tabs (Owner.tsx): what the
+// page is for and what's worth knowing before using it. A few lines each
+export const HOW: Record<string, string[]> = {
+  "/owner": [
+    "What needs you today, this week's numbers, new readers and the sales readers see.",
+    "Numbers are counted on the site's clock (Pacific).",
+  ],
+  "/owner/review": [
+    "Reports from readers wait here. Keep clears the reports and shows the review again; Take it down hides it from every page.",
+    "Tick several to act on them together. Keys: J and K move, X ticks, Y keeps, T takes down.",
+    "A review by someone on the team is the owner's to decide.",
+  ],
+  "/owner/reviews": [
+    "Every review on the site, newest first. Search by words, writer or series.",
+    "Taking one down hides it everywhere; its writer still sees their own. Put it back here.",
+  ],
+  "/owner/people": [
+    "Every reader. Search by username; the owner also finds readers by email or share code.",
+    "Open a reader for their shelf, reviews and account. Moderators can rename, suspend up to 30 days and turn off a shared shelf; the rest is the owner's.",
+  ],
+  "/owner/catalog": [
+    "Change what a series' page says: facts, volumes, covers, box sets and After the anime.",
+    "Your edits sit over what the catalogs find, and no background job changes them.",
+  ],
+  "/owner/prices": [
+    "A volume's prices as readers see them. Add a price the checks miss, hide a wrong one, or keep a volume off the deals.",
+    "An added price stands over that store's checked one until it ends.",
+  ],
+  "/owner/sales": [
+    "The store sales readers see on the site, and when they end.",
+  ],
+  "/owner/push": [
+    "An alert to readers' phones and browsers, only between 9am and 8pm their time. It can't be taken back once sent.",
+    "Count who gets it first, then type the count to send. Keep to news about the site and their books.",
+  ],
+  "/owner/health": [
+    "Whether the site is well: server errors, crawlers, outside lookups used this month and the background jobs.",
+    "Errors show with emails and codes masked.",
+  ],
+  "/owner/stats": [
+    "How many readers come, come back and sign up, and what they shelve.",
+  ],
+  "/owner/settings": [
+    "Switches and limits without a deploy, who's on the team, background jobs and redirects.",
+    "Each change asks why and goes in the Log. Some apply after a restart: it says which.",
+  ],
+  "/owner/tools": ["Dashboards and scripts outside the site, in one place."],
+  "/owner/privacy": [
+    "Requests for a reader's data, or for it to be deleted or corrected. Answer within 30 days, then mark it done with what you did.",
+  ],
+  "/owner/log": [
+    "Every change made here: who, why, and what it was before and after. Newest first.",
+    "The owner can undo most lines; an undo refuses if something changed since.",
+  ],
+};
 
 export type Queue = keyof Waiting;
 export const QUEUES: { queue: Queue; name: string; what: string }[] = [

@@ -26,12 +26,21 @@ const shortDay = (day: string) =>
     day: "numeric",
   });
 
+// trouble or a role: suspended, deleting, on the team (the plan has its own
+// column, so a column never mixes the two)
 function standing(p: Person) {
   if (p.deletingAt) return <span className={styles.chipHot}>Deleting</span>;
   if (p.suspendedUntil && new Date(p.suspendedUntil) > new Date())
     return <span className={styles.chipHot}>Suspended</span>;
-  if (p.role === "owner") return <span className={styles.chipTeam}>Owner</span>;
-  if (p.role) return <span className={styles.chipTeam}>{p.role}</span>;
+  if (p.role)
+    return (
+      <span className={styles.chipTeam}>
+        {p.role === "owner" ? "Owner" : p.role}
+      </span>
+    );
+  return <span className="text-muted">—</span>;
+}
+function plan(p: Person) {
   if (
     p.plan === "collector" &&
     p.premiumUntil &&
@@ -43,8 +52,19 @@ function standing(p: Person) {
   );
 }
 
+// the filters most looked for; the rest fold under "More filters" (one in
+// use always shows)
+const MAIN_FILTERS: readonly PeopleFilter[] = [
+  "all",
+  "new",
+  "active",
+  "reviewers",
+  "suspended",
+];
+
 export default function People() {
   usePrivatePage("People");
+  const [moreFilters, setMoreFilters] = useState(false);
   const [params, setParams] = useSearchParams();
   const filter = (params.get("filter") ?? "all") as PeopleFilter;
   const sort = (params.get("sort") ?? "newest") as PeopleSort;
@@ -136,7 +156,10 @@ export default function People() {
         </select>
       </form>
       <div className={styles.choices} role="group" aria-label="Show">
-        {PEOPLE_FILTERS.map(([value, name]) => (
+        {PEOPLE_FILTERS.filter(
+          ([value]) =>
+            moreFilters || MAIN_FILTERS.includes(value) || value === filter,
+        ).map(([value, name]) => (
           <button
             key={value}
             type="button"
@@ -151,6 +174,16 @@ export default function People() {
             {answer && <b className="ml-1">{answer.counts[value]}</b>}
           </button>
         ))}
+        <button
+          type="button"
+          aria-expanded={moreFilters}
+          className={clsx(styles.choice, "border-dashed!", styles.choiceOff)}
+          onClick={() => setMoreFilters((open) => !open)}
+        >
+          {moreFilters
+            ? "Fewer filters"
+            : `More filters (${PEOPLE_FILTERS.length - MAIN_FILTERS.length})`}
+        </button>
       </div>
       {problem && (
         <p role="alert" className={styles.problem}>
@@ -177,6 +210,7 @@ export default function People() {
                 <th className="px-2 py-2 text-right font-medium">To buy</th>
                 <th className="px-2 py-2 font-medium">Last active</th>
                 <th className="px-2 py-2 font-medium">Plan</th>
+                <th className="px-2 py-2 font-medium">Standing</th>
               </tr>
             </thead>
             <tbody>
@@ -217,6 +251,7 @@ export default function People() {
                   <td className="px-2 py-2 whitespace-nowrap">
                     {p.lastActive ? shortDay(p.lastActive) : "—"}
                   </td>
+                  <td className="px-2 py-2">{plan(p)}</td>
                   <td className="px-2 py-2">{standing(p)}</td>
                 </tr>
               ))}
