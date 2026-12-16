@@ -10,6 +10,8 @@
 //   series_info table  a week per series (getSeriesInfo)
 //   memory             an hour per typed search, 6h for trending, the
 //                      server's life for Japanese -> English names
+import { inCrawlerVisit } from "../crawlerVisit.js";
+import { warn } from "../../util/warn.js";
 import {
   interleaved,
   mergedAnswers,
@@ -129,12 +131,11 @@ function backgroundMayAsk(now = Date.now()) {
   return true;
 }
 
-// a failure that's only the pause or the background's share being used:
-// said once when it begins (query), never again for every call it turns away
+// a failure that's only AniList's "slow down" (the 429 that starts a pause,
+// or a call the pause turns away) or the background's share being used:
+// said once when the pause begins (query), never again for every call
 export const isAniListWait = (e: unknown) =>
-  /waiting before asking again|kept for visitors/.test(
-    (e as Error)?.message ?? "",
-  );
+  /responded 429|kept for visitors/.test((e as Error)?.message ?? "");
 
 async function query<T>(gql: string, variables?: Record<string, unknown>) {
   if (Date.now() < anilistPausedUntil)
@@ -152,7 +153,7 @@ async function query<T>(gql: string, variables?: Record<string, unknown>) {
     const waitMs = retryAfter > 0 ? retryAfter * 1000 : ANILIST_PAUSE_MS;
     anilistPausedUntil = Date.now() + waitMs;
     // one line for the whole pause, not one for every call it turns away
-    console.error(
+    warn(
       `AniList asked us to slow down: pausing its calls for ${Math.round(waitMs / 1000)}s`,
     );
     await res.body?.cancel().catch(() => {});
@@ -991,6 +992,10 @@ async function savedOrAskedInfo(
     return saved.info ? tidy(saved.info as SeriesInfo) : null;
   const remembered = aniListOnly ? aniListOnlyAnswer(slug) : undefined;
   if (remembered !== undefined) return remembered;
+  // a search engine: the saved answer, even past its time, and AniList
+  // isn't asked (crawlerVisit.ts)
+  if (inCrawlerVisit())
+    return saved?.info ? withAltNames(saved.info as SeriesInfo) : null;
 
   try {
     const { info, fill } = await askSeries(

@@ -22,6 +22,7 @@ import {
 import { pushRouter } from "./push/pushRoutes.js";
 import { mangaRouter } from "./routes/mangaRouter.js";
 import { pricesRouter } from "./routes/pricesRouter.js";
+import { markCrawlerVisits } from "./prices/crawlerVisit.js";
 import { afterAnimeRouter } from "./routes/afterAnimeRouter.js";
 import { editionsRouter } from "./routes/editionsRouter.js";
 import { reviewsRouter } from "./routes/reviewsRouter.js";
@@ -102,6 +103,8 @@ app.get("/api/health", async (_req, res) => {
     .set("Cache-Control", "no-store")
     .json({ ok });
 });
+// a search engine gets saved answers, never a catalog lookup (crawlerVisit.ts)
+app.use(markCrawlerVisits);
 app.use("/api/auth", authRouter);
 app.use("/api/prefs", prefsRouter);
 app.use("/api/account", accountRouter);

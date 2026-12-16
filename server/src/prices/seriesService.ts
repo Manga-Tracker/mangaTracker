@@ -2,6 +2,8 @@
 // saved, and read back for the series page. Part of the price service
 // (service.ts lists the parts).
 import { annIdOf } from "../models/releaseSources.js";
+import { inCrawlerVisit } from "./crawlerVisit.js";
+import { warn } from "../util/warn.js";
 import { annEntryUrl } from "./sources/ann.js";
 import { withoutBanners } from "./animeBanners.js";
 import { isHardToFindNew, type NewSightings } from "./hardToFind.js";
@@ -311,6 +313,18 @@ export async function seriesVolumes(
     seriesVolumesCache.set(key, hit);
     return { volumes: hit.volumes, incomplete: false };
   }
+  // a search engine: what's saved, even past its time, and no lookup
+  // behind it. Nothing saved goes ahead as skipped, so the page's saved list
+  // stands in and nothing is saved over it (askEveryCatalog)
+  if (inCrawlerVisit())
+    return hit
+      ? {
+          volumes: hit.volumes.filter(
+            (v) => isNovelName(name) || !isOmnibus(v),
+          ),
+          incomplete: false,
+        }
+      : { volumes: [], incomplete: false, skipped: true };
   const lookUp = () =>
     lookUpSeriesVolumes(
       name,
@@ -462,6 +476,8 @@ export function catalogQueries(name: string, searchAs: string | undefined) {
   return queries.filter(openLibraryTakes);
 }
 
+const EXPECTED_HITCH = /used up|responded 429|slow down|waiting before/i;
+
 // asks Google Books, or Open Library with each query, and gathers the books.
 // Long runners can have 100+ volumes
 async function askCatalog(name: string, queries: string[], google: boolean) {
@@ -495,8 +511,10 @@ async function askCatalog(name: string, queries: string[], google: boolean) {
   }
   // one line a lookup, with which series, so a refusal (Open Library's 422)
   // can be looked into: "(2 of 3 searches)"
+  // a catalog only asking us to wait (Google's day used up, a 429) is a
+  // warning; anything else is an error worth reading
   if (failures.length)
-    console.error(
+    (failures.every((f) => EXPECTED_HITCH.test(f)) ? warn : console.error)(
       `series volume lookup failed for ${name}: ${[...new Set(failures)].join("; ")} (${failures.length} of ${results.length} searches)`,
     );
   return { books, anyFailed: failures.length > 0, untranslated };
