@@ -340,6 +340,10 @@ const updatePrefs = async (req: Request, res: Response) => {
   res.json(await userQueries.updatePrefs(req.session.userId!, patch));
 };
 
+// the last reset email on its way (tests wait for it: it's sent after the
+// answer)
+export let resetSending: Promise<void> = Promise.resolve();
+
 const initiateResetPassword = [
   emailField("email"),
   rejectInvalid,
@@ -348,10 +352,16 @@ const initiateResetPassword = [
     // only an address confirmed as theirs: an unconfirmed one may be a typo
     // of someone else's
     const user = await userQueries.getConfirmedUserByEmail(email);
+    // sent after the answer, so how long it takes says nothing about
+    // whether the address has an account
     if (user) {
       const token = newResetToken();
-      await userQueries.fillToken(token, user.id);
-      await sendResetPasswordEmail(token, email, user.username);
+      resetSending = userQueries
+        .fillToken(token, user.id)
+        .then(async () => {
+          await sendResetPasswordEmail(token, email, user.username);
+        })
+        .catch((e: Error) => console.error("reset email:", e.message));
     }
     // the same answer whether or not the email has an account, so nobody
     // can test which emails do (the router sends it)

@@ -7,8 +7,8 @@ declare module "express-session" {
     userId: number;
     // the last day they opened the site or the app ("2026-12-13")
     seenOn?: string;
-    // when they signed in (ms): the owner area's riskiest changes want a
-    // recent one (owner/ownerAccess.ts freshSignIn)
+    // when they signed in (ms): the riskiest changes want a recent one
+    // (owner/ownerAccess.ts freshSignIn, middlewares/recentSignIn.ts)
     signedInAt?: number;
   }
 }

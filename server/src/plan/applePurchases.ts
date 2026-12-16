@@ -139,6 +139,7 @@ async function setPlan(userId: number, plan: Paid, renews?: boolean) {
         appleSubscription: plan.subscription,
         // an early member stays one: they never lose what they had
         planUntil: until,
+        appleUntil: until,
         appleProduct: plan.product,
         planRenews: willRenew,
         appleRefundedAt: plan.refunded ? plan.until : null,

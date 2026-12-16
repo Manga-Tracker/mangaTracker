@@ -275,6 +275,12 @@ if (Boolean(config.SMTP_USER) !== Boolean(config.SMTP_PASS)) {
   );
 }
 export const isProd = config.ENV === "PROD";
+// Railway's production without ENV=PROD would run with a cookie sent over
+// plain http and the test limits: said loudly at every start
+if (!isProd && process.env.RAILWAY_ENVIRONMENT_NAME === "production")
+  console.error(
+    "WARNING: running on Railway's production without ENV=PROD: insecure cookies and test limits are on. Set ENV=PROD.",
+  );
 
 // The session secret, split: SECRET may be "new,old" while a new one settles
 // in. The first signs new cookies; every one is still read, so changing it

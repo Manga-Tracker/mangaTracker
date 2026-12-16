@@ -224,6 +224,8 @@ export async function flagReview(id: number, userId: number, kind: FlagKind) {
   // so a blocked reader can't report their reviews away. (Blocking someone
   // and reporting their review still counts: that's what both are for)
   if ((await blockedBy(review.userId)).has(userId)) return;
+  // reported before and kept by the owner: taken as done, never counted
+  if (kind === "report" && (await store.reportWasKept(id, userId))) return;
   const flags = await store.addFlag(id, userId, kind);
   if (kind === "report" && reportedEnough(flags)) await store.hideReview(id);
 }

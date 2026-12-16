@@ -37,12 +37,12 @@ export function AccountTab({ account }: { account: Account }) {
       exportSection.current?.scrollIntoView({ block: "start" });
   }, [hash]);
   const [email, setEmail] = useState(account.recoveryEmail ?? "");
-  // changing or removing the address they have: their password too (it's
-  // how a password is reset), for an account that has one
+  // adding, changing or removing an address: their password too (it's how
+  // a password is reset), for an account that has one
   const [emailPassword, setEmailPassword] = useState("");
   const changesEmail =
-    Boolean(account.recoveryEmail) &&
-    email.trim().toLowerCase() !== account.recoveryEmail?.toLowerCase();
+    email.trim().toLowerCase() !== (account.recoveryEmail ?? "").toLowerCase();
+  const addsFirst = changesEmail && !account.recoveryEmail;
   const needsPassword = account.hasPassword && changesEmail;
   const [emailNote, setEmailNote] = useState<{
     text: string;
@@ -191,7 +191,9 @@ export function AccountTab({ account }: { account: Account }) {
           {needsPassword && (
             <>
               <label htmlFor="email-password">
-                Your password, to change it
+                {addsFirst
+                  ? "Your password, to add it"
+                  : "Your password, to change it"}
               </label>
               <PasswordInput
                 id="email-password"

@@ -8,7 +8,7 @@ import { usePageMeta } from "../../lib/seo";
 import { acknowledgementsStyles as styles } from "../Acknowledgements/styles";
 
 // the day this page last changed in what it says
-const UPDATED = "December 14, 2026";
+const UPDATED = "December 15, 2026";
 
 type Entry = { name: string; body: string };
 
@@ -186,7 +186,7 @@ export function PrivacyPage() {
         entries={[
           {
             name: "Your shared shelf",
-            body: "Off until you switch it on in Settings. Anyone with its link sees your username, your picture and what you picked to show. Switch it off and the link stops working.",
+            body: "Off until you switch it on in Settings. Anyone with its link sees your username, your picture and what you picked to show. While it's on, a signed-in reader who knows your username (it shows on your reviews) can also find it, to follow you. Switch it off and the link stops working, and nobody can find it.",
           },
           {
             name: "Reviews",

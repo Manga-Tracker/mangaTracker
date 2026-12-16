@@ -1,5 +1,7 @@
 // Bringing a list in: the import itself, finding a title on the shelf, and the
 // import matches readers share so the next import of the same title is quicker.
+import { sendError } from "../../middlewares/errorHandler.js";
+import { CEILING_MESSAGE, roomOnShelf } from "../../util/shelf/shelfCeiling.js";
 import { IMPORTABLE_COVER } from "../../prices/coverHosts.js";
 import { noteImportedBooks } from "../../prices/readerBooks.js";
 import type { Request, Response } from "express";
@@ -171,6 +173,8 @@ export const importList = [
           });
         if (!input.image) noCover++;
       }
+      if (inputs.length && !(await roomOnShelf(userId, inputs.length)))
+        return void sendError(res, 400, CEILING_MESSAGE);
       if (inputs.length) {
         await mangaQueries.addManyManga(userId, inputs, { from: "import" });
         // the ones the list gave no genre (a book app's export): AniList's
