@@ -280,7 +280,15 @@ const GOOGLE_VOLUMES_FRESH_MS = 3 * 24 * 60 * 60 * 1000;
 type SavedList = { at: number; volumes: CatalogBook[] };
 
 // where a lookup's answer is saved: each kind of lookup apart
-function listKey(name: string, searchAs: string | undefined, google: boolean) {
+// (the author's-title search has its own: it runs beside the Japanese-name
+// one, and sharing would leave one of them never asked)
+export function listKey(
+  name: string,
+  searchAs: string | undefined,
+  google: boolean,
+  byAuthor = false,
+) {
+  if (searchAs && byAuthor) return `${volumesKey(name)}:author`;
   if (searchAs) return `${volumesKey(name)}:native`;
   if (google) return `${volumesKey(name)}:google`;
   return volumesKey(name);
@@ -289,12 +297,15 @@ export async function seriesVolumes(
   name: string,
   {
     searchAs,
+    byAuthor = false,
     google = false,
     alsoTitled = [],
     hasPage = false,
     besides = google || Boolean(searchAs),
   }: {
     searchAs?: string;
+    // searchAs is "<author>'s <name>" (authorTitle): saved apart
+    byAuthor?: boolean;
     google?: boolean;
     alsoTitled?: string[];
     // the series already has a whole page saved (finalKey): a visitor is
@@ -305,7 +316,7 @@ export async function seriesVolumes(
     besides?: boolean;
   } = {},
 ): Promise<VolumeList> {
-  const key = listKey(name, searchAs, google);
+  const key = listKey(name, searchAs, google, byAuthor);
   const freshFor = google ? GOOGLE_VOLUMES_FRESH_MS : SERIES_VOLUMES_FRESH_MS;
   // memory first, then the database, which outlives a restart. A database
   // problem just means asking the catalog
@@ -891,6 +902,7 @@ async function askEveryCatalog(name: string) {
       lookups.push(
         seriesVolumes(name, {
           searchAs: byAuthor,
+          byAuthor: true,
           alsoTitled: [byAuthor],
           hasPage,
           besides: true,

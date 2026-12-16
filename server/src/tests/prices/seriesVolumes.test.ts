@@ -6,6 +6,7 @@ import {
   forgetFailedLookups,
   isSequelName,
   joinedNamesOf,
+  listKey,
   novelNamesFromComic,
   publisherCheck,
   remember,
@@ -432,4 +433,16 @@ test("a run titled under its author's name is the series' (Naoki Urasawa's Monst
     "Naoki Urasawa's Monster",
   ]);
   expect(volumes.map((v) => v.volume)).toEqual([2, 3, 13]);
+});
+
+test("the author's-title search is saved apart from the Japanese-name one", () => {
+  const native = listKey("20th Century Boys", "20世紀少年", false);
+  const author = listKey(
+    "20th Century Boys",
+    "Naoki Urasawa's 20th Century Boys",
+    false,
+    true,
+  );
+  expect(native).not.toBe(author);
+  expect(author.endsWith(":author")).toBe(true);
 });
