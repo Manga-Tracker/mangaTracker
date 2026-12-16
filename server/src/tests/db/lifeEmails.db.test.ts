@@ -262,3 +262,54 @@ test("two readers in one run: each mail to its own reader, with their own name",
     expect(mail.html).not.toContain(other);
   }
 });
+
+test("not within a day of their weekly email, and the day's mail is counted with it", async () => {
+  const id = await reader("justmailed", {
+    digestSentAt: new Date(now.getTime() - 10 * 60 * 60 * 1000),
+  });
+  await sendDueLifeEmails(now, 10, keep);
+  expect(outbox).toEqual([]);
+  // a day on: welcomed, and counted in the weekly email's share of the day
+  forgetLifeLooked();
+  await prisma.user.update({
+    where: { id },
+    data: { digestSentAt: new Date(now.getTime() - 21 * 60 * 60 * 1000) },
+  });
+  await sendDueLifeEmails(now, 10, keep);
+  expect(outbox.map((o) => o.to)).toEqual(["justmailed@example.com"]);
+  const day = now.toISOString().slice(0, 10);
+  const share = await prisma.$queryRaw<{ calls: number }[]>`
+    SELECT calls FROM api_usage WHERE provider = ${`weekly-email:${day}`}`;
+  expect(share.map((r) => Number(r.calls))).toEqual([1]);
+});
+
+test("away with nothing out for them: noted, and their shelf isn't read again for a week", async () => {
+  const id = await reader("awaynothing", {
+    createdAt: new Date(now.getTime() - 300 * DAY),
+    digestSentAt: new Date(now.getTime() - 30 * DAY),
+  });
+  await prisma.digestItem.create({
+    data: {
+      userId: id,
+      item: "life:welcome",
+      sentAt: new Date(now.getTime() - 299 * DAY),
+    },
+  });
+  await prisma.userVisit.create({
+    data: { userId: id, day: new Date(now.getTime() - 45 * DAY) },
+  });
+  await sendDueLifeEmails(now, 10, keep);
+  expect(outbox).toEqual([]);
+  const checked = await prisma.digestItem.findUnique({
+    where: { userId_item: { userId: id, item: "checked:back" } },
+  });
+  expect(checked?.sentAt).toEqual(now);
+  // a restart (nothing kept in memory): still not looked at again this week
+  forgetLifeLooked();
+  const again = await sendDueLifeEmails(
+    new Date(now.getTime() + 2 * DAY),
+    10,
+    keep,
+  );
+  expect(again.due).toBe(0);
+});

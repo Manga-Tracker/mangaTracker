@@ -49,7 +49,7 @@ const CANADA_ZONES = new Set([
   "Canada/Saskatchewan",
   "Canada/Yukon",
 ]);
-// the UK and Ireland, and the EU's own islands abroad
+// the UK and Ireland, and the EU's own islands and lands abroad
 const EUROPE_ZONES = new Set([
   "Atlantic/Canary",
   "Atlantic/Madeira",
@@ -58,6 +58,19 @@ const EUROPE_ZONES = new Set([
   "Atlantic/Reykjavik",
   "GB",
   "Eire",
+  // EU lands whose zones aren't "Europe/...": Cyprus, Ceuta and Melilla,
+  // the French overseas regions; and Svalbard (Norway, under the same rules)
+  "Asia/Nicosia",
+  "Asia/Famagusta",
+  "Africa/Ceuta",
+  "Indian/Reunion",
+  "Indian/Mayotte",
+  "America/Martinique",
+  "America/Guadeloupe",
+  "America/Cayenne",
+  "America/St_Barthelemy",
+  "America/Marigot",
+  "Arctic/Longyearbyen",
 ]);
 
 export function needsYesFirst(place: { timeZone?: string; country?: string }) {

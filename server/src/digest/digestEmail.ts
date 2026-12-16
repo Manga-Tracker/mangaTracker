@@ -120,7 +120,7 @@ const button = (label: string, url: string) =>
   `              <table role="presentation" cellpadding="0" cellspacing="0" border="0" style="margin:6px 0 4px 0;">
                 <tr>
                   <td align="center" bgcolor="${STAMP}" style="background-color:${STAMP}; border:2px solid ${INK}; border-right-width:5px; border-bottom-width:5px;">
-                    <a href="${url}" target="_blank" style="display:inline-block; padding:13px 24px; ${FONT} font-size:16px; font-weight:bold; color:${CARD}; text-decoration:none;">${esc(label)}</a>
+                    <a href="${esc(url)}" target="_blank" style="display:inline-block; padding:13px 24px; ${FONT} font-size:16px; font-weight:bold; color:${CARD}; text-decoration:none;">${esc(label)}</a>
                   </td>
                 </tr>
               </table>`;
@@ -150,14 +150,14 @@ const releaseRow = (
 ) =>
   `                <tr>
                   <td width="64" valign="top" style="padding:14px 14px 14px 0; border-bottom:2px dashed #d6ccb7;">
-                    <a href="${url}" target="_blank" style="text-decoration:none;">${
-                      item.coverUrl
+                    <a href="${esc(url)}" target="_blank" style="text-decoration:none;">${
+                      item.coverUrl?.startsWith("https://")
                         ? `<img src="${esc(item.coverUrl)}" width="56" height="84" alt="" style="display:block; width:56px; height:84px; border:2px solid ${INK}; background-color:${PAPER}; object-fit:cover;">`
                         : `<table role="presentation" cellpadding="0" cellspacing="0" border="0"><tr><td width="56" height="84" align="center" valign="middle" bgcolor="${PAPER}" style="width:56px; height:84px; background-color:${PAPER}; border:2px solid ${INK}; ${DISPLAY} font-size:${numberOf(item.book).length > 3 ? 17 : 26}px; line-height:1; color:${STAMP};">${esc(numberOf(item.book))}</td></tr></table>`
                     }</a>
                   </td>
                   <td valign="middle" style="padding:14px 0; border-bottom:2px dashed #d6ccb7; ${FONT} color:${INK};">
-                    <a href="${url}" target="_blank" style="color:${INK}; text-decoration:none;">
+                    <a href="${esc(url)}" target="_blank" style="color:${INK}; text-decoration:none;">
                       <span style="display:block; font-size:15px; line-height:1.3; font-weight:bold;">${esc(item.series)}</span>
                       <span style="display:inline-block; margin-top:6px; padding:3px 8px 2px 8px; background-color:${STAMP}; border:2px solid ${INK}; ${DISPLAY} font-size:17px; line-height:1; letter-spacing:0.5px; text-transform:uppercase; color:${CARD};">${esc(item.book)}</span>
                       <span style="display:block; margin-top:7px; font-size:13px; line-height:1.3; color:${SOFT}; text-transform:uppercase; letter-spacing:0.5px;">${when}</span>${
@@ -175,7 +175,7 @@ const releaseRow = (
 const rowWithDetail = (name: string, url: string, detail: string) =>
   `                <tr>
                   <td colspan="2" style="padding:12px 0; border-bottom:2px dashed #d6ccb7; ${FONT} font-size:16px; line-height:1.4; color:${INK};">
-                    <a href="${url}" target="_blank" style="color:${INK}; font-weight:bold; text-decoration:underline; text-decoration-color:${STAMP};">${name}</a>
+                    <a href="${esc(url)}" target="_blank" style="color:${INK}; font-weight:bold; text-decoration:underline; text-decoration-color:${STAMP};">${name}</a>
                     <div style="padding-top:3px; font-size:14px; color:${SOFT};">${detail}</div>
                   </td>
                 </tr>`;
@@ -183,7 +183,7 @@ const rowWithDetail = (name: string, url: string, detail: string) =>
 const moreRow = (count: number, url: string, where: string) =>
   `                <tr>
                   <td colspan="2" style="padding:12px 0 0 0; ${FONT} font-size:14px; font-weight:bold; color:${RED};">
-                    <a href="${url}" target="_blank" style="color:${RED};">and ${count} more ${where} &rarr;</a>
+                    <a href="${esc(url)}" target="_blank" style="color:${RED};">and ${count} more ${where} &rarr;</a>
                   </td>
                 </tr>`;
 
@@ -221,16 +221,17 @@ export function digestMail(
   const home = site();
   // A book's line goes to its page on the site, where its prices are (the
   // email itself names no price and no store: digestData.ts); its series'
-  // page when the book isn't known. "See prices" only when the email
-  // carries prices (a postal address set)
+  // page when the book isn't known, and the line says "See prices" when
+  // it goes there. Prices in the email itself only with a postal address
   const withPrices = Boolean(mailingAddress());
   const seriesUrl = (item: ReleaseItem) =>
     from(
       item.isbn13
-        ? `${home}/prices/${item.isbn13}`
+        ? `${home}/prices/${encodeURIComponent(item.isbn13)}`
         : `${home}/details/${item.mangaId}`,
     );
-  const pricesOf = (isbn13: string) => from(`${home}/prices/${isbn13}`);
+  const pricesOf = (isbn13: string) =>
+    from(`${home}/prices/${encodeURIComponent(isbn13)}`);
   const unsubscribeUrl = `${home}/email/unsubscribe/${reader.code}`;
   const shown = <T>(items: T[]) => items.slice(0, MOST_PER_KIND);
   const extra = (items: unknown[]) => Math.max(0, items.length - MOST_PER_KIND);
@@ -304,7 +305,7 @@ export function digestMail(
     topBuy
       ? button(
           `See prices for ${topBuy.name}`,
-          from(`${home}/prices/${topBuy.isbn13}`),
+          from(`${home}/prices/${encodeURIComponent(topBuy.isbn13)}`),
         )
       : button("Open my shelf", from(`${home}/shelf`)),
     // no prices in this email: price drops come as alerts, in the app
@@ -317,7 +318,7 @@ export function digestMail(
       ? " · Prices were checked in the last few days and can change."
       : "";
   const footer = `              You get this because the weekly email is on for your Manga Tracker account. It only comes when there's news.<br>
-              <a href="${unsubscribeUrl}" target="_blank" style="color:${FAINT}; text-decoration:underline;">Unsubscribe</a>${pricesNote}${addressLine()}`;
+              <a href="${esc(unsubscribeUrl)}" target="_blank" style="color:${FAINT}; text-decoration:underline;">Unsubscribe</a>${pricesNote}${addressLine()}`;
 
   const lines = [
     `Hi ${reader.username}, here's what changed this week.`,
@@ -394,7 +395,7 @@ function unsubscribeHeaders(code: string): Record<string, string> | undefined {
 // quiet note under a dashed line
 const linkAndNote = (url: string, note: string) =>
   `              <p style="margin:18px 0 6px 0; ${FONT} font-size:13px; line-height:1.5; color:${FAINT};">Button not working? Copy this into your browser:</p>
-              <p style="margin:0 0 20px 0; font-family:'Courier New', Courier, monospace; font-size:13px; line-height:1.5; word-break:break-all;"><a href="${url}" target="_blank" style="color:${RED}; text-decoration:underline;">${url}</a></p>
+              <p style="margin:0 0 20px 0; font-family:'Courier New', Courier, monospace; font-size:13px; line-height:1.5; word-break:break-all;"><a href="${esc(url)}" target="_blank" style="color:${RED}; text-decoration:underline;">${url}</a></p>
               <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0">
                 <tr>
                   <td style="border-top:1px dashed #d6ccb7; padding-top:16px; ${FONT} font-size:14px; line-height:1.55; color:${SOFT};">
@@ -480,7 +481,7 @@ function addressMail(reader: { username: string; code: string }): Mail {
 // the foot each of them ends with: why it came, how to stop it
 const lifeFooter = (unsubscribeUrl: string) =>
   `              You get this because the weekly email is on for your Manga Tracker account. Switching it off stops these too.<br>
-              <a href="${unsubscribeUrl}" target="_blank" style="color:${FAINT}; text-decoration:underline;">Unsubscribe</a>${addressLine()}`;
+              <a href="${esc(unsubscribeUrl)}" target="_blank" style="color:${FAINT}; text-decoration:underline;">Unsubscribe</a>${addressLine()}`;
 const lifeFooterText = (unsubscribeUrl: string) => [
   "",
   "You get this because the weekly email is on for your Manga Tracker account.",
@@ -504,7 +505,7 @@ const stepRow = (step: Step) =>
                   <td style="padding:12px 0; border-bottom:2px dashed #d6ccb7; ${FONT} font-size:16px; line-height:1.4; color:${INK};">
                     ${
                       step.url
-                        ? `<a href="${step.url}" target="_blank" style="color:${INK}; font-weight:bold; text-decoration:underline;">${esc(step.title)}</a>`
+                        ? `<a href="${esc(step.url)}" target="_blank" style="color:${INK}; font-weight:bold; text-decoration:underline;">${esc(step.title)}</a>`
                         : `<strong>${esc(step.title)}</strong>`
                     }
                     <div style="padding-top:3px; font-size:14px; color:${SOFT};">${esc(step.detail)}</div>${
@@ -527,7 +528,7 @@ const appButton = (label: string, url: string) =>
   `<table role="presentation" cellpadding="0" cellspacing="0" border="0" style="display:inline-table; margin:0 8px 8px 0; vertical-align:top;">
                       <tr>
                         <td bgcolor="${CARD}" style="background-color:${CARD}; border:2px solid ${INK}; border-right-width:4px; border-bottom-width:4px;">
-                          <a href="${url}" target="_blank" style="display:inline-block; padding:10px 16px; ${FONT} font-size:15px; font-weight:bold; color:${INK}; text-decoration:none; white-space:nowrap;">${label}</a>
+                          <a href="${esc(url)}" target="_blank" style="display:inline-block; padding:10px 16px; ${FONT} font-size:15px; font-weight:bold; color:${INK}; text-decoration:none; white-space:nowrap;">${label}</a>
                         </td>
                       </tr>
                     </table>`;
@@ -649,7 +650,9 @@ export function backMail(reader: LifeReaderMail, lines: BacklogLine[]): Mail {
   // to the first one's page on the site (its prices), else its series
   const urlOf = (l: BacklogLine) =>
     from(
-      l.isbn13 ? `${home}/prices/${l.isbn13}` : `${home}/details/${l.mangaId}`,
+      l.isbn13
+        ? `${home}/prices/${encodeURIComponent(l.isbn13)}`
+        : `${home}/details/${l.mangaId}`,
       via,
     );
   const rows = lines.map((l) =>

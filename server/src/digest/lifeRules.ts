@@ -29,6 +29,17 @@ export type LifeKind = "welcome" | "start" | "back";
 // in digest_items: told once ("life:welcome"), or again after a while
 export const lifeKey = (kind: LifeKind) => `life:${kind}`;
 
+// No two of our emails to a reader this close together, whichever went
+// first: the weekly one (digestSender.ts) and these (lifeEmails.ts) each
+// wait this long after the other. Under a day, so a welcome on Saturday
+// morning still leaves Sunday's weekly email
+export const MAILS_APART_MS = 20 * 60 * 60_000;
+
+// The day's mail all our emails to readers share (weekly and these alike):
+// one count, so together they keep to DIGEST_PER_DAY and leave Resend's
+// daily room for confirm and reset emails
+export const readerMailShare = (day: string) => `weekly-email:${day}`;
+
 // a series with volumes out past where they are: "Blue Box, vols. 15-17"
 export type BacklogLine = {
   mangaId: number;

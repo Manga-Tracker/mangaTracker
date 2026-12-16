@@ -18,6 +18,7 @@ import { isEmpty, keysOf } from "./digestRules.js";
 import userQueries, { type Prefs } from "../models/userQueries.js";
 import { isAwake, readerClock } from "../push/readerTime.js";
 import { claimApiCall, releaseApiCall } from "../models/apiAllowance.js";
+import { MAILS_APART_MS, readerMailShare } from "./lifeRules.js";
 
 const pause = (ms: number) => new Promise((done) => setTimeout(done, ms));
 
@@ -176,12 +177,12 @@ export async function sendDueDigests(
         { digestSentAt: null },
         { digestSentAt: { lt: new Date(now.getTime() - SINCE_LAST_MS) } },
       ],
-      // not within a day and a half of one of the other emails (digest/
-      // lifeEmails.ts): one on Friday evening still leaves Sunday's catch-up
+      // not too soon after one of the other emails (lifeRules.ts
+      // MAILS_APART_MS): one on Saturday morning still leaves Sunday
       digestItems: {
         none: {
           item: { startsWith: "life:" },
-          sentAt: { gte: new Date(now.getTime() - 36 * HOUR_MS) },
+          sentAt: { gte: new Date(now.getTime() - MAILS_APART_MS) },
         },
       },
     },
@@ -207,7 +208,7 @@ export async function sendDueDigests(
     if (!looked.isDue(key, now.getTime())) continue;
     // today's share of Resend's mail (DIGEST_PER_DAY), counted per UTC day
     const day = now.toISOString().slice(0, 10);
-    const share = `weekly-email:${day}`;
+    const share = readerMailShare(day);
     const month = `${day.slice(0, 7)}-01`;
     // a place taken in the share, not yet spent on a mail that went
     let unspent = false;

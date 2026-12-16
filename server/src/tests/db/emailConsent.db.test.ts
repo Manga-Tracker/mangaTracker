@@ -23,6 +23,10 @@ test("which places need a yes first", () => {
   expect(needsYesFirst({ timeZone: "Europe/London" })).toBe(true);
   expect(needsYesFirst({ timeZone: "America/Toronto" })).toBe(true);
   expect(needsYesFirst({ country: "ca" })).toBe(true);
+  // EU lands whose zones aren't "Europe/..."
+  expect(needsYesFirst({ timeZone: "Asia/Nicosia" })).toBe(true);
+  expect(needsYesFirst({ timeZone: "Indian/Reunion" })).toBe(true);
+  expect(needsYesFirst({ timeZone: "America/Martinique" })).toBe(true);
   expect(needsYesFirst({ timeZone: "America/New_York" })).toBe(false);
   expect(needsYesFirst({ timeZone: "Asia/Tokyo" })).toBe(false);
   expect(needsYesFirst({})).toBe(false);

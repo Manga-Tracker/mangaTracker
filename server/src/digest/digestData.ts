@@ -224,19 +224,28 @@ export async function newsFor(
       select: { item: true, sentAt: true },
     }),
   ]);
+  // Prices only with a postal address in Settings: an email that sends
+  // readers to stores (affiliate links) is commercial mail, which US law
+  // (CAN-SPAM) says must carry one. Without it the email is their shelf's
+  // news alone, and price drops reach them as phone alerts; the prices
+  // aren't looked up for an email that won't show them
+  const withPrices = Boolean(mailingAddress());
+  const needPrices = forAlerts || withPrices;
   // price drops on their To buy list, and on their shelf's next volumes
-  const [toBuyPriced, nextPriced] = await Promise.all([
-    pricedVolumes(toBuy, country),
-    nextVolumesPriced(
-      shelf,
-      new Set(toBuy.map((b) => b.isbn13)),
-      country,
-      today,
-    ).catch((e: unknown) => {
-      console.error(`shelf price watch for user ${user.id}:`, e);
-      return [];
-    }),
-  ]);
+  const [toBuyPriced, nextPriced] = !needPrices
+    ? [[], []]
+    : await Promise.all([
+        pricedVolumes(toBuy, country),
+        nextVolumesPriced(
+          shelf,
+          new Set(toBuy.map((b) => b.isbn13)),
+          country,
+          today,
+        ).catch((e: unknown) => {
+          console.error(`shelf price watch for user ${user.id}:`, e);
+          return [];
+        }),
+      ]);
   const news: Digest = {
     ...releaseNews(shelf, today),
     drops: priceDrops([...toBuyPriced, ...nextPriced], now),
@@ -249,11 +258,6 @@ export async function newsFor(
     EMAIL_SOON_DAYS,
     EMAIL_BEHIND_UP_TO,
   );
-  // Prices only with a postal address in Settings: an email that sends
-  // readers to stores (affiliate links) is commercial mail, which US law
-  // (CAN-SPAM) says must carry one. Without it the email is their shelf's
-  // news alone, and price drops reach them as phone alerts
-  const withPrices = Boolean(mailingAddress());
   const emailNews: Digest = {
     ...releases,
     drops: withPrices ? news.drops : [],

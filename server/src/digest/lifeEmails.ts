@@ -1,8 +1,11 @@
 // Sends the emails beside the weekly one (lifeRules.ts says which, and
 // when): once an hour, to readers with the weekly email on and their
 // address confirmed, in their own waking hours. At most one to a reader a
-// run, and they share the weekly email's share of the day's mail
-// (DIGEST_PER_DAY), so the plan's limit holds for all of them together.
+// run, and they share the weekly email's count of the day's mail
+// (readerMailShare, DIGEST_PER_DAY), so the plan's limit holds for all of
+// them together. Never within MAILS_APART_MS of the weekly email.
+// Noted before it goes: a crash between the note and the send loses that
+// one email rather than sending it twice
 // Runs where the weekly email does (digestSwitchOn), and can be paused in
 // Operations as "life emails".
 import config from "../config/config.js";
@@ -25,6 +28,8 @@ import {
   lifeEmailFor,
   lifeKey,
   START_WITHIN_DAYS,
+  MAILS_APART_MS,
+  readerMailShare,
   WELCOME_WITHIN_DAYS,
   type LifeKind,
 } from "./lifeRules.js";
@@ -32,9 +37,14 @@ import {
 const FROM = "updates@mangatracker.xyz";
 const HOUR_MS = 60 * 60_000;
 const PAUSE_MS = 600;
-// the most of these a day (UTC), all readers together
-export const LIFE_PER_DAY = 15;
 const pause = (ms: number) => new Promise((done) => setTimeout(done, ms));
+
+// An away reader whose shelf was read and had nothing out for them: noted
+// (not a "life:" email, so nothing else waits on it), and left this long
+// before it's read again. Kept in the database, so restarts and other
+// servers don't read it again, and the next readers in line get their turn
+const BACK_CHECKED = "checked:back";
+const BACK_CHECK_DAYS = 7;
 
 // readers looked at and found with nothing due: left a day
 const looked = triedLately(DAY_MS);
@@ -54,17 +64,21 @@ export async function sendDueLifeEmails(
   const awaySince = new Date(now.getTime() - AWAY_DAYS * DAY_MS);
   const backSince = new Date(now.getTime() - BACK_AGAIN_DAYS * DAY_MS);
   const weeklyLately = new Date(now.getTime() - WEEKLY_LATELY_DAYS * DAY_MS);
+  const checkedSince = new Date(now.getTime() - BACK_CHECK_DAYS * DAY_MS);
   // readers away a month who could hear "back": one query, every filter
   // before the cap, the most lately gone first (the cap keeps it in reason)
   const away = await prisma.$queryRaw<{ user_id: number; last: Date }[]>`
     SELECT v.user_id, max(v.day) AS last
     FROM user_visits v JOIN users u ON u.id = v.user_id
     WHERE u.weekly_email AND u.email_confirmed AND u.deleting_at IS NULL
+      AND u.recovery_email IS NOT NULL AND u.email_code IS NOT NULL
+      AND (u.suspended_until IS NULL OR u.suspended_until < ${now})
       AND (u.digest_sent_at IS NULL OR u.digest_sent_at < ${weeklyLately})
       AND NOT EXISTS (
         SELECT 1 FROM digest_items d
-        WHERE d.user_id = u.id AND d.item = ${lifeKey("back")}
-          AND d.sent_at >= ${backSince})
+        WHERE d.user_id = u.id
+          AND ((d.item = ${lifeKey("back")} AND d.sent_at >= ${backSince})
+            OR (d.item = ${BACK_CHECKED} AND d.sent_at >= ${checkedSince})))
     GROUP BY v.user_id
     HAVING max(v.day) < ${awaySince}
     ORDER BY last DESC
@@ -81,7 +95,12 @@ export async function sendDueLifeEmails(
   const noVisitsYet = countingSince < awaySince;
   const mayComeBack = {
     digestItems: {
-      none: { item: lifeKey("back"), sentAt: { gte: backSince } },
+      none: {
+        OR: [
+          { item: lifeKey("back"), sentAt: { gte: backSince } },
+          { item: BACK_CHECKED, sentAt: { gte: checkedSince } },
+        ],
+      },
     },
     OR: [{ digestSentAt: null }, { digestSentAt: { lt: weeklyLately } }],
   };
@@ -94,6 +113,13 @@ export async function sendDueLifeEmails(
       deletingAt: null,
       AND: [
         { OR: [{ suspendedUntil: null }, { suspendedUntil: { lt: now } }] },
+        // not too soon after their weekly email
+        {
+          OR: [
+            { digestSentAt: null },
+            { digestSentAt: { lt: new Date(now.getTime() - MAILS_APART_MS) } },
+          ],
+        },
         {
           OR: [
             { createdAt: { gte: newSince } },
@@ -127,10 +153,8 @@ export async function sendDueLifeEmails(
   let quiet = 0;
   let failed = 0;
   const day = now.toISOString().slice(0, 10);
-  // their own share of the day's mail, small: Resend's free plan takes 100
-  // a day in all, and the weekly email (DIGEST_PER_DAY) and confirm links
-  // have theirs, so room is left for password resets
-  const share = `life-email:${day}`;
+  // the day's mail, counted with the weekly email's (lifeRules.ts)
+  const share = readerMailShare(day);
   const month = `${day.slice(0, 7)}-01`;
   for (const user of due) {
     if (sent >= most) break;
@@ -178,10 +202,16 @@ export async function sendDueLifeEmails(
       }
       if (!kind) {
         looked.mark(key, now.getTime());
+        if (couldComeBack)
+          await prisma.digestItem.upsert({
+            where: { userId_item: { userId: user.id, item: BACK_CHECKED } },
+            create: { userId: user.id, item: BACK_CHECKED, sentAt: now },
+            update: { sentAt: now },
+          });
         quiet++;
         continue;
       }
-      if (!(await claimApiCall(share, LIFE_PER_DAY, month))) break;
+      if (!(await claimApiCall(share, config.DIGEST_PER_DAY, month))) break;
       unspent = true;
       // noted first, only if no other server noted it in the meantime: an
       // email that went is never sent twice
