@@ -171,7 +171,7 @@ ownerPushRouter.post(
     );
     res.status(202).json({ readers });
     // now, to the readers awake; the rest as their morning comes
-    void sendAnnouncements();
+    sendAnnouncements().catch(() => {});
   },
 );
 
@@ -233,16 +233,18 @@ async function runAnnouncements(now: Date) {
         },
         { ...sendersForTests, now },
       );
+      // added in the database, so two servers' counts both land
       if (sent.readers)
-        await prisma.ownerAction.update({
-          where: { id: line.id },
-          data: {
-            after: { ...after, reached: (after.reached ?? 0) + sent.readers },
-          },
-        });
+        await prisma.$executeRaw`
+          UPDATE owner_actions
+          SET after = jsonb_set(after, '{reached}',
+            to_jsonb(COALESCE((after->>'reached')::int, 0) + ${sent.readers}))
+          WHERE id = ${line.id}`;
     }
   } catch (e) {
     console.error("owner alerts:", (e as Error).message);
+    // (and on the job, for Health and Settings)
+    throw e;
   } finally {
     sending = false;
   }

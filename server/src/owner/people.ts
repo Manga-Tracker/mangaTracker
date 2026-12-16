@@ -127,12 +127,14 @@ const FROM = Prisma.sql`
     fin ON fin.user_id = u.id`;
 
 // `q`: part of a username, a share code, or a whole email address
-function searchSql(q: string | undefined) {
+function searchSql(q: string | undefined, byEmail: boolean) {
   const words = q?.trim();
   if (!words) return Prisma.sql`TRUE`;
   const like = `%${words.replace(/[\\%_]/g, "\\$&")}%`;
-  return Prisma.sql`(u.username ILIKE ${like} OR u.share_code = ${words}
-    OR lower(u.recovery_email) = lower(${words}))`;
+  return byEmail
+    ? Prisma.sql`(u.username ILIKE ${like} OR u.share_code = ${words}
+        OR lower(u.recovery_email) = lower(${words}))`
+    : Prisma.sql`(u.username ILIKE ${like})`;
 }
 
 export async function findPeople({
@@ -140,8 +142,10 @@ export async function findPeople({
   filter = "all",
   sort = "newest",
   page = 0,
+  byEmail = false,
   now = new Date(),
 }: {
+  byEmail?: boolean;
   q?: string;
   filter?: PeopleFilter;
   sort?: PeopleSort;
@@ -169,7 +173,7 @@ export async function findPeople({
       u.suspended_until AS "suspendedUntil", u.deleting_at AS "deletingAt",
       u.share_enabled AS sharing
     ${FROM}
-    WHERE ${filterSql(filter, today)} AND ${searchSql(q)}
+    WHERE ${filterSql(filter, today)} AND ${searchSql(q, byEmail)}
     ORDER BY ${ORDER[sort]}
     LIMIT ${PAGE + 1} OFFSET ${page * PAGE}`;
   return {

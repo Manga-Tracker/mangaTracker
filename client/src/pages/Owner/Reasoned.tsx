@@ -17,6 +17,7 @@ export default function Reasoned({
   confirm,
   done = "Done.",
   onDone,
+  onCancel,
   children,
 }: {
   // the button's words: "Undo", "Give role"
@@ -28,6 +29,8 @@ export default function Reasoned({
   // said once it has gone
   done?: string;
   onDone?: () => void;
+  // closed without sending: the form's own fields put back
+  onCancel?: () => void;
   // fields of its own, above the reason
   children?: ReactNode;
 }) {
@@ -104,7 +107,8 @@ export default function Reasoned({
           className={form.input}
           value={reason}
           maxLength={500}
-          autoFocus
+          // (the form's own first field takes it, when it has fields)
+          autoFocus={!children}
           onChange={(e) => setReason(e.target.value)}
         />
       </label>
@@ -131,7 +135,9 @@ export default function Reasoned({
           <button
             type="button"
             className="btn btn-primary"
-            onClick={() => void signInAgain()}
+            onClick={() =>
+              signInAgain().catch((e: Error) => setProblem(e.message))
+            }
           >
             Sign in again
           </button>
@@ -144,7 +150,14 @@ export default function Reasoned({
             {sending ? (doing ?? "Saving…") : label}
           </button>
         )}
-        <button type="button" className="btn" onClick={close}>
+        <button
+          type="button"
+          className="btn"
+          onClick={() => {
+            close();
+            onCancel?.();
+          }}
+        >
           Cancel
         </button>
       </div>

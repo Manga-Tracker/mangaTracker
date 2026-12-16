@@ -11,7 +11,7 @@
 import config from "../config/config.js";
 import type { Prisma } from "../../generated/prisma/client.js";
 import { prisma } from "../config/prisma.js";
-import { pauseAtStart } from "../collector/fillShared.js";
+import { jobs, pauseAtStart } from "../collector/fillShared.js";
 
 type Kind =
   | { type: "switch" }
@@ -82,7 +82,7 @@ export const SETTINGS: SettingDef[] = [
     key: "APP_NOTICE",
     group: "Phone apps",
     name: "Notice in the phone apps",
-    help: "One line the apps show at the top. Empty: the website's notice, if any.",
+    help: "One line the apps show along the foot of the screen, until a reader closes it. Empty: the website's notice, if any.",
     type: "text",
     max: 200,
     applies: "now",
@@ -295,9 +295,22 @@ export async function loadSettings() {
     for (const row of rows) saved.set(row.key, row.value);
     for (const def of SETTINGS) lay(def.key, saved.get(def.key));
     pauseAtStart(pausedJobs());
+    // the jobs already going follow the list too (a pause made on another
+    // copy of the server)
+    const paused = new Set(pausedJobs());
+    for (const job of jobs.values()) job.paused = paused.has(job.name);
   } catch (e) {
     console.error("Couldn't read the site's settings:", (e as Error).message);
   }
+}
+
+// read again each minute: a change made on another copy of the server (two
+// run during a deploy) reaches this one within the minute
+let reading: NodeJS.Timeout | null = null;
+export function startSettingsReload() {
+  if (reading) return;
+  reading = setInterval(() => void loadSettings(), 60_000);
+  reading.unref();
 }
 
 export const pausedJobs = () =>

@@ -1,4 +1,5 @@
 // Entry point: start listening. Everything else is in app.ts.
+import { startSettingsReload } from "./owner/siteSettings.js";
 import { startOwnerAlerts } from "./owner/pushRouter.js";
 import { loadOwnerPrices, startOwnerPrices } from "./owner/ownerPrices.js";
 import { loadCatalog, startCatalog } from "./owner/catalog.js";
@@ -33,6 +34,7 @@ await loadCatalog().catch((e: Error) =>
   console.error("owner catalog:", e.message),
 );
 startCatalog();
+startSettingsReload();
 await loadOwnerPrices().catch((e: Error) =>
   console.error("owner prices:", e.message),
 );

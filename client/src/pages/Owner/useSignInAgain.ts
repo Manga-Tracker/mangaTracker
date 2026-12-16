@@ -11,8 +11,11 @@ export function useSignInAgain() {
   const logOut = useAuth((s) => s.logOut);
   const navigate = useNavigate();
   const { pathname, search } = useLocation();
+  // only on once signed out: the sign-in page would send a still-signed-in
+  // owner straight back, with the same old sign-in
   return async () => {
-    await logOut();
+    if (!(await logOut()))
+      throw new Error("Signing out didn't work. Check your connection.");
     void navigate(signInPath(pathname + search));
   };
 }

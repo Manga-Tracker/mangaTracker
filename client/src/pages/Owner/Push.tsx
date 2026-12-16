@@ -94,6 +94,7 @@ export default function Push() {
               key={value}
               className={clsx(
                 styles.choice,
+                "has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-2 has-[:focus-visible]:outline-accent",
                 audience === value ? styles.choiceOn : styles.choiceOff,
               )}
             >

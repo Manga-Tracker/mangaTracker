@@ -53,7 +53,10 @@ export default function People() {
   const [answer, setAnswer] = useState<Awaited<
     ReturnType<typeof getPeople>
   > | null>(null);
-  const [page, setPage] = useState(0);
+  // the pages shown, for this search only: a new one (or Back) starts at 0
+  const listKey = `${q ?? ""}|${filter}|${sort}`;
+  const [paged, setPaged] = useState({ key: listKey, page: 0 });
+  const page = paged.key === listKey ? paged.page : 0;
   const [problem, setProblem] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
 
@@ -88,7 +91,6 @@ export default function People() {
     const next = new URLSearchParams(params);
     if (value) next.set(key, value);
     else next.delete(key);
-    setPage(0);
     setLoading(true);
     setParams(next);
   };
@@ -226,7 +228,7 @@ export default function People() {
           disabled={loading}
           onClick={() => {
             setLoading(true);
-            setPage((n) => n + 1);
+            setPaged({ key: listKey, page: page + 1 });
           }}
         >
           {loading ? "Loading…" : "Show more"}

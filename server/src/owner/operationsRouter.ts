@@ -3,6 +3,8 @@
 // (siteSettings.ts), every background job (run it now, pause it), old
 // addresses sent on to new ones, and restarting the server. Each change
 // carries a reason and goes into the log
+import { forgetRedirects } from "./siteRouter.js";
+import { safeMessage } from "./health.js";
 import { Router, type Request, type Response } from "express";
 import { body, param } from "express-validator";
 import type { Prisma } from "../../generated/prisma/client.js";
@@ -85,7 +87,7 @@ operationsRouter.get("/jobs", ownerArea("viewer"), (_req, res: Response) => {
         paused: job.paused,
         lastStart: job.lastStart?.toISOString() ?? null,
         lastEnd: job.lastEnd?.toISOString() ?? null,
-        lastError: job.lastError,
+        lastError: job.lastError && safeMessage(new Error(job.lastError)),
         runs: job.runs,
       }))
       .sort((a, b) => a.name.localeCompare(b.name)),
@@ -325,6 +327,7 @@ operationsRouter.put(
         });
       },
     );
+    forgetRedirects();
     res.sendStatus(204);
   },
 );
@@ -354,6 +357,7 @@ operationsRouter.delete(
       },
       (tx) => tx.siteRedirect.deleteMany({ where: { fromPath: from } }),
     );
+    forgetRedirects();
     res.sendStatus(204);
   },
 );
@@ -375,4 +379,5 @@ registerUndo("redirect.set", async (tx, line) => {
       create: { fromPath: from, toPath: to },
       update: { toPath: to },
     });
+  return () => forgetRedirects();
 });

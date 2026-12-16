@@ -95,7 +95,14 @@ peopleRouter.get(
       page?: string;
     };
     const [found, counts] = await Promise.all([
-      findPeople({ q, filter, sort, page: Number(page ?? 0) }),
+      findPeople({
+        q,
+        filter,
+        sort,
+        page: Number(page ?? 0),
+        // only the owner finds a reader by their email
+        byEmail: res.locals.owner.role === "owner",
+      }),
       filterCounts(),
     ]);
     res.set("Cache-Control", "no-store").json({ ...found, counts });
@@ -112,8 +119,20 @@ peopleRouter.get(
     const page = await personPage(Number(req.params.id));
     if (!page) throw new NotFoundError("No such reader.");
     // the owner's notes are the owner's: a helper never sees them
-    const note = res.locals.owner.role === "owner" ? page.note : "";
-    res.set("Cache-Control", "no-store").json({ ...page, note });
+    // their email, share code, notes and the owner's own notes are the
+    // owner's: a helper sees the shelf and the account, not these
+    const isOwner = res.locals.owner.role === "owner";
+    res.set("Cache-Control", "no-store").json(
+      isOwner
+        ? page
+        : {
+            ...page,
+            note: "",
+            email: null,
+            sharing: { ...page.sharing, code: null },
+            toBuy: page.toBuy.map((t) => ({ ...t, note: null })),
+          },
+    );
   },
 );
 

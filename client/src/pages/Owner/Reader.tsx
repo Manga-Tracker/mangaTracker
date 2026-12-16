@@ -115,6 +115,10 @@ function ShelfRow({
             run={(reason) =>
               act.editSeries(readerId, series.id, changes, reason)
             }
+            onCancel={() => {
+              setOwned(startOwned);
+              setRating(startRating);
+            }}
             onDone={onChanged}
           >
             <label className={form.field}>
@@ -224,6 +228,13 @@ function Reader({ id }: { id: number }) {
         setPage(got);
         setFailed(null);
         setNote((had) => had ?? got.note);
+        // "Change Premium" starts at the end they have, never a shorter one
+        if (got.plan.until && new Date(got.plan.until) > new Date())
+          setPremiumUntil(
+            new Date(got.plan.until).toLocaleDateString("en-CA", {
+              timeZone: "America/Los_Angeles",
+            }),
+          );
       })
       .catch((e: { status?: number; message?: string }) => {
         if (controller.signal.aborted) return;
@@ -518,53 +529,55 @@ function Reader({ id }: { id: number }) {
         </section>
 
         <div className="flex flex-col gap-5">
-          <section className={styles.panel} aria-labelledby="notes-title">
-            <h2 id="notes-title" className={styles.title}>
-              Notes
-            </h2>
-            <p className={styles.note}>
-              Private: only you see these, never a moderator or viewer.
-            </p>
-            <textarea
-              className={clsx(form.input, "min-h-24")}
-              value={note ?? ""}
-              readOnly={!isOwner}
-              onChange={(e) => {
-                setNote(e.target.value);
-                setNoteSaved(false);
-              }}
-            />
-            {isOwner && (
-              <>
-                <button
-                  type="button"
-                  className="btn self-start"
-                  disabled={savingNote}
-                  onClick={() => {
-                    setSavingNote(true);
-                    setNoteProblem(null);
-                    act
-                      .note(page.id, note ?? "")
-                      .then(
-                        () => setNoteSaved(true),
-                        (e: Error) => setNoteProblem(e.message),
-                      )
-                      .finally(() => setSavingNote(false));
-                  }}
-                >
-                  {savingNote ? "Saving…" : "Save notes"}
-                </button>
-                <p role="status" className={styles.note}>
-                  {noteSaved ? "Saved." : ""}
-                </p>
-                {noteProblem && (
-                  <p role="alert" className={styles.problem}>
-                    {noteProblem}
+          {isOwner && (
+            <section className={styles.panel} aria-labelledby="notes-title">
+              <h2 id="notes-title" className={styles.title}>
+                Notes
+              </h2>
+              <p className={styles.note}>
+                Private: only you see these, never a moderator or viewer.
+              </p>
+              <textarea
+                className={clsx(form.input, "min-h-24")}
+                value={note ?? ""}
+                readOnly={!isOwner}
+                onChange={(e) => {
+                  setNote(e.target.value);
+                  setNoteSaved(false);
+                }}
+              />
+              {isOwner && (
+                <>
+                  <button
+                    type="button"
+                    className="btn self-start"
+                    disabled={savingNote}
+                    onClick={() => {
+                      setSavingNote(true);
+                      setNoteProblem(null);
+                      act
+                        .note(page.id, note ?? "")
+                        .then(
+                          () => setNoteSaved(true),
+                          (e: Error) => setNoteProblem(e.message),
+                        )
+                        .finally(() => setSavingNote(false));
+                    }}
+                  >
+                    {savingNote ? "Saving…" : "Save notes"}
+                  </button>
+                  <p role="status" className={styles.note}>
+                    {noteSaved ? "Saved." : ""}
                   </p>
-                )}
-              </>
-            )}
-          </section>
+                  {noteProblem && (
+                    <p role="alert" className={styles.problem}>
+                      {noteProblem}
+                    </p>
+                  )}
+                </>
+              )}
+            </section>
+          )}
           {!page.sharing.code ? null : (
             <a
               className={styles.link}

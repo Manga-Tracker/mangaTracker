@@ -34,7 +34,12 @@ export function safeMessage(err: unknown) {
 }
 // a path with its codes masked (a shared shelf's link)
 export const safePath = (path: string) =>
-  path.replace(/\/(share|u|cover\/shelf)\/[^/]+/g, "/$1/[code]").slice(0, 200);
+  path
+    .replace(
+      /\/(share|u|cover\/shelf|verifytoken|resetPassword|confirm|unsubscribe)\/[^/]+/gi,
+      "/$1/[code]",
+    )
+    .slice(0, 200);
 
 // a 500 the API answered (middlewares/errorHandler.ts)
 export function noteServerError(method: string, path: string, err: unknown) {

@@ -134,7 +134,11 @@ export async function dueProviders(
 ): Promise<Provider[]> {
   const [checks, shown, searchesLeft, ebayLeft, cjLeft] = await Promise.all([
     priceQueries.getSourceChecks(isbn13),
-    priceQueries.getCurrentOffers(isbn13),
+    // what the checks found (not the owner's prices, nor less a hidden
+    // store): how often stores are asked goes by the stores alone
+    priceQueries
+      .getCheckedRows(isbn13)
+      .then((rows) => rows.filter((r) => shownOnItsPage(r.fetchedAt))),
     serpApiSearchesLeft().catch(() => true),
     ebayCallsLeft().catch(() => true),
     cjCallsLeft().catch(() => true),

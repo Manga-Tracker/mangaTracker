@@ -40,7 +40,11 @@ export default function Team({ onChanged }: { onChanged: () => void }) {
         Moderators work the review queues (reported reviews, anime fixes,
         missing books) and see People and the Log. Viewers only look.
       </p>
-      {problem && <p className={styles.problem}>{problem}</p>}
+      {problem && (
+        <p role="alert" className={styles.problem}>
+          {problem}
+        </p>
+      )}
       <ul className={styles.rows}>
         {isOwner && (
           <li className={styles.row}>

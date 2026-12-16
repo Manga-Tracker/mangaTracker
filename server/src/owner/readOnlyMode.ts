@@ -8,7 +8,12 @@ import { roleOf } from "./roles.js";
 import { readOnly } from "./siteSettings.js";
 
 const STILL_OPEN = [
-  "/api/auth/",
+  // signing in and out (Google and Apple too; a new account through them
+  // is let through, as their sign-in can't tell first from again)
+  "/api/auth/login",
+  "/api/auth/logout",
+  "/api/auth/google",
+  "/api/auth/apple",
   "/api/owner",
   "/api/apple",
   "/api/google",

@@ -6,7 +6,7 @@ import { body, param, query } from "express-validator";
 import { prisma } from "../config/prisma.js";
 import { AppError, NotFoundError } from "../errors/AppError.js";
 import { rejectInvalid } from "../middlewares/validate.js";
-import { ownerArea } from "./ownerAccess.js";
+import { freshSignIn, ownerArea } from "./ownerAccess.js";
 import { changedSince, ownerChange, registerUndo } from "./ownerLog.js";
 import { reasonRule } from "./reasonRule.js";
 import {
@@ -463,7 +463,9 @@ registerUndo("catalog.volume", async (tx, line) => {
 // POST /series/:slug/box-sets { name, title, store, priceCents, url, reason }
 catalogRouter.post(
   "/series/:slug/box-sets",
-  ownerArea("moderator"),
+  // a store link on a public page: the owner's, after a recent sign-in
+  ownerArea("owner"),
+  freshSignIn,
   SLUG,
   body("name").isString().trim().isLength({ min: 1, max: 200 }),
   body("title").isString().trim().isLength({ min: 1, max: 200 }),
@@ -510,7 +512,9 @@ catalogRouter.post(
 // DELETE /box-sets/:id { name, reason }
 catalogRouter.delete(
   "/box-sets/:id",
-  ownerArea("moderator"),
+  // a store link on a public page: the owner's, after a recent sign-in
+  ownerArea("owner"),
+  freshSignIn,
   param("id").isInt({ min: 1, max: 2_147_483_647 }).toInt(),
   body("name").isString().trim().isLength({ min: 1, max: 200 }),
   reasonRule,

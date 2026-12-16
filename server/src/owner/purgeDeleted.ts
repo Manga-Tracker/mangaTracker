@@ -14,30 +14,36 @@ export async function purgeDeleted(now = new Date()) {
     select: { id: true },
   });
   for (const { id } of gone) {
-    await prisma.$transaction(async (tx) => {
-      // their privacy requests stay, as the record they were answered, with
-      // nothing left that points to them (how they asked, what they said)
-      await tx.privacyRequest.updateMany({
-        where: { userId: id },
-        data: { contact: "(erased)", details: null },
+    // (another server erasing the same one first, or any one failing,
+    // leaves the rest to go on)
+    try {
+      await prisma.$transaction(async (tx) => {
+        // their privacy requests stay, as the record they were answered, with
+        // nothing left that points to them (how they asked, what they said)
+        await tx.privacyRequest.updateMany({
+          where: { userId: id },
+          data: { contact: "(erased)", details: null },
+        });
+        await tx.user.delete({ where: { id } });
+        await tx.$executeRaw`DELETE FROM session WHERE (sess->>'userId')::int = ${id}`;
+        // "erased for good" holds for the log too: what it kept of them goes,
+        // the lines themselves (who did what, and why) stay
+        await tx.ownerAction.updateMany({
+          where: { targetUserId: id },
+          data: { before: Prisma.DbNull, after: Prisma.DbNull },
+        });
+        await tx.ownerAction.create({
+          data: {
+            actorName: "site",
+            action: "user.erase",
+            targetUserId: id,
+            reason: `Deleted ${KEEP_DELETED_DAYS} days ago`,
+          },
+        });
       });
-      await tx.user.delete({ where: { id } });
-      await tx.$executeRaw`DELETE FROM session WHERE (sess->>'userId')::int = ${id}`;
-      // "erased for good" holds for the log too: what it kept of them goes,
-      // the lines themselves (who did what, and why) stay
-      await tx.ownerAction.updateMany({
-        where: { targetUserId: id },
-        data: { before: Prisma.DbNull, after: Prisma.DbNull },
-      });
-      await tx.ownerAction.create({
-        data: {
-          actorName: "site",
-          action: "user.erase",
-          targetUserId: id,
-          reason: `Deleted ${KEEP_DELETED_DAYS} days ago`,
-        },
-      });
-    });
+    } catch (e) {
+      console.error(`erasing account ${id}:`, (e as Error).message);
+    }
   }
   if (gone.length) console.log(`Erased ${gone.length} deleted account(s)`);
   return gone.length;

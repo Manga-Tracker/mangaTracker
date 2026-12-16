@@ -2,7 +2,7 @@
 // it, to whom or what, why, and what was there before and after. A change
 // that can be undone is undone from here, with a reason of its own. Who
 // helps run the site (Team) is beside it, changed only by the owner
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { Link, useSearchParams } from "react-router";
 import { usePrivatePage } from "../../lib/seo";
 import {
@@ -28,12 +28,17 @@ const when = (iso: string) =>
   });
 
 // a before or after, short: { role: "moderator" } -> role: moderator
-function shown(value: unknown) {
-  if (value === null || value === undefined) return "—";
+function shown(value: unknown, depth = 0): string {
+  if (value === null || value === undefined) return depth ? "none" : "—";
   if (typeof value !== "object") return String(value);
-  return Object.entries(value as Record<string, unknown>)
-    .map(([k, v]) => `${k}: ${v === null ? "none" : String(v)}`)
+  if (Array.isArray(value))
+    return value.length
+      ? `[${value.map((v) => shown(v, depth + 1)).join(", ")}]`
+      : "none";
+  const inner = Object.entries(value as Record<string, unknown>)
+    .map(([k, v]) => `${k}: ${shown(v, depth + 1)}`)
     .join(", ");
+  return depth ? `{ ${inner} }` : inner;
 }
 
 function Line({ line, onUndone }: { line: LogLine; onUndone: () => void }) {
@@ -88,14 +93,19 @@ export default function Log() {
 
   const asked = params.get("q") ?? undefined;
   const [loadingMore, setLoadingMore] = useState(false);
+  // which ask is the latest: an older one's answer (a search changed while
+  // "Show older" was loading) is dropped
+  const latest = useRef(0);
   // a page of the log; `before`: the last line already shown. A line
   // already shown isn't added twice
   const ask = useCallback(
     (before?: string) => {
       if (before) setLoadingMore(true);
+      const mine = ++latest.current;
       return getLog({ before, userId, q: asked })
         .then(
           (page) => {
+            if (mine !== latest.current) return;
             setLines((had) => {
               if (!before) return page.lines;
               const shown = new Set((had ?? []).map((l) => l.id));

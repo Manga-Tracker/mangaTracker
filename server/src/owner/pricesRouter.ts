@@ -29,11 +29,11 @@ const COUNTRY = body("country").optional().isString().isIn(["us", "ca"]);
 const MOST_DAYS = 365;
 
 // after a change: read again here, and the deals worked out afresh
-const refresh = () => {
-  forgetDeals();
-  return loadOwnerPrices().catch((e: Error) =>
+const refresh = async () => {
+  await loadOwnerPrices().catch((e: Error) =>
     console.error("owner prices:", e.message),
   );
+  forgetDeals();
 };
 
 // GET /:isbn  what its page shows now (US and Canada), and the owner's

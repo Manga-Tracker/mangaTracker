@@ -113,6 +113,7 @@ export default function Catalog() {
           key={`${series.slug}:${loads}`}
           series={series}
           canEdit={canEdit}
+          isOwner={reaches(me?.role, "owner")}
           onChanged={reload}
         />
       )}
@@ -123,10 +124,12 @@ export default function Catalog() {
 function SeriesEditor({
   series,
   canEdit,
+  isOwner,
   onChanged,
 }: {
   series: CatalogSeries;
   canEdit: boolean;
+  isOwner: boolean;
   onChanged: () => void;
 }) {
   return (
@@ -139,7 +142,12 @@ function SeriesEditor({
       </div>
       <Facts series={series} canEdit={canEdit} onChanged={onChanged} />
       <Volumes series={series} canEdit={canEdit} onChanged={onChanged} />
-      <BoxSets series={series} canEdit={canEdit} onChanged={onChanged} />
+      <BoxSets
+        series={series}
+        canEdit={canEdit}
+        isOwner={isOwner}
+        onChanged={onChanged}
+      />
       <Anime series={series} canEdit={canEdit} onChanged={onChanged} />
     </>
   );
@@ -149,6 +157,9 @@ type Part = {
   series: CatalogSeries;
   canEdit: boolean;
   onChanged: () => void;
+  // the owner's alone: adding and removing box sets (store links on a
+  // public page)
+  isOwner?: boolean;
 };
 
 function Facts({ series, canEdit, onChanged }: Part) {
@@ -285,7 +296,9 @@ function Volumes({ series, canEdit, onChanged }: Part) {
                 {canEdit && (
                   <Reasoned
                     label="Show again"
-                    run={(reason) => act.forgetVolume(series, v.isbn13, reason)}
+                    run={(reason) =>
+                      act.volume(series, v.isbn13, { hidden: false }, reason)
+                    }
                     onDone={onChanged}
                   />
                 )}
@@ -479,7 +492,7 @@ function AddVolume({
   );
 }
 
-function BoxSets({ series, canEdit, onChanged }: Part) {
+function BoxSets({ series, canEdit, onChanged, isOwner }: Part) {
   const hidden = series.facts?.hiddenSetUrls ?? [];
   const found = series.page.boxSets.filter((s) => !s.owner && s.url);
   const [title, setTitle] = useState("");
@@ -499,7 +512,7 @@ function BoxSets({ series, canEdit, onChanged }: Part) {
                 <b>{s.title}</b> · {s.store} · {dollars(s.priceCents)}{" "}
                 <span className={styles.chip}>Added</span>
               </span>
-              {canEdit && (
+              {isOwner && (
                 <Reasoned
                   label="Remove"
                   danger
@@ -555,7 +568,7 @@ function BoxSets({ series, canEdit, onChanged }: Part) {
       {!series.sets.length && !found.length && !hidden.length && (
         <p className={styles.note}>None on the page yet.</p>
       )}
-      {canEdit && (
+      {isOwner && (
         <Reasoned
           label="Add a box set"
           run={(reason) =>

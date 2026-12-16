@@ -20,9 +20,21 @@ siteRouter.get("/app", (_req, res: Response) => {
   res.set("Cache-Control", "no-store").json(appControls());
 });
 
+// kept a little while in memory: anyone may ask, and each ask mustn't be a
+// database read (the website's server asks each minute)
+let redirectsKept: { at: number; pairs: [string, string][] } | null = null;
+export const forgetRedirects = () => {
+  redirectsKept = null;
+};
 siteRouter.get("/redirects", async (_req, res: Response) => {
-  const rows = await prisma.siteRedirect.findMany();
+  if (!redirectsKept || Date.now() - redirectsKept.at > 30_000) {
+    const rows = await prisma.siteRedirect.findMany();
+    redirectsKept = {
+      at: Date.now(),
+      pairs: rows.map((r) => [r.fromPath, r.toPath]),
+    };
+  }
   res
     .set("Cache-Control", "public, max-age=60")
-    .json({ redirects: rows.map((r) => [r.fromPath, r.toPath]) });
+    .json({ redirects: redirectsKept.pairs });
 });
