@@ -176,7 +176,7 @@ export default function SignUp() {
                 aria-describedby={describedBy("email-hint")}
               />
               <span id="email-hint" className={styles.hint}>
-                For password resets and a weekly shelf email (off in Settings).
+                For password resets and a weekly shelf email.
               </span>
             </div>
 

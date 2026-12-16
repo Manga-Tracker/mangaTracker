@@ -162,6 +162,6 @@ test("the day-3 nudge names their next volume and goes to its prices", () => {
   const welcome = welcomeMail(who);
   expect(welcome.html).toContain("apps.apple.com");
   expect(welcome.html).toContain("play.google.com");
-  expect(welcome.html).toContain(">iPhone<");
-  expect(welcome.html).toContain(">Android<");
+  expect(welcome.html).toContain(">iPhone app<");
+  expect(welcome.html).toContain(">Android app<");
 });

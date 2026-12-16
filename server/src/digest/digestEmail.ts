@@ -462,13 +462,24 @@ const stepRow = (step: Step) =>
                     <div style="padding-top:3px; font-size:14px; color:${SOFT};">${esc(step.detail)}</div>${
                       step.links
                         ? `
-                    <div style="padding-top:6px; font-size:14px; font-weight:bold;">${step.links}</div>`
+                    <div style="padding-top:8px; font-size:0;">${step.links}</div>`
                         : ""
                     }
                   </td>
                 </tr>`;
-const appLink = (label: string, url: string) =>
-  `<a href="${url}" target="_blank" style="color:${RED}; text-decoration:underline;">${label}</a>`;
+// a store button for the app: the main button's shape, quieter (paper with
+// an ink border), so the email's own red button stays the first thing to
+// do. Inline, so on a narrow phone the second wraps under the first
+const appButton = (label: string, url: string) =>
+  `<table role="presentation" cellpadding="0" cellspacing="0" border="0" style="display:inline-table; margin:0 8px 8px 0; vertical-align:top;">
+                      <tr>
+                        <td bgcolor="#fbf8f0" style="background-color:#fbf8f0; border:2px solid ${INK};">
+                          <a href="${url}" target="_blank" style="display:inline-block; padding:9px 16px; ${FONT} font-size:14px; font-weight:bold; color:${INK}; text-decoration:none; white-space:nowrap;">${label}</a>
+                        </td>
+                      </tr>
+                    </table>`;
+const appButtons = () =>
+  `${appButton("iPhone app", APP_STORE)}${appButton("Android app", GOOGLE_PLAY)}`;
 
 // Welcome: what the site does for them, and the three things that make it
 // work (their series, a price to watch, the app)
@@ -489,9 +500,10 @@ export function welcomeMail(reader: LifeReaderMail, series = 0): Mail {
       url: from(`${home}/deals`, via),
     },
     {
-      title: "Get the app",
-      detail: "Scan a barcode to add a book, and get alerts on your phone.",
-      links: `${appLink("iPhone", APP_STORE)} &nbsp;·&nbsp; ${appLink("Android", GOOGLE_PLAY)}`,
+      title: "Take your shelf with you",
+      detail:
+        "Scan a book's barcode to add it in a second, and get price drops on your phone.",
+      links: appButtons(),
     },
   ];
   const subject = `Welcome to Manga Tracker, ${reader.username}`;
