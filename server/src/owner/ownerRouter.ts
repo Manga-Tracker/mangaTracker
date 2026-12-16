@@ -2,6 +2,7 @@
 // who helps run the site. Each change goes through ownerChange (ownerLog.ts)
 // and so into the log. The older owner routes (stats, sales, reviews) stay
 // where they are
+import { reviewsRouter } from "./reviewsRouter.js";
 import { Router, type Request, type Response } from "express";
 import { body, param, query } from "express-validator";
 import { prisma } from "../config/prisma.js";
@@ -174,6 +175,8 @@ ownerRouter.use("/push", ownerPushRouter);
 
 // privacy requests received, and what was done (privacyRouter.ts)
 ownerRouter.use("/privacy", privacyRouter);
+// every review: find, take down, put back (moderators too)
+ownerRouter.use("/reviews", reviewsRouter);
 
 // GET /health  the server's day: errors, crawlers, lookups used, jobs
 ownerRouter.get("/health", ownerArea("owner"), async (_req, res) => {

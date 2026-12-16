@@ -18,6 +18,7 @@ export const FILTERS = [
   "unreviewed",
   "premium",
   "team",
+  "sharing",
   "suspended",
   "deleting",
 ] as const;
@@ -92,6 +93,8 @@ function filterSql(filter: PeopleFilter, today: string) {
         AND (u.plan_until IS NULL OR u.plan_until > now())`;
     case "team":
       return Prisma.sql`u.role IS NOT NULL`;
+    case "sharing":
+      return Prisma.sql`u.share_enabled`;
     case "suspended":
       return Prisma.sql`u.suspended_until > now()`;
     case "deleting":

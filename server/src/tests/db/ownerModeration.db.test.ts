@@ -1,0 +1,221 @@
+// Moderation from the owner area: moderators acting on readers (suspend,
+// rename, shared shelf) but never on the team, and every review found,
+// taken down and put back (src/owner/reviewsRouter.ts)
+import request from "supertest";
+import { app } from "../../app.js";
+import config from "../../config/config.js";
+import userQueries from "../../models/userQueries.js";
+import { forgetStanding } from "../../owner/standing.js";
+import { closeDb, emptyDb, prisma } from "./testDb.js";
+
+const OWNER = "chiefowner";
+const savedOwner = config.ADMIN_USERNAME;
+beforeEach(async () => {
+  await emptyDb();
+  await prisma.ownerAction.deleteMany();
+  config.ADMIN_USERNAME = OWNER;
+});
+afterEach(() => {
+  config.ADMIN_USERNAME = savedOwner;
+});
+afterAll(closeDb);
+
+const PASSWORD = "a long password";
+async function reader(name: string, role?: string) {
+  const id = (await userQueries.addUser(name, PASSWORD))!;
+  if (role) await prisma.user.update({ where: { id }, data: { role } });
+  const agent = request.agent(app);
+  await agent
+    .post("/api/auth/login")
+    .send({ username: name, password: PASSWORD })
+    .expect(200);
+  return { agent, id };
+}
+const why = { reason: "breaks the rules" };
+const day = (fromNow: number) =>
+  new Date(Date.now() + fromNow * 86_400_000).toLocaleDateString("en-CA", {
+    timeZone: "America/Los_Angeles",
+  });
+
+test("a moderator suspends, renames and turns off sharing, for readers only", async () => {
+  await reader(OWNER);
+  const mod = await reader("helpmod", "moderator");
+  const view = await reader("helpview", "viewer");
+  const other = await reader("othermod", "moderator");
+  const amy = await reader("amyreads");
+  await prisma.user.update({
+    where: { id: amy.id },
+    data: { shareEnabled: true },
+  });
+
+  // a viewer can't
+  await view.agent
+    .post(`/api/owner/people/${amy.id}/suspend`)
+    .send({ until: day(3), ...why })
+    .expect(403);
+  // a moderator: up to 30 days
+  await mod.agent
+    .post(`/api/owner/people/${amy.id}/suspend`)
+    .send({ until: day(60), ...why })
+    .expect(403);
+  await mod.agent
+    .post(`/api/owner/people/${amy.id}/suspend`)
+    .send({ until: day(7), ...why })
+    .expect(204);
+  forgetStanding(amy.id);
+  expect(
+    (await prisma.user.findUnique({ where: { id: amy.id } }))!.suspendedUntil,
+  ).not.toBeNull();
+  await mod.agent
+    .post(`/api/owner/people/${amy.id}/unsuspend`)
+    .send(why)
+    .expect(204);
+  // a rude name changed; their shared shelf off
+  await mod.agent
+    .patch(`/api/owner/people/${amy.id}/username`)
+    .send({ username: "reader4821", ...why })
+    .expect(204);
+  await mod.agent
+    .put(`/api/owner/people/${amy.id}/sharing`)
+    .send({ on: false, ...why })
+    .expect(204);
+  expect(await prisma.user.findUnique({ where: { id: amy.id } })).toMatchObject(
+    { username: "reader4821", shareEnabled: false },
+  );
+
+  // never someone on the team
+  await mod.agent
+    .post(`/api/owner/people/${other.id}/suspend`)
+    .send({ until: day(3), ...why })
+    .expect(403);
+  await mod.agent
+    .patch(`/api/owner/people/${view.id}/username`)
+    .send({ username: "renamedview", ...why })
+    .expect(403);
+
+  // a moderator sees a shared shelf's link; a viewer doesn't
+  await prisma.user.update({
+    where: { id: amy.id },
+    data: { shareEnabled: true, shareCode: "abc123def" },
+  });
+  const seenByMod = (await mod.agent.get(`/api/owner/people/${amy.id}`)).body;
+  expect(seenByMod.sharing.code).toBe("abc123def");
+  expect(seenByMod.email).toBeNull();
+  const seenByView = (await view.agent.get(`/api/owner/people/${amy.id}`)).body;
+  expect(seenByView.sharing.code).toBeNull();
+
+  // and finds the readers sharing a shelf
+  const sharing = (
+    await mod.agent.get("/api/owner/people").query({ filter: "sharing" })
+  ).body.people.map((p: { name: string }) => p.name);
+  expect(sharing).toEqual(["reader4821"]);
+});
+
+test("every review is found, taken down, put back and undone", async () => {
+  const boss = await reader(OWNER);
+  const mod = await reader("helpmod", "moderator");
+  const view = await reader("helpview", "viewer");
+  const amy = await reader("amyreads");
+  const ben = await reader("benbrowses");
+  const write = (userId: number, isbn13: string, text: string) =>
+    prisma.volumeReview.create({
+      data: {
+        userId,
+        isbn13,
+        seriesSlug: "frieren",
+        volume: 1,
+        rating: 4,
+        body: text,
+      },
+    });
+  const rude = await write(amy.id, "9781974725762", "Buy cheap pills here");
+  await write(ben.id, "9781974725762", "Lovely art");
+  await write(ben.id, "9781974725779", "Slow but kind");
+
+  // viewers don't moderate
+  await view.agent.get("/api/owner/reviews").expect(403);
+  // newest first; by words, by writer, by series
+  const all = (await mod.agent.get("/api/owner/reviews").expect(200)).body;
+  expect(all.reviews).toHaveLength(3);
+  expect(all.reviews[0].body).toBe("Slow but kind");
+  const byWords = (
+    await mod.agent.get("/api/owner/reviews").query({ q: "PILLS" })
+  ).body.reviews;
+  expect(byWords.map((r: { id: number }) => r.id)).toEqual([rude.id]);
+  const byWriter = (
+    await mod.agent.get("/api/owner/reviews").query({ writer: "BenBrowses" })
+  ).body.reviews;
+  expect(byWriter).toHaveLength(2);
+  const bySeries = (
+    await mod.agent.get("/api/owner/reviews").query({ series: "frier" })
+  ).body.reviews;
+  expect(bySeries).toHaveLength(3);
+  // a search's % or _ is just a letter
+  const oddWords = (await mod.agent.get("/api/owner/reviews").query({ q: "%" }))
+    .body.reviews;
+  expect(oddWords).toHaveLength(0);
+
+  // reported, then taken down: gone from pages and from To review
+  await prisma.reviewFlag.create({
+    data: { reviewId: rude.id, userId: ben.id, kind: "report" },
+  });
+  await mod.agent
+    .post(`/api/owner/reviews/${rude.id}/remove`)
+    .send(why)
+    .expect(204);
+  expect(
+    (await prisma.volumeReview.findUnique({ where: { id: rude.id } }))!.status,
+  ).toBe("removed");
+  const shown = (
+    await request(app).get("/api/reviews/volume/9781974725762").expect(200)
+  ).body;
+  expect(JSON.stringify(shown)).not.toContain("pills");
+  const waiting = (await boss.agent.get("/api/stats/waiting").expect(200)).body;
+  expect(waiting.reviews).toBe(0);
+  const removed = (
+    await mod.agent.get("/api/owner/reviews").query({ status: "removed" })
+  ).body.reviews;
+  expect(removed).toEqual([
+    expect.objectContaining({ id: rude.id, reports: 1 }),
+  ]);
+
+  // the log has it, against its writer; the owner undoes it
+  const line = (await prisma.ownerAction.findFirst({
+    orderBy: { id: "desc" },
+  }))!;
+  expect(line).toMatchObject({
+    action: "review.takedown",
+    targetUserId: amy.id,
+    target: `review:${rude.id}`,
+  });
+  await boss.agent
+    .post(`/api/owner/log/${line.id}/undo`)
+    .send({ reason: "a mistake" })
+    .expect(204);
+  expect(
+    (await prisma.volumeReview.findUnique({ where: { id: rude.id } }))!.status,
+  ).toBe("shown");
+
+  // put back by hand works too, and taking down twice is no change
+  await mod.agent
+    .post(`/api/owner/reviews/${rude.id}/remove`)
+    .send(why)
+    .expect(204);
+  await mod.agent
+    .post(`/api/owner/reviews/${rude.id}/remove`)
+    .send(why)
+    .expect(204);
+  expect(
+    await prisma.ownerAction.count({ where: { action: "review.takedown" } }),
+  ).toBe(2);
+  await mod.agent
+    .post(`/api/owner/reviews/${rude.id}/show`)
+    .send(why)
+    .expect(204);
+  // a reason is needed; a review that's gone says so
+  await mod.agent.post(`/api/owner/reviews/${rude.id}/remove`).expect(400);
+  await mod.agent
+    .post(`/api/owner/reviews/999999/remove`)
+    .send(why)
+    .expect(404);
+});

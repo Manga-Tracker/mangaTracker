@@ -207,7 +207,8 @@ export const hideReview = (id: number) =>
 // then the most reported
 export async function reportedReviews() {
   const rows = await prisma.volumeReview.findMany({
-    where: { flags: { some: { kind: "report" } } },
+    // (one taken down from the owner area's Reviews isn't asked about)
+    where: { flags: { some: { kind: "report" } }, status: { not: "removed" } },
     include: {
       user: WITH_WRITER.user,
       _count: { select: { flags: { where: { kind: "report" } } } },
