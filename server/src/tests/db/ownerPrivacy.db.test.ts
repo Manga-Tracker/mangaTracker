@@ -100,6 +100,14 @@ test("a request noted, due in 30 days, answered, and undone", async () => {
     (await prisma.privacyRequest.findUnique({ where: { id: made.body.id } }))!
       .status,
   ).toBe("open");
+  // their data, downloaded: the request is in it
+  const file = await boss.agent
+    .post(`/api/owner/people/${amy.id}/export`)
+    .send(why)
+    .expect(200);
+  expect(JSON.parse(file.text).privacyRequests).toEqual([
+    expect.objectContaining({ kind: "export", contact: "Email to support" }),
+  ]);
   // the reader erased: the request stays, as the record it was answered,
   // with nothing that points to them
   await boss.agent

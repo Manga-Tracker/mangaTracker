@@ -143,7 +143,25 @@ peopleRouter.post(
     res
       .set("Cache-Control", "no-store")
       .attachment(`manga-tracker-${page.name}.json`)
-      .json({ exportedAt: new Date().toISOString(), ...page });
+      .json({
+        exportedAt: new Date().toISOString(),
+        ...page,
+        // the privacy requests about them: theirs too (privacyRouter.ts)
+        privacyRequests: await prisma.privacyRequest.findMany({
+          where: { userId: id },
+          orderBy: { receivedAt: "asc" },
+          select: {
+            kind: true,
+            contact: true,
+            details: true,
+            receivedAt: true,
+            dueAt: true,
+            status: true,
+            doneAt: true,
+            outcome: true,
+          },
+        }),
+      });
   },
 );
 
