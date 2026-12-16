@@ -8,7 +8,7 @@ import { isDemo } from "../../lib/demo";
 import { useAuth } from "../../store/auth";
 import { loadToBuyOnce, useToBuy } from "../../store/toBuy";
 import { formatCents, novelParts } from "../../lib/prices";
-import PriceAlertModal from "../../pages/ToBuy/PriceAlertModal";
+import PriceAlertDialog from "../../pages/ToBuy/PriceAlertDialog";
 import { bestCentsOf } from "../../pages/ToBuy/centsOf";
 
 // filled with the price stamps' green ("Cheapest new" wears it), so it's
@@ -105,7 +105,7 @@ export default function ToBuyButton({
         </button>
       )}
       {alerting && item && (
-        <PriceAlertModal
+        <PriceAlertDialog
           isbn13={isbn13}
           name={novelParts(item.title).title}
           alertCents={item.alertCents ?? null}

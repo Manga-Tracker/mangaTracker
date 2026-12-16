@@ -4,7 +4,8 @@
 // me when it's cheaper" on a volume's price page (components/toBuy/
 // ToBuyButton.tsx). The same native dialog as "Clear your To buy list?"
 // (ClearListModal): its own focus trap, Escape and backdrop. A free account
-// watches so many; the server says so in its own words when it's full
+// watches so many; the server says so in its own words when it's full.
+// Opened inside the app only: on the website, PriceAlertDialog points to it
 import { useEffect, useId, useRef, useState } from "react";
 import { formatCents } from "../../lib/prices";
 import { saveToBuyAlert } from "../../lib/toBuy";
@@ -124,8 +125,7 @@ export default function PriceAlertModal({
           </label>
           <p className="text-[0.82rem] text-ink-soft">
             We&apos;ll alert you when a store has it at or under this price, new
-            or used. Alerts come in the app, or in this browser once
-            they&apos;re on in Settings, New releases.
+            or used.
           </p>
         </div>
         {problem && (

@@ -44,7 +44,7 @@ import { pricesStyles } from "../Prices/styles";
 import ClearListModal from "./ClearListModal";
 import AddSeriesModal from "./AddSeriesModal";
 import PriceAlert from "./PriceAlert";
-import PriceAlertModal from "./PriceAlertModal";
+import PriceAlertDialog from "./PriceAlertDialog";
 import { bestCentsOf } from "./centsOf";
 import { runsText } from "../../lib/volumeRuns";
 import Toast from "../../components/toast/Toast";
@@ -374,7 +374,7 @@ export default function ToBuy() {
           </section>
           {/* a "?alert=" link: that volume's price alert, open at once */}
           {alertFor && (
-            <PriceAlertModal
+            <PriceAlertDialog
               key={alertFor.isbn13}
               isbn13={alertFor.isbn13}
               name={nameOf(alertFor)}

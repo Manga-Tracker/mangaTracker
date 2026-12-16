@@ -1,11 +1,12 @@
 // A To buy volume's price alert, as a chip on its row: "+ Price alert", or
 // the price they named ("Alert under $8.99", "Under $8.99 now" once a copy
-// is). It opens the dialog to set, change or take it off (PriceAlertModal)
+// is). It opens the price alert (PriceAlertDialog): the form in the app,
+// a pointer to the app on the website
 import { useRef, useState } from "react";
 import clsx from "clsx";
 import { formatCents } from "../../lib/prices";
 import type { ToBuyItem } from "../../lib/toBuy";
-import PriceAlertModal from "./PriceAlertModal";
+import PriceAlertDialog from "./PriceAlertDialog";
 import { bestCentsOf } from "./centsOf";
 
 const styles = {
@@ -69,7 +70,7 @@ export default function PriceAlert({
         )}
       </button>
       {open && (
-        <PriceAlertModal
+        <PriceAlertDialog
           isbn13={item.isbn13}
           name={name}
           alertCents={item.alertCents ?? null}
