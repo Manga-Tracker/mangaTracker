@@ -219,3 +219,147 @@ test("every review is found, taken down, put back and undone", async () => {
     .send(why)
     .expect(404);
 });
+
+test("a moderator's limits: shelves on, the owner's suspensions, the team's reviews", async () => {
+  const boss = await reader(OWNER);
+  const mod = await reader("helpmod", "moderator");
+  const amy = await reader("amyreads");
+  const ben = await reader("benbrowses");
+
+  // turning a shelf on is the reader's (or the owner's), never a moderator's
+  await mod.agent
+    .put(`/api/owner/people/${amy.id}/sharing`)
+    .send({ on: true, ...why })
+    .expect(403);
+  // and never for an account being deleted
+  await prisma.user.update({
+    where: { id: ben.id },
+    data: { deletingAt: new Date() },
+  });
+  await boss.agent
+    .put(`/api/owner/people/${ben.id}/sharing`)
+    .send({ on: true, ...why })
+    .expect(409);
+  await prisma.user.update({
+    where: { id: ben.id },
+    data: { deletingAt: null },
+  });
+
+  // the owner's year-long suspension: a moderator can't lift or shorten it
+  await boss.agent
+    .post(`/api/owner/people/${amy.id}/suspend`)
+    .send({ until: day(365), ...why })
+    .expect(204);
+  await mod.agent
+    .post(`/api/owner/people/${amy.id}/unsuspend`)
+    .send(why)
+    .expect(403);
+  await mod.agent
+    .post(`/api/owner/people/${amy.id}/suspend`)
+    .send({ until: day(3), ...why })
+    .expect(403);
+  // a short one, a moderator can
+  await boss.agent
+    .post(`/api/owner/people/${amy.id}/suspend`)
+    .send({ until: day(10), ...why })
+    .expect(204);
+  await mod.agent
+    .post(`/api/owner/people/${amy.id}/unsuspend`)
+    .send(why)
+    .expect(204);
+  forgetStanding(amy.id);
+
+  const write = (userId: number, isbn13: string, text: string) =>
+    prisma.volumeReview.create({
+      data: {
+        userId,
+        isbn13,
+        seriesSlug: "frieren",
+        volume: 1,
+        rating: 3,
+        body: text,
+      },
+    });
+  const byBoss = await write(
+    (await prisma.user.findFirst({ where: { username: OWNER } }))!.id,
+    "9781974725762",
+    "The owner's own",
+  );
+  const byMod = await write(mod.id, "9781974725762", "A moderator's");
+  // the team's reviews, and their own, aren't a moderator's to change
+  for (const review of [byBoss, byMod])
+    await mod.agent
+      .post(`/api/owner/reviews/${review.id}/remove`)
+      .send(why)
+      .expect(403);
+
+  // put back is only for one taken down: a reported one goes to To review,
+  // one hidden by a deletion stays hidden
+  const reported = await prisma.volumeReview.create({
+    data: {
+      userId: amy.id,
+      isbn13: "9781974725779",
+      seriesSlug: "frieren",
+      volume: 2,
+      rating: 1,
+      body: "Reported",
+      status: "hidden",
+    },
+  });
+  await mod.agent
+    .post(`/api/owner/reviews/${reported.id}/show`)
+    .send(why)
+    .expect(409);
+  const benReview = await write(ben.id, "9781974725786", "Ben's words");
+  await mod.agent
+    .post(`/api/owner/reviews/${benReview.id}/remove`)
+    .send(why)
+    .expect(204);
+  await prisma.user.update({
+    where: { id: ben.id },
+    data: { deletingAt: new Date() },
+  });
+  await boss.agent
+    .post(`/api/owner/reviews/${benReview.id}/show`)
+    .send(why)
+    .expect(409);
+});
+
+test("a review taken down stays down when its writer deletes it and writes again", async () => {
+  await reader(OWNER);
+  const mod = await reader("helpmod", "moderator");
+  const amy = await reader("amyreads");
+  const review = await prisma.volumeReview.create({
+    data: {
+      userId: amy.id,
+      isbn13: "9781974725762",
+      seriesSlug: "frieren",
+      volume: 1,
+      rating: 1,
+      body: "Buy cheap pills here",
+    },
+  });
+  await mod.agent
+    .post(`/api/owner/reviews/${review.id}/remove`)
+    .send(why)
+    .expect(204);
+  // their delete leaves it; writing over it keeps it down
+  const { deleteReview } = await import("../../reviews/reviews.js");
+  const { saveReview } = await import("../../reviews/reviewStore.js");
+  await deleteReview(amy.id, "9781974725762");
+  await saveReview({
+    userId: amy.id,
+    isbn13: "9781974725762",
+    seriesSlug: "frieren",
+    volume: 1,
+    rating: 5,
+    body: "Buy cheap pills here again",
+    spoiler: false,
+  });
+  const rows = await prisma.volumeReview.findMany({
+    where: { userId: amy.id },
+  });
+  expect(rows).toEqual([
+    expect.objectContaining({ id: review.id, status: "removed" }),
+  ]);
+});

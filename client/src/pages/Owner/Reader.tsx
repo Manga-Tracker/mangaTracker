@@ -51,6 +51,11 @@ const day = (iso: string) =>
 // a day some days out, as the owner's own calendar has it, for a date field
 const daysOut = (days: number) =>
   new Date(Date.now() + days * 86_400_000).toLocaleDateString("en-CA");
+// the same, on the site's clock (Pacific), as the server counts a limit
+const pacificDaysOut = (days: number) =>
+  new Date(Date.now() + days * 86_400_000).toLocaleDateString("en-CA", {
+    timeZone: "America/Los_Angeles",
+  });
 const monthOut = () => daysOut(31);
 
 const EVENT_WORDS: Record<string, string> = {
@@ -719,7 +724,7 @@ function Reader({ id }: { id: number }) {
                     className={form.input}
                     value={suspendUntil}
                     // a moderator's suspension is 30 days at most
-                    max={isOwner ? undefined : daysOut(30)}
+                    max={isOwner ? undefined : pacificDaysOut(30)}
                     onChange={(e) => setSuspendUntil(e.target.value)}
                   />
                 </label>

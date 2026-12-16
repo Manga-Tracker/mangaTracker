@@ -267,19 +267,26 @@ function Review({
         {review.reports > 0 &&
           ` · reported by ${review.reports} ${review.reports === 1 ? "reader" : "readers"}`}
       </p>
-      {review.status === "removed" || review.status === "hidden" ? (
+      {review.status === "removed" ? (
         <Reasoned
           label="Put it back"
           run={(reason) => act.show(review.id, reason)}
           onDone={onChanged}
         />
       ) : (
-        <Reasoned
-          label="Take it down"
-          danger
-          run={(reason) => act.remove(review.id, reason)}
-          onDone={onChanged}
-        />
+        <>
+          <Reasoned
+            label="Take it down"
+            danger
+            run={(reason) => act.remove(review.id, reason)}
+            onDone={onChanged}
+          />
+          {review.status === "hidden" && (
+            <Link className={styles.link} to="/owner/review/reviews">
+              Keep it or remove it in To review
+            </Link>
+          )}
+        </>
       )}
     </li>
   );

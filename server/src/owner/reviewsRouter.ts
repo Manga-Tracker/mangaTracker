@@ -8,12 +8,13 @@ import { Router, type Request, type Response } from "express";
 import { param, query } from "express-validator";
 import { Prisma } from "../../generated/prisma/client.js";
 import { prisma } from "../config/prisma.js";
-import { NotFoundError } from "../errors/AppError.js";
+import { AppError, NotFoundError } from "../errors/AppError.js";
 import { rejectInvalid } from "../middlewares/validate.js";
 import { exactly } from "../models/exactly.js";
 import { ownerArea } from "./ownerAccess.js";
 import { changedSince, ownerChange, registerUndo } from "./ownerLog.js";
 import { reasonRule } from "./reasonRule.js";
+import { roleOf } from "./roles.js";
 
 export const reviewsRouter = Router();
 
@@ -107,10 +108,36 @@ async function setStatus(
   const id = Number(req.params.id);
   const review = await prisma.volumeReview.findUnique({
     where: { id },
-    select: { id: true, status: true, userId: true, seriesSlug: true },
+    select: {
+      id: true,
+      status: true,
+      userId: true,
+      user: {
+        select: { username: true, ownerAs: true, role: true, deletingAt: true },
+      },
+    },
   });
   if (!review) throw new NotFoundError("That review is gone.");
   if (review.status === to) return void res.sendStatus(204);
+  // a moderator looks after readers' reviews: never their own, nor the
+  // team's
+  if (
+    res.locals.owner.role !== "owner" &&
+    (review.userId === res.locals.owner.id || roleOf(review.user))
+  )
+    throw new AppError("Only the owner changes a review by the team.", 403);
+  if (to === "shown") {
+    // put back is for one taken down here. One hidden by reports is kept
+    // or removed in To review (which clears the reports); one hidden
+    // because its account is being deleted stays hidden
+    if (review.status !== "removed")
+      throw new AppError(
+        "Reported reviews are kept or removed in To review.",
+        409,
+      );
+    if (review.user.deletingAt)
+      throw new AppError("That account is being deleted.", 409);
+  }
   const before: Status = { id, status: review.status };
   const after: Status = { id, status: to };
   await ownerChange(

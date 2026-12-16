@@ -66,6 +66,19 @@ async function readerOf(req: Request, res: Response) {
 // the longest a moderator may suspend someone for: longer is the owner's
 const MODERATOR_MOST_DAYS = 30;
 
+// a suspension longer than a moderator may give is the owner's to change
+function beyondModerator(res: Response, until: Date | null) {
+  if (
+    res.locals.owner.role !== "owner" &&
+    until &&
+    until.getTime() > Date.now() + (MODERATOR_MOST_DAYS + 1) * 86_400_000
+  )
+    throw new AppError(
+      "That suspension is longer than a moderator's: only the owner changes it.",
+      403,
+    );
+}
+
 const idParam = param("id").isInt({ min: 1, max: 2_147_483_647 });
 
 // a change to one reader, logged against them
@@ -445,6 +458,7 @@ peopleRouter.post(
       where: { id: reader.id },
       select: { suspendedUntil: true, suspendedReason: true },
     }))!;
+    beyondModerator(res, user.suspendedUntil);
     const before: Standing = {
       suspendedUntil: user.suspendedUntil?.toISOString() ?? null,
       suspendedReason: user.suspendedReason,
@@ -517,6 +531,7 @@ peopleRouter.post(
       select: { suspendedUntil: true, suspendedReason: true },
     }))!;
     if (!user.suspendedUntil) return void res.sendStatus(204);
+    beyondModerator(res, user.suspendedUntil);
     const before: Standing = {
       suspendedUntil: user.suspendedUntil.toISOString(),
       suspendedReason: user.suspendedReason,
@@ -642,9 +657,15 @@ peopleRouter.put(
     const reader = await readerOf(req, res);
     const user = (await prisma.user.findUnique({
       where: { id: reader.id },
-      select: { shareEnabled: true },
+      select: { shareEnabled: true, deletingAt: true },
     }))!;
+    if (req.body.on === true && user.deletingAt)
+      throw new AppError("That account is being deleted.", 409);
     const on = Boolean(req.body.on);
+    // only the reader turns their shelf on: a moderator only takes one down,
+    // and an account being deleted stays off
+    if (on && res.locals.owner.role !== "owner")
+      throw new AppError("Only the reader turns their shelf on.", 403);
     if (user.shareEnabled === on) return void res.sendStatus(204);
     await change(
       req,
