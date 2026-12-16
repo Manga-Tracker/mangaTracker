@@ -24,6 +24,7 @@ import { catalogRouter } from "./catalogRouter.js";
 import { ownerPricesRouter } from "./pricesRouter.js";
 import { ownerPushRouter } from "./pushRouter.js";
 import { healthNow } from "./health.js";
+import { privacyRouter } from "./privacyRouter.js";
 import { readerStats } from "./ownerStats.js";
 import { reasonRule } from "./reasonRule.js";
 
@@ -170,6 +171,9 @@ ownerRouter.use("/catalog", catalogRouter);
 ownerRouter.use("/prices", ownerPricesRouter);
 // an alert to readers' phones and browsers (pushRouter.ts)
 ownerRouter.use("/push", ownerPushRouter);
+
+// privacy requests received, and what was done (privacyRouter.ts)
+ownerRouter.use("/privacy", privacyRouter);
 
 // GET /health  the server's day: errors, crawlers, lookups used, jobs
 ownerRouter.get("/health", ownerArea("owner"), async (_req, res) => {

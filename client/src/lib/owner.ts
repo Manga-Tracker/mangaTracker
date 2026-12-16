@@ -116,6 +116,8 @@ const ACTIONS: Record<string, string> = {
   "price.hide": "Hid or showed a store's price",
   "deal.hide": "Took a volume off the deals, or put it back",
   "push.send": "Sent an alert to readers",
+  "privacy.add": "Noted a privacy request",
+  "privacy.status": "Answered a privacy request",
 };
 export function actionName(action: string) {
   const undo = action.endsWith(".undo");
@@ -671,3 +673,51 @@ export type Health = {
 };
 export const getHealth = (signal?: AbortSignal) =>
   getJson<Health>("/api/owner/health", signal);
+
+// ---------- Privacy requests (server src/owner/privacyRouter.ts) ----------
+
+export const PRIVACY_KINDS = [
+  ["export", "A copy of their data"],
+  ["delete", "Delete their data"],
+  ["correct", "Correct their data"],
+  ["stop", "Stop using their data"],
+  ["other", "Something else"],
+] as const;
+export type PrivacyKind = (typeof PRIVACY_KINDS)[number][0];
+export type PrivacyRequest = {
+  id: number;
+  kind: PrivacyKind;
+  user: { id: number; username: string } | null;
+  contact: string;
+  details: string | null;
+  receivedAt: string;
+  dueAt: string;
+  status: "open" | "done" | "refused";
+  doneAt: string | null;
+  doneBy: string | null;
+  outcome: string | null;
+};
+export const getPrivacyRequests = (signal?: AbortSignal) =>
+  getJson<{ open: PrivacyRequest[]; closed: PrivacyRequest[] }>(
+    "/api/owner/privacy",
+    signal,
+  );
+export const privacyActions = {
+  add: (
+    request: {
+      kind: PrivacyKind;
+      username: string;
+      contact: string;
+      details: string;
+      receivedOn: string;
+    },
+    reason: string,
+  ) => ownerSend("/api/owner/privacy", "POST", { ...request, reason }),
+  status: (
+    id: number,
+    status: "open" | "done" | "refused",
+    outcome: string,
+    reason: string,
+  ) =>
+    ownerSend(`/api/owner/privacy/${id}`, "PUT", { status, outcome, reason }),
+};

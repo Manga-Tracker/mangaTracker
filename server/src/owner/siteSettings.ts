@@ -59,6 +59,34 @@ export const SETTINGS: SettingDef[] = [
     ...onOff,
     applies: "now",
   },
+  // ---- the phone apps (they read these at start: /api/site/app) ----
+  {
+    key: "APP_MIN_IOS",
+    group: "Phone apps",
+    name: "Oldest iPhone app that may be used",
+    help: 'A version like "3.0.7". Older ones are asked to update before going on. Empty: any. (From the app version that reads it.)',
+    type: "text",
+    max: 20,
+    applies: "now",
+  },
+  {
+    key: "APP_MIN_ANDROID",
+    group: "Phone apps",
+    name: "Oldest Android app that may be used",
+    help: 'A version like "3.0.10". Older ones are asked to update before going on. Empty: any.',
+    type: "text",
+    max: 20,
+    applies: "now",
+  },
+  {
+    key: "APP_NOTICE",
+    group: "Phone apps",
+    name: "Notice in the phone apps",
+    help: "One line the apps show at the top. Empty: the website's notice, if any.",
+    type: "text",
+    max: 200,
+    applies: "now",
+  },
   // ---- background jobs ----
   {
     key: "PRICE_FILL",
@@ -222,12 +250,21 @@ export function checkValue(def: SettingDef, raw: unknown): string | Error {
           .every((p) => ["ios", "android", "web"].includes(p.trim()))
       )
         return new Error('A list of "ios", "android", "web".');
+      if (def.key.startsWith("APP_MIN_") && value && !VERSION.test(value))
+        return new Error('A version like "3.0.7".');
       return value;
   }
 }
 
 // The settings that aren't config: read here only (siteNotice, readOnly)
-const NOT_CONFIG = new Set(["SITE_NOTICE", "SITE_NOTICE_TONE", "READ_ONLY"]);
+const NOT_CONFIG = new Set([
+  "SITE_NOTICE",
+  "SITE_NOTICE_TONE",
+  "READ_ONLY",
+  "APP_MIN_IOS",
+  "APP_MIN_ANDROID",
+  "APP_NOTICE",
+]);
 // whether a setting is laid over config. Decided by the list, never by
 // what config holds: an optional variable Railway leaves unset isn't in
 // config at all, and a change to it must still reach the jobs that read it
@@ -318,6 +355,26 @@ export function settingsNow() {
 }
 
 export const settingValue = (key: string) => saved.get(key);
+
+const VERSION = /^\d{1,3}(\.\d{1,4}){0,3}$/;
+
+// what the phone apps read at start: the oldest version each may run, and
+// a notice of their own (else the website's)
+export function appControls() {
+  const version = (key: string) => {
+    const v = saved.get(key)?.trim();
+    return v && VERSION.test(v) ? v : null;
+  };
+  const own = saved.get("APP_NOTICE")?.trim();
+  return {
+    minVersion: {
+      ios: version("APP_MIN_IOS"),
+      android: version("APP_MIN_ANDROID"),
+    },
+    notice: own ? { text: own, tone: "info" as const } : siteNotice(),
+    readOnly: readOnly(),
+  };
+}
 
 // the line every visitor sees, if any
 export function siteNotice() {

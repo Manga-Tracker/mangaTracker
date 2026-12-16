@@ -131,6 +131,7 @@ model User {
   // readers they've blocked, and who has blocked them (UserBlock)
   blocking            UserBlock[]        @relation("blocker")
   blockedBy           UserBlock[]        @relation("blocked")
+  privacyRequests     PrivacyRequest[]
 
   @@map("users")
 }
@@ -1127,4 +1128,23 @@ model OwnerDealHide {
   createdBy String?  @map("created_by") @db.VarChar(40)
 
   @@map("owner_deal_hides")
+}
+
+// a privacy request the owner received (owner area, Privacy)
+model PrivacyRequest {
+  id         Int       @id @default(autoincrement())
+  kind       String    @db.VarChar(12)
+  userId     Int?      @map("user_id")
+  user       User?     @relation(fields: [userId], references: [id], onDelete: SetNull, onUpdate: NoAction)
+  contact    String    @db.VarChar(200)
+  details    String?   @db.VarChar(2000)
+  receivedAt DateTime  @default(now()) @map("received_at") @db.Timestamptz(6)
+  dueAt      DateTime  @map("due_at") @db.Timestamptz(6)
+  status     String    @default("open") @db.VarChar(10)
+  doneAt     DateTime? @map("done_at") @db.Timestamptz(6)
+  doneBy     String?   @map("done_by") @db.VarChar(40)
+  outcome    String?   @db.VarChar(1000)
+
+  @@index([status, dueAt], map: "privacy_requests_open")
+  @@map("privacy_requests")
 }

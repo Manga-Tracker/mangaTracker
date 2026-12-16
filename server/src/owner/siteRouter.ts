@@ -3,7 +3,7 @@
 // the website's server, client/server.ts). Public, cached briefly
 import { Router, type Response } from "express";
 import { prisma } from "../config/prisma.js";
-import { readOnly, siteNotice } from "./siteSettings.js";
+import { readOnly, siteNotice, appControls } from "./siteSettings.js";
 
 export const siteRouter = Router();
 
@@ -13,6 +13,11 @@ siteRouter.get("/notice", (_req, res: Response) => {
   res
     .set("Cache-Control", "no-store")
     .json({ notice: siteNotice(), readOnly: readOnly() });
+});
+
+// what the phone apps read at start (owner area, Settings: Phone apps)
+siteRouter.get("/app", (_req, res: Response) => {
+  res.set("Cache-Control", "no-store").json(appControls());
 });
 
 siteRouter.get("/redirects", async (_req, res: Response) => {
