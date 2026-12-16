@@ -1,0 +1,103 @@
+// Where marketing email needs a clear yes first (Canada's CASL; the EU's
+// and UK's rules), and where an unsubscribe link is enough (the US's
+// CAN-SPAM, and elsewhere). A new account made with Google or Apple starts
+// with the weekly email on (models/userQueries.ts addGoogleUser,
+// addAppleUser); the first time its place is known (the time zone the site
+// or app saves on its first visit, or Canada chosen for prices) and it's
+// one of these, the email goes off again and the site asks (client
+// components/weeklyEmailPeek). Accounts already made are left as they are.
+import { prisma } from "../config/prisma.js";
+import type { Prefs } from "../models/userQueries.js";
+
+// Canada's time zones (IANA), besides any "Europe/..." one
+const CANADA_ZONES = new Set([
+  "America/St_Johns",
+  "America/Halifax",
+  "America/Glace_Bay",
+  "America/Moncton",
+  "America/Goose_Bay",
+  "America/Toronto",
+  "America/Montreal",
+  "America/Nipigon",
+  "America/Thunder_Bay",
+  "America/Iqaluit",
+  "America/Pangnirtung",
+  "America/Winnipeg",
+  "America/Rainy_River",
+  "America/Rankin_Inlet",
+  "America/Resolute",
+  "America/Regina",
+  "America/Swift_Current",
+  "America/Edmonton",
+  "America/Cambridge_Bay",
+  "America/Yellowknife",
+  "America/Inuvik",
+  "America/Creston",
+  "America/Dawson_Creek",
+  "America/Fort_Nelson",
+  "America/Vancouver",
+  "America/Whitehorse",
+  "America/Dawson",
+  "America/Atikokan",
+  "America/Blanc-Sablon",
+  "Canada/Atlantic",
+  "Canada/Central",
+  "Canada/Eastern",
+  "Canada/Mountain",
+  "Canada/Newfoundland",
+  "Canada/Pacific",
+  "Canada/Saskatchewan",
+  "Canada/Yukon",
+]);
+// the UK and Ireland, and the EU's own islands abroad
+const EUROPE_ZONES = new Set([
+  "Atlantic/Canary",
+  "Atlantic/Madeira",
+  "Atlantic/Azores",
+  "Atlantic/Faroe",
+  "Atlantic/Reykjavik",
+  "GB",
+  "Eire",
+]);
+
+export function needsYesFirst(place: { timeZone?: string; country?: string }) {
+  if (place.country === "ca") return true;
+  const zone = place.timeZone ?? "";
+  return (
+    zone.startsWith("Europe/") ||
+    CANADA_ZONES.has(zone) ||
+    EUROPE_ZONES.has(zone)
+  );
+}
+
+// a new account made with Google or Apple counts as new for this long:
+// its first visit saves its place well within it
+export const NEW_ACCOUNT_MS = 2 * 24 * 60 * 60 * 1000;
+
+// After a reader's settings change: if this is the first time their place
+// is known, the account is new and made with Google or Apple, and the place
+// needs a yes first, its weekly email goes off (the site then asks). True
+// when it was switched off
+export async function placeLearned(
+  userId: number,
+  before: Prefs,
+  patch: Prefs,
+  now = new Date(),
+) {
+  const firstPlace =
+    (patch.timeZone && !before.timeZone) ||
+    (patch.country === "ca" && before.country !== "ca" && !before.timeZone);
+  if (!firstPlace) return false;
+  if (!needsYesFirst({ ...before, ...patch })) return false;
+  const { count } = await prisma.user.updateMany({
+    where: {
+      id: userId,
+      weeklyEmail: true,
+      password: null,
+      OR: [{ googleId: { not: null } }, { appleId: { not: null } }],
+      createdAt: { gte: new Date(now.getTime() - NEW_ACCOUNT_MS) },
+    },
+    data: { weeklyEmail: false },
+  });
+  return count > 0;
+}

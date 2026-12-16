@@ -1,4 +1,5 @@
 // Accounts and their display preferences.
+import { placeLearned } from "../digest/emailConsent.js";
 import config from "../config/config.js";
 import { isSiteOwner } from "../util/siteOwner.js";
 import { exactly } from "./exactly.js";
@@ -350,11 +351,27 @@ export async function updatePrefs(
   userId: number,
   patch: Prefs,
 ): Promise<Prefs> {
+  // what was there before, when the place may be learned now (a first time
+  // zone, or Canada): a new Google or Apple account there is asked before
+  // any weekly email (digest/emailConsent.ts)
+  const learnsPlace = patch.timeZone !== undefined || patch.country === "ca";
+  const before = learnsPlace
+    ? (((
+        await prisma.user.findUnique({
+          where: { id: userId },
+          select: { prefs: true },
+        })
+      )?.prefs as Prefs | null) ?? {})
+    : {};
   const rows = await prisma.$queryRaw<{ prefs: Prefs }[]>`
     UPDATE users SET prefs = prefs || ${JSON.stringify(patch)}::jsonb
     WHERE id = ${userId}
     RETURNING prefs
   `;
+  if (learnsPlace)
+    await placeLearned(userId, before, patch).catch((e: unknown) =>
+      console.error(`email consent for user ${userId}:`, String(e)),
+    );
   return rows[0]?.prefs ?? {};
 }
 
@@ -377,18 +394,21 @@ const ACCOUNT_FIELDS = {
 const SIGN_IN_FIELDS = {
   password: true,
   googleId: true,
+  appleId: true,
   ownerAs: true,
   role: true,
 } as const;
 const withSignIn = <T extends { username: string }>({
   password,
   googleId,
+  appleId,
   ownerAs,
   role,
   ...account
 }: T & {
   password: string | null;
   googleId: string | null;
+  appleId: string | null;
   ownerAs: string | null;
   role?: string | null;
 }) => ({
@@ -403,6 +423,8 @@ const withSignIn = <T extends { username: string }>({
   }),
   hasPassword: password != null,
   google: googleId != null,
+  // signed up with Apple: the site asks them about the weekly email too
+  apple: appleId != null,
 });
 
 export async function getAccount(id: number) {

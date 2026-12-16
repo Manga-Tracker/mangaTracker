@@ -268,7 +268,7 @@ export function digestMail(
     digest.drops.length + targets.length
       ? " · Prices were checked in the last few days and can change."
       : "";
-  const footer = `              You get this because you said yes to the weekly email on Manga Tracker. It only comes when there's news.<br>
+  const footer = `              You get this because the weekly email is on for your Manga Tracker account. It only comes when there's news.<br>
               <a href="${unsubscribeUrl}" target="_blank" style="color:${FAINT}; text-decoration:underline;">Unsubscribe</a>${pricesNote}${addressLine()}`;
 
   const lines = [
@@ -302,7 +302,7 @@ export function digestMail(
     "",
     `Your shelf: ${from(`${home}/shelf`)}`,
     "",
-    "You get this because you said yes to the weekly email on Manga Tracker.",
+    "You get this because the weekly email is on for your Manga Tracker account.",
     `Unsubscribe: ${unsubscribeUrl}`,
     ...(mailingAddress() ? [`Manga Tracker · ${mailingAddress()}`] : []),
   ];

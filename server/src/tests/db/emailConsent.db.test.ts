@@ -1,0 +1,83 @@
+// A new Google or Apple account in Europe or Canada is asked before any
+// weekly email; elsewhere, and accounts already made, are left as they are
+// (src/digest/emailConsent.ts, via models/userQueries.ts updatePrefs)
+import userQueries from "../../models/userQueries.js";
+import { needsYesFirst } from "../../digest/emailConsent.js";
+import { closeDb, emptyDb, prisma } from "./testDb.js";
+
+const DAY = 24 * 60 * 60 * 1000;
+beforeEach(emptyDb);
+afterAll(closeDb);
+
+const google = (name: string) =>
+  userQueries.addGoogleUser({
+    googleId: `g-${name}`,
+    name,
+    email: `${name}@example.com`,
+  });
+const weekly = async (id: number) =>
+  (await prisma.user.findUniqueOrThrow({ where: { id } })).weeklyEmail;
+
+test("which places need a yes first", () => {
+  expect(needsYesFirst({ timeZone: "Europe/Berlin" })).toBe(true);
+  expect(needsYesFirst({ timeZone: "Europe/London" })).toBe(true);
+  expect(needsYesFirst({ timeZone: "America/Toronto" })).toBe(true);
+  expect(needsYesFirst({ country: "ca" })).toBe(true);
+  expect(needsYesFirst({ timeZone: "America/New_York" })).toBe(false);
+  expect(needsYesFirst({ timeZone: "Asia/Tokyo" })).toBe(false);
+  expect(needsYesFirst({})).toBe(false);
+});
+
+test("a new Google account in Europe: off once its place is known", async () => {
+  const id = await google("berliner");
+  expect(await weekly(id)).toBe(true);
+  await userQueries.updatePrefs(id, { timeZone: "Europe/Berlin" });
+  expect(await weekly(id)).toBe(false);
+});
+
+test("a new Google account in the US keeps it on", async () => {
+  const id = await google("newyorker");
+  await userQueries.updatePrefs(id, { timeZone: "America/New_York" });
+  expect(await weekly(id)).toBe(true);
+});
+
+test("an account already made is left as it is", async () => {
+  const id = await google("oldtimer");
+  await prisma.user.update({
+    where: { id },
+    data: { createdAt: new Date(Date.now() - 10 * DAY) },
+  });
+  await userQueries.updatePrefs(id, { timeZone: "Europe/Paris" });
+  expect(await weekly(id)).toBe(true);
+});
+
+test("only the first place learned: a yes given later isn't undone", async () => {
+  const id = await google("traveller");
+  await userQueries.updatePrefs(id, { timeZone: "Europe/Rome" });
+  expect(await weekly(id)).toBe(false);
+  // they said yes on the site
+  await userQueries.setWeeklyEmail(id, true);
+  await userQueries.updatePrefs(id, { timeZone: "Europe/Madrid" });
+  expect(await weekly(id)).toBe(true);
+});
+
+test("a password sign-up is never switched: it confirmed by the mailed link", async () => {
+  const id = (await userQueries.addUser(
+    "pwreader",
+    "a long password",
+    "pw@example.com",
+  ))!;
+  const was = await weekly(id);
+  await userQueries.updatePrefs(id, { timeZone: "Europe/Berlin" });
+  expect(await weekly(id)).toBe(was);
+});
+
+test("the account says how it was made", async () => {
+  const id = await userQueries.addAppleUser({
+    appleId: "a-1",
+    name: "Apple",
+    email: "apple@example.com",
+  });
+  const account = await userQueries.getAccount(id);
+  expect(account).toMatchObject({ apple: true, google: false });
+});
