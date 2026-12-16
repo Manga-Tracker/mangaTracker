@@ -118,7 +118,7 @@ export const FAQ: FaqGroup[] = [
       },
       {
         q: "Do you send email alerts?",
-        a: "Yes, once a week, only when there's news: volumes out for your shelf and release days coming up. Price drops come as alerts in the app or your browser, once a day at most. Switch it in Settings, New releases (add your email in Settings, Account).",
+        a: "Yes, once a week, only when there's news: volumes out for your shelf and release days coming up. Price drops come as alerts on your phone or in your browser, once a day at most. Switch it in Settings, New releases (add your email in Settings, Account).",
       },
     ],
   },
