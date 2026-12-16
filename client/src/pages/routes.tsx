@@ -210,6 +210,13 @@ const routes = [
               (m) => m.default,
             ),
           },
+          {
+            path: "/owner/log",
+            lazy: page(
+              () => import("./Owner/Log"),
+              (m) => m.default,
+            ),
+          },
         ],
       },
       // where the owner's pages were before they had an area

@@ -1,0 +1,154 @@
+// /api/owner  The owner area's own routes: who you are in it, its log, and
+// who helps run the site. Each change goes through ownerChange (ownerLog.ts)
+// and so into the log. The older owner routes (stats, sales, reviews) stay
+// where they are
+import { Router, type Request, type Response } from "express";
+import { body, param, query } from "express-validator";
+import { prisma } from "../config/prisma.js";
+import { rejectInvalid } from "../middlewares/validate.js";
+import { sendError } from "../middlewares/errorHandler.js";
+import { exactly } from "../models/exactly.js";
+import { freshSignIn, freshUntil, ownerArea } from "./ownerAccess.js";
+import {
+  MAX_REASON,
+  MIN_REASON,
+  ownerChange,
+  readLog,
+  registerUndo,
+  undoChange,
+  UndoRefused,
+} from "./ownerLog.js";
+import { GIVEN_ROLES, roleOf } from "./roles.js";
+
+export const ownerRouter = Router();
+
+export const reasonRule = body("reason")
+  .isString()
+  .trim()
+  .isLength({ min: MIN_REASON, max: MAX_REASON })
+  .withMessage("Say why, in a few words. It goes in the log.");
+
+// GET /me  your role, and until when your sign-in counts as recent
+ownerRouter.get("/me", ownerArea("viewer"), (req: Request, res: Response) => {
+  const until = freshUntil(req);
+  res.json({
+    name: res.locals.owner.name,
+    role: res.locals.owner.role,
+    freshUntil:
+      until && until > Date.now() ? new Date(until).toISOString() : null,
+  });
+});
+
+// GET /log?before=&userId=&q=  newest first, 50 at a time
+ownerRouter.get(
+  "/log",
+  ownerArea("viewer"),
+  query("before").optional().isInt({ min: 1 }),
+  query("userId").optional().isInt({ min: 1 }).toInt(),
+  query("q").optional().isString().isLength({ max: 100 }),
+  rejectInvalid,
+  async (req: Request, res: Response) => {
+    const { before, userId, q } = req.query as Record<string, string>;
+    res.json(
+      await readLog({
+        before: before ? BigInt(before) : undefined,
+        userId: userId ? Number(userId) : undefined,
+        q,
+      }),
+    );
+  },
+);
+
+// POST /log/:id/undo  { reason }
+ownerRouter.post(
+  "/log/:id/undo",
+  ownerArea("owner"),
+  freshSignIn,
+  param("id").isInt({ min: 1 }),
+  reasonRule,
+  rejectInvalid,
+  async (req: Request, res: Response) => {
+    try {
+      await undoChange(
+        res.locals.owner,
+        BigInt(req.params.id as string),
+        req.body.reason,
+      );
+    } catch (e) {
+      if (e instanceof UndoRefused) return void sendError(res, 409, e.message);
+      throw e;
+    }
+    res.sendStatus(204);
+  },
+);
+
+// GET /team  who helps run the site
+ownerRouter.get("/team", ownerArea("viewer"), async (_req, res: Response) => {
+  const helpers = await prisma.user.findMany({
+    where: { role: { not: null } },
+    select: { id: true, username: true, ownerAs: true, role: true },
+    orderBy: { username: "asc" },
+  });
+  res.json({
+    team: helpers
+      .map((u) => ({ id: u.id, name: u.username, role: roleOf(u) }))
+      .filter((u) => u.role && u.role !== "owner"),
+  });
+});
+
+// PUT /team  { username, role: "moderator" | "viewer" | null, reason }
+// gives a reader a role, changes it, or takes it away (null)
+ownerRouter.put(
+  "/team",
+  ownerArea("owner"),
+  freshSignIn,
+  body("username").isString().trim().isLength({ min: 1, max: 40 }),
+  body("role")
+    .custom(
+      (role) =>
+        role === null || (GIVEN_ROLES as readonly string[]).includes(role),
+    )
+    .withMessage("A role is moderator, viewer, or none."),
+  reasonRule,
+  rejectInvalid,
+  async (req: Request, res: Response) => {
+    const { username, role, reason } = req.body as {
+      username: string;
+      role: string | null;
+      reason: string;
+    };
+    const user = await prisma.user.findFirst({
+      where: { username: exactly(username.trim()) },
+      select: { id: true, username: true, ownerAs: true, role: true },
+    });
+    if (!user) return void sendError(res, 404, "No reader has that username.");
+    if (roleOf(user) === "owner")
+      return void sendError(
+        res,
+        409,
+        "The owner's role can't be changed here.",
+      );
+    if ((user.role ?? null) === role) return void res.sendStatus(204);
+    await ownerChange(
+      res.locals.owner,
+      {
+        action: "user.role",
+        reason,
+        targetUserId: user.id,
+        before: { role: user.role },
+        after: { role },
+      },
+      (tx) => tx.user.update({ where: { id: user.id }, data: { role } }),
+    );
+    res.sendStatus(204);
+  },
+);
+
+registerUndo("user.role", async (tx, line) => {
+  const before = line.before as { role: string | null } | null;
+  if (line.targetUserId === null) return;
+  await tx.user.updateMany({
+    where: { id: line.targetUserId },
+    data: { role: before?.role ?? null },
+  });
+});

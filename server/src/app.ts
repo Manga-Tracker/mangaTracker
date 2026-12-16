@@ -23,6 +23,7 @@ import { pushRouter } from "./push/pushRoutes.js";
 import { mangaRouter } from "./routes/mangaRouter.js";
 import { pricesRouter } from "./routes/pricesRouter.js";
 import { markCrawlerVisits } from "./prices/crawlerVisit.js";
+import { ownerRouter } from "./owner/ownerRouter.js";
 import { afterAnimeRouter } from "./routes/afterAnimeRouter.js";
 import { editionsRouter } from "./routes/editionsRouter.js";
 import { reviewsRouter } from "./routes/reviewsRouter.js";
@@ -121,6 +122,8 @@ app.use("/api/app", appPassRouter);
 app.use("/api/after-anime", afterAnimeRouter);
 app.use("/api/editions", editionsRouter);
 app.use("/api/reviews", reviewsRouter);
+// the owner area (src/owner/): its log, roles, and the changes it makes
+app.use("/api/owner", ownerRouter);
 app.use("/api/to-buy", toBuyRouter);
 app.use("/api/collector", collectorRouter);
 app.use("/api/apple", appleRouter);

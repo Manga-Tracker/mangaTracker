@@ -23,6 +23,9 @@ model User {
   // the ADMIN_USERNAME they had, for the site's owner after changing their
   // username (src/util/siteOwner.ts)
   ownerAs             String?            @map("owner_as") @db.VarChar(40)
+  // helping run the site (src/owner/roles.ts): "moderator" or "viewer".
+  // The owner is ADMIN_USERNAME, never a role
+  role                String?            @db.VarChar(12)
   // when the account was made: a reader's reports of missing edition books
   // count only once it's a week old (util/shelf/editionReports.ts). Accounts
   // made before this was kept carry the day it was added
@@ -981,4 +984,28 @@ model StoreClick {
 
   @@id([day, store, affiliate])
   @@map("store_clicks")
+}
+
+// A change made from the owner area (src/owner/ownerLog.ts): who, why, and
+// what was there before and after. Never deleted; marked when undone. The
+// actor's name is kept as it was, so a log line outlives a renamed or
+// deleted account
+model OwnerAction {
+  id           BigInt    @id @default(autoincrement())
+  at           DateTime  @default(now()) @db.Timestamptz(6)
+  actorId      Int?      @map("actor_id")
+  actorName    String    @map("actor_name") @db.VarChar(40)
+  action       String    @db.VarChar(60)
+  targetUserId Int?      @map("target_user_id")
+  // what it was done to, when not a reader: "series:frieren", "isbn:978…"
+  target       String?   @db.VarChar(300)
+  reason       String    @db.VarChar(500)
+  before       Json?
+  after        Json?
+  undoneAt     DateTime? @map("undone_at") @db.Timestamptz(6)
+  undoneBy     String?   @map("undone_by") @db.VarChar(40)
+
+  @@index([at(sort: Desc)], map: "owner_actions_at")
+  @@index([targetUserId, at(sort: Desc)], map: "owner_actions_target_user")
+  @@map("owner_actions")
 }

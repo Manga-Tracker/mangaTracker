@@ -2,23 +2,53 @@
 // The server only answers the owner's account (ADMIN_USERNAME); anyone else
 // sees the not-found page. What's in it: ownerArea.ts
 import { useEffect } from "react";
-import { NavLink, Outlet, useLocation } from "react-router";
+import { Navigate, NavLink, Outlet, useLocation } from "react-router";
 import clsx from "clsx";
-import { useWaiting } from "../../store/ownerWaiting";
+import { reaches } from "../../lib/owner";
+import { useOwnerMe, useWaiting } from "../../store/ownerWaiting";
 import ErrorPage from "../Error/Error";
 import { ownerStyles as styles } from "./ownerStyles";
 import { TABS } from "./ownerArea";
 
 export default function Owner() {
   const { waiting, total, problem, load } = useWaiting();
+  const me = useOwnerMe();
+  const loadMe = me.load;
   const { pathname } = useLocation();
+  const isOwner = reaches(me.me?.role, "owner");
+  // who you are here, once a visit to the area
+  useEffect(() => {
+    void loadMe();
+  }, [loadMe]);
   // asked again on each page, so the count is never a visit old
   useEffect(() => {
-    void load();
-  }, [load, pathname]);
+    if (isOwner) void load();
+  }, [load, pathname, isOwner]);
 
-  if (problem === "refused") return <ErrorPage />;
-  if (!waiting)
+  if (me.problem === "refused") return <ErrorPage />;
+  if (!me.me)
+    return me.problem ? (
+      <div className={styles.frame}>
+        <p role="alert">
+          This didn't load. Check your connection and try again.
+        </p>
+        <button type="button" className="btn self-start" onClick={loadMe}>
+          Try again
+        </button>
+      </div>
+    ) : (
+      <div className="skeleton h-56" aria-busy="true" />
+    );
+  const tabs = TABS.filter((tab) => reaches(me.me!.role, tab.min));
+  // a helper's way in is the first tab their role sees
+  const mine = tabs.some((tab) =>
+    tab.to === "/owner"
+      ? pathname === "/owner" || pathname === "/owner/"
+      : pathname.startsWith(tab.to),
+  );
+  if (!mine) return <Navigate to={tabs[0]!.to} replace />;
+  if (isOwner && problem === "refused") return <ErrorPage />;
+  if (isOwner && !waiting)
     return problem ? (
       <div className={styles.frame}>
         <p role="alert">
@@ -35,7 +65,7 @@ export default function Owner() {
   return (
     <div className={styles.frame}>
       <nav className={styles.tabs} aria-label="Run the site">
-        {TABS.map(({ to, name }) => (
+        {tabs.map(({ to, name }) => (
           <NavLink
             key={to}
             to={to}
