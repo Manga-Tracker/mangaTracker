@@ -35,7 +35,7 @@ export default function Reasoned({
     return (
       <button
         type="button"
-        className={danger ? "btn btn-danger" : "btn"}
+        className={danger ? "btn border-accent text-accent-ink" : "btn"}
         onClick={() => setOpen(true)}
       >
         {label}

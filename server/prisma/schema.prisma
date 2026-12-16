@@ -26,6 +26,15 @@ model User {
   // helping run the site (src/owner/roles.ts): "moderator" or "viewer".
   // The owner is ADMIN_USERNAME, never a role
   role                String?            @db.VarChar(12)
+  // suspended by the owner (owner/peopleActions.ts) until this moment: they
+  // can't sign in until then, and are told `suspendedReason`
+  suspendedUntil      DateTime?          @map("suspended_until") @db.Timestamptz(6)
+  suspendedReason     String?            @map("suspended_reason") @db.VarChar(500)
+  // deleted by the owner at this moment: kept, hidden and signed out, for 30
+  // days so it can be undone, then erased for good (owner/purgeDeleted.ts)
+  deletingAt          DateTime?          @map("deleting_at") @db.Timestamptz(6)
+  // the owner's private notes on them; never shown to the reader
+  ownerNote           String?            @map("owner_note")
   // when the account was made: a reader's reports of missing edition books
   // count only once it's a week old (util/shelf/editionReports.ts). Accounts
   // made before this was kept carry the day it was added

@@ -1,0 +1,726 @@
+// /api/owner/people  The owner area's People: find readers, open one, and
+// change what's theirs. Every change carries a reason and goes into the log
+// (ownerLog.ts) with what was there before, and most can be undone from it.
+//   viewer     sees the list and the pages
+//   owner      everything else; account changes want a recent sign-in
+// A reader can't be changed by these if they're the owner
+import { Router, type Request, type Response } from "express";
+import { body, param, query } from "express-validator";
+import { Prisma } from "../../generated/prisma/client.js";
+import { prisma } from "../config/prisma.js";
+import { usernameRule } from "../controllers/authController.js";
+import { AppError, NotFoundError } from "../errors/AppError.js";
+import { rejectInvalid } from "../middlewares/validate.js";
+import userQueries from "../models/userQueries.js";
+import { newResetToken } from "../util/resetToken.js";
+import sendResetPasswordEmail from "../util/email/sendResetPasswordEmail.js";
+import { isReservedName } from "../util/reservedNames.js";
+import { freshSignIn, ownerArea } from "./ownerAccess.js";
+import { ownerChange, registerUndo, type Change } from "./ownerLog.js";
+import {
+  FILTERS,
+  filterCounts,
+  findPeople,
+  personPage,
+  SORTS,
+  type PeopleFilter,
+  type PeopleSort,
+} from "./people.js";
+import { reasonRule } from "./reasonRule.js";
+import { roleOf } from "./roles.js";
+
+export const peopleRouter = Router();
+type Tx = Prisma.TransactionClient;
+
+const DELETE_AFTER_DAYS = 30;
+
+// every session they're signed in on, ended
+const endSessions = (tx: Tx, userId: number) =>
+  tx.$executeRaw`DELETE FROM session WHERE (sess->>'userId')::int = ${userId}`;
+
+// the reader a route names, refused if it's the owner (whom the owner area
+// never changes) or isn't there
+async function readerOf(req: Request) {
+  const id = Number(req.params.id);
+  const user = await prisma.user.findUnique({
+    where: { id },
+    select: { id: true, username: true, ownerAs: true, role: true },
+  });
+  if (!user) throw new NotFoundError("No such reader.");
+  if (roleOf(user) === "owner")
+    throw new AppError("The owner's account isn't changed from here.", 409);
+  return user;
+}
+
+const idParam = param("id").isInt({ min: 1, max: 2_147_483_647 });
+
+// a change to one reader, logged against them
+const change = <T>(
+  req: Request,
+  res: Response,
+  userId: number,
+  line: Omit<Change, "targetUserId" | "reason">,
+  run: (tx: Tx, line: Change) => Promise<T>,
+) =>
+  ownerChange(
+    res.locals.owner,
+    { ...line, reason: req.body.reason, targetUserId: userId },
+    run,
+  );
+
+// ---------- seeing ----------
+
+// GET /?q=&filter=&sort=&page=
+peopleRouter.get(
+  "/",
+  ownerArea("viewer"),
+  query("q").optional().isString().isLength({ max: 254 }),
+  query("filter").optional().isIn(FILTERS),
+  query("sort").optional().isIn(SORTS),
+  query("page").optional().isInt({ min: 0, max: 10_000 }).toInt(),
+  rejectInvalid,
+  async (req: Request, res: Response) => {
+    const { q, filter, sort, page } = req.query as {
+      q?: string;
+      filter?: PeopleFilter;
+      sort?: PeopleSort;
+      page?: string;
+    };
+    const [found, counts] = await Promise.all([
+      findPeople({ q, filter, sort, page: Number(page ?? 0) }),
+      filterCounts(),
+    ]);
+    res.set("Cache-Control", "no-store").json({ ...found, counts });
+  },
+);
+
+// GET /:id  their whole page
+peopleRouter.get(
+  "/:id",
+  ownerArea("viewer"),
+  idParam,
+  rejectInvalid,
+  async (req: Request, res: Response) => {
+    const page = await personPage(Number(req.params.id));
+    if (!page) throw new NotFoundError("No such reader.");
+    res.set("Cache-Control", "no-store").json(page);
+  },
+);
+
+// GET /:id/export?reason=  everything kept about them, as a file. Looking
+// is logged too: it's their data leaving the site
+peopleRouter.get(
+  "/:id/export",
+  ownerArea("owner"),
+  freshSignIn,
+  idParam,
+  query("reason").isString().trim().isLength({ min: 3, max: 500 }),
+  rejectInvalid,
+  async (req: Request, res: Response) => {
+    const id = Number(req.params.id);
+    const page = await personPage(id);
+    if (!page) throw new NotFoundError("No such reader.");
+    await ownerChange(
+      res.locals.owner,
+      {
+        action: "user.export",
+        reason: String(req.query.reason),
+        targetUserId: id,
+      },
+      async () => {},
+    );
+    res
+      .set("Cache-Control", "no-store")
+      .attachment(`manga-tracker-${page.name}.json`)
+      .json({ exportedAt: new Date().toISOString(), ...page });
+  },
+);
+
+// PUT /:id/note { note }  the owner's private notes: not a change to the
+// reader, so not logged
+peopleRouter.put(
+  "/:id/note",
+  ownerArea("owner"),
+  idParam,
+  body("note").isString().isLength({ max: 5000 }),
+  rejectInvalid,
+  async (req: Request, res: Response) => {
+    const user = await readerOf(req);
+    await prisma.user.update({
+      where: { id: user.id },
+      data: { ownerNote: req.body.note.trim() || null },
+    });
+    res.sendStatus(204);
+  },
+);
+
+// ---------- the account ----------
+
+// PATCH /:id/username { username, reason }
+peopleRouter.patch(
+  "/:id/username",
+  ownerArea("owner"),
+  freshSignIn,
+  idParam,
+  usernameRule(body("username").isString().trim()),
+  reasonRule,
+  rejectInvalid,
+  async (req: Request, res: Response) => {
+    const user = await readerOf(req);
+    const username = String(req.body.username).trim();
+    if (username === user.username) return void res.sendStatus(204);
+    if (isReservedName(username))
+      throw new AppError("That name is kept for the site.", 409);
+    if (await userQueries.usernameTaken(username, user.id))
+      throw new AppError("That username is taken. Try another.", 409);
+    await change(
+      req,
+      res,
+      user.id,
+      {
+        action: "user.username",
+        before: { username: user.username },
+        after: { username },
+      },
+      (tx) => tx.user.update({ where: { id: user.id }, data: { username } }),
+    );
+    res.sendStatus(204);
+  },
+);
+registerUndo("user.username", async (tx, line) => {
+  const before = line.before as { username: string };
+  if (line.targetUserId === null) return;
+  const taken = await tx.user.findFirst({
+    where: {
+      username: { equals: before.username, mode: "insensitive" },
+      id: { not: line.targetUserId },
+    },
+  });
+  if (taken)
+    throw new AppError("Their old username has been taken since.", 409);
+  await tx.user.update({
+    where: { id: line.targetUserId },
+    data: { username: before.username },
+  });
+});
+
+type PlanState = {
+  plan: string;
+  planUntil: string | null;
+  collectorSince: string | null;
+};
+const planOf = (u: {
+  plan: string;
+  planUntil: Date | null;
+  collectorSince: Date | null;
+}): PlanState => ({
+  plan: u.plan,
+  planUntil: u.planUntil?.toISOString() ?? null,
+  collectorSince: u.collectorSince?.toISOString() ?? null,
+});
+const setPlan = (tx: Tx, id: number, p: PlanState) =>
+  tx.user.update({
+    where: { id },
+    data: {
+      plan: p.plan,
+      planUntil: p.planUntil && new Date(p.planUntil),
+      collectorSince: p.collectorSince && new Date(p.collectorSince),
+    },
+  });
+
+// PUT /:id/premium { until: "YYYY-MM-DD" | null, reason }  Premium given
+// until a day, or taken away (null). One paid for through a store is left
+// to the store: refunds and cancelling happen there
+peopleRouter.put(
+  "/:id/premium",
+  ownerArea("owner"),
+  freshSignIn,
+  idParam,
+  body("until")
+    .custom((v) => v === null || /^\d{4}-\d{2}-\d{2}$/.test(String(v)))
+    .withMessage("Give a day, or none to take Premium away."),
+  reasonRule,
+  rejectInvalid,
+  async (req: Request, res: Response) => {
+    const reader = await readerOf(req);
+    const user = (await prisma.user.findUnique({
+      where: { id: reader.id },
+      select: {
+        plan: true,
+        planUntil: true,
+        collectorSince: true,
+        appleSubscription: true,
+        googlePurchaseToken: true,
+        planRenews: true,
+      },
+    }))!;
+    const paidInStore =
+      (user.appleSubscription || user.googlePurchaseToken) &&
+      user.planRenews !== false &&
+      user.planUntil &&
+      user.planUntil > new Date();
+    if (req.body.until === null && paidInStore)
+      throw new AppError(
+        "They pay for Premium through the App Store or Google Play: it's cancelled or refunded there.",
+        409,
+      );
+    const before = planOf(user);
+    const after: PlanState =
+      req.body.until === null
+        ? {
+            plan: user.plan === "early" ? "early" : "free",
+            planUntil: null,
+            collectorSince: before.collectorSince,
+          }
+        : {
+            plan: "collector",
+            // the end of that day, Pacific
+            planUntil: new Date(
+              `${req.body.until}T23:59:59-08:00`,
+            ).toISOString(),
+            collectorSince: before.collectorSince ?? new Date().toISOString(),
+          };
+    if (after.planUntil && new Date(after.planUntil) < new Date())
+      throw new AppError("That day has already passed.", 400);
+    await change(
+      req,
+      res,
+      reader.id,
+      { action: "user.premium", before, after },
+      (tx) => setPlan(tx, reader.id, after),
+    );
+    res.sendStatus(204);
+  },
+);
+registerUndo("user.premium", async (tx, line) => {
+  if (line.targetUserId === null) return;
+  await setPlan(tx, line.targetUserId, line.before as PlanState);
+});
+
+// POST /:id/sign-out { reason }  ends every session they're signed in on
+peopleRouter.post(
+  "/:id/sign-out",
+  ownerArea("owner"),
+  idParam,
+  reasonRule,
+  rejectInvalid,
+  async (req: Request, res: Response) => {
+    const user = await readerOf(req);
+    const ended = await change(
+      req,
+      res,
+      user.id,
+      { action: "user.sign-out" },
+      async (tx, line) => {
+        const n = await endSessions(tx, user.id);
+        line.after = { sessionsEnded: n };
+        return n;
+      },
+    );
+    res.json({ ended });
+  },
+);
+
+type Standing = {
+  suspendedUntil: string | null;
+  suspendedReason: string | null;
+};
+
+// POST /:id/suspend { until: "YYYY-MM-DD", message?, reason }  they can't
+// sign in until then, and are told `message` when they try; signed out now
+peopleRouter.post(
+  "/:id/suspend",
+  ownerArea("owner"),
+  freshSignIn,
+  idParam,
+  body("until").matches(/^\d{4}-\d{2}-\d{2}$/),
+  body("message").optional().isString().trim().isLength({ max: 300 }),
+  reasonRule,
+  rejectInvalid,
+  async (req: Request, res: Response) => {
+    const reader = await readerOf(req);
+    const until = new Date(`${req.body.until}T23:59:59-08:00`);
+    if (until < new Date())
+      throw new AppError("That day has already passed.", 400);
+    const user = (await prisma.user.findUnique({
+      where: { id: reader.id },
+      select: { suspendedUntil: true, suspendedReason: true },
+    }))!;
+    const before: Standing = {
+      suspendedUntil: user.suspendedUntil?.toISOString() ?? null,
+      suspendedReason: user.suspendedReason,
+    };
+    const after: Standing = {
+      suspendedUntil: until.toISOString(),
+      suspendedReason: req.body.message || null,
+    };
+    await change(
+      req,
+      res,
+      reader.id,
+      { action: "user.suspend", before, after },
+      async (tx) => {
+        await tx.user.update({
+          where: { id: reader.id },
+          data: {
+            suspendedUntil: until,
+            suspendedReason: after.suspendedReason,
+          },
+        });
+        await endSessions(tx, reader.id);
+      },
+    );
+    res.sendStatus(204);
+  },
+);
+const setStanding = (tx: Tx, id: number, s: Standing) =>
+  tx.user.update({
+    where: { id },
+    data: {
+      suspendedUntil: s.suspendedUntil && new Date(s.suspendedUntil),
+      suspendedReason: s.suspendedReason,
+    },
+  });
+registerUndo("user.suspend", async (tx, line) => {
+  if (line.targetUserId !== null)
+    await setStanding(tx, line.targetUserId, line.before as Standing);
+});
+
+// POST /:id/unsuspend { reason }
+peopleRouter.post(
+  "/:id/unsuspend",
+  ownerArea("owner"),
+  idParam,
+  reasonRule,
+  rejectInvalid,
+  async (req: Request, res: Response) => {
+    const reader = await readerOf(req);
+    const user = (await prisma.user.findUnique({
+      where: { id: reader.id },
+      select: { suspendedUntil: true, suspendedReason: true },
+    }))!;
+    if (!user.suspendedUntil) return void res.sendStatus(204);
+    const before: Standing = {
+      suspendedUntil: user.suspendedUntil.toISOString(),
+      suspendedReason: user.suspendedReason,
+    };
+    const after: Standing = { suspendedUntil: null, suspendedReason: null };
+    await change(
+      req,
+      res,
+      reader.id,
+      { action: "user.unsuspend", before, after },
+      (tx) => setStanding(tx, reader.id, after),
+    );
+    res.sendStatus(204);
+  },
+);
+registerUndo("user.unsuspend", async (tx, line) => {
+  if (line.targetUserId !== null)
+    await setStanding(tx, line.targetUserId, line.before as Standing);
+});
+
+type Closing = { sharing: boolean; hiddenReviews: number[] };
+
+// POST /:id/delete { reason }  closed at once: signed out, can't sign in,
+// their shared shelf off and reviews hidden. Erased for good after 30 days
+// (purgeDeleted.ts); until then undone from the log
+peopleRouter.post(
+  "/:id/delete",
+  ownerArea("owner"),
+  freshSignIn,
+  idParam,
+  reasonRule,
+  rejectInvalid,
+  async (req: Request, res: Response) => {
+    const reader = await readerOf(req);
+    const user = (await prisma.user.findUnique({
+      where: { id: reader.id },
+      select: { deletingAt: true, shareEnabled: true },
+    }))!;
+    if (user.deletingAt) return void res.sendStatus(204);
+    await change(
+      req,
+      res,
+      reader.id,
+      { action: "user.delete" },
+      async (tx, line) => {
+        const shown = await tx.volumeReview.findMany({
+          where: { userId: reader.id, status: "shown" },
+          select: { id: true },
+        });
+        const closing: Closing = {
+          sharing: user.shareEnabled,
+          hiddenReviews: shown.map((r) => r.id),
+        };
+        line.before = closing;
+        line.after = { deletingAt: new Date().toISOString() };
+        await tx.volumeReview.updateMany({
+          where: { id: { in: closing.hiddenReviews } },
+          data: { status: "hidden" },
+        });
+        await tx.user.update({
+          where: { id: reader.id },
+          data: { deletingAt: new Date(), shareEnabled: false },
+        });
+        await endSessions(tx, reader.id);
+      },
+    );
+    res.json({ erasedAfterDays: DELETE_AFTER_DAYS });
+  },
+);
+registerUndo("user.delete", async (tx, line) => {
+  if (line.targetUserId === null) return;
+  const before = line.before as Closing;
+  const still = await tx.user.findUnique({ where: { id: line.targetUserId } });
+  if (!still) throw new AppError("That account has already been erased.", 409);
+  await tx.user.update({
+    where: { id: line.targetUserId },
+    data: { deletingAt: null, shareEnabled: before.sharing },
+  });
+  await tx.volumeReview.updateMany({
+    where: { id: { in: before.hiddenReviews }, status: "hidden" },
+    data: { status: "shown" },
+  });
+});
+
+// POST /:id/reset-link { reason }  mails a password reset link to their
+// confirmed address
+peopleRouter.post(
+  "/:id/reset-link",
+  ownerArea("owner"),
+  idParam,
+  reasonRule,
+  rejectInvalid,
+  async (req: Request, res: Response) => {
+    const reader = await readerOf(req);
+    const user = (await prisma.user.findUnique({
+      where: { id: reader.id },
+      select: { recoveryEmail: true, emailConfirmed: true },
+    }))!;
+    if (!user.recoveryEmail || !user.emailConfirmed)
+      throw new AppError("They have no confirmed email to send it to.", 409);
+    const token = newResetToken();
+    await change(req, res, reader.id, { action: "user.reset-link" }, () =>
+      userQueries.fillToken(token, reader.id),
+    );
+    await sendResetPasswordEmail(token, user.recoveryEmail, reader.username);
+    res.sendStatus(204);
+  },
+);
+
+// PUT /:id/sharing { on: false, reason }  turns their shared shelf off (a
+// takedown); they can turn it on again themselves
+peopleRouter.put(
+  "/:id/sharing",
+  ownerArea("owner"),
+  idParam,
+  body("on").isBoolean(),
+  reasonRule,
+  rejectInvalid,
+  async (req: Request, res: Response) => {
+    const reader = await readerOf(req);
+    const user = (await prisma.user.findUnique({
+      where: { id: reader.id },
+      select: { shareEnabled: true },
+    }))!;
+    const on = Boolean(req.body.on);
+    if (user.shareEnabled === on) return void res.sendStatus(204);
+    await change(
+      req,
+      res,
+      reader.id,
+      { action: "user.sharing", before: { on: !on }, after: { on } },
+      (tx) =>
+        tx.user.update({
+          where: { id: reader.id },
+          data: { shareEnabled: on },
+        }),
+    );
+    res.sendStatus(204);
+  },
+);
+registerUndo("user.sharing", async (tx, line) => {
+  if (line.targetUserId === null) return;
+  await tx.user.update({
+    where: { id: line.targetUserId },
+    data: { shareEnabled: (line.before as { on: boolean }).on },
+  });
+});
+
+// ---------- their shelf ----------
+
+const SHELF_FIELDS = {
+  id: true,
+  userId: true,
+  name: true,
+  genre: true,
+  description: true,
+  image: true,
+  lightNovel: true,
+  bookmark: true,
+  byVolume: true,
+  readVolume: true,
+  edition: true,
+  volumesOwned: true,
+  ownedList: true,
+  orderedList: true,
+  rating: true,
+} as const;
+type ShelfRow = Prisma.MangaGetPayload<{ select: typeof SHELF_FIELDS }>;
+
+async function shelfRow(req: Request, userId: number) {
+  const row = await prisma.manga.findFirst({
+    where: { id: Number(req.params.mangaId), userId },
+    select: SHELF_FIELDS,
+  });
+  if (!row) throw new NotFoundError("That series isn't on their shelf.");
+  return row;
+}
+
+// "1-4, 6" -> [1, 2, 3, 4, 6]
+export function volumeList(text: string): number[] | null {
+  const out = new Set<number>();
+  for (const part of text
+    .split(",")
+    .map((p) => p.trim())
+    .filter(Boolean)) {
+    const range = /^(\d+(?:\.\d+)?)\s*[-–]\s*(\d+(?:\.\d+)?)$/.exec(part);
+    if (range) {
+      const [a, b] = [Number(range[1]), Number(range[2])];
+      if (b < a || b - a > 500) return null;
+      for (let v = a; v <= b; v++) out.add(v);
+    } else if (/^\d+(?:\.\d+)?$/.test(part)) out.add(Number(part));
+    else return null;
+  }
+  return [...out].sort((x, y) => x - y);
+}
+
+// POST /:id/shelf { name, reason }  adds a series to their shelf
+peopleRouter.post(
+  "/:id/shelf",
+  ownerArea("owner"),
+  idParam,
+  body("name").isString().trim().isLength({ min: 1, max: 200 }),
+  reasonRule,
+  rejectInvalid,
+  async (req: Request, res: Response) => {
+    const reader = await readerOf(req);
+    const name = String(req.body.name).trim();
+    const made = await change(
+      req,
+      res,
+      reader.id,
+      { action: "shelf.add", target: `series:${name}`, after: { name } },
+      async (tx, line) => {
+        const row = await tx.manga.create({
+          data: { userId: reader.id, name },
+          select: { id: true },
+        });
+        line.after = { name, mangaId: row.id };
+        return row;
+      },
+    );
+    res.status(201).json(made);
+  },
+);
+registerUndo("shelf.add", async (tx, line) => {
+  const { mangaId } = line.after as { mangaId: number };
+  await tx.manga.deleteMany({
+    where: { id: mangaId, userId: line.targetUserId },
+  });
+});
+
+// PATCH /:id/shelf/:mangaId { owned?: "1-4, 6", readVolume?, rating?, reason }
+peopleRouter.patch(
+  "/:id/shelf/:mangaId",
+  ownerArea("owner"),
+  idParam,
+  param("mangaId").isInt({ min: 1, max: 2_147_483_647 }),
+  body("owned").optional().isString().isLength({ max: 2000 }),
+  body("readVolume").optional({ values: "null" }).isInt({ min: 0, max: 5000 }),
+  body("rating").optional({ values: "null" }).isInt({ min: 1, max: 5 }),
+  reasonRule,
+  rejectInvalid,
+  async (req: Request, res: Response) => {
+    const reader = await readerOf(req);
+    const row = await shelfRow(req, reader.id);
+    const data: Prisma.MangaUpdateInput = {};
+    if (req.body.owned !== undefined) {
+      const owned = volumeList(req.body.owned);
+      if (!owned) throw new AppError('Write volumes like "1-4, 6".', 400);
+      data.ownedList = owned;
+      data.volumesOwned = owned.length;
+    }
+    if (req.body.readVolume !== undefined)
+      data.readVolume = req.body.readVolume;
+    if (req.body.rating !== undefined) data.rating = req.body.rating;
+    const before = {
+      ownedList: row.ownedList,
+      volumesOwned: row.volumesOwned,
+      readVolume: row.readVolume,
+      rating: row.rating,
+    };
+    await change(
+      req,
+      res,
+      reader.id,
+      {
+        action: "shelf.edit",
+        target: `series:${row.name}`,
+        before: { mangaId: row.id, ...before },
+        after: { mangaId: row.id, ...data },
+      },
+      (tx) =>
+        tx.manga.update({
+          where: { id: row.id },
+          data: { ...data, updatedAt: new Date() },
+        }),
+    );
+    res.sendStatus(204);
+  },
+);
+registerUndo("shelf.edit", async (tx, line) => {
+  const { mangaId, ...before } = line.before as {
+    mangaId: number;
+    ownedList: number[];
+    volumesOwned: number | null;
+    readVolume: number | null;
+    rating: number | null;
+  };
+  const done = await tx.manga.updateMany({
+    where: { id: mangaId, userId: line.targetUserId },
+    data: before,
+  });
+  if (!done.count)
+    throw new AppError("That series has left their shelf since.", 409);
+});
+
+// DELETE /:id/shelf/:mangaId { reason }  takes a series off their shelf.
+// What it was is kept in the log, so undoing puts it back
+peopleRouter.delete(
+  "/:id/shelf/:mangaId",
+  ownerArea("owner"),
+  idParam,
+  param("mangaId").isInt({ min: 1, max: 2_147_483_647 }),
+  reasonRule,
+  rejectInvalid,
+  async (req: Request, res: Response) => {
+    const reader = await readerOf(req);
+    const row = await shelfRow(req, reader.id);
+    await change(
+      req,
+      res,
+      reader.id,
+      { action: "shelf.remove", target: `series:${row.name}`, before: row },
+      (tx) => tx.manga.delete({ where: { id: row.id } }),
+    );
+    res.sendStatus(204);
+  },
+);
+registerUndo("shelf.remove", async (tx, line) => {
+  const row = line.before as ShelfRow;
+  const user = await tx.user.findUnique({ where: { id: row.userId! } });
+  if (!user) throw new AppError("That account has been erased since.", 409);
+  await tx.manga.create({ data: row });
+});

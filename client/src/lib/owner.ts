@@ -2,7 +2,7 @@
 // it, its log, and who helps run the site. A change always carries a reason,
 // which goes in the log. One the server wants a recent sign-in for comes
 // back as SignInAgain, for the page to offer
-import { apiFetch, getJson, HttpError } from "./api";
+import { API_URL, apiFetch, getJson, HttpError } from "./api";
 
 export type OwnerRole = "owner" | "moderator" | "viewer";
 export type OwnerMe = {
@@ -84,10 +84,213 @@ export const setRole = (
 // a log line's action in words
 const ACTIONS: Record<string, string> = {
   "user.role": "Changed a role",
+  "user.username": "Renamed",
+  "user.premium": "Changed Premium",
+  "user.sign-out": "Signed out everywhere",
+  "user.suspend": "Suspended",
+  "user.unsuspend": "Lifted a suspension",
+  "user.delete": "Deleted an account",
+  "user.reset-link": "Sent a password reset link",
+  "user.sharing": "Changed shelf sharing",
+  "user.export": "Downloaded their data",
+  "shelf.add": "Added a series to a shelf",
+  "shelf.edit": "Changed a series on a shelf",
+  "shelf.remove": "Took a series off a shelf",
 };
 export function actionName(action: string) {
   const undo = action.endsWith(".undo");
   const base = undo ? action.slice(0, -5) : action;
   const name = ACTIONS[base] ?? base;
   return undo ? `Undid: ${name.toLowerCase()}` : name;
+}
+
+// ---------- People (server src/owner/people*.ts) ----------
+
+export const PEOPLE_FILTERS = [
+  ["all", "All"],
+  ["new", "New this week"],
+  ["active", "Active this week"],
+  ["never", "Never added a series"],
+  ["big", "Big shelves 50+"],
+  ["reviewers", "Reviewers"],
+  ["unreviewed", "Finished, no review"],
+  ["premium", "Premium"],
+  ["team", "Team"],
+  ["suspended", "Suspended"],
+  ["deleting", "Deleting"],
+] as const;
+export type PeopleFilter = (typeof PEOPLE_FILTERS)[number][0];
+export const PEOPLE_SORTS = [
+  ["newest", "Newest"],
+  ["active", "Last active"],
+  ["series", "Biggest shelf"],
+  ["name", "Name"],
+] as const;
+export type PeopleSort = (typeof PEOPLE_SORTS)[number][0];
+
+export type Person = {
+  id: number;
+  name: string;
+  joined: string;
+  joinedEarlier: boolean;
+  signIn: "google" | "apple" | "password";
+  plan: string;
+  premiumUntil: string | null;
+  role: OwnerRole | null;
+  series: number;
+  volumes: number;
+  reviews: number;
+  toBuy: number;
+  lastActive: string | null;
+  finished: number;
+  suspendedUntil: string | null;
+  deletingAt: string | null;
+  sharing: boolean;
+};
+
+export function getPeople(
+  {
+    q,
+    filter,
+    sort,
+    page,
+  }: { q?: string; filter?: PeopleFilter; sort?: PeopleSort; page?: number },
+  signal?: AbortSignal,
+) {
+  const params = new URLSearchParams();
+  if (q) params.set("q", q);
+  if (filter && filter !== "all") params.set("filter", filter);
+  if (sort && sort !== "newest") params.set("sort", sort);
+  if (page) params.set("page", String(page));
+  return getJson<{
+    people: Person[];
+    more: boolean;
+    counts: Record<PeopleFilter, number>;
+  }>(`/api/owner/people?${params}`, signal);
+}
+
+export type ShelfSeries = {
+  id: number;
+  name: string;
+  image: string | null;
+  lightNovel: boolean;
+  edition: string | null;
+  owned: number;
+  ownedList: number[];
+  orderedList: number[];
+  readVolume: number | null;
+  rating: number | null;
+  updatedAt: string;
+};
+export type PersonPage = {
+  id: number;
+  name: string;
+  role: OwnerRole | null;
+  joined: string;
+  signIn: { google: boolean; apple: boolean; password: boolean };
+  email: string | null;
+  emailConfirmed: boolean;
+  weeklyEmail: boolean;
+  plan: {
+    plan: string;
+    until: string | null;
+    renews: boolean | null;
+    store: "apple" | "google" | null;
+    since: string | null;
+    scansUsed: number;
+  };
+  sharing: { on: boolean; code: string | null };
+  suspended: { until: string; reason: string | null } | null;
+  deletingAt: string | null;
+  note: string;
+  paidSearches: number;
+  sessions: number;
+  phones: number;
+  shelf: ShelfSeries[];
+  reviews: {
+    id: number;
+    isbn13: string | null;
+    title: string | null;
+    seriesSlug: string;
+    volume: number | null;
+    rating: number;
+    body: string;
+    spoiler: boolean;
+    status: string;
+    createdAt: string;
+  }[];
+  toBuy: {
+    isbn13: string;
+    title: string | null;
+    addedAt: string;
+    alertCents: number | null;
+    note: string | null;
+  }[];
+  following: { id: number; name: string }[];
+  followers: { id: number; name: string }[];
+  blocks: { blocking: number; blockedBy: number };
+  events: {
+    at: string;
+    kind: string;
+    series: string;
+    volume: number | null;
+    amount: number;
+  }[];
+  visitDays: string[];
+};
+
+export const getPerson = (id: number, signal?: AbortSignal) =>
+  getJson<PersonPage>(`/api/owner/people/${id}`, signal);
+
+const person = (id: number, what: string) => `/api/owner/people/${id}/${what}`;
+export const peopleActions = {
+  note: (id: number, note: string) =>
+    ownerSend(person(id, "note"), "PUT", { note }),
+  rename: (id: number, username: string, reason: string) =>
+    ownerSend(person(id, "username"), "PATCH", { username, reason }),
+  premium: (id: number, until: string | null, reason: string) =>
+    ownerSend(person(id, "premium"), "PUT", { until, reason }),
+  signOut: (id: number, reason: string) =>
+    ownerSend(person(id, "sign-out"), "POST", { reason }),
+  suspend: (id: number, until: string, message: string, reason: string) =>
+    ownerSend(person(id, "suspend"), "POST", { until, message, reason }),
+  unsuspend: (id: number, reason: string) =>
+    ownerSend(person(id, "unsuspend"), "POST", { reason }),
+  remove: (id: number, reason: string) =>
+    ownerSend(person(id, "delete"), "POST", { reason }),
+  resetLink: (id: number, reason: string) =>
+    ownerSend(person(id, "reset-link"), "POST", { reason }),
+  sharing: (id: number, on: boolean, reason: string) =>
+    ownerSend(person(id, "sharing"), "PUT", { on, reason }),
+  addSeries: (id: number, name: string, reason: string) =>
+    ownerSend(person(id, "shelf"), "POST", { name, reason }),
+  editSeries: (
+    id: number,
+    mangaId: number,
+    change: {
+      owned?: string;
+      readVolume?: number | null;
+      rating?: number | null;
+    },
+    reason: string,
+  ) =>
+    ownerSend(person(id, `shelf/${mangaId}`), "PATCH", { ...change, reason }),
+  removeSeries: (id: number, mangaId: number, reason: string) =>
+    ownerSend(person(id, `shelf/${mangaId}`), "DELETE", { reason }),
+};
+// their data as a file: opened as a download, its reason in the address
+export const exportPath = (id: number, reason: string) =>
+  `${API_URL}/api/owner/people/${id}/export?${new URLSearchParams({ reason })}`;
+
+// "1, 2, 3, 5" -> "1-3, 5"
+export function volumesText(list: number[]) {
+  const sorted = [...list].sort((a, b) => a - b);
+  const parts: string[] = [];
+  for (let i = 0; i < sorted.length;) {
+    let j = i;
+    while (j + 1 < sorted.length && sorted[j + 1] === sorted[j]! + 1) j++;
+    parts.push(j > i ? `${sorted[i]}-${sorted[j]}` : String(sorted[i]));
+    i = j + 1;
+  }
+  return parts.join(", ");
 }

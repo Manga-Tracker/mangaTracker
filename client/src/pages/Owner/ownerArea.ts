@@ -8,6 +8,7 @@ import type { Waiting } from "../../lib/stats";
 // `min`: the least role that sees it (lib/owner.ts). The server checks again
 export const TABS: { to: string; name: string; min: OwnerRole }[] = [
   { to: "/owner", name: "Today", min: "owner" },
+  { to: "/owner/people", name: "People", min: "viewer" },
   { to: "/owner/stats", name: "Stats", min: "owner" },
   { to: "/owner/review", name: "To review", min: "owner" },
   { to: "/owner/sales", name: "Sales", min: "owner" },

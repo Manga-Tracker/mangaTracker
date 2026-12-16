@@ -10,8 +10,6 @@ import { sendError } from "../middlewares/errorHandler.js";
 import { exactly } from "../models/exactly.js";
 import { freshSignIn, freshUntil, ownerArea } from "./ownerAccess.js";
 import {
-  MAX_REASON,
-  MIN_REASON,
   ownerChange,
   readLog,
   registerUndo,
@@ -19,14 +17,10 @@ import {
   UndoRefused,
 } from "./ownerLog.js";
 import { GIVEN_ROLES, roleOf } from "./roles.js";
+import { peopleRouter } from "./peopleRouter.js";
+import { reasonRule } from "./reasonRule.js";
 
 export const ownerRouter = Router();
-
-export const reasonRule = body("reason")
-  .isString()
-  .trim()
-  .isLength({ min: MIN_REASON, max: MAX_REASON })
-  .withMessage("Say why, in a few words. It goes in the log.");
 
 // GET /me  your role, and until when your sign-in counts as recent
 ownerRouter.get("/me", ownerArea("viewer"), (req: Request, res: Response) => {
@@ -152,3 +146,6 @@ registerUndo("user.role", async (tx, line) => {
     data: { role: before?.role ?? null },
   });
 });
+
+// the readers: find, open, change (peopleRouter.ts)
+ownerRouter.use("/people", peopleRouter);

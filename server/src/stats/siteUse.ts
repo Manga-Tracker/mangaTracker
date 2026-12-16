@@ -80,16 +80,16 @@ const daysBefore = (day: Date, n: number) =>
   new Date(day.getTime() - n * 86_400_000);
 
 // a moment's day on the owner's clock
-const dayIn = (column: string) =>
+export const dayIn = (column: string) =>
   Prisma.raw(`(${column} AT TIME ZONE '${STATS_ZONE}')::date`);
 
-const ACTIVE = Prisma.sql`
+export const ACTIVE = Prisma.sql`
   SELECT user_id, day FROM user_visits
   UNION
   SELECT user_id, ${dayIn("at")} AS day FROM shelf_events`;
 // Accounts made before join dates were kept all carry the one moment the
 // column was added (migration 20261214000000): no two real ones share theirs
-const UNDATED = Prisma.sql`
+export const UNDATED = Prisma.sql`
   SELECT created_at FROM users GROUP BY created_at HAVING COUNT(*) > 1`;
 
 export async function siteUse(

@@ -211,6 +211,20 @@ const routes = [
             ),
           },
           {
+            path: "/owner/people",
+            lazy: page(
+              () => import("./Owner/People"),
+              (m) => m.default,
+            ),
+          },
+          {
+            path: "/owner/people/:id",
+            lazy: page(
+              () => import("./Owner/Reader"),
+              (m) => m.default,
+            ),
+          },
+          {
             path: "/owner/log",
             lazy: page(
               () => import("./Owner/Log"),
