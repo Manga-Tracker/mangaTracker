@@ -10,6 +10,7 @@ import config from "../config/config.js";
 import { site } from "../util/email/emailTemplate.js";
 import { mailingAddress } from "../owner/siteSettings.js";
 import { MOST_PER_KIND, type Digest, type ReleaseItem } from "./digestRules.js";
+import { volumesText, type BacklogLine } from "./lifeRules.js";
 
 export type Mail = {
   subject: string;
@@ -408,5 +409,182 @@ function addressMail(reader: { username: string; code: string }): Mail {
       "",
       note,
     ].join("\n"),
+  };
+}
+
+// ---- the emails beside the weekly one (lifeRules.ts) ----
+
+// the foot each of them ends with: why it came, how to stop it
+const lifeFooter = (unsubscribeUrl: string) =>
+  `              You get this because the weekly email is on for your Manga Tracker account. Switching it off stops these too.<br>
+              <a href="${unsubscribeUrl}" target="_blank" style="color:${FAINT}; text-decoration:underline;">Unsubscribe</a>${addressLine()}`;
+const lifeFooterText = (unsubscribeUrl: string) => [
+  "",
+  "You get this because the weekly email is on for your Manga Tracker account.",
+  `Unsubscribe: ${unsubscribeUrl}`,
+  ...(mailingAddress() ? [`Manga Tracker · ${mailingAddress()}`] : []),
+];
+
+type LifeReaderMail = { username: string; code: string };
+
+// the app in each store (client lib/installWay.ts)
+const APP_STORE =
+  "https://apps.apple.com/us/app/manga-tracker-for-collectors/id6838203887";
+const GOOGLE_PLAY =
+  "https://play.google.com/store/apps/details?id=xyz.mangatracker.app";
+
+// a list of short steps, each with its link (and an extra link, plain)
+const steps = (
+  items: { title: string; detail: string; url: string; also?: string }[],
+) =>
+  section(
+    "Three things to do",
+    items.map((s) =>
+      rowWithDetail(esc(s.title), s.url, esc(s.detail) + (s.also ?? "")),
+    ),
+  );
+
+// Welcome: what the site does for them, and the three things that make it
+// work (a shelf, a price to watch, the app)
+export function welcomeMail(reader: LifeReaderMail): Mail {
+  const home = site();
+  const via = "email-welcome";
+  const unsubscribeUrl = `${home}/email/unsubscribe/${reader.code}`;
+  const items = [
+    {
+      title: "Add the series you collect",
+      detail: "We'll tell you when the next volume is out, or up for preorder.",
+      url: from(`${home}/series`, via),
+    },
+    {
+      title: "Watch a price",
+      detail:
+        "Put a volume on To buy and name your price: we'll tell you when a store gets there.",
+      url: from(`${home}/deals`, via),
+    },
+    {
+      title: "Get the app for iPhone",
+      detail: "Scan a book's barcode to add it, and get alerts on your phone.",
+      url: APP_STORE,
+      also: ` <a href="${GOOGLE_PLAY}" target="_blank" style="color:${RED};">On Android: Google Play</a>`,
+    },
+  ];
+  const subject = "Welcome to Manga Tracker";
+  const card = [
+    heading("Welcome to Manga Tracker"),
+    paragraph(
+      `Hi ${esc(reader.username)}, we keep track of the manga you collect: what's coming out next, and which store has it cheapest.`,
+    ),
+    steps(items),
+    `              <div style="height:24px; line-height:24px; font-size:0;">&nbsp;</div>`,
+    button("Open my shelf", from(`${home}/shelf`, via)),
+  ].join("\n");
+  return {
+    subject,
+    html: page(
+      subject,
+      "What's out next for your shelf, and where it's cheapest.",
+      card,
+      lifeFooter(unsubscribeUrl),
+    ),
+    text: [
+      `Hi ${reader.username}, we keep track of the manga you collect: what's coming out next, and which store has it cheapest.`,
+      "",
+      "THREE THINGS TO DO",
+      ...items.map((s) => `${s.title}: ${s.detail}\n  ${s.url}`),
+      `On Android: ${GOOGLE_PLAY}`,
+      ...lifeFooterText(unsubscribeUrl),
+    ].join("\n"),
+    headers: unsubscribeHeaders(reader.code),
+  };
+}
+
+// Three days on: the one step still missing. An empty shelf: add a series;
+// a shelf but no prices watched: watch one
+export function startMail(
+  reader: LifeReaderMail,
+  missing: "shelf" | "prices",
+): Mail {
+  const home = site();
+  const via = "email-start";
+  const unsubscribeUrl = `${home}/email/unsubscribe/${reader.code}`;
+  const shelf = missing === "shelf";
+  const subject = shelf
+    ? "Add one series and we'll do the rest"
+    : "Name a price, and we'll watch the stores";
+  const says = shelf
+    ? "Your shelf is still empty, so there's nothing for us to watch yet. Add one series you collect, and we'll tell you when its next volume is out and where it's cheapest."
+    : "Your shelf is set. One more step: put a volume you want on your To buy list and name your price. When any store gets there, we'll tell you.";
+  const url = shelf
+    ? from(`${home}/series`, via)
+    : from(`${home}/new-releases`, via);
+  const card = [
+    heading(shelf ? "Add your first series" : "Watch a price"),
+    paragraph(`Hi ${esc(reader.username)}. ${says}`),
+    button(shelf ? "Find a series" : "See what's out", url),
+  ].join("\n");
+  return {
+    subject,
+    html: page(subject, says, card, lifeFooter(unsubscribeUrl)),
+    text: [
+      `Hi ${reader.username}. ${says}`,
+      url,
+      ...lifeFooterText(unsubscribeUrl),
+    ].join("\n"),
+    headers: unsubscribeHeaders(reader.code),
+  };
+}
+
+// Away a month: the volumes out for their shelf since
+export function backMail(reader: LifeReaderMail, lines: BacklogLine[]): Mail {
+  const home = site();
+  const via = "email-back";
+  const unsubscribeUrl = `${home}/email/unsubscribe/${reader.code}`;
+  const count = lines.reduce((n, l) => n + l.to - l.from + 1, 0);
+  const [first] = lines;
+  const subject =
+    lines.length === 1
+      ? `${first!.series} ${volumesText(first!)} came out while you were away`
+      : `${count} volumes came out for your shelf while you were away`;
+  const rows = lines.map((l) =>
+    row(
+      esc(l.series),
+      from(`${home}/details/${l.mangaId}`, via),
+      volumesText(l),
+    ),
+  );
+  const card = [
+    heading("While you were away"),
+    paragraph(
+      `Hi ${esc(reader.username)}, here's what's come out for the series on your shelf since you last looked.`,
+    ),
+    section("Out now", rows),
+    `              <div style="height:24px; line-height:24px; font-size:0;">&nbsp;</div>`,
+    button("See them all", from(`${home}/new-releases`, via)),
+  ].join("\n");
+  return {
+    subject,
+    html: page(
+      subject,
+      lines
+        .slice(0, 3)
+        .map((l) => `${l.series} ${volumesText(l)}`)
+        .join(" · "),
+      card,
+      lifeFooter(unsubscribeUrl),
+    ),
+    text: [
+      `Hi ${reader.username}, here's what's come out for the series on your shelf since you last looked.`,
+      "",
+      "OUT NOW",
+      ...lines.map(
+        (l) =>
+          `${l.series}: ${volumesText(l)}\n  ${from(`${home}/details/${l.mangaId}`, via)}`,
+      ),
+      "",
+      `See them all: ${from(`${home}/new-releases`, via)}`,
+      ...lifeFooterText(unsubscribeUrl),
+    ].join("\n"),
+    headers: unsubscribeHeaders(reader.code),
   };
 }

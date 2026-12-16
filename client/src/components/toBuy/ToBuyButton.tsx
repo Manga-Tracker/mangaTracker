@@ -29,6 +29,8 @@ export default function ToBuyButton({
   const remove = useToBuy((s) => s.remove);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
+  // just put on the list here: asked at once whether to watch its price
+  const [justAdded, setJustAdded] = useState(false);
 
   useEffect(() => {
     if (isSignedIn && !isDemo()) loadToBuyOnce();
@@ -42,6 +44,7 @@ export default function ToBuyButton({
     setError("");
     try {
       await (onList ? remove(isbn13) : add(isbn13));
+      setJustAdded(!onList);
     } catch (e) {
       setError((e as Error).message);
     } finally {
@@ -69,7 +72,17 @@ export default function ToBuyButton({
           "+ To buy"
         )}
       </button>
-      {onList && (
+      {onList && justAdded && (
+        // the moment it's wanted: on a phone too
+        <NavLink
+          to={`/to-buy?alert=${isbn13}`}
+          className="tap text-[0.88rem] font-medium underline decoration-line-soft underline-offset-3 hover:decoration-accent"
+          viewTransition
+        >
+          Tell me when it's cheaper
+        </NavLink>
+      )}
+      {onList && !justAdded && (
         // not on a phone: under the button it pushed it out of line with the
         // one beside it, and the top bar's To buy tag is the way there
         <NavLink

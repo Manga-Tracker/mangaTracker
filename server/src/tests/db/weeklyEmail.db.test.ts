@@ -133,7 +133,8 @@ test("a confirmed reader is mailed their news once, and not again", async () => 
   const mail = lastMail();
   expect(mail.to).toBe(EMAIL);
   expect(mail.subject).toBe(`${SERIES} Vol. 3 is out`);
-  expect(mail.html).toContain(`/details/`);
+  // straight to the volume's prices, saying it came from the email
+  expect(mail.html).toMatch(/\/prices\/97\d{11}\?via=email/);
   expect(mail.text).toContain("OUT NOW");
   // every link is to the site: no store is linked from an email
   expect(mail.html).not.toMatch(/amazon|ebay|booksamillion/i);

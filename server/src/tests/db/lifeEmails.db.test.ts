@@ -1,0 +1,95 @@
+// The emails beside the weekly one, sent from a real database
+// (src/digest/lifeEmails.ts): to whom, once, and put back when one fails
+import {
+  forgetLifeLooked,
+  sendDueLifeEmails,
+} from "../../digest/lifeEmails.js";
+import type { Mail } from "../../digest/digestEmail.js";
+import userQueries from "../../models/userQueries.js";
+import { closeDb, emptyDb, prisma } from "./testDb.js";
+
+// midday in New York: everyone's waking hours
+const now = new Date("2026-12-16T17:00:00Z");
+const DAY = 24 * 60 * 60 * 1000;
+
+async function reader(name: string, over: Record<string, unknown> = {}) {
+  const id = (await userQueries.addUser(name, "a long password"))!;
+  await prisma.user.update({
+    where: { id },
+    data: {
+      recoveryEmail: `${name}@example.com`,
+      emailCode: `${name}-code-abcdefghijklmnop`,
+      emailConfirmed: true,
+      weeklyEmail: true,
+      createdAt: new Date(now.getTime() - DAY),
+      prefs: { timeZone: "America/New_York" },
+      ...over,
+    },
+  });
+  return id;
+}
+
+let outbox: { to: string; mail: Mail }[];
+const keep = async (to: string, mail: Mail) => {
+  outbox.push({ to, mail });
+};
+
+beforeEach(async () => {
+  await emptyDb();
+  forgetLifeLooked();
+  outbox = [];
+});
+afterAll(closeDb);
+
+test("a new reader is welcomed once; one with the weekly email off isn't", async () => {
+  const id = await reader("newreader");
+  await reader("quietreader", { weeklyEmail: false });
+  await reader("unconfirmed", { emailConfirmed: false });
+  const first = await sendDueLifeEmails(now, 10, keep);
+  expect(first.sent).toBe(1);
+  expect(outbox.map((o) => o.to)).toEqual(["newreader@example.com"]);
+  expect(outbox[0]!.mail.subject).toBe("Welcome to Manga Tracker");
+  expect(await prisma.digestItem.findMany({ where: { userId: id } })).toEqual([
+    expect.objectContaining({ item: "life:welcome" }),
+  ]);
+  // the next run, and the next day: not again
+  forgetLifeLooked();
+  await sendDueLifeEmails(new Date(now.getTime() + DAY / 2), 10, keep);
+  expect(outbox).toHaveLength(1);
+});
+
+test("a mail that fails is put back, to go another day", async () => {
+  const id = await reader("failreader");
+  const result = await sendDueLifeEmails(now, 10, async () => {
+    throw new Error("mail down");
+  });
+  expect(result.failed).toBe(1);
+  expect(await prisma.digestItem.count({ where: { userId: id } })).toBe(0);
+  forgetLifeLooked();
+  await sendDueLifeEmails(now, 10, keep);
+  expect(outbox).toHaveLength(1);
+});
+
+test("three days on with an empty shelf: the nudge to add a series", async () => {
+  const id = await reader("slowstart", {
+    createdAt: new Date(now.getTime() - 4 * DAY),
+  });
+  await prisma.digestItem.create({
+    data: {
+      userId: id,
+      item: "life:welcome",
+      sentAt: new Date(now.getTime() - 3 * DAY),
+    },
+  });
+  await sendDueLifeEmails(now, 10, keep);
+  expect(outbox.map((o) => o.mail.subject)).toEqual([
+    "Add one series and we'll do the rest",
+  ]);
+});
+
+test("asleep: nothing goes until their morning", async () => {
+  await reader("sleeper", { prefs: { timeZone: "Asia/Tokyo" } });
+  // 2am in Tokyo
+  await sendDueLifeEmails(new Date("2026-12-16T17:00:00Z"), 10, keep);
+  expect(outbox).toEqual([]);
+});

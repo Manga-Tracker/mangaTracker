@@ -12,6 +12,7 @@ import { startAnimeFiller } from "./collector/animeFiller.js";
 import { startEditionFiller } from "./collector/editionFiller.js";
 import { startEditionFinder } from "./collector/editionFinder.js";
 import { startDigestSender } from "./digest/digestSender.js";
+import { startLifeEmails } from "./digest/lifeEmails.js";
 import { startAlertSender } from "./push/pushSender.js";
 import { startSeriesFiller } from "./prices/seriesFiller.js";
 import { startSweep } from "./collector/sweep.js";
@@ -69,6 +70,7 @@ const server = app.listen(config.PORT, () => {
   // series with editions we don't know yet, found by the editions' names
   startEditionFinder();
   startDigestSender();
+  startLifeEmails();
   startAlertSender();
   // the owner's announcements, as readers wake (owner/pushRouter.ts)
   startOwnerAlerts();

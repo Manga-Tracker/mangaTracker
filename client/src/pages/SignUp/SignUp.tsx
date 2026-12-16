@@ -176,7 +176,9 @@ export default function SignUp() {
                 aria-describedby={describedBy("email-hint")}
               />
               <span id="email-hint" className={styles.hint}>
-                Handy if you forget passwords.
+                Handy if you forget passwords. We&apos;ll also send a weekly
+                email when there&apos;s news for your shelf; switch it off any
+                time in Settings.
               </span>
             </div>
 

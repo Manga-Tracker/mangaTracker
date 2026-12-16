@@ -29,7 +29,7 @@ import {
 } from "./digestRules.js";
 
 // their shelf, as the rules read it
-async function shelfOf(
+export async function shelfOf(
   userId: number,
   trackBy?: unknown,
 ): Promise<DigestSeries[]> {
