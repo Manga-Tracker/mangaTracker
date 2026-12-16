@@ -1,5 +1,6 @@
 // Asking a Google or Apple reader if they'd like the weekly email, when theirs is
-// off: one somewhere that asks first (Europe, Canada: a new Google or Apple
+// off: one somewhere that asks first (Europe, Canada, Japan, South Korea,
+// Australia: a new Google or Apple
 // account's goes on by itself elsewhere, once its place is known: server
 // digest/emailConsent.ts), one made before that, or one that switched it
 // off. Not while a new account's place isn't known yet (weeklyWaitsForPlace).
@@ -47,7 +48,7 @@ export const weeklyAskDue = (account: Account | null, asked: boolean) =>
   !asked && weeklyAskFits(account);
 
 // Telling, not asking: a reader who signed up with Google or Apple has the
-// weekly email on from the start (outside Europe and Canada, where it's
+// weekly email on from the start (outside the places that ask first, where it's
 // asked first: server digest/emailConsent.ts). Each device says so once,
 // with a way to turn it off there and then
 const TOLD_KEY = "weeklyEmailTold";

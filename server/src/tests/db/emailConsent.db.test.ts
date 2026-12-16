@@ -28,7 +28,11 @@ test("which places need a yes first", () => {
   expect(needsYesFirst({ timeZone: "Indian/Reunion" })).toBe(true);
   expect(needsYesFirst({ timeZone: "America/Martinique" })).toBe(true);
   expect(needsYesFirst({ timeZone: "America/New_York" })).toBe(false);
-  expect(needsYesFirst({ timeZone: "Asia/Tokyo" })).toBe(false);
+  // Japan, South Korea, Australia: a yes first as well
+  expect(needsYesFirst({ timeZone: "Asia/Tokyo" })).toBe(true);
+  expect(needsYesFirst({ timeZone: "Asia/Seoul" })).toBe(true);
+  expect(needsYesFirst({ timeZone: "Australia/Sydney" })).toBe(true);
+  expect(needsYesFirst({ timeZone: "Asia/Singapore" })).toBe(false);
   expect(needsYesFirst({})).toBe(false);
 });
 

@@ -64,7 +64,7 @@ export default function SignInWith({
         <GoogleButton text="continue_with" onCredential={withGoogle} />
         <AppleButton next={afterSignIn(params)} />
         {/* said before the account is made: with Google or Apple it starts
-            with the weekly email on (asked first in Europe and Canada) */}
+            with the weekly email on (asked first in Europe, Canada, Japan, South Korea and Australia) */}
         {emailNote && (
           <p className="text-center text-[0.8rem] leading-snug text-ink-soft">
             Know when your next volume is out or its price drops.

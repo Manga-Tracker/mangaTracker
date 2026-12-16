@@ -1,5 +1,5 @@
 // Where marketing email needs a clear yes first (Canada's CASL; the EU's
-// and UK's rules), and where an unsubscribe link is enough (the US's
+// and UK's rules; Japan, South Korea, Australia), and where an unsubscribe link is enough (the US's
 // CAN-SPAM, and elsewhere). A new account made with Google or Apple starts
 // with the weekly email off (models/userQueries.ts addGoogleUser,
 // addAppleUser); the first time its place is known (the time zone the site
@@ -84,19 +84,34 @@ export function placeKnown(zone: string | undefined | null) {
     return false;
   try {
     new Intl.DateTimeFormat("en-US", { timeZone: zone });
-    return zone.includes("/") || zone === "GB" || zone === "Eire";
+    return zone.includes("/") || ["GB", "Eire", "Japan", "ROK"].includes(zone);
   } catch {
     return false;
   }
 }
+
+// Japan (its anti-spam act), South Korea (its network act) and Australia
+// (its Spam Act) ask a yes first too, before mail that sells
+const ASIA_PACIFIC_ZONES = new Set([
+  "Asia/Tokyo",
+  "Japan",
+  "Asia/Seoul",
+  "ROK",
+  // Australia's own islands
+  "Indian/Christmas",
+  "Indian/Cocos",
+  "Antarctica/Macquarie",
+]);
 
 export function needsYesFirst(place: { timeZone?: string; country?: string }) {
   if (place.country === "ca") return true;
   const zone = place.timeZone ?? "";
   return (
     zone.startsWith("Europe/") ||
+    zone.startsWith("Australia/") ||
     CANADA_ZONES.has(zone) ||
-    EUROPE_ZONES.has(zone)
+    EUROPE_ZONES.has(zone) ||
+    ASIA_PACIFIC_ZONES.has(zone)
   );
 }
 
