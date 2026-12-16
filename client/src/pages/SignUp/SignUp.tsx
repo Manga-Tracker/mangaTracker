@@ -110,6 +110,7 @@ export default function SignUp() {
           <SignInWith
             onError={(message) => setErrors(message ? [{ msg: message }] : [])}
             onBusy={setLoading}
+            emailNote
           />
 
           <form
