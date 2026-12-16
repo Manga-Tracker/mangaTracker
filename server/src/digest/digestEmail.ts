@@ -373,7 +373,7 @@ export function confirmMail(reader: {
   const card = [
     heading("Your weekly email is ready"),
     paragraph(
-      `Hi ${esc(reader.username)}, once a week we can email you what's new for your shelf: volumes out, release days coming up, and price drops on your To buy list. Press the button to start it.`,
+      `Hi ${esc(reader.username)}, once a week we can email you what's new for your shelf: volumes out and release days coming up. Only when there's news. Press the button to start it.`,
     ),
     button("Start my weekly email", url),
     linkAndNote(
@@ -391,7 +391,7 @@ export function confirmMail(reader: {
       footer,
     ),
     text: [
-      `Hi ${reader.username}, once a week we can email you what's new for your shelf: volumes out, release days coming up, and price drops on your To buy list.`,
+      `Hi ${reader.username}, once a week we can email you what's new for your shelf: volumes out and release days coming up. Only when there's news.`,
       "Open this link to start it:",
       url,
       "",
@@ -602,13 +602,13 @@ export function backMail(reader: LifeReaderMail, lines: BacklogLine[]): Mail {
     );
   const rows = lines.map((l) => row(esc(l.series), urlOf(l), volumesText(l)));
   const card = [
-    heading("Waiting for your shelf"),
+    heading("New volumes are waiting"),
     paragraph(
-      `Hi ${esc(reader.username)}, it's been a while. These are out for the series on your shelf, and you don't have them yet.`,
+      `Hi ${esc(reader.username)}! New volumes of the series you collect are out, and they're not on your shelf yet.`,
     ),
     section("Out now", rows),
     `              <div style="height:24px; line-height:24px; font-size:0;">&nbsp;</div>`,
-    button("See them all", from(`${home}/new-releases`, via)),
+    button("See what's new", from(`${home}/new-releases`, via)),
   ].join("\n");
   return {
     subject,
@@ -622,7 +622,7 @@ export function backMail(reader: LifeReaderMail, lines: BacklogLine[]): Mail {
       lifeFooter(unsubscribeUrl),
     ),
     text: [
-      `Hi ${reader.username}, it's been a while. These are out for the series on your shelf, and you don't have them yet.`,
+      `Hi ${reader.username}! New volumes of the series you collect are out, and they're not on your shelf yet.`,
       "",
       "OUT NOW",
       ...lines.map((l) => `${l.series}: ${volumesText(l)}\n  ${urlOf(l)}`),
