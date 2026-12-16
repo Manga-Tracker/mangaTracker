@@ -114,12 +114,13 @@ const heading = (text: string) =>
               <table role="presentation" cellpadding="0" cellspacing="0" border="0" style="margin:10px 0 16px 0;"><tr><td bgcolor="${STAMP}" style="background-color:${STAMP}; width:56px; height:6px; font-size:0; line-height:0;">&nbsp;</td></tr></table>`;
 const paragraph = (html: string) =>
   `              <p style="margin:0 0 18px 0; ${FONT} font-size:16px; line-height:1.55; color:${SOFT};">${html}</p>`;
-// the one thing to do: the site's red button, ink edge, offset shadow
+// the one thing to do: the site's red button, ink edge, offset shadow, in
+// the site's button type (its body face, not the poster one)
 const button = (label: string, url: string) =>
   `              <table role="presentation" cellpadding="0" cellspacing="0" border="0" style="margin:6px 0 4px 0;">
                 <tr>
                   <td align="center" bgcolor="${STAMP}" style="background-color:${STAMP}; border:2px solid ${INK}; border-right-width:5px; border-bottom-width:5px;">
-                    <a href="${url}" target="_blank" style="display:inline-block; padding:13px 26px; ${DISPLAY} font-size:19px; letter-spacing:1px; text-transform:uppercase; color:${CARD}; text-decoration:none;">${esc(label)}</a>
+                    <a href="${url}" target="_blank" style="display:inline-block; padding:13px 24px; ${FONT} font-size:16px; font-weight:bold; color:${CARD}; text-decoration:none;">${esc(label)}</a>
                   </td>
                 </tr>
               </table>`;
@@ -144,6 +145,8 @@ const releaseRow = (
   item: { series: string; book: string; coverUrl?: string | null },
   url: string,
   when: string,
+  // the line opens the volume's page with its prices: said, so it's seen
+  toPrices = false,
 ) =>
   `                <tr>
                   <td width="64" valign="top" style="padding:14px 14px 14px 0; border-bottom:2px dashed #d6ccb7;">
@@ -157,7 +160,12 @@ const releaseRow = (
                     <a href="${url}" target="_blank" style="color:${INK}; text-decoration:none;">
                       <span style="display:block; font-size:15px; line-height:1.3; font-weight:bold;">${esc(item.series)}</span>
                       <span style="display:inline-block; margin-top:6px; padding:3px 8px 2px 8px; background-color:${STAMP}; border:2px solid ${INK}; ${DISPLAY} font-size:17px; line-height:1; letter-spacing:0.5px; text-transform:uppercase; color:${CARD};">${esc(item.book)}</span>
-                      <span style="display:block; margin-top:7px; font-size:13px; line-height:1.3; color:${SOFT}; text-transform:uppercase; letter-spacing:0.5px;">${when}</span>
+                      <span style="display:block; margin-top:7px; font-size:13px; line-height:1.3; color:${SOFT}; text-transform:uppercase; letter-spacing:0.5px;">${when}</span>${
+                        toPrices
+                          ? `
+                      <span style="display:block; margin-top:6px; font-size:14px; line-height:1.3; font-weight:bold; color:${RED}; text-decoration:underline;">See prices &rarr;</span>`
+                          : ""
+                      }
                     </a>
                   </td>
                 </tr>`;
@@ -211,20 +219,18 @@ export function digestMail(
   const country = reader.country ?? "us";
   const money = moneyIn(country);
   const home = site();
-  // With prices (a postal address set: digestData.ts), a book's line goes
-  // to its price page (the stores, cheapest first); else to its series
+  // A book's line goes to its page on the site, where its prices are (the
+  // email itself names no price and no store: digestData.ts); its series'
+  // page when the book isn't known. "See prices" only when the email
+  // carries prices (a postal address set)
   const withPrices = Boolean(mailingAddress());
   const seriesUrl = (item: ReleaseItem) =>
     from(
-      withPrices && item.isbn13
+      item.isbn13
         ? `${home}/prices/${item.isbn13}`
         : `${home}/details/${item.mangaId}`,
     );
   const pricesOf = (isbn13: string) => from(`${home}/prices/${isbn13}`);
-  const seePrices = (item: ReleaseItem) =>
-    withPrices && item.isbn13
-      ? ` · <a href="${seriesUrl(item)}" target="_blank" style="color:${RED};">See prices</a>`
-      : "";
   const unsubscribeUrl = `${home}/email/unsubscribe/${reader.code}`;
   const shown = <T>(items: T[]) => items.slice(0, MOST_PER_KIND);
   const extra = (items: unknown[]) => Math.max(0, items.length - MOST_PER_KIND);
@@ -233,7 +239,8 @@ export function digestMail(
     releaseRow(
       item,
       seriesUrl(item),
-      `Out ${dayText(item.day)}${seePrices(item)}`,
+      `Out ${dayText(item.day)}`,
+      Boolean(item.isbn13),
     ),
   );
   if (extra(digest.out))
@@ -244,7 +251,8 @@ export function digestMail(
     releaseRow(
       item,
       seriesUrl(item),
-      `Coming ${dayText(item.day)}${seePrices(item)}`,
+      `Coming ${dayText(item.day)}`,
+      Boolean(item.isbn13),
     ),
   );
   if (extra(digest.soon))
@@ -519,7 +527,7 @@ const appButton = (label: string, url: string) =>
   `<table role="presentation" cellpadding="0" cellspacing="0" border="0" style="display:inline-table; margin:0 8px 8px 0; vertical-align:top;">
                       <tr>
                         <td bgcolor="${CARD}" style="background-color:${CARD}; border:2px solid ${INK}; border-right-width:4px; border-bottom-width:4px;">
-                          <a href="${url}" target="_blank" style="display:inline-block; padding:10px 16px; ${DISPLAY} font-size:16px; letter-spacing:1px; text-transform:uppercase; color:${INK}; text-decoration:none; white-space:nowrap;">${label}</a>
+                          <a href="${url}" target="_blank" style="display:inline-block; padding:10px 16px; ${FONT} font-size:15px; font-weight:bold; color:${INK}; text-decoration:none; white-space:nowrap;">${label}</a>
                         </td>
                       </tr>
                     </table>`;
@@ -638,13 +646,10 @@ export function backMail(reader: LifeReaderMail, lines: BacklogLine[]): Mail {
       ? `${first!.series}: ${volumesText(first!)} out, waiting for your shelf`
       : `${count} volumes out for your shelf that you don't have yet`;
   // each to the prices of the first one they lack, else its series
-  // to its series (to the first one's prices only when the email may carry
-  // prices: a postal address set, as the weekly email)
+  // to the first one's page on the site (its prices), else its series
   const urlOf = (l: BacklogLine) =>
     from(
-      mailingAddress() && l.isbn13
-        ? `${home}/prices/${l.isbn13}`
-        : `${home}/details/${l.mangaId}`,
+      l.isbn13 ? `${home}/prices/${l.isbn13}` : `${home}/details/${l.mangaId}`,
       via,
     );
   const rows = lines.map((l) =>
@@ -652,6 +657,7 @@ export function backMail(reader: LifeReaderMail, lines: BacklogLine[]): Mail {
       { series: l.series, book: volumesText(l), coverUrl: l.coverUrl },
       urlOf(l),
       "Out now",
+      Boolean(l.isbn13),
     ),
   );
   const card = [

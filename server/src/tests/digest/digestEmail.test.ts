@@ -102,15 +102,16 @@ test("a reader in Canada sees CA$, and prices are only mentioned with prices", (
   expect(noPrices.html).not.toContain("Prices were checked");
 });
 
-test("no postal address: each line goes to its series, with no prices", () => {
+test("no postal address: each volume goes to its page on the site, no prices named", () => {
   applySetting("MAILING_ADDRESS", null);
   const plain = digestMail(reader, {
     ...empty,
     out: [release({ isbn13: "9781421520544" })],
   });
-  expect(plain.html).toContain("/details/1?via=email");
-  expect(plain.html).not.toContain("/prices/");
-  expect(plain.html).not.toContain("See prices");
+  expect(plain.html).toContain("/prices/9781421520544?via=email");
+  // said where it goes, with no price in the email
+  expect(plain.html).toContain("See prices");
+  expect(plain.html).not.toMatch(/\$\d/);
 });
 
 test("with a postal address: each line goes to its book's prices", () => {
