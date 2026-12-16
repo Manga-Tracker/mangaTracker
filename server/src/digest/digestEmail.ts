@@ -86,7 +86,10 @@ const page = (title: string, preview: string, card: string, footer: string) =>
         <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="max-width:540px;">
           <tr>
             <td bgcolor="${INK}" style="background-color:${INK}; padding:12px 18px; border:3px solid ${INK};">
-              <span style="${DISPLAY} font-size:22px; line-height:1; letter-spacing:1px; text-transform:uppercase; color:${CARD};">Manga Tracker</span>
+              <table role="presentation" cellpadding="0" cellspacing="0" border="0"><tr>
+                <td valign="middle" style="padding-right:10px;"><img src="${esc(site())}/icon-192.png" width="28" height="28" alt="" style="display:block; width:28px; height:28px; border:0;"></td>
+                <td valign="middle"><span style="${DISPLAY} font-size:22px; line-height:1; letter-spacing:1px; text-transform:uppercase; color:${CARD};">Manga Tracker</span></td>
+              </tr></table>
             </td>
           </tr>
           <tr>
@@ -147,6 +150,8 @@ const releaseRow = (
   when: string,
   // the line opens the volume's page with its prices: said, so it's seen
   toPrices = false,
+  // where they are in the series: "You own 14", "You're on Vol. 12"
+  mine = "",
 ) =>
   `                <tr>
                   <td width="64" valign="top" style="padding:14px 14px 14px 0; border-bottom:2px dashed #d6ccb7;">
@@ -161,6 +166,11 @@ const releaseRow = (
                       <span style="display:block; font-size:15px; line-height:1.3; font-weight:bold;">${esc(item.series)}</span>
                       <span style="display:inline-block; margin-top:6px; padding:3px 8px 2px 8px; background-color:${STAMP}; border:2px solid ${INK}; ${DISPLAY} font-size:17px; line-height:1; letter-spacing:0.5px; text-transform:uppercase; color:${CARD};">${esc(item.book)}</span>
                       <span style="display:block; margin-top:7px; font-size:13px; line-height:1.3; color:${SOFT}; text-transform:uppercase; letter-spacing:0.5px;">${when}</span>${
+                        mine
+                          ? `
+                      <span style="display:block; margin-top:3px; font-size:13px; line-height:1.3; color:${FAINT};">${esc(mine)}</span>`
+                          : ""
+                      }${
                         toPrices
                           ? `
                       <span style="display:block; margin-top:6px; font-size:14px; line-height:1.3; font-weight:bold; color:${RED}; text-decoration:underline;">See prices &rarr;</span>`
@@ -212,6 +222,22 @@ export function digestSubject(digest: Digest, country: "us" | "ca" = "us") {
 
 // the weekly email for one reader. `code` is the code in their links;
 // `country` is where their prices are from
+// "2 out and 1 coming up for the series you collect."
+function weekSays(digest: Digest) {
+  const parts = [
+    digest.out.length ? `${digest.out.length} out` : "",
+    digest.soon.length ? `${digest.soon.length} coming up` : "",
+  ].filter(Boolean);
+  return parts.length
+    ? `${parts.join(" and ")} for the series you collect.`
+    : "here's what changed this week.";
+}
+
+// under the weekly email's button, when it says nothing that sells: how to
+// keep it to what they still need
+const shelfTip = () =>
+  `              <p style="margin:18px 0 0 0; ${FONT} font-size:14px; line-height:1.5; color:${SOFT};">Got one already? Mark it owned on your shelf and we won't bring it up again.</p>`;
+
 export function digestMail(
   reader: { username: string; code: string; country?: "us" | "ca" },
   digest: Digest,
@@ -242,6 +268,7 @@ export function digestMail(
       seriesUrl(item),
       `Out ${dayText(item.day)}`,
       withPrices && Boolean(item.isbn13),
+      item.owned ? `You own ${item.owned}` : "",
     ),
   );
   if (extra(digest.out))
@@ -254,6 +281,7 @@ export function digestMail(
       seriesUrl(item),
       `Coming ${dayText(item.day)}`,
       withPrices && Boolean(item.isbn13),
+      item.owned ? `You own ${item.owned}` : "",
     ),
   );
   if (extra(digest.soon))
@@ -294,7 +322,7 @@ export function digestMail(
       : null;
   const card = [
     heading("New for your shelf"),
-    `              <p style="margin:0; ${FONT} font-size:16px; line-height:1.55; color:${SOFT};">Hi ${esc(reader.username)}, here's what changed this week.</p>`,
+    `              <p style="margin:0; ${FONT} font-size:16px; line-height:1.55; color:${SOFT};">Hi ${esc(reader.username)}, ${esc(weekSays(digest))}</p>`,
     section("Out now", outRows),
     section("Coming soon", soonRows),
     section("At your price", targetRows),
@@ -308,8 +336,8 @@ export function digestMail(
           from(`${home}/prices/${encodeURIComponent(topBuy.isbn13)}`),
         )
       : button("Open my shelf", from(`${home}/shelf`)),
-    // no prices in this email: price drops come as alerts, in the app
-    withPrices ? appNote() : "",
+    // with prices, where price drops are; without, a tip for their shelf
+    withPrices ? appNote() : digest.out.length ? shelfTip() : "",
   ]
     .filter(Boolean)
     .join("\n");
@@ -499,23 +527,69 @@ const GOOGLE_PLAY =
 
 // a list of short steps: what to do (a link to do it, or plain when the
 // links are underneath), and a line on why
-type Step = { title: string; detail: string; url?: string; links?: string };
-const stepRow = (step: Step) =>
+// a numbered step: the number big and red, as the site's chapter stamps
+const numberedRow = (n: number, step: Step) =>
   `                <tr>
-                  <td style="padding:12px 0; border-bottom:2px dashed #d6ccb7; ${FONT} font-size:16px; line-height:1.4; color:${INK};">
+                  <td width="52" valign="top" style="padding:14px 14px 14px 0; border-bottom:2px dashed #d6ccb7;">
+                    <table role="presentation" cellpadding="0" cellspacing="0" border="0"><tr><td width="40" height="40" align="center" valign="middle" bgcolor="${STAMP}" style="width:40px; height:40px; background-color:${STAMP}; border:2px solid ${INK}; border-right-width:4px; border-bottom-width:4px; ${DISPLAY} font-size:22px; line-height:1; color:${CARD};">${n}</td></tr></table>
+                  </td>
+                  <td valign="top" style="padding:14px 0; border-bottom:2px dashed #d6ccb7; ${FONT} font-size:16px; line-height:1.4; color:${INK};">
                     ${
                       step.url
-                        ? `<a href="${esc(step.url)}" target="_blank" style="color:${INK}; font-weight:bold; text-decoration:underline;">${esc(step.title)}</a>`
+                        ? `<a href="${esc(step.url)}" target="_blank" style="color:${INK}; font-weight:bold; text-decoration:underline; text-decoration-color:${STAMP};">${esc(step.title)}</a>`
                         : `<strong>${esc(step.title)}</strong>`
                     }
-                    <div style="padding-top:3px; font-size:14px; color:${SOFT};">${esc(step.detail)}</div>${
+                    <div style="padding-top:4px; font-size:14px; line-height:1.45; color:${SOFT};">${esc(step.detail)}</div>${
                       step.links
                         ? `
-                    <div style="padding-top:8px; font-size:0;">${step.links}</div>`
+                    <div style="padding-top:10px; font-size:0;">${step.links}</div>`
                         : ""
                     }
                   </td>
                 </tr>`;
+const numberedSection = (title: string, steps: Step[]) =>
+  section(
+    title,
+    steps.map((step, i) => numberedRow(i + 1, step)),
+  );
+
+// Series many readers start with, each a tap from being added (the site's
+// add page, searched for it): somewhere to begin for an empty shelf
+const STARTERS = [
+  "Frieren",
+  "One Piece",
+  "Chainsaw Man",
+  "Dandadan",
+  "Blue Box",
+  "Jujutsu Kaisen",
+];
+const starterChip = (name: string, url: string) =>
+  `<table role="presentation" cellpadding="0" cellspacing="0" border="0" style="display:inline-table; margin:0 8px 8px 0; vertical-align:top;">
+                      <tr>
+                        <td bgcolor="${CARD}" style="background-color:${CARD}; border:2px solid ${INK};">
+                          <a href="${esc(url)}" target="_blank" style="display:inline-block; padding:7px 12px; ${FONT} font-size:14px; font-weight:bold; color:${INK}; text-decoration:none; white-space:nowrap;">+ ${esc(name)}</a>
+                        </td>
+                      </tr>
+                    </table>`;
+const startersBlock = (home: string, via: string) =>
+  [
+    `              <p style="margin:22px 0 10px 0; ${FONT} font-size:14px; font-weight:bold; color:${INK};">Not sure where to start? Readers often begin with:</p>`,
+    `              <div style="font-size:0;">${STARTERS.map((name) =>
+      starterChip(
+        name,
+        from(`${home}/add?title=${encodeURIComponent(name)}`, via),
+      ),
+    ).join("")}</div>`,
+  ].join("\n");
+const startersText = (home: string, via: string) => [
+  "Not sure where to start? Readers often begin with:",
+  ...STARTERS.map(
+    (name) =>
+      `  ${name}: ${from(`${home}/add?title=${encodeURIComponent(name)}`, via)}`,
+  ),
+];
+
+type Step = { title: string; detail: string; url?: string; links?: string };
 // the weekly email's one line for the app, when it carries no prices: where
 // price drops are
 const appNote = () =>
@@ -544,13 +618,24 @@ export function welcomeMail(reader: LifeReaderMail, series = 0): Mail {
   // the app pointed to only with a postal address in Settings: without
   // one the welcome is the account alone, nothing that sells
   const withApp = Boolean(mailingAddress());
-  const items: Step[] = [
+  const addUrl = from(`${home}/add`, via);
+  const steps: Step[] = [
     {
       title: series ? "Add the rest of your series" : "Add your series",
-      detail: withApp
-        ? "We'll tell you when the next volume is out or up for preorder. In the app, scanning a barcode adds a book in a second."
-        : "We'll tell you when the next volume is out or up for preorder.",
-      url: from(`${home}/series`, via),
+      detail:
+        "Search by name, or bring your list over from MyAnimeList, AniList or Goodreads in one go.",
+      url: addUrl,
+    },
+    {
+      title: "Mark the volumes you own",
+      detail:
+        "Tap them on your shelf. Then we know which one comes next for you.",
+      url: from(`${home}/shelf`, via),
+    },
+    {
+      title: "We'll keep watch",
+      detail:
+        "When your next volume is out or up for preorder, it's in your weekly email. Only when there's news.",
     },
     ...(withApp
       ? [
@@ -566,23 +651,24 @@ export function welcomeMail(reader: LifeReaderMail, series = 0): Mail {
   const subject = `Welcome to Manga Tracker, ${reader.username}`;
   const intro = withApp
     ? "We watch the series you collect, so you know when the next volume is out and where it's cheapest."
-    : "We watch the series you collect, so you know when the next volume is out.";
+    : "We watch the series you collect, so you never miss the next volume.";
   const card = [
     heading(`Welcome, ${reader.username}!`),
-    paragraph(intro),
-    section("Get started", items.map(stepRow)),
+    paragraph(esc(intro)),
+    numberedSection("How it works", steps),
     `              <div style="height:24px; line-height:24px; font-size:0;">&nbsp;</div>`,
     series
       ? button("Open my shelf", from(`${home}/shelf`, via))
-      : button("Add my first series", from(`${home}/series`, via)),
-  ].join("\n");
+      : button("Add my first series", addUrl),
+    series ? "" : startersBlock(home, via),
+  ]
+    .filter(Boolean)
+    .join("\n");
   return {
     subject,
     html: page(
       subject,
-      withApp
-        ? "Two quick steps, and we'll watch new volumes and prices for you."
-        : "Add your series, and we'll watch for new volumes.",
+      "Three steps, and we'll watch for your next volumes.",
       card,
       lifeFooter(unsubscribeUrl),
     ),
@@ -590,15 +676,16 @@ export function welcomeMail(reader: LifeReaderMail, series = 0): Mail {
       `Welcome, ${reader.username}!`,
       intro,
       "",
-      "GET STARTED",
-      ...items.map((s) =>
+      "HOW IT WORKS",
+      ...steps.map((s, n) =>
         s.url
-          ? `${s.title}: ${s.detail}\n  ${s.url}`
-          : `${s.title}: ${s.detail}`,
+          ? `${n + 1}. ${s.title}: ${s.detail}\n   ${s.url}`
+          : `${n + 1}. ${s.title}: ${s.detail}`,
       ),
       ...(withApp
-        ? [`  iPhone: ${APP_STORE}`, `  Android: ${GOOGLE_PLAY}`]
+        ? [`   iPhone: ${APP_STORE}`, `   Android: ${GOOGLE_PLAY}`]
         : []),
+      ...(series ? [] : ["", ...startersText(home, via)]),
       ...lifeFooterText(unsubscribeUrl),
     ].join("\n"),
     headers: unsubscribeHeaders(reader.code),
@@ -627,20 +714,25 @@ export function startMail(
     : next
       ? `Your shelf is set. One more step: get the app, put ${next.name} on your To buy list and name your price. We'll alert you when a store gets there.`
       : "Your shelf is set. One more step: get the app, put a volume you want on your To buy list and name your price. We'll alert you when a store gets there.";
-  const url = from(`${home}/series`, via);
+  const url = from(`${home}/add`, via);
   const card = [
     heading(shelf ? "Add your first series" : "Get price drops on your phone"),
     paragraph(`Hi ${esc(reader.username)}. ${esc(says)}`),
     shelf
       ? button("Find a series", url)
       : `              <div style="font-size:0;">${appButtons()}</div>`,
-  ].join("\n");
+    shelf ? startersBlock(home, via) : "",
+  ]
+    .filter(Boolean)
+    .join("\n");
   return {
     subject,
     html: page(subject, says, card, lifeFooter(unsubscribeUrl)),
     text: [
       `Hi ${reader.username}. ${says}`,
-      ...(shelf ? [url] : [`iPhone: ${APP_STORE}`, `Android: ${GOOGLE_PLAY}`]),
+      ...(shelf
+        ? [url, "", ...startersText(home, via)]
+        : [`iPhone: ${APP_STORE}`, `Android: ${GOOGLE_PLAY}`]),
       ...lifeFooterText(unsubscribeUrl),
     ].join("\n"),
     headers: unsubscribeHeaders(reader.code),
@@ -674,6 +766,7 @@ export function backMail(reader: LifeReaderMail, lines: BacklogLine[]): Mail {
       urlOf(l),
       "Out now",
       withPrices && Boolean(l.isbn13),
+      l.from > 1 ? `You have up to Vol. ${l.from - 1}` : "",
     ),
   );
   const card = [

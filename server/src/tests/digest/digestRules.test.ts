@@ -51,6 +51,8 @@ test("the next volume, out this month, is news for someone caught up", () => {
       series: "Blue Box",
       book: "Vol. 3",
       day: day(-5),
+      // for the email: "You own 2"
+      owned: 2,
     },
   ]);
   expect(got.soon).toEqual([]);

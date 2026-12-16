@@ -65,7 +65,8 @@ test("every link is to the site, and each email can be unsubscribed from", () =>
 test("a series name is never read as HTML", () => {
   const named = release({ series: `<img src=x onerror="alert(1)">` });
   const mail = digestMail(reader, { ...empty, out: [named] });
-  expect(mail.html).not.toContain("<img");
+  expect(mail.html).not.toContain("<img src=x");
+  expect(mail.html).not.toContain('onerror="');
   expect(mail.html).toContain("&lt;img");
 });
 

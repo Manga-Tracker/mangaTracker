@@ -91,6 +91,9 @@ export type ReleaseItem = {
   isbn13?: string | null;
   // its cover (else the series'), for the email
   coverUrl?: string | null;
+  // how many of the series' volumes they own, for the email ("You own 14");
+  // not for a series they collect in an edition (its books aren't volumes)
+  owned?: number;
 };
 
 export type DropItem = {
@@ -323,14 +326,19 @@ function pastEditionNews(
 }
 
 // a release's cover: its own volume's from the saved list, else the
-// series'
+// series'; and how many they own
 function withCover(item: ReleaseItem, series: DigestSeries): ReleaseItem {
   const own =
     (item.isbn13 &&
       series.volumes.find((v) => v.isbn13?.trim() === item.isbn13)?.coverUrl) ||
     null;
   const coverUrl = own || series.image || null;
-  return coverUrl ? { ...item, coverUrl } : item;
+  const owned = series.line ? 0 : series.owned.length;
+  return {
+    ...item,
+    ...(coverUrl ? { coverUrl } : {}),
+    ...(owned ? { owned } : {}),
+  };
 }
 
 // `soonWithin`: how far ahead a coming book still counts. The email's 60
