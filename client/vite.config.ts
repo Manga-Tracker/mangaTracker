@@ -37,6 +37,11 @@ const robots = (apiUrl?: string): Plugin => ({
       "User-agent: MJ12bot",
       "Disallow: /",
       "",
+      // Apple's AI training only. Applebot itself (Siri, Spotlight, Safari
+      // Suggestions) still reads the site: this one never sends readers
+      "User-agent: Applebot-Extended",
+      "Disallow: /",
+      "",
     ];
     if (apiUrl)
       lines.push(`Sitemap: ${apiUrl.replace(/\/+$/, "")}/sitemap.xml`);
