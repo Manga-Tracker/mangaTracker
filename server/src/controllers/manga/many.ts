@@ -1,5 +1,6 @@
 // Several series at once: the shelf's Select (delete and move many) and every
 // undo (restore one, restore many, put many back where they were).
+import { CEILING_MESSAGE, roomOnShelf } from "../../util/shelf/shelfCeiling.js";
 import type { Request, Response } from "express";
 import { currentIsbn } from "../../prices/trustedBooks.js";
 import { body, matchedData, validationResult } from "express-validator";
@@ -33,6 +34,8 @@ export const restore = [
         })
       )
         return;
+      if (!(await roomOnShelf(userId, 1)))
+        return void sendError(res, 400, CEILING_MESSAGE);
       const id = await mangaQueries.restoreManga(userId, restoredInput(req));
       res.status(201).json({ id });
     });
@@ -171,6 +174,8 @@ export const restoreMany = [
         inputs,
         await mangaQueries.getMangaShelfNames(userId),
       );
+      if (!(await roomOnShelf(userId, fresh.length)))
+        return void sendError(res, 400, CEILING_MESSAGE);
       // one with books goes in on its own: they're made along with it
       const plain = fresh.filter((m) => !m.books?.length);
       if (plain.length)

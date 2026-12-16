@@ -85,6 +85,7 @@ const PORT = process.env.PORT || 3000;
 // a preview that takes longer than this isn't worth holding the page for
 const API_TIMEOUT_MS = 2500;
 const CACHE_MS = 10 * 60 * 1000;
+const SHARE_CACHE_MS = 30 * 1000;
 const CACHE_MAX = 1000;
 
 const SITE_NAME = "Manga Tracker";
@@ -1209,7 +1210,10 @@ const cache = new Map<string, { at: number; answer: Summary<unknown> }>();
 // rather than this one server for everyone
 async function summary<T>(path: string, ip?: string): Promise<Summary<T>> {
   const hit = cache.get(path);
-  if (hit && Date.now() - hit.at < CACHE_MS) return hit.answer as Summary<T>;
+  // a shared shelf briefly: one switched off, or renamed, stops showing
+  // in link previews within the minute
+  const keptFor = path.startsWith("/api/share/") ? SHARE_CACHE_MS : CACHE_MS;
+  if (hit && Date.now() - hit.at < keptFor) return hit.answer as Summary<T>;
   let res: globalThis.Response;
   try {
     res = await fetch(API_URL + path, {
@@ -1256,10 +1260,24 @@ const ipOf = (req: Request) =>
   );
 
 // what a browser is told about every page of the site itself. (/api answers
-// carry the API's own headers.) No content policy yet: covers and scripts
-// come from several hosts, and a wrong one blanks the page
+// carry the API's own headers.) The content policy enforced is the part
+// that can't blank a page: no framing by others, no plugins, no <base>
+// pointing scripts elsewhere. Which scripts may run is only reported for
+// now (the browser's console says what it would block): covers and
+// scripts come from several hosts, and a wrong list blanks the page
+const SCRIPTS_REPORTED = [
+  "script-src 'self' 'unsafe-inline' https://accounts.google.com/gsi/client https://challenges.cloudflare.com",
+  "object-src 'none'",
+  "base-uri 'self'",
+].join("; ");
 app.use((_req, res, next) => {
   res.set({
+    "Content-Security-Policy":
+      "frame-ancestors 'self'; object-src 'none'; base-uri 'self'",
+    "Content-Security-Policy-Report-Only": SCRIPTS_REPORTED,
+    // the camera for the barcode scanner, nothing else of the device's
+    "Permissions-Policy":
+      "camera=(self), microphone=(), geolocation=(), payment=(), usb=()",
     "Strict-Transport-Security": "max-age=31536000; includeSubDomains",
     "X-Content-Type-Options": "nosniff",
     // nobody else's page can put this site in a frame and trick a click
@@ -1273,6 +1291,21 @@ app.use((_req, res, next) => {
 // and its answer streamed back (live price checks included). The forwarded
 // headers tell the API the visitor's IP and that they're on https, so its
 // secure session cookie is still set
+const HOP_BY_HOP = [
+  "connection",
+  "keep-alive",
+  "proxy-authorization",
+  "proxy-authenticate",
+  "proxy-connection",
+  "te",
+  "trailer",
+  "upgrade",
+  "forwarded",
+  "x-real-ip",
+];
+// a slow price lookup takes a while; nothing takes this long
+const PASS_THROUGH_MS = 90_000;
+
 app.use("/api", (req, res) => {
   if (!API_URL) {
     res.status(502).json({ error: [{ msg: "API_INTERNAL_URL isn't set" }] });
@@ -1281,7 +1314,13 @@ app.use("/api", (req, res) => {
   const target = new URL(req.originalUrl, API_URL);
   // only ever the API itself: a request line naming another address
   // ("GET http://elsewhere/api/x") would otherwise send this server there
-  if (target.origin !== new URL(API_URL).origin) {
+  // and only its /api: "/api/../x" or "/api/%2e%2e/x" would otherwise
+  // reach the API's other routes once the dots are resolved
+  if (
+    target.origin !== new URL(API_URL).origin ||
+    !target.pathname.startsWith("/api/") ||
+    /(^|\/)(\.|%2e){1,2}(\/|$)|\\/i.test(req.path)
+  ) {
     res.status(400).json({ error: [{ msg: "Bad request" }] });
     return;
   }
@@ -1297,6 +1336,8 @@ app.use("/api", (req, res) => {
   };
   delete headers["cf-connecting-ip"];
   delete headers[ORIGIN_HEADER];
+  // headers about this one connection, not for the next hop (RFC 9110)
+  for (const name of HOP_BY_HOP) delete headers[name];
   const upstream = client.request(
     target,
     {
@@ -1308,6 +1349,14 @@ app.use("/api", (req, res) => {
       answer.pipe(res);
     },
   );
+  // an API that stops answering, or a visitor who leaves, lets go of the
+  // connection rather than holding it open
+  upstream.setTimeout(PASS_THROUGH_MS, () =>
+    upstream.destroy(new Error("timed out")),
+  );
+  res.on("close", () => {
+    if (!res.writableFinished) upstream.destroy();
+  });
   upstream.on("error", (e) => {
     console.error(`API pass-through failed for ${req.originalUrl}:`, e.message);
     if (res.headersSent) res.destroy();
@@ -1375,7 +1424,13 @@ const robots = readFileSync(`${DIST}robots.txt`, "utf8").replace(
 // signed with, comma-separated: your own upload key, and Google Play's app
 // signing key once it's in the Play Console. None set: an empty list, and
 // the app still opens, with Chrome's address bar showing
-const ANDROID_FINGERPRINTS = (process.env.ANDROID_CERT_SHA256 ?? "")
+// (ANDROID_APP_FINGERPRINTS, read by an older copy of this route, counts
+// too: the two lists are one)
+const ANDROID_FINGERPRINTS = [
+  process.env.ANDROID_CERT_SHA256,
+  process.env.ANDROID_APP_FINGERPRINTS,
+]
+  .join(",")
   .split(",")
   .map((f) => f.trim().toUpperCase())
   .filter((f) => /^([0-9A-F]{2}:){31}[0-9A-F]{2}$/.test(f));
@@ -1438,27 +1493,6 @@ app.get("/.well-known/apple-app-site-association", (_req, res) => {
       ],
     },
   });
-});
-
-// Android: App Links, for the Play app. Its signing key's SHA-256 (Play
-// Console, Setup, App signing), from ANDROID_APP_FINGERPRINTS (comma
-// separated). Without it, none: Android links open the browser, as before
-app.get("/.well-known/assetlinks.json", (_req, res) => {
-  const fingerprints = (process.env.ANDROID_APP_FINGERPRINTS ?? "")
-    .split(",")
-    .map((f) => f.trim().toUpperCase())
-    .filter(Boolean);
-  if (!fingerprints.length) return void res.status(404).end();
-  res.type("application/json").send([
-    {
-      relation: ["delegate_permission/common.handle_all_urls"],
-      target: {
-        namespace: "android_app",
-        package_name: "xyz.mangatracker.app",
-        sha256_cert_fingerprints: fingerprints,
-      },
-    },
-  ]);
 });
 
 // hashed build files never change; everything else is checked each time

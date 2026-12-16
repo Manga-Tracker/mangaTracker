@@ -2,6 +2,16 @@ import config from "../../config/config.js";
 import { RESET_LINK_MINUTES } from "../resetToken.js";
 
 // where the site lives: the live one, or CLIENT_URL on your own machine
+// a username is letters and numbers today; escaped all the same
+const escapeHtml = (text: string) =>
+  text.replace(
+    /[&<>"']/g,
+    (c) =>
+      ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[
+        c
+      ]!,
+  );
+
 export const site = () =>
   (config.CLIENT_URL ?? "https://mangatracker.xyz").replace(/\/+$/, "");
 
@@ -50,7 +60,7 @@ export const emailTemplate = (props: Props) => {
               </h1>
 
               <p style="margin:0 0 12px 0; font-family:Arial, Helvetica, sans-serif; font-size:16px; line-height:1.55; color:#4a443b;">
-                Hi ${props.username},
+                Hi ${escapeHtml(props.username)},
               </p>
               <p style="margin:0 0 22px 0; font-family:Arial, Helvetica, sans-serif; font-size:16px; line-height:1.55; color:#4a443b;">
                 Someone asked to reset the password for your account. Press the button to pick a new one.

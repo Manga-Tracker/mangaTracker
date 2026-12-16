@@ -8,6 +8,7 @@
 // its end is also asked about when the app reads it, so a renewal lands
 // even if a notification never does. When Google says a subscription has
 // ended, only what Google gave ends: a plan the App Store pays for stays.
+import { Prisma } from "../../generated/prisma/client.js";
 import { GoogleAuth } from "google-auth-library";
 import config from "../config/config.js";
 import { prisma } from "../config/prisma.js";
@@ -220,15 +221,18 @@ async function setGooglePlan(userId: number, token: string, plan: GooglePlan) {
   };
   await prisma.$transaction([
     // other accounts holding it lose it; an early member stays one, and
-    // one the App Store also pays for keeps that plan and its end
+    // one the App Store pays for now keeps Apple's end (and no more)
     prisma.user.updateMany({
-      where: { ...elsewhere, plan: "collector", appleSubscription: null },
+      where: { ...elsewhere, plan: "collector", ...appleNotPaying() },
       data: { plan: "free" },
     }),
     prisma.user.updateMany({
-      where: { ...elsewhere, appleSubscription: null },
+      where: { ...elsewhere, ...appleNotPaying() },
       data: { planUntil: null },
     }),
+    prisma.$executeRaw`UPDATE users SET plan_until = apple_until
+      WHERE google_purchase_token IN (${Prisma.join(tokens)})
+        AND id <> ${userId} AND apple_until > now()`,
     prisma.user.updateMany({
       where: elsewhere,
       data: { googlePurchaseToken: null, googleProduct: null },
@@ -262,13 +266,22 @@ async function setGooglePlan(userId: number, token: string, plan: GooglePlan) {
 // plan's end and renewal are left as they are. `onHold`: the plan ends the
 // same, but the token is kept, so Google's word that the card works again
 // finds the account. Let go, they went on paying without Premium
+// the App Store isn't paying for this account now
+const appleNotPaying = () => ({
+  OR: [{ appleUntil: null }, { appleUntil: { lte: new Date() } }],
+});
+
 async function endGooglePlan(userId: number, { onHold = false } = {}) {
   const user = await prisma.user.findUnique({
     where: { id: userId },
-    select: { appleSubscription: true },
+    select: { appleSubscription: true, appleUntil: true },
   });
-  const ending = user?.appleSubscription
-    ? {}
+  // the App Store still paying: its end, never Google's longer one
+  const applePays = Boolean(
+    user?.appleSubscription && user.appleUntil && user.appleUntil > new Date(),
+  );
+  const ending = applePays
+    ? { planUntil: user!.appleUntil }
     : { planUntil: new Date(), planRenews: false };
   await prisma.user.update({
     where: { id: userId },
@@ -313,6 +326,8 @@ async function applyAnswer(
 // Google doesn't vouch for it, it isn't Collector, or it has ended.
 // Throws when Google can't be asked
 export async function applyGooglePurchase(userId: number, token: string) {
+  // a refunded purchase is never taken again, whatever Google says of it
+  if (await prisma.googleRefund.findUnique({ where: { token } })) return null;
   const sub = await googlePlay.subscription(token);
   const plan = sub && planFromGoogle(sub);
   if (!sub || !plan || plan.ended) return null;
@@ -412,6 +427,12 @@ export async function applyGoogleNotification(body: unknown) {
   if (typeof token !== "string" || token.length > 512) return false;
   const sub = await googlePlay.subscription(token);
   const holder = await holderOf(token, sub?.linkedPurchaseToken ?? null);
+  if (token === voided)
+    await prisma.googleRefund.upsert({
+      where: { token },
+      create: { token },
+      update: {},
+    });
   if (!holder) return false;
   await applyAnswer(holder.id, token, sub, token === voided);
   return true;

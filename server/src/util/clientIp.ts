@@ -6,6 +6,7 @@
 // itself (its published ranges) or this machine (a local run, the tests):
 // someone reaching Railway around Cloudflare could otherwise name a new
 // address on every request and never hit a limit. Otherwise, req.ip
+import { timingSafeEqual } from "node:crypto";
 import { BlockList } from "node:net";
 import type { Request } from "express";
 
@@ -64,10 +65,36 @@ export function fromTrustedProxy(ip: string | undefined) {
   }
 }
 
+// Proof a request came through our own Cloudflare, not just any of its
+// addresses (its WARP VPN hands those out too, so someone could reach the
+// API's origin directly and name any address to dodge every limit). With
+// API_ORIGIN_SECRET set (Railway), CF-Connecting-IP is believed only beside
+// the x-origin-auth header holding it, added by a Cloudflare Transform Rule
+// on the API's hostname. Unset, nothing changes. (The website has its own:
+// client/visitorIp.ts, CLOUDFLARE_ORIGIN_SECRET)
+const ORIGIN_SECRET = process.env.API_ORIGIN_SECRET?.trim()
+  ? Buffer.from(process.env.API_ORIGIN_SECRET.trim())
+  : null;
+function throughOurCloudflare(req: Request) {
+  if (!ORIGIN_SECRET) return true;
+  const header = req.headers?.["x-origin-auth"];
+  const given = Buffer.from((Array.isArray(header) ? header[0] : header) ?? "");
+  return (
+    given.length === ORIGIN_SECRET.length &&
+    timingSafeEqual(given, ORIGIN_SECRET)
+  );
+}
+
 export function clientIp(req: Request): string {
   const header = req.headers?.["cf-connecting-ip"];
   const named = (Array.isArray(header) ? header[0] : header)?.trim();
-  if (named && ADDRESS.test(named) && fromTrustedProxy(req.ip)) return named;
+  if (
+    named &&
+    ADDRESS.test(named) &&
+    fromTrustedProxy(req.ip) &&
+    throughOurCloudflare(req)
+  )
+    return named;
   return req.ip ?? "unknown";
 }
 

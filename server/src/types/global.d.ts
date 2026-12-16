@@ -6,6 +6,9 @@ declare module "express-session" {
     userId: number;
     // the last day they opened the site or the app ("2026-12-13")
     seenOn?: string;
+    // when they signed in (ms): changes that could hand the account to
+    // someone else want a recent one (middlewares/recentSignIn.ts)
+    signedInAt?: number;
   }
 }
 

@@ -17,11 +17,17 @@ import { AsyncLocalStorage } from "node:async_hooks";
 import { createHash } from "node:crypto";
 import type { Request } from "express";
 import { sessionSecrets } from "../config/config.js";
-import { anyCallsLeft, claimApiCall } from "../models/apiAllowance.js";
+import {
+  anyCallsLeft,
+  claimApiCall,
+  releaseApiCall,
+} from "../models/apiAllowance.js";
 import { limitKey } from "../util/clientIp.js";
 
 export type Spender =
-  | { userId: number }
+  // `place`: their address, as a guest's: an account's searches count
+  // there too, so new accounts from one place don't each get a day's worth
+  | { userId: number; place?: string }
   // `place`: the same for every browser at one address, for the day's limit
   | { visitor: string; place?: string; userAgent: string | null };
 
@@ -37,7 +43,11 @@ export const visitorId = (ip: string, userAgent: string, secret: string) =>
     .slice(0, 16);
 
 export function spenderOf(req: Request): Spender {
-  if (req.session.userId) return { userId: req.session.userId };
+  if (req.session.userId)
+    return {
+      userId: req.session.userId,
+      place: visitorId(limitKey(req), "", sessionSecrets[0]!),
+    };
   const userAgent = req.get("user-agent") ?? "";
   return {
     visitor: visitorId(limitKey(req), userAgent, sessionSecrets[0]!),
@@ -66,6 +76,14 @@ const monthOf = (day: string) => `${day.slice(0, 7)}-01`;
 // "pd:u42:2026-11-25", "pd:v0123456789abcdef:2026-11-25" (api_usage's 40)
 export const paidLabel = (spender: Spender, day = today()) =>
   `pd:${"userId" in spender ? `u${spender.userId}` : `v${spender.place ?? spender.visitor}`}:${day}`;
+// every count a visit's paid search goes on: the visitor's, and for an
+// account its place's as well
+const paidLabels = (spender: Spender, day = today()) => [
+  paidLabel(spender, day),
+  ...("userId" in spender && spender.place
+    ? [`pd:v${spender.place}:${day}`]
+    : []),
+];
 
 // Whether a paid search may be spent now. Outside a visit (a script, the
 // background, which never pays) it's not this guard's to refuse
@@ -74,11 +92,48 @@ export async function mayPay(): Promise<boolean> {
   if (!visit) return true;
   if (!visit.mayPay) return false;
   const day = today();
-  return anyCallsLeft(
-    [paidLabel(visit.spender, day)],
-    PAID_A_DAY,
-    monthOf(day),
-  ).catch(() => true);
+  const left = await Promise.all(
+    paidLabels(visit.spender, day).map((label) =>
+      anyCallsLeft([label], PAID_A_DAY, monthOf(day)).catch(() => true),
+    ),
+  );
+  return left.every(Boolean);
+}
+
+// One paid search taken from this visit's day before it's spent: claimed
+// at once in each count, so searches started together can't all slip
+// under the limit. False (nothing kept) when a count is full or this visit
+// may not pay. Outside a visit, true. Given back with releasePaid when the
+// search never happened
+export async function claimPaid(): Promise<boolean> {
+  const visit = spending.getStore();
+  if (!visit) return true;
+  if (!visit.mayPay) return false;
+  const day = today();
+  const claimed: string[] = [];
+  for (const label of paidLabels(visit.spender, day)) {
+    const ok = await claimApiCall(label, PAID_A_DAY, monthOf(day)).catch(
+      () => true,
+    );
+    if (!ok) {
+      await Promise.all(
+        claimed.map((l) => releaseApiCall(l, monthOf(day)).catch(() => {})),
+      );
+      return false;
+    }
+    claimed.push(label);
+  }
+  return true;
+}
+export async function releasePaid() {
+  const visit = spending.getStore();
+  if (!visit) return;
+  const day = today();
+  await Promise.all(
+    paidLabels(visit.spender, day).map((l) =>
+      releaseApiCall(l, monthOf(day)).catch(() => {}),
+    ),
+  );
 }
 
 // one paid search spent for this visit's visitor, on today's count

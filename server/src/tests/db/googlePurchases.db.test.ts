@@ -191,7 +191,11 @@ test("moved to another account, the old one keeps a plan the App Store pays for"
   const appleEnd = new Date(Date.now() + 200 * day);
   await prisma.user.update({
     where: { id: first.userId },
-    data: { appleSubscription: "apple-sub-1", planUntil: appleEnd },
+    data: {
+      appleSubscription: "apple-sub-1",
+      planUntil: appleEnd,
+      appleUntil: appleEnd,
+    },
   });
   const second = await reader("second");
   const warn = jest.spyOn(console, "warn").mockImplementation(() => {});
@@ -325,6 +329,7 @@ test("Google's end never cuts short a plan the App Store pays for", async () => 
     data: {
       appleSubscription: "2000000111",
       planUntil: appleEnds,
+      appleUntil: appleEnds,
       planRenews: true,
     },
   });
@@ -547,4 +552,30 @@ test("when Google can't be asked, reading the plan still works", async () => {
     googlePlay.subscription = real;
     spy.mockRestore();
   }
+});
+
+test("a lapsed App Store subscription doesn't keep a refunded Google plan, and a refund can't be bought back", async () => {
+  google.set(TOKEN, collector({}, { ends: Date.now() + 365 * day }));
+  const { userId, agent } = await reader();
+  // an old Apple subscription on record, long over
+  await prisma.user.update({
+    where: { id: userId },
+    data: {
+      appleSubscription: "2000000999",
+      appleUntil: new Date(Date.now() - 30 * day),
+    },
+  });
+  await buy(agent).expect(200);
+  // refunded
+  await notify(
+    push({
+      packageName: "xyz.mangatracker.app",
+      voidedPurchaseNotification: { purchaseToken: TOKEN },
+    }),
+  ).expect(204);
+  const user = await prisma.user.findUnique({ where: { id: userId } });
+  expect(user!.planUntil!.getTime()).toBeLessThanOrEqual(Date.now());
+  // Google may still call it active: posting it again doesn't bring it back
+  google.set(TOKEN, collector({}, { ends: Date.now() + 365 * day }));
+  await buy(agent).expect(400);
 });

@@ -1,6 +1,7 @@
 // Readers' reviews in the database (volume_reviews, review_flags): reading a
 // volume's, writing one's own, flagging someone else's, and the site owner's
 // list of reported ones. The rules themselves are in reviewRules.ts.
+import { NEW_ACCOUNT_MS } from "../util/shelf/bookVolumeAnswers.js";
 import { prisma } from "../config/prisma.js";
 import type { FlagKind } from "./reviewRules.js";
 
@@ -177,8 +178,27 @@ export async function addFlag(
     create: { reviewId, userId, kind },
     update: {},
   });
-  return prisma.reviewFlag.count({ where: { reviewId, kind } });
+  // reports count only from accounts a week old: a few made today can't
+  // hide anyone's review (spoiler marks count from anyone)
+  return prisma.reviewFlag.count({
+    where: {
+      reviewId,
+      kind,
+      ...(kind === "report" && {
+        user: { createdAt: { lt: new Date(Date.now() - NEW_ACCOUNT_MS) } },
+      }),
+    },
+  });
 }
+
+// whether this reader's report of it was looked at and the review kept:
+// they can't report it away again (keepReview)
+export const reportWasKept = async (reviewId: number, userId: number) =>
+  Boolean(
+    await prisma.reviewFlag.findUnique({
+      where: { reviewId_userId_kind: { reviewId, userId, kind: "cleared" } },
+    }),
+  );
 
 export const hideReview = (id: number) =>
   prisma.volumeReview.update({ where: { id }, data: { status: "hidden" } });
@@ -201,8 +221,17 @@ export async function reportedReviews() {
   );
 }
 
-// the owner keeps it: its reports are cleared and it shows again
+// the owner keeps it: it shows again, and its reports are marked cleared,
+// not deleted, so the readers who made them can't report it away again
+// (only new readers' reports count from now)
 export async function keepReview(id: number) {
+  await prisma.$executeRaw`
+    UPDATE review_flags SET kind = 'cleared'
+    WHERE review_id = ${id} AND kind = 'report'
+      AND NOT EXISTS (
+        SELECT 1 FROM review_flags kept
+        WHERE kept.review_id = ${id} AND kept.user_id = review_flags.user_id
+          AND kept.kind = 'cleared')`;
   await prisma.reviewFlag.deleteMany({
     where: { reviewId: id, kind: "report" },
   });

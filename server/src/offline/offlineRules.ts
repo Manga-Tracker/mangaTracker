@@ -161,7 +161,8 @@ export function mergeNotes(
 ): string | null {
   if (now === from || !now) return to;
   if (!to || to === from || now.includes(to)) return now;
-  return `${now}\n\n${to} (written offline)`;
+  // kept to the notes' size: changes from many devices can't pile up past it
+  return `${now}\n\n${to} (written offline)`.slice(0, MOST_NOTES);
 }
 
 // finished and To read, together: theirs, unless another device changed

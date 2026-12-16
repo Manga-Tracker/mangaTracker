@@ -57,3 +57,23 @@ export const isKitsuBanner = (url: string | null | undefined) =>
 // what the banner route will fetch: either
 export const isAnimeBanner = (url: string | null | undefined) =>
   isAniListBanner(url) || isKitsuBanner(url);
+
+// A cover a shared shelf may show its visitors: this site's own (a path
+// here) or one on the image hosts above. A shelf can save any https
+// picture for itself; one elsewhere isn't sent to others, so a shelf can't
+// make its visitors load (and be counted by) a server of its owner's
+const SHAREABLE = [
+  ANILIST_COVER,
+  MANGAUPDATES_COVER,
+  HARDCOVER_COVER,
+  PRH_COVER,
+  MANGADEX_COVER,
+  GOOGLE_COVER,
+  IMPORTABLE_COVER,
+];
+export const shareableCover = (url: string | null | undefined) =>
+  url &&
+  ((/^\/(?![/\\])/.test(url) && !/\s/.test(url)) ||
+    SHAREABLE.some((host) => host.test(url)))
+    ? url
+    : null;

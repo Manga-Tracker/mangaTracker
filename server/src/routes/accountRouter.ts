@@ -11,9 +11,12 @@ accountRouter.get("/", account.get);
 // their plan on this device: limits, what's used of them, the extras
 accountRouter.get("/plan", account.plan);
 // Collector bought or restored in the iPhone app: Apple's signed transaction
-accountRouter.post("/plan/apple", account.applePurchase);
+// (each is checked with Apple or Google: a few a minute is plenty for a
+// purchase and a restore)
+const purchaseTries = rateLimit({ max: isProd ? 20 : 2000, windowMs: 60_000 });
+accountRouter.post("/plan/apple", purchaseTries, account.applePurchase);
 // the same in the Android app: Google Play's purchase token
-accountRouter.post("/plan/google", account.googlePurchase);
+accountRouter.post("/plan/google", purchaseTries, account.googlePurchase);
 // changing a set recovery email checks the password (accountController
 // update): those tries are as few as deleting's. Other saves (a picture,
 // the sharing switches) aren't counted

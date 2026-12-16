@@ -5,6 +5,7 @@
 import config from "../../config/config.js";
 import { amazonTag } from "../stores/affiliates.js";
 import type { Offer, Provider } from "../types.js";
+import { mayPay } from "../spender.js";
 
 const URL = "https://api.keepa.com/product";
 
@@ -24,6 +25,8 @@ const keepa: Provider = {
   enabled: () => Boolean(config.KEEPA_API_KEY),
 
   async fetchOffers(isbn13, signal) {
+    // paid, so only for a visit that may pay, as SerpApi's (spender.ts)
+    if (!(await mayPay())) return [];
     const params = new URLSearchParams({
       key: config.KEEPA_API_KEY!,
       domain: "1", // amazon.com

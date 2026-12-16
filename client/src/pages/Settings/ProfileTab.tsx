@@ -201,7 +201,10 @@ export default function ProfileTab({ account }: { account: Account }) {
           <li>Each series, with your chapter and rating</li>
           <li>The volumes you own</li>
         </ul>
-        <p className={styles.body}>Search engines are asked to stay away.</p>
+        <p className={styles.body}>
+          Signed-in readers who know your username can find it too, to follow
+          you. Search engines are asked to stay away.
+        </p>
         <label className={styles.row}>
           <input
             type="checkbox"

@@ -19,11 +19,14 @@ RUN npm run build && npm prune --omit=dev
 # ---- runtime ----
 FROM base AS production
 ENV NODE_ENV=production
-COPY --from=build /app/node_modules ./node_modules
+# (node_modules theirs: Prisma may write its engines' cache there)
+COPY --chown=node:node --from=build /app/node_modules ./node_modules
 COPY --from=build /app/dist ./dist
 COPY --from=build /app/prisma ./prisma
 COPY --from=build /app/prisma.config.ts ./
 COPY package*.json ./
 EXPOSE 8080
+# never as root: a flaw in the server can't then take the whole container
+USER node
 # apply any new migrations, then start
 CMD ["sh", "-c", "npx prisma migrate deploy && node dist/src/server.js"]

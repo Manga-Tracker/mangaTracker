@@ -7,7 +7,7 @@ import { pool, prisma } from "../../config/prisma.js";
 // the search counts. Books, prices and the import matches are left alone
 export const emptyDb = () =>
   prisma.$executeRawUnsafe(
-    "TRUNCATE users, session, api_usage, guest_searches RESTART IDENTITY CASCADE",
+    "TRUNCATE users, session, api_usage, guest_searches, google_refunds RESTART IDENTITY CASCADE",
   );
 
 export const closeDb = async () => {
