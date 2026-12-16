@@ -3,6 +3,8 @@
 // store's wrong price hidden, the volume kept off the deals. The price
 // checks never change these. Each change asks why, goes in the Log and can
 // be undone there (server src/owner/ownerPrices.ts). Viewers look
+import { noteRecent, recentOf } from "../../lib/ownerRecent";
+import RecentList from "./RecentList";
 import { pricesStyles } from "../Prices/styles";
 import { useEffect, useState, type FormEvent } from "react";
 import { Link, useSearchParams } from "react-router";
@@ -53,6 +55,10 @@ export default function Prices() {
       (got) => {
         setVolume(got);
         setProblem(null);
+        noteRecent("prices", {
+          key: got.isbn13,
+          label: got.title ?? got.isbn13,
+        });
       },
       (e: Error) => {
         if (controller.signal.aborted) return;
@@ -95,6 +101,12 @@ export default function Prices() {
         <p role="alert" className={styles.problem}>
           {problem}
         </p>
+      )}
+      {!asked && (
+        <RecentList
+          items={recentOf("prices")}
+          to={(item) => `/owner/prices?isbn=${item.key}`}
+        />
       )}
       {asked && !volume && !problem && (
         <div className="skeleton h-64" aria-busy="true" />

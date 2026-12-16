@@ -13,6 +13,11 @@ export const ownerStyles = {
   // someone on the team (owner, moderator, viewer): solid ink, never the
   // accent, which means trouble (suspended, deleting, overdue)
   chipTeam: `${chip} border-ink bg-ink text-paper`,
+  // a link that looks like a label: a recent item, a search result
+  chipLink:
+    "tap inline-flex min-h-9 items-center border-[1.5px] border-line-soft bg-card px-3 text-[0.88rem] text-ink hover:border-line",
+  // a key on the keyboard, in a shortcut guide
+  key: "inline-block min-w-[1.4em] border-[1.5px] border-line bg-card px-1 text-center font-mono text-[0.75rem] leading-[1.3] text-ink",
   when: "font-mono text-[0.8rem] text-muted",
   text: "mt-[0.4rem] max-w-[62ch] whitespace-pre-line [overflow-wrap:anywhere]",
   // (on a phone the row's own buttons share the width; one inside a form's
@@ -34,7 +39,7 @@ export const ownerStyles = {
   tabs: "flex flex-wrap gap-x-6 gap-y-1 border-b-[1.5px] border-line upto-520:gap-x-4",
   // the three groups of tabs (Work, Content, Site), lettered like the site's
   // titles; the open one is filled in ink
-  groups: "flex gap-2 pb-2",
+  groups: "flex flex-wrap items-center gap-2 pb-2",
   group:
     "tap flex min-h-10 items-center gap-1.5 border-[1.5px] border-line px-3 font-brand text-[1.05rem] tracking-[0.06em] uppercase text-ink-soft hover:text-ink",
   groupOn: "bg-ink text-paper! hover:text-paper",
@@ -64,7 +69,8 @@ export const ownerStyles = {
   choice:
     "flex min-h-9 cursor-pointer items-center border-[1.5px] px-3 text-[0.86rem] font-medium pointer-coarse:min-h-11",
   choiceOff: "border-line-soft text-ink-soft hover:border-line",
-  choiceOn: "border-accent bg-accent text-on-accent",
+  // chosen: ink, as the open group is (the accent means trouble)
+  choiceOn: "border-line bg-ink text-paper",
 
   // a command on its own line, whole: smaller on a phone so it fits
   command:

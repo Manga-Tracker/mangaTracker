@@ -18,6 +18,7 @@ import {
   UndoRefused,
   changedSince,
 } from "./ownerLog.js";
+import type { Actor } from "./ownerLog.js";
 import { GIVEN_ROLES, roleOf } from "./roles.js";
 import { peopleRouter } from "./peopleRouter.js";
 import { operationsRouter } from "./operationsRouter.js";
@@ -30,6 +31,23 @@ import { readerStats } from "./ownerStats.js";
 import { reasonRule } from "./reasonRule.js";
 
 export const ownerRouter = Router();
+
+// a change's answer says which log line it wrote, and whether that line can
+// be undone, for the page's "Done · Undo" note (ownerLog.ts Actor.wrote).
+// Set as the headers go out: the change has been written by then
+ownerRouter.use((_req: Request, res: Response, next) => {
+  const writeHead = res.writeHead.bind(res) as typeof res.writeHead;
+  res.writeHead = ((...args: Parameters<typeof res.writeHead>) => {
+    const wrote = (res.locals.owner as Actor | undefined)?.wrote;
+    if (wrote && !res.headersSent)
+      res.setHeader(
+        "X-Owner-Line",
+        `${wrote.id}${wrote.undoable ? ";undo" : ""}`,
+      );
+    return writeHead(...args);
+  }) as typeof res.writeHead;
+  next();
+});
 
 // GET /me  your role, and until when your sign-in counts as recent
 ownerRouter.get("/me", ownerArea("viewer"), (req: Request, res: Response) => {

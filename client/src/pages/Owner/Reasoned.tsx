@@ -3,9 +3,13 @@
 // sign-in for offers to sign in again, and comes back to this page after.
 // `confirm`: a word to type before it goes (a reader's username, before
 // deleting them), so the wrong page or a slip of the mouse can't do it
-import { useId, useRef, useState, type ReactNode } from "react";
+import { useEffect, useId, useRef, useState, type ReactNode } from "react";
+import { useBlocker } from "react-router";
+import Toast from "../../components/toast/Toast";
+import { toastAction } from "../../components/toast/toastStyles";
 import { create } from "zustand";
-import { SignInAgain } from "../../lib/owner";
+import { SignInAgain, takeWritten } from "../../lib/owner";
+import { sayDone } from "../../store/changeNote";
 import { formStyles as form } from "../../styles/form";
 import { ownerStyles as styles } from "./ownerStyles";
 import { useSignInAgain } from "./useSignInAgain";
@@ -27,8 +31,11 @@ export default function Reasoned({
   run,
   danger = false,
   confirm,
-  done = "Done.",
+  done,
   onDone,
+  onUndone,
+  action,
+  summary,
   onCancel,
   children,
 }: {
@@ -41,6 +48,13 @@ export default function Reasoned({
   // said once it has gone
   done?: string;
   onDone?: () => void;
+  // what shows the change undone, from the note's Undo (onDone if left out)
+  onUndone?: () => void;
+  // a name a keyboard shortcut finds its button by ([data-action])
+  action?: string;
+  // what it will do, said plainly before it's confirmed: "Signs amyreads
+  // out and stops them signing in until Jan 5"
+  summary?: string;
   // closed without sending: the form's own fields put back
   onCancel?: () => void;
   // fields of its own, above the reason
@@ -84,6 +98,7 @@ export default function Reasoned({
               el.focus();
             }
           }}
+          data-action={action}
           className={danger ? `${DESTROY} self-start` : "btn self-start"}
           onClick={() => {
             // afresh: nothing left from a time it was closed by another
@@ -111,9 +126,16 @@ export default function Reasoned({
     setSending(true);
     setProblem(null);
     try {
+      takeWritten();
       await run(reason.trim());
+      const line = takeWritten();
       close();
-      setSaid(done);
+      // said along the foot, with Undo when it can be (ChangeNote.tsx)
+      sayDone({
+        text: done ?? `${label}: done.`,
+        line: line?.undoable ? line.id : null,
+        refresh: onUndone ?? onDone,
+      });
       onDone?.();
     } catch (e) {
       setAgain(e instanceof SignInAgain);
@@ -167,11 +189,19 @@ export default function Reasoned({
           />
         </label>
       )}
+      {summary && (
+        <p className="bg-paper px-3 py-2 text-[0.9rem] text-ink">
+          <b className="font-semibold">This will: </b>
+          {summary}
+        </p>
+      )}
       {problem && (
         <p role="alert" className={styles.problem}>
           {problem}
         </p>
       )}
+      {/* half-written: leaving asks first */}
+      <LeaveGuard dirty={reason.trim().length > 0 && !sending} />
       <div className="flex flex-wrap gap-2">
         {again ? (
           <button
@@ -212,5 +242,38 @@ export default function Reasoned({
         <p className={styles.note}>Type {confirm} above to go on.</p>
       )}
     </form>
+  );
+}
+
+// Leaving the page with a change half-written: asked first, along the foot
+// ("Leave it unsaved? Leave · Stay"). Only the open form has one (a router
+// keeps one at a time), and closing the tab asks the browser's own way
+function LeaveGuard({ dirty }: { dirty: boolean }) {
+  const blocker = useBlocker(dirty);
+  useEffect(() => {
+    if (!dirty) return;
+    const ask = (e: BeforeUnloadEvent) => e.preventDefault();
+    window.addEventListener("beforeunload", ask);
+    return () => window.removeEventListener("beforeunload", ask);
+  }, [dirty]);
+  if (blocker.state !== "blocked") return null;
+  return (
+    <Toast onGone={() => blocker.reset()}>
+      <span>You were writing a change. Leave it unsaved?</span>
+      <button
+        type="button"
+        className={toastAction}
+        onClick={() => blocker.proceed()}
+      >
+        Leave
+      </button>
+      <button
+        type="button"
+        className={toastAction}
+        onClick={() => blocker.reset()}
+      >
+        Stay
+      </button>
+    </Toast>
   );
 }

@@ -158,6 +158,10 @@ function JobRow({ job, onChanged }: { job: Job; onChanged: () => void }) {
   );
 }
 
+// a section's address on the page: "Phone apps" -> settings-phone-apps
+const anchorOf = (name: string) =>
+  `settings-${name.toLowerCase().replace(/[^a-z0-9]+/g, "-")}`;
+
 export default function Settings() {
   usePrivatePage("Settings");
   const [settings, setSettings] = useState<Setting[] | null>(null);
@@ -241,10 +245,60 @@ export default function Settings() {
       {!settings && !problem && (
         <div className="skeleton h-72" aria-busy="true" />
       )}
-      <div className="grid grid-cols-2 items-start gap-5 upto-720:grid-cols-1">
+      {/* every group folded, with a way straight to each: the page is long */}
+      {groups.length > 0 && (
+        <nav aria-label="Jump to" className="flex flex-wrap gap-2">
+          {[
+            ...groups.map(({ group }) => group),
+            "Run or pause a job",
+            "Redirects",
+          ].map((name) => (
+            <a
+              key={name}
+              href={`#${anchorOf(name)}`}
+              className={styles.chipLink}
+              onClick={() => {
+                const target = document.getElementById(anchorOf(name));
+                if (target instanceof HTMLDetailsElement) target.open = true;
+              }}
+            >
+              {name}
+            </a>
+          ))}
+        </nav>
+      )}
+      <div className="flex flex-col gap-3">
         {groups.map(({ group, settings: list }) => (
-          <section key={group} className={styles.panel}>
-            <h2 className={styles.title}>{group}</h2>
+          <details
+            key={group}
+            id={anchorOf(group)}
+            className={clsx(
+              styles.panel,
+              "scroll-mt-4 [&_summary]:cursor-pointer",
+            )}
+          >
+            <summary className="flex flex-wrap items-center justify-between gap-2 [&::-webkit-details-marker]:hidden">
+              <span className="flex items-center gap-2">
+                {/* turns down when the group is open */}
+                <svg
+                  aria-hidden="true"
+                  viewBox="0 0 24 24"
+                  className="size-4 shrink-0 fill-none stroke-current stroke-[2.4] transition-transform duration-150 [details[open]>summary_&]:rotate-90 motion-reduce:transition-none"
+                >
+                  <path
+                    d="m9 6 6 6-6 6"
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
+                  />
+                </svg>
+                <h2 className={clsx(styles.title, "inline")}>{group}</h2>
+              </span>
+              <span className={styles.note}>
+                {list.length} {list.length === 1 ? "setting" : "settings"}
+                {list.some((one) => one.fromOwner) &&
+                  ` · ${list.filter((one) => one.fromOwner).length} set by you`}
+              </span>
+            </summary>
             <ul className="flex flex-col">
               {list.map((setting) => (
                 <SettingRow
@@ -254,11 +308,14 @@ export default function Settings() {
                 />
               ))}
             </ul>
-          </section>
+          </details>
         ))}
       </div>
 
-      <section className={styles.panel}>
+      <section
+        id={anchorOf("Run or pause a job")}
+        className={clsx(styles.panel, "scroll-mt-4")}
+      >
         <h2 className={styles.title}>Run or pause a job</h2>
         <p className={styles.note}>
           What runs on its own. Pausing skips its turns until resumed, restarts
@@ -275,7 +332,10 @@ export default function Settings() {
         )}
       </section>
 
-      <section className={styles.panel}>
+      <section
+        id={anchorOf("Redirects")}
+        className={clsx(styles.panel, "scroll-mt-4")}
+      >
         <h2 className={styles.title}>Redirects</h2>
         <p className={styles.note}>
           Old or guessed addresses sent to a real page, like /terms to /privacy.

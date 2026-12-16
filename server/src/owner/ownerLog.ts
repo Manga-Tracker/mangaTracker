@@ -5,7 +5,14 @@
 import { Prisma } from "../../generated/prisma/client.js";
 import { prisma } from "../config/prisma.js";
 
-export type Actor = { id: number; name: string };
+// `wrote`: set once a change's line is written, so the answer can say which
+// line it was and whether it can be undone (ownerRouter.ts sends it as the
+// X-Owner-Line header, for the page's "Done · Undo" note)
+export type Actor = {
+  id: number;
+  name: string;
+  wrote?: { id: bigint; undoable: boolean };
+};
 type Tx = Prisma.TransactionClient;
 
 export type Change = {
@@ -39,7 +46,7 @@ export async function ownerChange<T>(
     throw new Error("A change needs a reason of a few words");
   return prisma.$transaction(async (tx) => {
     const result = await change(tx, line);
-    await tx.ownerAction.create({
+    const written = await tx.ownerAction.create({
       data: {
         actorId: actor.id,
         actorName: actor.name,
@@ -50,7 +57,9 @@ export async function ownerChange<T>(
         before: json(line.before),
         after: json(line.after),
       },
+      select: { id: true },
     });
+    actor.wrote = { id: written.id, undoable: canUndo(line.action) };
     return result;
   });
 }

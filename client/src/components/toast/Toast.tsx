@@ -12,9 +12,12 @@ const SHOWN_MS = 7000;
 export default function Toast({
   children,
   onGone,
+  shownMs = SHOWN_MS,
 }: {
   children: ReactNode;
   onGone: () => void;
+  // longer for a note with something to do in it (the owner area's Undo)
+  shownMs?: number;
 }) {
   const box = useRef<HTMLDivElement>(null);
   const swipe = useSwipeAway(onGone);
@@ -26,11 +29,11 @@ export default function Toast({
         if (el?.matches(":hover") || el?.querySelector(":focus-visible"))
           wait();
         else onGone();
-      }, SHOWN_MS);
+      }, shownMs);
     };
     wait();
     return () => clearTimeout(timer);
-  }, [onGone]);
+  }, [onGone, shownMs]);
   return createPortal(
     <div role="status">
       <div ref={box} data-over-add-button {...swipe} className={toastBox}>

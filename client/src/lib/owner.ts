@@ -55,19 +55,55 @@ export function getLog(
 export const getTeam = (signal?: AbortSignal) =>
   getJson<{ team: TeamMember[] }>("/api/owner/team", signal);
 
+// the log line the last change wrote, taken once by whoever made it
+// (pages/Owner/Reasoned.tsx): the "Done · Undo" note's Undo undoes it
+let lastWritten: { id: string; undoable: boolean } | null = null;
+export function takeWritten() {
+  const line = lastWritten;
+  lastWritten = null;
+  return line;
+}
+
 // sends a change; throws SignInAgain or HttpError with the server's words
 export async function ownerSend(
   path: string,
   method: "POST" | "PUT" | "PATCH" | "DELETE",
   body: Record<string, unknown>,
 ) {
-  const res = await apiFetch(path, { method, body });
-  if (res.ok) return res.status === 204 ? null : res.json().catch(() => null);
+  let res: Response;
+  try {
+    res = await apiFetch(path, { method, body });
+  } catch {
+    throw new HttpError(
+      "Couldn't reach the site. Check your connection, then press it again: nothing was changed.",
+      0,
+    );
+  }
+  if (res.ok) {
+    // the log line it wrote ("123;undo"), for the "Done · Undo" note
+    const line = res.headers.get("X-Owner-Line");
+    if (line) {
+      const [id, undo] = line.split(";");
+      lastWritten = { id: id!, undoable: undo === "undo" };
+    }
+    return res.status === 204 ? null : res.json().catch(() => null);
+  }
   const data = (await res.json().catch(() => null)) as {
     error?: { msg: string }[];
     signInAgain?: boolean;
   } | null;
-  const msg = data?.error?.[0]?.msg ?? "That didn't go through. Try again.";
+  // the server's own words when it gave some; else what to do, by kind
+  const msg =
+    data?.error?.[0]?.msg ??
+    (res.status === 429
+      ? "Too many at once. Wait a minute, then press it again."
+      : res.status === 403
+        ? "Your role can't do that. Ask the owner, or check Settings: Team."
+        : res.status === 404
+          ? "That's gone: someone changed it meanwhile. Reload the page to see it now."
+          : res.status >= 500
+            ? "The site had a problem saving it. Press it again in a minute; if it keeps failing, Health shows the error."
+            : "That didn't go through. Press it again.");
   if (data?.signInAgain) throw new SignInAgain(msg, res.status);
   throw new HttpError(msg, res.status);
 }

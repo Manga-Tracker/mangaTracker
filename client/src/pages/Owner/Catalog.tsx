@@ -4,6 +4,8 @@
 // background job writes it, so an edit stays. Each change asks why, goes
 // in the Log and can be undone there (server src/owner/catalog*.ts).
 // Moderators edit too; a viewer looks
+import { noteRecent, recentOf } from "../../lib/ownerRecent";
+import RecentList from "./RecentList";
 import { pricesStyles } from "../Prices/styles";
 import { useEffect, useState, type FormEvent } from "react";
 import { Link, useSearchParams } from "react-router";
@@ -52,6 +54,7 @@ export default function Catalog() {
       (got) => {
         setSeries(got);
         setProblem(null);
+        noteRecent("catalog", { key: got.name, label: got.name });
       },
       (e: Error) => {
         if (controller.signal.aborted) return;
@@ -105,6 +108,14 @@ export default function Catalog() {
       <p role="status" className={styles.note}>
         {said ?? ""}
       </p>
+      {!asked && (
+        <RecentList
+          items={recentOf("catalog")}
+          to={(item) =>
+            `/owner/catalog?${new URLSearchParams({ series: item.key })}`
+          }
+        />
+      )}
       {asked && !series && !problem && (
         <div className="skeleton h-64" aria-busy="true" />
       )}
