@@ -449,14 +449,19 @@ const trendingFound = new Map<string, { at: number; books: number }>();
 async function withEnglishBooks(hits: SeriesHit[]) {
   const keyOf = (h: SeriesHit) => volumesKey(h.name);
   const nativeKeyOf = (h: SeriesHit) => `${volumesKey(h.name)}:native`;
+  // (and the books found under its author's name: seriesService.ts)
+  const authorKeyOf = (h: SeriesHit) => `${volumesKey(h.name)}:author`;
   const sizes = await priceQueries
-    .getSavedListSizes(hits.flatMap((h) => [keyOf(h), nativeKeyOf(h)]))
+    .getSavedListSizes(
+      hits.flatMap((h) => [keyOf(h), nativeKeyOf(h), authorKeyOf(h)]),
+    )
     .catch(() => null);
   // the database down: the row as AniList has it rather than an empty one
   if (!sizes) return hits.slice(0, TRENDING_SHOWN);
   const books = (h: SeriesHit) =>
     (sizes.get(keyOf(h))?.size ?? 0) +
     (sizes.get(nativeKeyOf(h))?.size ?? 0) +
+    (sizes.get(authorKeyOf(h))?.size ?? 0) +
     (trendingFound.get(h.name)?.books ?? 0);
   const checked = (h: SeriesHit) => {
     const found = trendingFound.get(h.name);

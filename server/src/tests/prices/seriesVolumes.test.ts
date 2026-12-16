@@ -446,3 +446,26 @@ test("the author's-title search is saved apart from the Japanese-name one", () =
   expect(native).not.toBe(author);
   expect(author.endsWith(":author")).toBe(true);
 });
+
+test("the author's-title search keeps only books titled that way", () => {
+  const found_ = [
+    found("Takehiko Inoue's Vagabond, Vol. 2", 2),
+    // some seller's listing under the plain name: not taken from this search
+    found("Vagabond, Volume 3 (Vagabond Vizbig Edition)", 3),
+    found("Vagabond, Vol. 4", 4),
+  ];
+  const only = volumesOfSeries(
+    found_,
+    "Vagabond",
+    false,
+    ["Takehiko Inoue's Vagabond"],
+    true,
+  );
+  expect(only.map((v) => v.volume)).toEqual([2]);
+  // the ordinary searches take the plain name's books, as they always have
+  // (there the main list's own vol. 3 comes first)
+  const all = volumesOfSeries(found_, "Vagabond", false, [
+    "Takehiko Inoue's Vagabond",
+  ]);
+  expect(all.map((v) => v.volume)).toEqual([2, 3, 4]);
+});

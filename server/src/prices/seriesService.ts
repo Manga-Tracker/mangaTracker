@@ -345,7 +345,7 @@ export async function seriesVolumes(
   const lookUp = () =>
     lookUpSeriesVolumes(
       name,
-      { searchAs, google, alsoTitled },
+      { searchAs, google, alsoTitled, byAuthor },
       key,
       hit,
       freshFor,
@@ -566,6 +566,8 @@ export function volumesOfSeries(
   hasNovel: boolean,
   // other names a book of this series can carry in its title (joinedNamesOf)
   alsoTitled: string[] = [],
+  // only books titled by one of those other names
+  onlyAlsoTitled = false,
 ) {
   const isNovel = isNovelName(name);
   const series = seriesOf(name);
@@ -586,8 +588,10 @@ export function volumesOfSeries(
       v = { ...v, title: `${name}, Vol. ${v.volume}` };
     if (!isNovel && hasNovel && isUnmarkedNovel) continue;
     // titled by both its names at once: this series' book, under its name
-    if (v.volume !== null && alsoSeries.has(seriesOf(v.title)))
-      v = { ...v, title: `${name}, Vol. ${v.volume}` };
+    const underOtherName =
+      v.volume !== null && alsoSeries.has(seriesOf(v.title));
+    if (onlyAlsoTitled && !underOtherName) continue;
+    if (underOtherName) v = { ...v, title: `${name}, Vol. ${v.volume}` };
 
     if (seriesOf(v.title) !== series || v.volume === null) continue;
     // "Kaiju No. 8" alone is the series, not its eighth volume
@@ -614,7 +618,13 @@ async function lookUpSeriesVolumes(
     searchAs,
     google = false,
     alsoTitled = [],
-  }: { searchAs?: string; google?: boolean; alsoTitled?: string[] },
+    byAuthor = false,
+  }: {
+    searchAs?: string;
+    google?: boolean;
+    alsoTitled?: string[];
+    byAuthor?: boolean;
+  },
   key: string,
   saved: SavedList | null,
   freshFor: number,
@@ -636,7 +646,9 @@ async function lookUpSeriesVolumes(
   );
   const volumes = mergeVolumes(
     savedVolumes,
-    volumesOfSeries(answer.books, name, hasNovel, alsoTitled),
+    // (the author's-title search keeps only books titled that way: a plain
+    // "Vagabond, Volume 3" it turns up is some other seller's listing)
+    volumesOfSeries(answer.books, name, hasNovel, alsoTitled, byAuthor),
   );
 
   const catalogHadTrouble = answer.anyFailed || answer.untranslated;
@@ -682,6 +694,27 @@ export function isSequelName(name: string, other: string) {
     SEQUEL_TAG.test(tag) &&
     squeezed(words.join(" ")) === squeezed(seriesOf(name))
   );
+}
+
+// The author's-title search is asked only where it can help, since most
+// series' English books aren't titled so: a series with no page yet, one
+// with fewer volumes than AniList counts (or than its highest number), or
+// one this search has found books for before (they'd go if it stopped)
+async function needsAuthorSearch(
+  name: string,
+  byAuthor: string,
+  info: SeriesInfo | null,
+  page: CatalogBook[],
+) {
+  const numbers = new Set(
+    page.flatMap((v) => (v.volume === null ? [] : [v.volume])),
+  );
+  if (!numbers.size) return true;
+  const wanted = info?.volumes ?? Math.max(...numbers);
+  if (numbers.size < wanted) return true;
+  const key = listKey(name, byAuthor, false, true);
+  const sizes = await priceQueries.getSavedListSizes([key]).catch(() => null);
+  return (sizes?.get(key)?.size ?? 0) > 0;
 }
 
 // "Naoki Urasawa's Monster": the series' name after its first author's,
@@ -878,7 +911,7 @@ async function askEveryCatalog(name: string) {
   // the other names only need AniList's answer, so they're searched while
   // the main name's catalog search is still running
   const namesLookup = infoLookup.then((info) => namesToSearch(name, info));
-  const otherNamesLookup = namesLookup.then((info) => {
+  const otherNamesLookup = namesLookup.then(async (info) => {
     const lookups = otherNamesFor(name, info).map((other) =>
       seriesVolumes(other, { hasPage, besides: true }),
     );
@@ -898,7 +931,11 @@ async function askEveryCatalog(name: string) {
     // ("Naoki Urasawa's Monster, Vol. 2"), and under a common word alone
     // ("Monster") the catalogs bury them. Its books count as the series'
     const byAuthor = authorTitle(info?.name || name, info);
-    if (byAuthor && !isNovelName(name))
+    if (
+      byAuthor &&
+      !isNovelName(name) &&
+      (await needsAuthorSearch(name, byAuthor, info, savedPage?.volumes ?? []))
+    )
       lookups.push(
         seriesVolumes(name, {
           searchAs: byAuthor,
