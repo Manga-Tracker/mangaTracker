@@ -7,6 +7,7 @@ import { app } from "../../app.js";
 import config from "../../config/config.js";
 import userQueries from "../../models/userQueries.js";
 import { forgetSettings } from "../../owner/siteSettings.js";
+import { purgeDeleted } from "../../owner/purgeDeleted.js";
 import { closeDb, emptyDb, prisma } from "./testDb.js";
 
 const OWNER = "chiefowner";
@@ -53,12 +54,22 @@ test("a request noted, due in 30 days, answered, and undone", async () => {
     });
   await add({ kind: "sell" }).expect(400);
   await add({ username: "nobodyhere" }).expect(404);
-  await add({ receivedOn: "2999-01-01" }).expect(400);
+  for (const receivedOn of ["2999-01-01", "2026-02-31", "2020-01-01"])
+    await add({ receivedOn }).expect(400);
+  // today, whatever the hour
+  const today = new Date().toLocaleDateString("en-CA", {
+    timeZone: "America/Los_Angeles",
+  });
+  await add({ receivedOn: today }).expect(201);
   const made = await add({
     username: "AMYREADS",
-    receivedOn: "2026-12-01",
+    receivedOn: new Date(Date.now() - 14 * 86_400_000).toLocaleDateString(
+      "en-CA",
+      { timeZone: "America/Los_Angeles" },
+    ),
   }).expect(201);
   const list = (await boss.agent.get("/api/owner/privacy").expect(200)).body;
+  // the soonest due first: the one from two weeks ago
   expect(list.open[0]).toMatchObject({
     kind: "export",
     user: { id: amy.id, username: "amyreads" },
@@ -68,6 +79,11 @@ test("a request noted, due in 30 days, answered, and undone", async () => {
     new Date(list.open[0].dueAt).getTime() -
       new Date(list.open[0].receivedAt).getTime(),
   ).toBe(30 * 86_400_000);
+  // a refusal says why
+  await boss.agent
+    .put(`/api/owner/privacy/${made.body.id}`)
+    .send({ status: "refused", ...why })
+    .expect(400);
   await boss.agent
     .put(`/api/owner/privacy/${made.body.id}`)
     .send({ status: "done", outcome: "Sent their file", ...why })
@@ -84,12 +100,16 @@ test("a request noted, due in 30 days, answered, and undone", async () => {
     (await prisma.privacyRequest.findUnique({ where: { id: made.body.id } }))!
       .status,
   ).toBe("open");
-  // the reader erased: the request stays, as the record it was answered
-  await prisma.user.delete({ where: { id: amy.id } });
+  // the reader erased: the request stays, as the record it was answered,
+  // with nothing that points to them
+  await boss.agent
+    .post(`/api/owner/people/${amy.id}/delete`)
+    .send(why)
+    .expect(200);
+  await purgeDeleted(new Date(Date.now() + 31 * 86_400_000));
   expect(
-    (await prisma.privacyRequest.findUnique({ where: { id: made.body.id } }))!
-      .userId,
-  ).toBeNull();
+    await prisma.privacyRequest.findUnique({ where: { id: made.body.id } }),
+  ).toMatchObject({ userId: null, contact: "(erased)", details: null });
 });
 
 test("the owner's alone", async () => {

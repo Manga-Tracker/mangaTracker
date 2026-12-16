@@ -13,6 +13,7 @@ import { exactly } from "../models/exactly.js";
 import { ownerArea } from "./ownerAccess.js";
 import { changedSince, ownerChange, registerUndo } from "./ownerLog.js";
 import { reasonRule } from "./reasonRule.js";
+import { endOfPacificDay } from "./pacificDay.js";
 
 export const privacyRouter = Router();
 
@@ -72,11 +73,21 @@ privacyRouter.post(
       if (!user) throw new NotFoundError("No reader by that username.");
       userId = user.id;
     }
-    const receivedAt = req.body.receivedOn
-      ? new Date(`${req.body.receivedOn}T12:00:00-08:00`)
-      : new Date();
-    if (Number.isNaN(receivedAt.getTime()) || receivedAt > new Date())
-      throw new AppError("That day hasn't come yet.", 400);
+    // a day on the owner's clock (Pacific): one that exists, not to come,
+    // and within the last year
+    let receivedAt = new Date();
+    if (req.body.receivedOn) {
+      const end = endOfPacificDay(req.body.receivedOn);
+      if (!end) throw new AppError("That day doesn't exist.", 400);
+      const today = new Date().toLocaleDateString("en-CA", {
+        timeZone: "America/Los_Angeles",
+      });
+      if (req.body.receivedOn > today)
+        throw new AppError("That day hasn't come yet.", 400);
+      if (end.getTime() < Date.now() - 366 * 86_400_000)
+        throw new AppError("That's over a year ago.", 400);
+      receivedAt = req.body.receivedOn === today ? new Date() : end;
+    }
     const made = await ownerChange(
       actor(res),
       {
@@ -116,6 +127,13 @@ privacyRouter.put(
     .isString()
     .trim()
     .isLength({ max: 1000 }),
+  // a refusal says why: it's the record
+  body("outcome")
+    .if(body("status").equals("refused"))
+    .isString()
+    .trim()
+    .isLength({ min: 3 })
+    .withMessage("Say why it was refused."),
   reasonRule,
   rejectInvalid,
   async (req: Request, res: Response) => {
@@ -164,9 +182,15 @@ registerUndo("privacy.status", async (tx, line) => {
     doneAt: string | null;
     doneBy: string | null;
   };
-  const after = line.after as { status: string };
+  const after = line.after as { status: string; doneAt: string | null };
   const now = await tx.privacyRequest.findUnique({ where: { id: before.id } });
-  if (!now || now.status !== after.status) throw changedSince();
+  // the same status from the same moment: nothing has changed it since
+  if (
+    !now ||
+    now.status !== after.status ||
+    (now.doneAt?.toISOString() ?? null) !== after.doneAt
+  )
+    throw changedSince();
   await tx.privacyRequest.update({
     where: { id: before.id },
     data: {

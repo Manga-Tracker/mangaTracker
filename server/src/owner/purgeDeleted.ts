@@ -15,6 +15,12 @@ export async function purgeDeleted(now = new Date()) {
   });
   for (const { id } of gone) {
     await prisma.$transaction(async (tx) => {
+      // their privacy requests stay, as the record they were answered, with
+      // nothing left that points to them (how they asked, what they said)
+      await tx.privacyRequest.updateMany({
+        where: { userId: id },
+        data: { contact: "(erased)", details: null },
+      });
       await tx.user.delete({ where: { id } });
       await tx.$executeRaw`DELETE FROM session WHERE (sess->>'userId')::int = ${id}`;
       // "erased for good" holds for the log too: what it kept of them goes,

@@ -117,7 +117,9 @@ function Request({
   request: PrivacyRequest;
   onChanged: () => void;
 }) {
+  // each its own words: what was done, or why it was refused
   const [outcome, setOutcome] = useState("");
+  const [why, setWhy] = useState("");
   const left = daysLeft(r.dueAt);
   return (
     <li className={styles.item}>
@@ -176,17 +178,17 @@ function Request({
             <Reasoned
               label="Refuse"
               danger
-              run={(reason) => act.status(r.id, "refused", outcome, reason)}
+              run={(reason) => act.status(r.id, "refused", why, reason)}
               onDone={onChanged}
             >
               <label className={form.field}>
                 <span className={form.label}>Why (kept as the record)</span>
                 <input
                   className={form.input}
-                  value={outcome}
+                  value={why}
                   maxLength={1000}
                   placeholder="Couldn't confirm it was their account"
-                  onChange={(e) => setOutcome(e.target.value)}
+                  onChange={(e) => setWhy(e.target.value)}
                 />
               </label>
             </Reasoned>
