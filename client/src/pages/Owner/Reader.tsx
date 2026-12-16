@@ -304,7 +304,7 @@ function Reader({ id }: { id: number }) {
         <span className={styles.note}>
           Reader #{page.id} · joined {day(page.joined)} · signs in with {signIn}
         </span>
-        {page.role && <span className={styles.chipHot}>{page.role}</span>}
+        {page.role && <span className={styles.chipTeam}>{page.role}</span>}
         {suspended && <span className={styles.chipHot}>Suspended</span>}
         {page.deletingAt && <span className={styles.chipHot}>Deleting</span>}
       </div>

@@ -466,6 +466,8 @@ export async function reviewsToCheck() {
     rating: review.rating,
     text: review.body,
     by: review.user.username,
+    // their page in the owner area, to suspend them from
+    byId: review.user.id,
     writtenAt: review.createdAt,
     reports: review._count.flags,
     hidden: review.status !== "shown",

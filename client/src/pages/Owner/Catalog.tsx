@@ -4,6 +4,7 @@
 // background job writes it, so an edit stays. Each change asks why, goes
 // in the Log and can be undone there (server src/owner/catalog*.ts).
 // Moderators edit too; a viewer looks
+import { pricesStyles } from "../Prices/styles";
 import { useEffect, useState, type FormEvent } from "react";
 import { Link, useSearchParams } from "react-router";
 import clsx from "clsx";
@@ -77,6 +78,7 @@ export default function Catalog() {
 
   return (
     <div className={styles.page}>
+      <h1 className={pricesStyles.sectionTitle}>Catalog</h1>
       <p className={styles.sub}>
         Change what a series&apos;s page says. Your edits sit over what the
         catalogs find, and no background job changes them. Each one asks why,

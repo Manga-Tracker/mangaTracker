@@ -49,7 +49,7 @@ export default function Team({ onChanged }: { onChanged: () => void }) {
         {isOwner && (
           <li className={styles.row}>
             <span className={styles.rowName}>{me?.name}</span>
-            <span className={styles.chipHot}>Owner</span>
+            <span className={styles.chipTeam}>Owner</span>
           </li>
         )}
         {team?.map((member) => (

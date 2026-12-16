@@ -4,6 +4,7 @@
 // than shown. Only readers who left release alerts on get it, never a
 // closed or suspended account. It can't be unsent (server
 // src/owner/pushRouter.ts)
+import { pricesStyles } from "../Prices/styles";
 import { useRef, useState } from "react";
 import clsx from "clsx";
 import { usePrivatePage } from "../../lib/seo";
@@ -26,7 +27,8 @@ const AUDIENCES: [PushAudience, string][] = [
 
 export default function Push() {
   usePrivatePage("Push");
-  const [audience, setAudience] = useState<PushAudience>("everyone");
+  // nothing chosen to start with: the widest audience is never the default
+  const [audience, setAudience] = useState<PushAudience | null>(null);
   const [series, setSeries] = useState("");
   const [username, setUsername] = useState("");
   const [title, setTitle] = useState("");
@@ -41,7 +43,7 @@ export default function Push() {
   const [sent, setSent] = useState<string | null>(null);
 
   const to: PushTo = {
-    audience,
+    audience: audience ?? "reader",
     ...(audience === "series" && { series: series.trim() }),
     ...(audience === "reader" && { username: username.trim() }),
   };
@@ -69,6 +71,7 @@ export default function Push() {
   };
 
   const ready =
+    audience !== null &&
     title.trim().length > 0 &&
     body.trim().length > 0 &&
     (audience !== "series" || series.trim()) &&
@@ -76,6 +79,7 @@ export default function Push() {
 
   return (
     <div className={styles.page}>
+      <h1 className={pricesStyles.sectionTitle}>Push</h1>
       <p className={styles.sub}>
         An alert on readers&apos; phones and browsers. It only reaches readers
         who left release alerts on, between 9am and 8pm their time (the rest get

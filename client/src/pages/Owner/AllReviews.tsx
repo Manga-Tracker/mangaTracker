@@ -3,6 +3,7 @@
 // Taken down: no page shows it (its writer still sees their own), and it
 // can be put back here or undone from the Log. Removing a reported review
 // for good stays in To review. Server src/owner/reviewsRouter.ts
+import { pricesStyles } from "../Prices/styles";
 import { useEffect, useRef, useState } from "react";
 import { Link, useSearchParams } from "react-router";
 import clsx from "clsx";
@@ -35,6 +36,15 @@ const day = (iso: string) =>
     day: "numeric",
     year: "numeric",
   });
+
+// a series' address as its name, near enough: "frieren-beyond-journeys-end"
+// -> "Frieren Beyond Journeys End"
+const seriesName = (slug: string) =>
+  slug
+    .split("-")
+    .filter(Boolean)
+    .map((word) => word[0]!.toUpperCase() + word.slice(1))
+    .join(" ");
 
 export default function AllReviews() {
   usePrivatePage("Reviews");
@@ -116,7 +126,7 @@ export default function AllReviews() {
   const reviews = list?.key === key ? list.reviews : null;
   return (
     <div className={styles.page}>
-      <h1 className={styles.title}>Reviews</h1>
+      <h1 className={pricesStyles.sectionTitle}>Reviews</h1>
       <p className={styles.sub}>
         Every review, newest first. Take down one that breaks the rules: no page
         shows it, and you can put it back or undo it from the Log. Reported
@@ -239,8 +249,8 @@ function Review({
             target="_blank"
             rel="noreferrer"
           >
-            {review.series}
-            {review.volume != null && ` vol. ${review.volume}`}
+            {seriesName(review.series)}
+            {review.volume != null && `, vol. ${review.volume}`}
           </Link>
         </span>
         <span className={styles.note}>

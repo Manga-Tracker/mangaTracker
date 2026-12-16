@@ -3,11 +3,23 @@
 // sign-in for offers to sign in again, and comes back to this page after.
 // `confirm`: a word to type before it goes (a reader's username, before
 // deleting them), so the wrong page or a slip of the mouse can't do it
-import { useState, type ReactNode } from "react";
+import { useId, useState, type ReactNode } from "react";
+import { create } from "zustand";
 import { SignInAgain } from "../../lib/owner";
 import { formStyles as form } from "../../styles/form";
 import { ownerStyles as styles } from "./ownerStyles";
 import { useSignInAgain } from "./useSignInAgain";
+
+// the one form open on the page: opening another closes this one, so two
+// changes (lift a suspension, delete the account) are never half-filled
+// side by side
+const useOpenForm = create<{ id: string | null }>(() => ({ id: null }));
+
+// the owner area's two kinds of action button: one that changes something,
+// and one that takes something away (outlined and hatched, never the same
+// filled look as a safe one)
+const ACTION = "btn btn-primary";
+const DESTROY = "btn btn-destroy";
 
 export default function Reasoned({
   label,
@@ -42,6 +54,8 @@ export default function Reasoned({
   const [again, setAgain] = useState(false);
   const [said, setSaid] = useState<string | null>(null);
   const signInAgain = useSignInAgain();
+  const id = useId();
+  const openId = useOpenForm((s) => s.id);
 
   const close = () => {
     setOpen(false);
@@ -49,21 +63,28 @@ export default function Reasoned({
     setTyped("");
     setProblem(null);
     setAgain(false);
+    if (useOpenForm.getState().id === id) useOpenForm.setState({ id: null });
   };
+  // open only while it's the one open on the page: another opening closes
+  // this one (and it starts afresh when opened again)
+  const shown = open && openId === id;
 
-  if (!open)
+  if (!shown)
     return (
       <div className="flex flex-col gap-1">
         <button
           type="button"
-          className={
-            danger
-              ? "btn self-start border-accent text-accent-ink"
-              : "btn self-start"
-          }
+          className={danger ? `${DESTROY} self-start` : "btn self-start"}
           onClick={() => {
+            // afresh: nothing left from a time it was closed by another
+            setReason("");
+            setTyped("");
+            setProblem(null);
+            setAgain(false);
+            onCancel?.();
             setSaid(null);
             setOpen(true);
+            useOpenForm.setState({ id });
           }}
         >
           {label}
@@ -98,6 +119,14 @@ export default function Reasoned({
       onSubmit={(e) => {
         e.preventDefault();
         if (confirmed) void send();
+      }}
+      // Esc: as Cancel
+      onKeyDown={(e) => {
+        if (e.key === "Escape" && !sending) {
+          e.stopPropagation();
+          close();
+          onCancel?.();
+        }
       }}
     >
       {children}
@@ -144,7 +173,7 @@ export default function Reasoned({
         ) : (
           <button
             type="submit"
-            className={danger ? "btn btn-danger" : "btn btn-primary"}
+            className={danger ? DESTROY : ACTION}
             disabled={sending || reason.trim().length < 3 || !confirmed}
           >
             {sending ? (doing ?? "Saving…") : label}
@@ -161,6 +190,14 @@ export default function Reasoned({
           Cancel
         </button>
       </div>
+      {!again && reason.trim().length < 3 && (
+        <p className={styles.note}>
+          Give a reason (3 letters or more) to go on.
+        </p>
+      )}
+      {!again && reason.trim().length >= 3 && !confirmed && (
+        <p className={styles.note}>Type {confirm} above to go on.</p>
+      )}
     </form>
   );
 }

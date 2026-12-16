@@ -690,6 +690,33 @@
     color: var(--on-accent);
   }
 
+  /* the owner area's "takes something away": outlined in the accent and
+     hatched like warning tape, so it never looks like the filled button
+     that only changes something (pages/Owner/Reasoned.tsx) */
+  .btn-destroy {
+    border-color: var(--accent);
+    color: var(--accent-ink);
+    background:
+      repeating-linear-gradient(
+        135deg,
+        var(--accent-wash) 0 6px,
+        transparent 6px 12px
+      ),
+      var(--card);
+  }
+
+  @media (hover: hover) {
+    .btn-destroy:hover:not(:disabled) {
+      background:
+        repeating-linear-gradient(
+          135deg,
+          var(--accent-wash) 0 6px,
+          transparent 6px 12px
+        ),
+        var(--accent-wash);
+    }
+  }
+
   .btn-sm {
     height: 34px;
     padding: 0 0.8rem;
