@@ -641,3 +641,33 @@ export const sendPush = (
     expectReaders,
     reason,
   });
+
+// ---------- Stats and Health (server src/owner/ownerStats.ts, health.ts) ----------
+
+export type ReaderStats = {
+  active: { day: number; week: number; month: number };
+  stickiness: number | null;
+  signups: { week: number; month: number };
+  cohorts: { week: string; size: number; back: (number | null)[] }[];
+  shelved: { name: string; readers: number }[];
+};
+export const getReaderStats = (signal?: AbortSignal) =>
+  getJson<ReaderStats>("/api/owner/stats/readers", signal);
+
+export type Health = {
+  startedAt: string;
+  upMinutes: number;
+  errorsToday: number;
+  errors: { at: string; where: string; message: string }[];
+  crawlers: { name: string; requests: number }[];
+  lookups: { name: string; calls: number }[];
+  jobs: {
+    name: string;
+    running: boolean;
+    paused: boolean;
+    lastEnd: string | null;
+    lastError: string | null;
+  }[];
+};
+export const getHealth = (signal?: AbortSignal) =>
+  getJson<Health>("/api/owner/health", signal);

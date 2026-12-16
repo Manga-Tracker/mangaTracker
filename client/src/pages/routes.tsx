@@ -232,6 +232,13 @@ const routes = [
             ),
           },
           {
+            path: "/owner/health",
+            lazy: page(
+              () => import("./Owner/Health"),
+              (m) => m.default,
+            ),
+          },
+          {
             path: "/owner/push",
             lazy: page(
               () => import("./Owner/Push"),

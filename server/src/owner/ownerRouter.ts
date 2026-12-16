@@ -23,6 +23,8 @@ import { operationsRouter } from "./operationsRouter.js";
 import { catalogRouter } from "./catalogRouter.js";
 import { ownerPricesRouter } from "./pricesRouter.js";
 import { ownerPushRouter } from "./pushRouter.js";
+import { healthNow } from "./health.js";
+import { readerStats } from "./ownerStats.js";
 import { reasonRule } from "./reasonRule.js";
 
 export const ownerRouter = Router();
@@ -168,3 +170,12 @@ ownerRouter.use("/catalog", catalogRouter);
 ownerRouter.use("/prices", ownerPricesRouter);
 // an alert to readers' phones and browsers (pushRouter.ts)
 ownerRouter.use("/push", ownerPushRouter);
+
+// GET /health  the server's day: errors, crawlers, lookups used, jobs
+ownerRouter.get("/health", ownerArea("owner"), async (_req, res) => {
+  res.set("Cache-Control", "no-store").json(await healthNow());
+});
+// GET /stats/readers  active readers, sign-ups, coming back, top series
+ownerRouter.get("/stats/readers", ownerArea("owner"), async (_req, res) => {
+  res.set("Cache-Control", "no-store").json(await readerStats());
+});
