@@ -556,6 +556,7 @@ export async function setWeeklyEmail(id: number, on: boolean) {
     select: { emailCode: true },
   });
   if (!user) return null;
+  await choseWeekly(id);
   return prisma.user.update({
     where: { id },
     data: {
@@ -602,7 +603,28 @@ export async function unsubscribeByCode(code: string) {
     where: { emailCode: code },
     data: { weeklyEmail: false },
   });
+  const user =
+    count > 0
+      ? await prisma.user.findUnique({
+          where: { emailCode: code },
+          select: { id: true },
+        })
+      : null;
+  if (user) await choseWeekly(user.id);
   return count > 0;
+}
+
+// The reader switched the weekly email themselves (on or off, in Settings,
+// the site's question, or an unsubscribe link): noted, so it's never
+// switched for them again when their place becomes known
+// (digest/emailConsent.ts placeLearned)
+export const CHOSE_WEEKLY = "chose:weekly";
+async function choseWeekly(userId: number) {
+  await prisma.digestItem.upsert({
+    where: { userId_item: { userId, item: CHOSE_WEEKLY } },
+    create: { userId, item: CHOSE_WEEKLY, sentAt: new Date() },
+    update: { sentAt: new Date() },
+  });
 }
 
 // false when what they typed doesn't prove it's them: their password, or for

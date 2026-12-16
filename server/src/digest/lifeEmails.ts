@@ -172,6 +172,7 @@ export async function sendDueLifeEmails(
   let sent = 0;
   let quiet = 0;
   let failed = 0;
+  const since = await launchedAt();
   const day = now.toISOString().slice(0, 10);
   // the day's mail, counted with the weekly email's (lifeRules.ts)
   const share = readerMailShare(day);
@@ -198,6 +199,7 @@ export async function sendDueLifeEmails(
           ? await lastSeenWithout(user.id, user.createdAt, countingSince)
           : null;
       const facts = {
+        since,
         createdAt: user.createdAt,
         sent: new Map(told.map((t) => [t.item, t.sentAt])),
         lastVisit,
@@ -240,25 +242,23 @@ export async function sendDueLifeEmails(
         quiet++;
         continue;
       }
-      if (!(await claimApiCall(share, config.DIGEST_PER_DAY, month))) break;
-      unspent = true;
-      // their weekly email may have gone since this run's list was read
-      // (its own job runs beside this one): the gap is checked again here
-      const weeklyApart = await prisma.user.count({
-        where: {
-          id: user.id,
-          OR: [
-            { digestSentAt: null },
-            { digestSentAt: { lt: new Date(now.getTime() - MAILS_APART_MS) } },
-          ],
-        },
-      });
-      if (!weeklyApart) {
-        await releaseApiCall(share, month);
-        unspent = false;
-        quiet++;
+      // the away emails, many at once when they come due together: a
+      // quarter of the day's mail at most, so the weekly email keeps its
+      // weekend
+      const backShare = `life-back:${day}`;
+      const backMost = Math.ceil(config.DIGEST_PER_DAY / 4);
+      if (
+        kind === "back" &&
+        !(await claimApiCall(backShare, backMost, month))
+      ) {
+        looked.mark(key, now.getTime());
         continue;
       }
+      if (!(await claimApiCall(share, config.DIGEST_PER_DAY, month))) {
+        if (kind === "back") await releaseApiCall(backShare, month);
+        break;
+      }
+      unspent = true;
       // noted first, only if no other server noted it in the meantime: an
       // email that went is never sent twice
       const item = lifeKey(kind);
@@ -278,7 +278,29 @@ export async function sendDueLifeEmails(
           ).count;
       if (!mine) {
         await releaseApiCall(share, month);
+        if (kind === "back") await releaseApiCall(backShare, month);
         unspent = false;
+        continue;
+      }
+      // Their weekly email may have gone since this run's list was read (its
+      // own job runs beside this one). Checked after the note: the weekly
+      // job won't go once it sees the note, and if it went first, it shows
+      // here and the note is taken back
+      const weeklyApart = await prisma.user.count({
+        where: {
+          id: user.id,
+          OR: [
+            { digestSentAt: null },
+            { digestSentAt: { lt: new Date(now.getTime() - MAILS_APART_MS) } },
+          ],
+        },
+      });
+      if (!weeklyApart) {
+        await unNote(user.id, item, now, before);
+        await releaseApiCall(share, month);
+        if (kind === "back") await releaseApiCall(backShare, month);
+        unspent = false;
+        quiet++;
         continue;
       }
       if (sent > 0) await pause(PAUSE_MS);
@@ -290,16 +312,9 @@ export async function sendDueLifeEmails(
         );
       } catch (e) {
         // not sent: as it was, so it's tried again tomorrow
-        await (
-          before
-            ? prisma.digestItem.updateMany({
-                where: { userId: user.id, item, sentAt: now },
-                data: { sentAt: before },
-              })
-            : prisma.digestItem.deleteMany({
-                where: { userId: user.id, item, sentAt: now },
-              })
-        ).catch(() => {});
+        await unNote(user.id, item, now, before).catch(() => {});
+        if (kind === "back")
+          await releaseApiCall(backShare, month).catch(() => {});
         throw e;
       }
       unspent = false;
@@ -345,6 +360,35 @@ export async function welcomeByCode(code: string) {
     console.error(`welcome after a confirm link: ${mailErrorCode(e)}`);
   }
 }
+
+// When these emails began on this server: the moment the migration that
+// shipped with them was applied (it runs as the new code first starts).
+// Read once; LIFE_EMAILS_SINCE (lifeRules.ts) if it can't be
+const SHIPPED_WITH = "20261231620000_message_visits";
+let launched: Date | undefined;
+async function launchedAt() {
+  if (launched) return launched;
+  const rows = await prisma.$queryRaw<{ finished_at: Date | null }[]>`
+    SELECT finished_at FROM _prisma_migrations
+    WHERE migration_name = ${SHIPPED_WITH} AND finished_at IS NOT NULL
+    LIMIT 1`.catch(() => []);
+  launched = rows[0]?.finished_at ?? undefined;
+  return launched;
+}
+
+// a note of an email taken back: as it was before this run
+const unNote = (
+  userId: number,
+  item: string,
+  now: Date,
+  before: Date | null,
+) =>
+  before
+    ? prisma.digestItem.updateMany({
+        where: { userId, item, sentAt: now },
+        data: { sentAt: before },
+      })
+    : prisma.digestItem.deleteMany({ where: { userId, item, sentAt: now } });
 
 function mailOf(
   kind: LifeKind,

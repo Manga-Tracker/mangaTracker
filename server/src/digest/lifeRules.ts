@@ -63,6 +63,9 @@ export type LifeReader = {
   series: number;
   toBuy: number;
   backlog: BacklogLine[];
+  // when these emails began on this server (lifeEmails.ts launchedAt);
+  // LIFE_EMAILS_SINCE when it isn't known
+  since?: Date;
 };
 
 const daysSince = (then: Date, now: Date) =>
@@ -71,13 +74,14 @@ const daysSince = (then: Date, now: Date) =>
 // the one email a reader is due now, if any (the first that fits)
 // The welcome and the day-3 nudge are for accounts made from when they
 // shipped: readers who signed up before are left as they were (no late
-// welcome)
+// welcome). When they shipped is read from the database (lifeEmails.ts);
+// this date only stands in when it can't be
 export const LIFE_EMAILS_SINCE = new Date("2026-12-17T00:00:00Z");
 
 export function lifeEmailFor(r: LifeReader, now: Date): LifeKind | null {
   const age = daysSince(r.createdAt, now);
   const welcomed = r.sent.get(lifeKey("welcome"));
-  const newSinceLaunch = r.createdAt >= LIFE_EMAILS_SINCE;
+  const newSinceLaunch = r.createdAt >= (r.since ?? LIFE_EMAILS_SINCE);
   if (!welcomed && newSinceLaunch && age <= WELCOME_WITHIN_DAYS)
     return "welcome";
   if (

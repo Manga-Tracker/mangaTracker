@@ -144,7 +144,10 @@ test("a confirmed reader is mailed their news once, and not again", async () => 
   expect(codeIn("unsubscribe")).toMatch(/^[\w-]{20,40}$/);
 
   const series = await prisma.manga.findFirstOrThrow({ where: { userId: id } });
-  const told = await prisma.digestItem.findMany({ where: { userId: id } });
+  // what was mailed (not "chose:weekly", their own switch)
+  const told = await prisma.digestItem.findMany({
+    where: { userId: id, NOT: { item: { startsWith: "chose:" } } },
+  });
   expect(told.map((t) => t.item)).toEqual([`out:${series.id}:3`]);
 
   // the same hour, the next day, and a week on: nothing new to say

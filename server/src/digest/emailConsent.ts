@@ -131,9 +131,11 @@ export async function placeLearned(
       emailConfirmed: true,
       recoveryEmail: { not: null },
       OR: [{ googleId: { not: null } }, { appleId: { not: null } }],
-      // (only the first place known turns it on: the site saves it on the
-      // first visit, before the reader could turn the email off themselves)
+      // (only the first place known turns it on)
       createdAt: { gte: new Date(now.getTime() - NEW_ACCOUNT_MS) },
+      // never if they've switched it themselves (models/userQueries.ts
+      // choseWeekly): an "off" they chose stays off
+      digestItems: { none: { item: "chose:weekly" } },
     },
     data: { weeklyEmail: true },
   });

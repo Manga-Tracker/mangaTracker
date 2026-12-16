@@ -118,3 +118,14 @@ test("in Europe, once known: no longer waiting, so the site asks", async () => {
   expect(account?.weeklyEmail).toBe(false);
   expect(account?.weeklyWaitsForPlace).toBe(undefined);
 });
+
+test("an off they chose themselves stays off when their place is learned", async () => {
+  const id = await google("chooser");
+  // a privacy browser: no place yet; they switch it on, then off
+  await userQueries.updatePrefs(id, { timeZone: "UTC" });
+  await userQueries.setWeeklyEmail(id, true);
+  await userQueries.setWeeklyEmail(id, false);
+  // their phone, later: a real place
+  await userQueries.updatePrefs(id, { timeZone: "America/Chicago" });
+  expect(await weekly(id)).toBe(false);
+});
