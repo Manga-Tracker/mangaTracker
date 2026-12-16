@@ -29,20 +29,33 @@ afterAll(closeDb);
 
 test("errors by path only, crawlers by name, the day's alone", async () => {
   noteServerError("GET", "/api/manga/12", new Error("boom\nat line 3"));
+  // nothing personal shown: an address, a long token, a share code
+  noteServerError(
+    "GET",
+    "/api/share/AbCdEf123",
+    new Error(
+      "no row for amy@example.com with token abcdefghijklmnopqrstuvwxyz123",
+    ),
+  );
   noteCrawler("Mozilla/5.0 (compatible; Applebot/0.1)");
   noteCrawler("Mozilla/5.0 (compatible; Applebot/0.1)");
+  // a name made up for the occasion: "Other", never a new name each time
   noteCrawler("SomeNewCrawlerBot/2.0");
   // a day ago: not counted
   noteCrawler("Googlebot/2.1", Date.now() - 26 * 60 * 60 * 1000);
   const health = await healthNow();
-  expect(health.errors[0]).toMatchObject({
+  expect(health.errors[1]).toMatchObject({
     where: "GET /api/manga/12",
     message: "boom at line 3",
+  });
+  expect(health.errors[0]).toMatchObject({
+    where: "GET /api/share/[code]",
+    message: "no row for [email] with token [token]",
   });
   expect(health.crawlers).toEqual(
     expect.arrayContaining([
       { name: "Applebot", requests: 2 },
-      { name: "SomeNewCrawlerBot", requests: 1 },
+      { name: "Other", requests: 1 },
     ]),
   );
   expect(health.crawlers.find((c) => c.name === "Googlebot")).toBeUndefined();
@@ -83,7 +96,11 @@ test("readers active, sign-ups, coming back, most shelved", async () => {
     where: { userId: ben },
     data: { at: new Date(ago(14).getTime() + 20 * 3600_000) },
   });
-  const stats = await readerStats();
+  // the owner, active today too: left out of every count
+  const owner = (await userQueries.addUser(OWNER, "a long password"))!;
+  await prisma.userVisit.create({ data: { userId: owner, day: today } });
+  await prisma.manga.create({ data: { userId: owner, name: "Dandadan" } });
+  const stats = await readerStats(owner);
   expect(stats.active).toMatchObject({ day: 1, month: 2 });
   expect(stats.stickiness).toBe(50);
   expect(stats.shelved[0]).toMatchObject({ readers: 2 });

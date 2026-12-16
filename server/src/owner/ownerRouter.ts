@@ -177,5 +177,7 @@ ownerRouter.get("/health", ownerArea("owner"), async (_req, res) => {
 });
 // GET /stats/readers  active readers, sign-ups, coming back, top series
 ownerRouter.get("/stats/readers", ownerArea("owner"), async (_req, res) => {
-  res.set("Cache-Control", "no-store").json(await readerStats());
+  res
+    .set("Cache-Control", "no-store")
+    .json(await readerStats(res.locals.owner.id));
 });

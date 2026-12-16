@@ -16,24 +16,35 @@ const shortDay = (day: string) =>
 export default function ReaderStats() {
   const [stats, setStats] = useState<Numbers | null>(null);
   const [failed, setFailed] = useState(false);
+  const [tries, setTries] = useState(0);
   useEffect(() => {
     const controller = new AbortController();
     getReaderStats(controller.signal).then(setStats, () => {
       if (!controller.signal.aborted) setFailed(true);
     });
     return () => controller.abort();
-  }, []);
+  }, [tries]);
   if (failed)
     return (
       <p className={styles.note} role="alert">
-        Readers' numbers didn't load.
+        Readers&apos; numbers didn&apos;t load.{" "}
+        <button
+          type="button"
+          className="underline"
+          onClick={() => {
+            setFailed(false);
+            setTries((n) => n + 1);
+          }}
+        >
+          Try again
+        </button>
       </p>
     );
   if (!stats) return <div className="skeleton h-40" aria-busy="true" />;
   const most = Math.max(1, ...stats.shelved.map((s) => s.readers));
   return (
     <>
-      <dl className={owner.numbers + " grid-cols-5! upto-720:grid-cols-2!"}>
+      <dl className={owner.numbers + " grid-cols-6! upto-720:grid-cols-2!"}>
         {[
           ["Readers today", stats.active.day],
           ["This week", stats.active.week],
@@ -43,6 +54,7 @@ export default function ReaderStats() {
             stats.stickiness === null ? "–" : `${stats.stickiness}%`,
           ],
           ["Sign-ups this week", stats.signups.week],
+          ["Sign-ups, 30 days", stats.signups.month],
         ].map(([name, value]) => (
           <div key={name} className={owner.number}>
             <dt className={styles.note}>{name}</dt>
@@ -74,7 +86,7 @@ export default function ReaderStats() {
                   <th className="py-1 font-medium">Readers</th>
                   {Array.from({ length: 6 }, (_, k) => (
                     <th key={k} className="py-1 font-medium">
-                      Wk {k}
+                      {k === 0 ? "Joined wk" : `Wk ${k}`}
                     </th>
                   ))}
                 </tr>

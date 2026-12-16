@@ -4,7 +4,8 @@
 // crawlers are counted in memory by this copy of the server, since it
 // started (a restart begins again): enough to see trouble, never a record
 // of anyone. Nothing about a reader is kept: a crawler by its name only,
-// an error by the page's path (no query, no body)
+// an error by the page's path (codes masked) and a message with anything
+// personal taken out
 import { prisma } from "../config/prisma.js";
 import { jobs } from "../collector/fillShared.js";
 
@@ -18,17 +19,29 @@ type ErrorLine = { at: Date; where: string; message: string };
 const errors: ErrorLine[] = [];
 const MOST_ERRORS = 50;
 
+// What an error says, safe to show: a database error by its kind and code
+// only (its message can quote the values it was given: an email, a
+// password's hash); anything else with addresses and long tokens masked
+export function safeMessage(err: unknown) {
+  const e = err as { name?: string; code?: string } | null;
+  if (typeof e?.name === "string" && e.name.startsWith("PrismaClient"))
+    return `${e.name}${e.code ? ` ${e.code}` : ""}`;
+  return (err instanceof Error ? err.message : String(err ?? "unknown"))
+    .replace(/\s+/g, " ")
+    .replace(/[\w.+-]+@[\w-]+\.[\w.-]+/g, "[email]")
+    .replace(/[A-Za-z0-9_\-+/=$.]{24,}/g, "[token]")
+    .slice(0, 300);
+}
+// a path with its codes masked (a shared shelf's link)
+export const safePath = (path: string) =>
+  path.replace(/\/(share|u|cover\/shelf)\/[^/]+/g, "/$1/[code]").slice(0, 200);
+
 // a 500 the API answered (middlewares/errorHandler.ts)
 export function noteServerError(method: string, path: string, err: unknown) {
-  const message = (
-    err instanceof Error ? err.message : String(err ?? "unknown")
-  )
-    .replace(/\s+/g, " ")
-    .slice(0, 300);
   errors.push({
     at: new Date(),
-    where: `${method} ${path}`.slice(0, 200),
-    message,
+    where: `${method} ${safePath(path)}`,
+    message: safeMessage(err),
   });
   if (errors.length > MOST_ERRORS) errors.shift();
 }
@@ -47,6 +60,9 @@ const KNOWN = [
   "GPTBot",
   "ClaudeBot",
   "PerplexityBot",
+  "Amazonbot",
+  "Bytespider",
+  "meta-externalagent",
   "facebookexternalhit",
   "Twitterbot",
   "Discordbot",
@@ -56,16 +72,17 @@ const KNOWN = [
   "Pinterest",
   "AhrefsBot",
   "SemrushBot",
+  "KeenableBot",
+  "PetalBot",
+  "MJ12bot",
+  "DotBot",
   "mangatracker-preview",
 ];
-// a crawler's name from its user agent: a known one, else the first word
-// ending in "bot", else "Other"
+// a crawler's name from its user agent: a known one, else "Other" (a name
+// read from what anyone sends could be made up anew each time, without end)
 export function crawlerName(userAgent = "") {
-  const known = KNOWN.find((name) =>
-    userAgent.toLowerCase().includes(name.toLowerCase()),
-  );
-  if (known) return known;
-  return /([A-Za-z][\w-]{1,30}bot)\b/i.exec(userAgent)?.[1] ?? "Other";
+  const lower = userAgent.toLowerCase();
+  return KNOWN.find((name) => lower.includes(name.toLowerCase())) ?? "Other";
 }
 
 export function noteCrawler(userAgent: string | undefined, now = Date.now()) {
@@ -89,10 +106,14 @@ export async function healthNow(now = new Date()) {
       for (const [name, n] of counts)
         crawlers.set(name, (crawlers.get(name) ?? 0) + n);
   const month = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), 1));
+  // this month's counts of the outside services we ask, as kept for their
+  // limits (models/apiAllowance.ts): one per service, or per day where the
+  // limit is a day's ("ann:2026-12-15"). A visitor's own paid-search count
+  // ("pd:...") isn't a service's
   const lookups = await prisma.apiUsage.findMany({
-    where: { month },
+    where: { month, NOT: { provider: { startsWith: "pd:" } } },
     orderBy: { calls: "desc" },
-    take: 60,
+    take: 200,
   });
   const recent = errors.filter((e) => e.at.getTime() >= since);
   return {
@@ -106,20 +127,14 @@ export async function healthNow(now = new Date()) {
     crawlers: [...crawlers]
       .map(([name, requests]) => ({ name, requests }))
       .sort((a, b) => b.requests - a.requests),
-    // this month's counts of the outside services we ask, as kept for
-    // their limits (models/apiAllowance.ts): one per service, or per day
-    // where the limit is a day's ("ann:2026-12-15")
-    lookups: lookups
-      // a visitor's own paid-search count isn't the service's
-      .filter((l) => !l.provider.startsWith("pd:"))
-      .map((l) => ({ name: l.provider, calls: l.calls })),
+    lookups: lookups.map((l) => ({ name: l.provider, calls: l.calls })),
     jobs: [...jobs.values()]
       .map((job) => ({
         name: job.name,
         running: job.running,
         paused: job.paused,
         lastEnd: job.lastEnd?.toISOString() ?? null,
-        lastError: job.lastError,
+        lastError: job.lastError && safeMessage(new Error(job.lastError)),
       }))
       .sort((a, b) => a.name.localeCompare(b.name)),
   };

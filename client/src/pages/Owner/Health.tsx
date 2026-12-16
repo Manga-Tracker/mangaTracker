@@ -97,8 +97,8 @@ export default function Health() {
         </h2>
         {health.errors.length ? (
           <ul className={styles.rows}>
-            {health.errors.map((e) => (
-              <li key={`${e.at}${e.where}`} className="flex flex-col py-2">
+            {health.errors.map((e, i) => (
+              <li key={`${e.at}${e.where}${i}`} className="flex flex-col py-2">
                 <span className={styles.when}>
                   {time(e.at)} · {e.where}
                 </span>
