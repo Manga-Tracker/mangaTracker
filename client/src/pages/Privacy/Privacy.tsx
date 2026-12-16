@@ -137,6 +137,14 @@ const OTHERS: Entry[] = [
     body: "Importing from AniList or Kitsu asks them for that account's list. A file you import is read on your own device, in your browser or in the app.",
   },
   {
+    name: "Series search",
+    body: "When you type a series name to add it, your browser or phone asks AniList, and MangaBaka when AniList has nothing, for matching series. They see the words you typed and your IP address, like any visit, and nothing else about you.",
+  },
+  {
+    name: "Device checks (apps only)",
+    body: "Before live store prices are looked up, the Android app asks Google Play Integrity, and the iPhone app asks Apple's App Attest, to confirm the request comes from the real app on a real phone. They don't tell us who you are or what you look up.",
+  },
+  {
     name: "Push services",
     body: "On the website, phone alerts are delivered by your browser's own service (Google, Apple or Mozilla). In the Android app they go through Expo and Google's Firebase Cloud Messaging, and in the iPhone app through Expo and Apple's push service. They carry the alert, not your shelf.",
   },

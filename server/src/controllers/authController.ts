@@ -1,5 +1,6 @@
 // Sign in, sign up, sign out, "am I signed in?" and display preferences.
 // Sessions live in Postgres (connect-pg-simple); the cookie only holds its id.
+import { appleRevoke } from "../auth/appleRevoke.js";
 import { signInRefusal } from "../owner/standing.js";
 import { AppError } from "../errors/AppError.js";
 import { noteVisit } from "../stats/visits.js";
@@ -202,16 +203,41 @@ const google = [
 const apple = [
   body("identityToken").isString().isLength({ min: 20, max: 8192 }),
   body("name").optional({ values: "null" }).isString().isLength({ max: 80 }),
+  // Apple's one-time code, kept as a token to revoke on deletion
+  // (auth/appleRevoke.ts). Older apps don't send it
+  body("authorizationCode")
+    .optional({ values: "null" })
+    .isString()
+    .isLength({ max: 1024 }),
   rejectInvalid,
   async (req: Request, res: Response) => {
-    const { identityToken, name } = matchedData(req);
+    const { identityToken, name, authorizationCode } = matchedData(req);
     const found = await appleSignIn.accountOf(identityToken);
     if (!found)
       return sendError(res, 401, "Apple didn't confirm that. Try again.");
     const made = await signInApple(req, found, name ?? null);
     res.sendStatus(made ? 201 : 200);
+    keepAppleToken(req.session.userId, authorizationCode, found.clientId);
   },
 ];
+
+// Apple's code from a sign-in, swapped for its refresh token and kept with
+// the account, after the answer has gone (nothing waits on Apple). Never
+// throws
+function keepAppleToken(
+  userId: number | undefined,
+  code: unknown,
+  clientId: string,
+  redirectUri?: string,
+) {
+  if (!userId || typeof code !== "string" || !code || !clientId) return;
+  void appleRevoke
+    .refreshTokenOf(code, clientId, redirectUri)
+    .then((token) =>
+      token ? userQueries.setAppleToken(userId, token, clientId) : undefined,
+    )
+    .catch(() => {});
+}
 
 // the Apple account's own account, made the first time, signed in to. True
 // when it was just made
@@ -230,6 +256,9 @@ async function signInApple(
 // the cookie the website's "Continue with Apple" leaves before going to
 // Apple (client lib/appleSignIn.ts), holding the visit's nonce
 export const APPLE_NONCE_COOKIE = "apple_nonce";
+// where Apple sends the website's sign-in back to (client lib/appleSignIn.ts
+// RETURN_URL): named again when its code is exchanged
+const APPLE_RETURN_URL = "https://mangatracker.xyz/api/auth/apple/return";
 
 const cookieOf = (req: Request, name: string) =>
   (req.headers.cookie ?? "")
@@ -277,6 +306,12 @@ const appleReturn = async (req: Request, res: Response) => {
       next: localPath(form.state),
     });
     res.redirect(303, `/signin?${next}`);
+    keepAppleToken(
+      req.session.userId,
+      form.code,
+      found.clientId,
+      APPLE_RETURN_URL,
+    );
   } catch (e) {
     console.error("Apple sign-in on the website failed:", (e as Error).message);
     res.redirect(303, "/signin?apple=failed");
