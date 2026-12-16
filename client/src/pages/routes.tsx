@@ -225,6 +225,13 @@ const routes = [
             ),
           },
           {
+            path: "/owner/settings",
+            lazy: page(
+              () => import("./Owner/Settings"),
+              (m) => m.default,
+            ),
+          },
+          {
             path: "/owner/log",
             lazy: page(
               () => import("./Owner/Log"),

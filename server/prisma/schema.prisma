@@ -1018,3 +1018,25 @@ model OwnerAction {
   @@index([targetUserId, at(sort: Desc)], map: "owner_actions_target_user")
   @@map("owner_actions")
 }
+
+// A switch or limit the owner changed from the owner area's Settings
+// (src/owner/siteSettings.ts), over what Railway's variables say. Read
+// once at startup; the ones read as they're used change at once
+model SiteSetting {
+  key       String   @id @db.VarChar(60)
+  value     String
+  updatedAt DateTime @default(now()) @map("updated_at") @db.Timestamptz(6)
+  updatedBy String   @map("updated_by") @db.VarChar(40)
+
+  @@map("site_settings")
+}
+
+// An old address sent on to a new one (301) by the website's server
+// (client/server.ts), set from the owner area: "/terms" -> "/privacy"
+model SiteRedirect {
+  fromPath  String   @id @map("from_path") @db.VarChar(300)
+  toPath    String   @map("to_path") @db.VarChar(500)
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  @@map("site_redirects")
+}

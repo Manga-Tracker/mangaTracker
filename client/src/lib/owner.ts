@@ -96,6 +96,11 @@ const ACTIONS: Record<string, string> = {
   "shelf.add": "Added a series to a shelf",
   "shelf.edit": "Changed a series on a shelf",
   "shelf.remove": "Took a series off a shelf",
+  "setting.change": "Changed a setting",
+  "job.run": "Ran a background job",
+  "job.pause": "Paused or resumed a job",
+  "server.restart": "Restarted the server",
+  "redirect.set": "Changed a redirect",
 };
 export function actionName(action: string) {
   const undo = action.endsWith(".undo");
@@ -294,3 +299,64 @@ export function volumesText(list: number[]) {
   }
   return parts.join(", ");
 }
+
+// ---------- Settings and Operations (server src/owner/operationsRouter.ts) ----------
+
+export type Setting = {
+  key: string;
+  group: string;
+  name: string;
+  help: string;
+  applies: "now" | "restart";
+  type: "switch" | "choice" | "number" | "text";
+  choices?: string[];
+  min?: number;
+  max?: number;
+  // what's in use, whether the owner set it, and Railway's own
+  value: string;
+  fromOwner: boolean;
+  railway: string;
+};
+export type Job = {
+  name: string;
+  everyMinutes: number;
+  running: boolean;
+  paused: boolean;
+  lastStart: string | null;
+  lastEnd: string | null;
+  lastError: string | null;
+  runs: number;
+};
+
+export const getSettings = (signal?: AbortSignal) =>
+  getJson<{ settings: Setting[] }>("/api/owner/settings", signal);
+export const saveSetting = (
+  key: string,
+  value: string | null,
+  reason: string,
+) =>
+  ownerSend(`/api/owner/settings/${key}`, "PUT", { value, reason }) as Promise<{
+    applies: "now" | "restart";
+  }>;
+export const getJobs = (signal?: AbortSignal) =>
+  getJson<{ jobs: Job[] }>("/api/owner/jobs", signal);
+export const runJob = (name: string, reason: string) =>
+  ownerSend(`/api/owner/jobs/${encodeURIComponent(name)}/run`, "POST", {
+    reason,
+  });
+export const pauseJob = (name: string, paused: boolean, reason: string) =>
+  ownerSend(`/api/owner/jobs/${encodeURIComponent(name)}`, "PUT", {
+    paused,
+    reason,
+  });
+export const restartServer = (reason: string) =>
+  ownerSend("/api/owner/restart", "POST", { reason });
+export const getRedirects = (signal?: AbortSignal) =>
+  getJson<{ redirects: { fromPath: string; toPath: string }[] }>(
+    "/api/owner/redirects",
+    signal,
+  );
+export const setRedirect = (from: string, to: string, reason: string) =>
+  ownerSend("/api/owner/redirects", "PUT", { from, to, reason });
+export const removeRedirect = (from: string, reason: string) =>
+  ownerSend("/api/owner/redirects", "DELETE", { from, reason });

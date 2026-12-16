@@ -1,0 +1,222 @@
+// The owner area's Settings and Operations (src/owner/siteSettings.ts,
+// operationsRouter.ts), with a real database: switches and limits changed
+// without a deploy, read-only mode, the notice, background jobs run and
+// paused, redirects, and the restart
+import { jest } from "@jest/globals";
+import request from "supertest";
+import { app } from "../../app.js";
+import config from "../../config/config.js";
+import { jobs, startEvery } from "../../collector/fillShared.js";
+import userQueries from "../../models/userQueries.js";
+import { forgetSettings, loadSettings } from "../../owner/siteSettings.js";
+import { closeDb, emptyDb, prisma } from "./testDb.js";
+
+const OWNER = "chiefowner";
+const savedOwner = config.ADMIN_USERNAME;
+beforeEach(async () => {
+  await emptyDb();
+  await prisma.ownerAction.deleteMany();
+  await prisma.siteSetting.deleteMany();
+  await prisma.siteRedirect.deleteMany();
+  forgetSettings();
+  config.ADMIN_USERNAME = OWNER;
+});
+afterEach(() => {
+  forgetSettings();
+  config.ADMIN_USERNAME = savedOwner;
+  jest.restoreAllMocks();
+});
+afterAll(closeDb);
+
+const PASSWORD = "a long password";
+async function reader(name: string) {
+  const id = (await userQueries.addUser(name, PASSWORD))!;
+  const agent = request.agent(app);
+  await agent
+    .post("/api/auth/login")
+    .send({ username: name, password: PASSWORD })
+    .expect(200);
+  return { agent, id };
+}
+const why = { reason: "trying it out" };
+const lastLine = async () =>
+  (await prisma.ownerAction.findFirst({ orderBy: { id: "desc" } }))!;
+
+test("a limit changes at once, is logged, refuses nonsense, and is undone", async () => {
+  const boss = await reader(OWNER);
+  const railways = config.EBAY_DAILY_LIMIT;
+  const saved = await boss.agent
+    .put("/api/owner/settings/EBAY_DAILY_LIMIT")
+    .send({ value: "1234", ...why })
+    .expect(200);
+  expect(saved.body.applies).toBe("now");
+  expect(config.EBAY_DAILY_LIMIT).toBe(1234);
+  const line = await lastLine();
+  expect(line.after).toEqual({ key: "EBAY_DAILY_LIMIT", value: "1234" });
+  await boss.agent
+    .put("/api/owner/settings/EBAY_DAILY_LIMIT")
+    .send({ value: "lots", ...why })
+    .expect(400);
+  await boss.agent
+    .put("/api/owner/settings/NOT_A_SETTING")
+    .send({ value: "1", ...why })
+    .expect(404);
+  await boss.agent.post(`/api/owner/log/${line.id}/undo`).send(why).expect(204);
+  expect(config.EBAY_DAILY_LIMIT).toBe(railways);
+});
+
+test("what the owner set outlives a restart, and Railway's comes back when cleared", async () => {
+  const boss = await reader(OWNER);
+  const railways = config.PRICE_FILL_DAILY;
+  await boss.agent
+    .put("/api/owner/settings/PRICE_FILL_DAILY")
+    .send({ value: "7", ...why })
+    .expect(200);
+  forgetSettings();
+  expect(config.PRICE_FILL_DAILY).toBe(railways);
+  await loadSettings();
+  expect(config.PRICE_FILL_DAILY).toBe(7);
+  await boss.agent
+    .put("/api/owner/settings/PRICE_FILL_DAILY")
+    .send({ value: null, ...why })
+    .expect(200);
+  expect(config.PRICE_FILL_DAILY).toBe(railways);
+});
+
+test("settings are the owner's alone", async () => {
+  await reader(OWNER);
+  const amy = await reader("amyreads");
+  await prisma.user.update({
+    where: { id: amy.id },
+    data: { role: "moderator" },
+  });
+  await amy.agent.get("/api/owner/settings").expect(403);
+});
+
+test("read-only mode stops readers' changes, not looking, signing in or the owner", async () => {
+  const boss = await reader(OWNER);
+  const amy = await reader("amyreads");
+  await boss.agent
+    .put("/api/owner/settings/READ_ONLY")
+    .send({ value: "on", ...why })
+    .expect(200);
+  const refused = await amy.agent.post("/api/manga").send({ name: "Frieren" });
+  expect(refused.status).toBe(503);
+  expect(refused.body.error[0].msg).toMatch(/read-only/);
+  await amy.agent.get("/api/manga").expect(200);
+  await request(app)
+    .post("/api/auth/login")
+    .send({ username: "amyreads", password: PASSWORD })
+    .expect(200);
+  // and the owner turns it off again
+  await boss.agent
+    .put("/api/owner/settings/READ_ONLY")
+    .send({ value: "off", ...why })
+    .expect(200);
+  expect((await request(app).get("/api/site/notice")).body.readOnly).toBe(
+    false,
+  );
+});
+
+test("the notice is shown to everyone", async () => {
+  const boss = await reader(OWNER);
+  expect((await request(app).get("/api/site/notice")).body.notice).toBeNull();
+  await boss.agent
+    .put("/api/owner/settings/SITE_NOTICE")
+    .send({ value: "Prices are slow today.", ...why })
+    .expect(200);
+  await boss.agent
+    .put("/api/owner/settings/SITE_NOTICE_TONE")
+    .send({ value: "warning", ...why })
+    .expect(200);
+  expect((await request(app).get("/api/site/notice")).body.notice).toEqual({
+    text: "Prices are slow today.",
+    tone: "warning",
+  });
+});
+
+test("a background job is run now, paused, and stays paused across a restart", async () => {
+  const boss = await reader(OWNER);
+  let runs = 0;
+  const timer = startEvery(
+    "Test job",
+    async () => {
+      runs++;
+    },
+    { everyMs: 3_600_000, firstAfterMs: 3_600_000 },
+  );
+  try {
+    const listed = (await boss.agent.get("/api/owner/jobs")).body.jobs;
+    expect(listed.map((j: { name: string }) => j.name)).toContain("Test job");
+    await boss.agent
+      .post(`/api/owner/jobs/${encodeURIComponent("Test job")}/run`)
+      .send(why)
+      .expect(202);
+    await new Promise((done) => setTimeout(done, 50));
+    expect(runs).toBe(1);
+    expect(jobs.get("Test job")!.lastEnd).not.toBeNull();
+    await boss.agent
+      .put(`/api/owner/jobs/${encodeURIComponent("Test job")}`)
+      .send({ paused: true, ...why })
+      .expect(204);
+    expect(jobs.get("Test job")!.paused).toBe(true);
+    // the setting is what a restart reads
+    forgetSettings();
+    await loadSettings();
+    const again = startEvery("Test job", async () => {}, {
+      everyMs: 3_600_000,
+      firstAfterMs: 3_600_000,
+    });
+    expect(jobs.get("Test job")!.paused).toBe(true);
+    clearInterval(again);
+    await boss.agent.post("/api/owner/jobs/nope/run").send(why).expect(404);
+  } finally {
+    clearInterval(timer);
+    jobs.delete("Test job");
+  }
+});
+
+test("old addresses are sent on, never the site's own routes", async () => {
+  const boss = await reader(OWNER);
+  await boss.agent
+    .put("/api/owner/redirects")
+    .send({ from: "/terms", to: "/privacy", ...why })
+    .expect(204);
+  await boss.agent
+    .put("/api/owner/redirects")
+    .send({ from: "/api/manga", to: "/", ...why })
+    .expect(400);
+  await boss.agent
+    .put("/api/owner/redirects")
+    .send({ from: "/terms", to: "/terms", ...why })
+    .expect(400);
+  expect(
+    (await request(app).get("/api/site/redirects")).body.redirects,
+  ).toEqual([["/terms", "/privacy"]]);
+  await boss.agent
+    .delete("/api/owner/redirects")
+    .send({ from: "/terms", ...why })
+    .expect(204);
+  expect(
+    (await request(app).get("/api/site/redirects")).body.redirects,
+  ).toEqual([]);
+  // undoing the delete puts it back
+  await boss.agent
+    .post(`/api/owner/log/${(await lastLine()).id}/undo`)
+    .send(why)
+    .expect(204);
+  expect(
+    (await request(app).get("/api/site/redirects")).body.redirects,
+  ).toEqual([["/terms", "/privacy"]]);
+});
+
+test("restarting is logged, answered, then the server stops for Railway to start", async () => {
+  const boss = await reader(OWNER);
+  const exit = jest
+    .spyOn(process, "exit")
+    .mockImplementation((() => undefined) as never);
+  await boss.agent.post("/api/owner/restart").send(why).expect(202);
+  expect((await lastLine()).action).toBe("server.restart");
+  await new Promise((done) => setTimeout(done, 1100));
+  expect(exit).toHaveBeenCalledWith(1);
+});

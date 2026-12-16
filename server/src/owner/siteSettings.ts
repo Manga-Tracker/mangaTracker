@@ -1,0 +1,317 @@
+// The site's switches and limits the owner changes from the owner area's
+// Settings, over what Railway's variables say: no deploy needed. Saved in
+// site_settings and laid over `config` once at startup (server.ts, before
+// any job starts) and again whenever one is changed. Keys, passwords and
+// affiliate IDs are never here: they stay in Railway.
+//
+// `applies`: "now" for one read each time it's used (a limit, a rule);
+// "restart" for a job's on/off, which is only looked at when the server
+// starts (Settings offers the restart). The site's notice and maintenance
+// mode aren't config: they're read here (siteNotice, readOnly)
+import config from "../config/config.js";
+import { prisma } from "../config/prisma.js";
+import { pauseAtStart } from "../collector/fillShared.js";
+
+type Kind =
+  | { type: "switch" }
+  | { type: "choice"; choices: readonly string[] }
+  | { type: "number"; min: number; max: number }
+  | { type: "text"; max: number };
+
+export type SettingDef = Kind & {
+  key: string;
+  group: string;
+  name: string;
+  help: string;
+  applies: "now" | "restart";
+};
+
+// "on"/"off" switches whose unset value means "on in production"
+const onOff = { type: "switch" } as const;
+const count = (max: number) => ({ type: "number", min: 0, max }) as const;
+
+export const SETTINGS: SettingDef[] = [
+  // ---- what the site does ----
+  {
+    key: "SITE_NOTICE",
+    group: "Notice",
+    name: "Notice at the top of every page",
+    help: "One line every visitor to the website sees, under the header. Empty: none. (The phone apps show it once they are updated to.)",
+    type: "text",
+    max: 200,
+    applies: "now",
+  },
+  {
+    key: "SITE_NOTICE_TONE",
+    group: "Notice",
+    name: "How it looks",
+    help: "Info is calm; warning stands out.",
+    type: "choice",
+    choices: ["info", "warning"],
+    applies: "now",
+  },
+  {
+    key: "READ_ONLY",
+    group: "Notice",
+    name: "Read-only mode",
+    help: "On: readers can look but not change anything (for maintenance). The owner area still works.",
+    ...onOff,
+    applies: "now",
+  },
+  // ---- background jobs ----
+  {
+    key: "PRICE_FILL",
+    group: "Background jobs",
+    name: "Background pricing",
+    help: "Prices shelf volumes from eBay, Books-A-Million and Better World Books through the day.",
+    ...onOff,
+    applies: "restart",
+  },
+  {
+    key: "PRICE_SWEEP",
+    group: "Background jobs",
+    name: "Nightly price sweep",
+    help: "Re-prices popular volumes every night.",
+    ...onOff,
+    applies: "restart",
+  },
+  {
+    key: "BACKGROUND_PACE",
+    group: "Background jobs",
+    name: "How hard jobs press the stores",
+    help: "Slow is about a quarter of the calls; off is none. Visitors' own lookups aren't affected.",
+    type: "choice",
+    choices: ["normal", "slow", "off"],
+    applies: "now",
+  },
+  {
+    key: "PUSH_ALERTS",
+    group: "Background jobs",
+    name: "Phone alerts",
+    help: "New volumes and price drops sent to readers' phones.",
+    ...onOff,
+    applies: "restart",
+  },
+  {
+    key: "EMAIL_DIGEST",
+    group: "Background jobs",
+    name: "Weekly email",
+    help: "The weekly email to readers who asked for it.",
+    ...onOff,
+    applies: "restart",
+  },
+  {
+    key: "CANADA_PRICES",
+    group: "Background jobs",
+    name: "Canadian prices",
+    help: "Prices from Canadian stores for readers who shop in Canada.",
+    ...onOff,
+    applies: "now",
+  },
+  // ---- limits ----
+  {
+    key: "PRICE_FILL_DAILY",
+    group: "Daily limits",
+    name: "Volumes priced a day (US)",
+    help: "About 2 eBay calls each.",
+    ...count(5000),
+    applies: "now",
+  },
+  {
+    key: "CANADA_FILL_DAILY",
+    group: "Daily limits",
+    name: "Volumes priced a day (Canada)",
+    help: "About 2 eBay calls each.",
+    ...count(5000),
+    applies: "now",
+  },
+  {
+    key: "EBAY_DAILY_LIMIT",
+    group: "Daily limits",
+    name: "eBay calls a day",
+    help: "eBay's own limit is 5,000.",
+    ...count(5000),
+    applies: "now",
+  },
+  {
+    key: "CJ_DAILY_LIMIT",
+    group: "Daily limits",
+    name: "Books-A-Million (CJ) calls a day",
+    help: "",
+    ...count(25000),
+    applies: "now",
+  },
+  {
+    key: "SERPAPI_MONTHLY_LIMIT",
+    group: "Daily limits",
+    name: "Paid price searches a month (SerpApi)",
+    help: "What visitors' fresh prices may spend. Each costs money.",
+    ...count(100000),
+    applies: "now",
+  },
+  {
+    key: "DIGEST_PER_DAY",
+    group: "Daily limits",
+    name: "Weekly emails a day",
+    help: "Resend's free plan takes 100 emails a day in all.",
+    ...count(10000),
+    applies: "now",
+  },
+  {
+    key: "PUSH_PER_RUN",
+    group: "Daily limits",
+    name: "Phone alerts a run",
+    help: "",
+    ...count(10000),
+    applies: "now",
+  },
+  // ---- Premium ----
+  {
+    key: "COLLECTOR_LIMITS_ON",
+    group: "Premium",
+    name: "Where free accounts are limited",
+    help: 'A list of "ios", "android", "web". Empty: nowhere, everyone has everything.',
+    type: "text",
+    max: 40,
+    applies: "now",
+  },
+  {
+    key: "RATE_ASK_EVERY_DAYS",
+    group: "Premium",
+    name: "Days between asking a reader to rate a volume",
+    help: "",
+    ...count(365),
+    applies: "now",
+  },
+];
+
+// jobs the owner paused, kept as a setting of their own
+export const PAUSED_JOBS = "PAUSED_JOBS";
+
+const defOf = (key: string) => SETTINGS.find((d) => d.key === key);
+
+// a value as the setting takes it, or why not
+export function checkValue(def: SettingDef, raw: unknown): string | Error {
+  const value = typeof raw === "string" ? raw.trim() : String(raw ?? "");
+  switch (def.type) {
+    case "switch":
+      return value === "on" || value === "off"
+        ? value
+        : new Error("On or off.");
+    case "choice":
+      return def.choices.includes(value)
+        ? value
+        : new Error(`One of ${def.choices.join(", ")}.`);
+    case "number": {
+      const n = Number(value);
+      return Number.isInteger(n) && n >= def.min && n <= def.max
+        ? String(n)
+        : new Error(`A whole number from ${def.min} to ${def.max}.`);
+    }
+    case "text":
+      if (value.length > def.max)
+        return new Error(`At most ${def.max} characters.`);
+      if (
+        def.key === "COLLECTOR_LIMITS_ON" &&
+        value &&
+        !value
+          .split(",")
+          .every((p) => ["ios", "android", "web"].includes(p.trim()))
+      )
+        return new Error('A list of "ios", "android", "web".');
+      return value;
+  }
+}
+
+// what the site uses now for each setting: the owner's value, or Railway's
+const saved = new Map<string, string>();
+const railway = new Map<string, unknown>();
+
+function lay(key: string, value: string | undefined) {
+  if (!(key in config)) return;
+  const cfg = config as unknown as Record<string, unknown>;
+  if (!railway.has(key)) railway.set(key, cfg[key]);
+  const def = defOf(key);
+  if (value === undefined) cfg[key] = railway.get(key);
+  else cfg[key] = def?.type === "number" ? Number(value) : value;
+}
+
+// read at startup, before any job starts. A database that can't be read
+// leaves Railway's values: the site still starts
+export async function loadSettings() {
+  try {
+    const rows = await prisma.siteSetting.findMany();
+    saved.clear();
+    for (const row of rows) saved.set(row.key, row.value);
+    for (const def of SETTINGS) lay(def.key, saved.get(def.key));
+    pauseAtStart(pausedJobs());
+  } catch (e) {
+    console.error("Couldn't read the site's settings:", (e as Error).message);
+  }
+}
+
+export const pausedJobs = () =>
+  (saved.get(PAUSED_JOBS) ?? "").split("\n").filter(Boolean);
+
+// saves one (null: back to Railway's) and lays it over config at once
+export async function saveSetting(
+  key: string,
+  value: string | null,
+  by: string,
+) {
+  if (value === null) {
+    await prisma.siteSetting.deleteMany({ where: { key } });
+    saved.delete(key);
+  } else {
+    await prisma.siteSetting.upsert({
+      where: { key },
+      create: { key, value, updatedBy: by },
+      update: { value, updatedBy: by, updatedAt: new Date() },
+    });
+    saved.set(key, value);
+  }
+  lay(key, value ?? undefined);
+}
+
+// every setting with what's in use, and whether the owner set it
+export function settingsNow() {
+  const cfg = config as unknown as Record<string, unknown>;
+  return SETTINGS.map((def) => {
+    const inUse = def.key in config ? cfg[def.key] : saved.get(def.key);
+    return {
+      ...def,
+      value: inUse === undefined || inUse === null ? "" : String(inUse),
+      fromOwner: saved.has(def.key),
+      railway:
+        def.key in config
+          ? String(
+              railway.has(def.key)
+                ? (railway.get(def.key) ?? "")
+                : (cfg[def.key] ?? ""),
+            )
+          : "",
+    };
+  });
+}
+
+export const settingValue = (key: string) => saved.get(key);
+
+// the line every visitor sees, if any
+export function siteNotice() {
+  const text = saved.get("SITE_NOTICE")?.trim();
+  return text
+    ? {
+        text,
+        tone: saved.get("SITE_NOTICE_TONE") === "warning" ? "warning" : "info",
+      }
+    : null;
+}
+
+export const readOnly = () => saved.get("READ_ONLY") === "on";
+
+// for tests: forget what was read
+export function forgetSettings() {
+  for (const key of saved.keys()) lay(key, undefined);
+  saved.clear();
+  pauseAtStart([]);
+}

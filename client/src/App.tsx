@@ -17,6 +17,7 @@ import { inPlayApp } from "./lib/playApp";
 import { useCountry } from "./lib/prefs";
 import { useAuth } from "./store/auth";
 import OfflineBar from "./components/offlineBar/OfflineBar";
+import SiteNotice from "./components/siteNotice/SiteNotice";
 import OfflineNudge from "./components/offlineBar/OfflineNudge";
 import { OnlineOnly } from "./components/offlineBar/NeedsConnection";
 import { needsConnection } from "./lib/offline";
@@ -92,6 +93,7 @@ export default function App() {
         Skip to content
       </a>
       <Header />
+      <SiteNotice />
       <OfflineBar />
       <OfflineNudge />
       <main

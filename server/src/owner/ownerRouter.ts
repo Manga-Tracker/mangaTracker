@@ -18,6 +18,7 @@ import {
 } from "./ownerLog.js";
 import { GIVEN_ROLES, roleOf } from "./roles.js";
 import { peopleRouter } from "./peopleRouter.js";
+import { operationsRouter } from "./operationsRouter.js";
 import { reasonRule } from "./reasonRule.js";
 
 export const ownerRouter = Router();
@@ -149,3 +150,6 @@ registerUndo("user.role", async (tx, line) => {
 
 // the readers: find, open, change (peopleRouter.ts)
 ownerRouter.use("/people", peopleRouter);
+
+// settings, background jobs, redirects, restarting (operationsRouter.ts)
+ownerRouter.use(operationsRouter);

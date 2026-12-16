@@ -269,6 +269,24 @@ export function triedLately(waitMs = DAY_MS) {
   };
 }
 
+// Every job started here, by name, for the owner area's Operations
+// (owner/operationsRouter.ts): when it last ran and how it went, and a way
+// to run it now or pause it. Pausing skips its turns until resumed; a run
+// already going finishes
+export type Job = {
+  name: string;
+  everyMs: number;
+  running: boolean;
+  paused: boolean;
+  lastStart: Date | null;
+  lastEnd: Date | null;
+  lastError: string | null;
+  runs: number;
+  // starts a run now, unless one is going; false if one was
+  runNow: () => boolean;
+};
+export const jobs = new Map<string, Job>();
+
 // runs a job a little after the server starts, then on a timer. A run that
 // throws is logged and the next one still happens. Never keeps the server
 // alive on its own
@@ -280,20 +298,50 @@ export function startEvery(
   // its calls count as the background's, apart from visitors' (callLog.ts).
   // A run still going when the next is due: that turn is skipped, never two
   // at once
-  let running = false;
-  const safely = () => {
-    if (running) return;
-    running = true;
-    void asBackground(run, name)
-      .catch((e: Error) => console.error(`${name} failed:`, e.message))
-      .finally(() => {
-        running = false;
-      });
+  const job: Job = {
+    name,
+    everyMs,
+    running: false,
+    paused: pausedAtStart.has(name),
+    lastStart: null,
+    lastEnd: null,
+    lastError: null,
+    runs: 0,
+    runNow: () => start(true),
   };
+  jobs.set(name, job);
+  const start = (asked = false) => {
+    if (job.running || (job.paused && !asked)) return false;
+    job.running = true;
+    job.lastStart = new Date();
+    void asBackground(run, name)
+      .then(() => {
+        job.lastError = null;
+      })
+      .catch((e: Error) => {
+        job.lastError = e.message;
+        console.error(`${name} failed:`, e.message);
+      })
+      .finally(() => {
+        job.running = false;
+        job.lastEnd = new Date();
+        job.runs++;
+      });
+    return true;
+  };
+  const safely = () => void start();
   setTimeout(safely, firstAfterMs).unref();
   const timer = setInterval(safely, everyMs);
   timer.unref();
   return timer;
+}
+
+// jobs the owner paused, read from the site's settings before any starts
+// (owner/siteSettings.ts), so a pause outlives a restart
+const pausedAtStart = new Set<string>();
+export function pauseAtStart(names: string[]) {
+  pausedAtStart.clear();
+  for (const name of names) pausedAtStart.add(name);
 }
 
 // The books of every series' editions (Deluxe, Definitive, VIZBIG...), as
