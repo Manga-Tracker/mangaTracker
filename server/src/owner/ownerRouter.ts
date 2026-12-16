@@ -15,6 +15,7 @@ import {
   registerUndo,
   undoChange,
   UndoRefused,
+  changedSince,
 } from "./ownerLog.js";
 import { GIVEN_ROLES, roleOf } from "./roles.js";
 import { peopleRouter } from "./peopleRouter.js";
@@ -142,6 +143,10 @@ ownerRouter.put(
 registerUndo("user.role", async (tx, line) => {
   const before = line.before as { role: string | null } | null;
   if (line.targetUserId === null) return;
+  const now = await tx.user.findUnique({ where: { id: line.targetUserId } });
+  if (!now) throw new UndoRefused("That account has been erased since.");
+  if ((now.role ?? null) !== (line.after as { role: string | null }).role)
+    throw changedSince();
   await tx.user.updateMany({
     where: { id: line.targetUserId },
     data: { role: before?.role ?? null },

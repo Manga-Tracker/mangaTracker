@@ -16,7 +16,13 @@ import { newResetToken } from "../util/resetToken.js";
 import sendResetPasswordEmail from "../util/email/sendResetPasswordEmail.js";
 import { isReservedName } from "../util/reservedNames.js";
 import { freshSignIn, ownerArea } from "./ownerAccess.js";
-import { ownerChange, registerUndo, type Change } from "./ownerLog.js";
+import {
+  changedSince,
+  ownerChange,
+  registerUndo,
+  UndoRefused,
+  type Change,
+} from "./ownerLog.js";
 import {
   FILTERS,
   filterCounts,
@@ -27,6 +33,8 @@ import {
   type PeopleSort,
 } from "./people.js";
 import { reasonRule } from "./reasonRule.js";
+import { endOfPacificDay } from "./pacificDay.js";
+import { forgetStanding } from "./standing.js";
 import { roleOf } from "./roles.js";
 
 export const peopleRouter = Router();
@@ -103,18 +111,21 @@ peopleRouter.get(
   async (req: Request, res: Response) => {
     const page = await personPage(Number(req.params.id));
     if (!page) throw new NotFoundError("No such reader.");
-    res.set("Cache-Control", "no-store").json(page);
+    // the owner's notes are the owner's: a helper never sees them
+    const note = res.locals.owner.role === "owner" ? page.note : "";
+    res.set("Cache-Control", "no-store").json({ ...page, note });
   },
 );
 
-// GET /:id/export?reason=  everything kept about them, as a file. Looking
-// is logged too: it's their data leaving the site
-peopleRouter.get(
+// POST /:id/export { reason }  everything kept about them, as a file.
+// Logged too: it's their data leaving the site. A POST, so another site
+// can't set it off with a link, and the reason never sits in an address
+peopleRouter.post(
   "/:id/export",
   ownerArea("owner"),
   freshSignIn,
   idParam,
-  query("reason").isString().trim().isLength({ min: 3, max: 500 }),
+  reasonRule,
   rejectInvalid,
   async (req: Request, res: Response) => {
     const id = Number(req.params.id);
@@ -124,7 +135,7 @@ peopleRouter.get(
       res.locals.owner,
       {
         action: "user.export",
-        reason: String(req.query.reason),
+        reason: req.body.reason,
         targetUserId: id,
       },
       async () => {},
@@ -183,13 +194,24 @@ peopleRouter.patch(
         after: { username },
       },
       (tx) => tx.user.update({ where: { id: user.id }, data: { username } }),
-    );
+    ).catch((e: { code?: string }) => {
+      // taken by a sign-up meanwhile
+      if (e.code === "P2002")
+        throw new AppError("That username is taken. Try another.", 409);
+      throw e;
+    });
     res.sendStatus(204);
   },
 );
 registerUndo("user.username", async (tx, line) => {
   const before = line.before as { username: string };
   if (line.targetUserId === null) return;
+  const now = await tx.user.findUnique({ where: { id: line.targetUserId } });
+  if (!now) throw new UndoRefused("That account has been erased since.");
+  if (now.username !== (line.after as { username: string }).username)
+    throw changedSince();
+  if (isReservedName(before.username))
+    throw new UndoRefused("Their old username is kept for the site now.");
   const taken = await tx.user.findFirst({
     where: {
       username: { equals: before.username, mode: "insensitive" },
@@ -254,30 +276,40 @@ peopleRouter.put(
         planRenews: true,
       },
     }))!;
-    const paidInStore =
+    // a store subscription runs its own course: neither shortened, nor
+    // lengthened past what was paid, nor taken away from here
+    const paidInStore = Boolean(
       (user.appleSubscription || user.googlePurchaseToken) &&
-      user.planRenews !== false &&
       user.planUntil &&
-      user.planUntil > new Date();
-    if (req.body.until === null && paidInStore)
+      user.planUntil > new Date(),
+    );
+    if (paidInStore)
       throw new AppError(
-        "They pay for Premium through the App Store or Google Play: it's cancelled or refunded there.",
+        "They pay for Premium through the App Store or Google Play: it's changed, cancelled or refunded there.",
         409,
       );
+    // an early account, or Premium with no end, already has everything; an
+    // end date would one day take it away
+    if (user.plan === "early" || (user.plan === "collector" && !user.planUntil))
+      throw new AppError(
+        "They already have everything, for good. Nothing to give or take.",
+        409,
+      );
+    const until =
+      req.body.until === null ? null : endOfPacificDay(String(req.body.until));
+    if (req.body.until !== null && !until)
+      throw new AppError("That day doesn't exist.", 400);
     const before = planOf(user);
     const after: PlanState =
-      req.body.until === null
+      until === null
         ? {
-            plan: user.plan === "early" ? "early" : "free",
+            plan: "free",
             planUntil: null,
             collectorSince: before.collectorSince,
           }
         : {
             plan: "collector",
-            // the end of that day, Pacific
-            planUntil: new Date(
-              `${req.body.until}T23:59:59-08:00`,
-            ).toISOString(),
+            planUntil: until.toISOString(),
             collectorSince: before.collectorSince ?? new Date().toISOString(),
           };
     if (after.planUntil && new Date(after.planUntil) < new Date())
@@ -294,6 +326,15 @@ peopleRouter.put(
 );
 registerUndo("user.premium", async (tx, line) => {
   if (line.targetUserId === null) return;
+  const now = await tx.user.findUnique({ where: { id: line.targetUserId } });
+  if (!now) throw new UndoRefused("That account has been erased since.");
+  const after = line.after as PlanState;
+  // a purchase or another change since: the newer one stands
+  if (
+    now.plan !== after.plan ||
+    (now.planUntil?.toISOString() ?? null) !== after.planUntil
+  )
+    throw changedSince();
   await setPlan(tx, line.targetUserId, line.before as PlanState);
 });
 
@@ -333,13 +374,14 @@ peopleRouter.post(
   ownerArea("owner"),
   freshSignIn,
   idParam,
-  body("until").matches(/^\d{4}-\d{2}-\d{2}$/),
+  body("until").isString(),
   body("message").optional().isString().trim().isLength({ max: 300 }),
   reasonRule,
   rejectInvalid,
   async (req: Request, res: Response) => {
     const reader = await readerOf(req);
-    const until = new Date(`${req.body.until}T23:59:59-08:00`);
+    const until = endOfPacificDay(String(req.body.until));
+    if (!until) throw new AppError("That day doesn't exist.", 400);
     if (until < new Date())
       throw new AppError("That day has already passed.", 400);
     const user = (await prisma.user.findUnique({
@@ -370,6 +412,7 @@ peopleRouter.post(
         await endSessions(tx, reader.id);
       },
     );
+    forgetStanding(reader.id);
     res.sendStatus(204);
   },
 );
@@ -381,10 +424,26 @@ const setStanding = (tx: Tx, id: number, s: Standing) =>
       suspendedReason: s.suspendedReason,
     },
   });
-registerUndo("user.suspend", async (tx, line) => {
-  if (line.targetUserId !== null)
-    await setStanding(tx, line.targetUserId, line.before as Standing);
-});
+// puts a standing back, if it's still what the line left. A suspension
+// put back ends their sessions again, as suspending did
+async function standingBack(
+  tx: Tx,
+  line: { before: unknown; after: unknown; targetUserId: number | null },
+) {
+  if (line.targetUserId === null) return;
+  const id = line.targetUserId;
+  const now = await tx.user.findUnique({ where: { id } });
+  if (!now) throw new UndoRefused("That account has been erased since.");
+  const after = line.after as Standing;
+  if ((now.suspendedUntil?.toISOString() ?? null) !== after.suspendedUntil)
+    throw changedSince();
+  const before = line.before as Standing;
+  await setStanding(tx, id, before);
+  if (before.suspendedUntil && new Date(before.suspendedUntil) > new Date())
+    await endSessions(tx, id);
+  return () => void forgetStanding(id);
+}
+registerUndo("user.suspend", standingBack);
 
 // POST /:id/unsuspend { reason }
 peopleRouter.post(
@@ -412,13 +471,11 @@ peopleRouter.post(
       { action: "user.unsuspend", before, after },
       (tx) => setStanding(tx, reader.id, after),
     );
+    forgetStanding(reader.id);
     res.sendStatus(204);
   },
 );
-registerUndo("user.unsuspend", async (tx, line) => {
-  if (line.targetUserId !== null)
-    await setStanding(tx, line.targetUserId, line.before as Standing);
-});
+registerUndo("user.unsuspend", standingBack);
 
 type Closing = { sharing: boolean; hiddenReviews: number[] };
 
@@ -466,14 +523,17 @@ peopleRouter.post(
         await endSessions(tx, reader.id);
       },
     );
+    forgetStanding(reader.id);
     res.json({ erasedAfterDays: DELETE_AFTER_DAYS });
   },
 );
 registerUndo("user.delete", async (tx, line) => {
   if (line.targetUserId === null) return;
   const before = line.before as Closing;
-  const still = await tx.user.findUnique({ where: { id: line.targetUserId } });
-  if (!still) throw new AppError("That account has already been erased.", 409);
+  const id = line.targetUserId;
+  const still = await tx.user.findUnique({ where: { id } });
+  if (!still) throw new UndoRefused("That account has already been erased.");
+  if (!still.deletingAt) throw changedSince();
   await tx.user.update({
     where: { id: line.targetUserId },
     data: { deletingAt: null, shareEnabled: before.sharing },
@@ -482,6 +542,7 @@ registerUndo("user.delete", async (tx, line) => {
     where: { id: { in: before.hiddenReviews }, status: "hidden" },
     data: { status: "shown" },
   });
+  return () => void forgetStanding(id);
 });
 
 // POST /:id/reset-link { reason }  mails a password reset link to their
@@ -542,6 +603,10 @@ peopleRouter.put(
 );
 registerUndo("user.sharing", async (tx, line) => {
   if (line.targetUserId === null) return;
+  const now = await tx.user.findUnique({ where: { id: line.targetUserId } });
+  if (!now) throw new UndoRefused("That account has been erased since.");
+  if (now.shareEnabled !== (line.after as { on: boolean }).on)
+    throw changedSince();
   await tx.user.update({
     where: { id: line.targetUserId },
     data: { shareEnabled: (line.before as { on: boolean }).on },
@@ -550,42 +615,23 @@ registerUndo("user.sharing", async (tx, line) => {
 
 // ---------- their shelf ----------
 
-const SHELF_FIELDS = {
-  id: true,
-  userId: true,
-  name: true,
-  genre: true,
-  description: true,
-  image: true,
-  lightNovel: true,
-  bookmark: true,
-  byVolume: true,
-  readVolume: true,
-  edition: true,
-  volumesOwned: true,
-  ownedList: true,
-  orderedList: true,
-  rating: true,
-} as const;
-type ShelfRow = Prisma.MangaGetPayload<{ select: typeof SHELF_FIELDS }>;
-
 async function shelfRow(req: Request, userId: number) {
   const row = await prisma.manga.findFirst({
     where: { id: Number(req.params.mangaId), userId },
-    select: SHELF_FIELDS,
   });
   if (!row) throw new NotFoundError("That series isn't on their shelf.");
   return row;
 }
 
-// "1-4, 6" -> [1, 2, 3, 4, 6]
+// "1-4, 6" -> [1, 2, 3, 4, 6]. A range is of whole volumes; a single
+// number may be a half (5.5, a special)
 export function volumeList(text: string): number[] | null {
   const out = new Set<number>();
   for (const part of text
     .split(",")
     .map((p) => p.trim())
     .filter(Boolean)) {
-    const range = /^(\d+(?:\.\d+)?)\s*[-–]\s*(\d+(?:\.\d+)?)$/.exec(part);
+    const range = /^(\d+)\s*[-–]\s*(\d+)$/.exec(part);
     if (range) {
       const [a, b] = [Number(range[1]), Number(range[2])];
       if (b < a || b - a > 500) return null;
@@ -611,41 +657,70 @@ peopleRouter.post(
       req,
       res,
       reader.id,
-      { action: "shelf.add", target: `series:${name}`, after: { name } },
+      { action: "shelf.add", target: `series:${name}`.slice(0, 300) },
       async (tx, line) => {
         const row = await tx.manga.create({
           data: { userId: reader.id, name },
-          select: { id: true },
+          select: { id: true, updatedAt: true },
         });
-        line.after = { name, mangaId: row.id };
-        return row;
+        line.after = {
+          name,
+          mangaId: row.id,
+          updatedAt: row.updatedAt.toISOString(),
+        };
+        return { id: row.id };
       },
     );
     res.status(201).json(made);
   },
 );
+// taken off again, unless the reader has changed it since
 registerUndo("shelf.add", async (tx, line) => {
-  const { mangaId } = line.after as { mangaId: number };
-  await tx.manga.deleteMany({
+  const { mangaId, updatedAt } = line.after as {
+    mangaId: number;
+    updatedAt: string;
+  };
+  const row = await tx.manga.findFirst({
     where: { id: mangaId, userId: line.targetUserId },
   });
+  if (!row) return;
+  if (row.updatedAt.toISOString() !== updatedAt) throw changedSince();
+  await tx.manga.delete({ where: { id: mangaId } });
 });
 
+type ShelfFields = {
+  ownedList?: number[];
+  volumesOwned?: number | null;
+  readVolume?: number | null;
+  rating?: number | null;
+};
+const FIELDS = ["ownedList", "volumesOwned", "readVolume", "rating"] as const;
+const sameFields = (row: ShelfFields, want: ShelfFields) =>
+  FIELDS.every(
+    (f) =>
+      !(f in want) ||
+      JSON.stringify(row[f] ?? null) === JSON.stringify(want[f] ?? null),
+  );
+
 // PATCH /:id/shelf/:mangaId { owned?: "1-4, 6", readVolume?, rating?, reason }
+// only what's sent changes
 peopleRouter.patch(
   "/:id/shelf/:mangaId",
   ownerArea("owner"),
   idParam,
   param("mangaId").isInt({ min: 1, max: 2_147_483_647 }),
   body("owned").optional().isString().isLength({ max: 2000 }),
-  body("readVolume").optional({ values: "null" }).isInt({ min: 0, max: 5000 }),
-  body("rating").optional({ values: "null" }).isInt({ min: 1, max: 5 }),
+  body("readVolume")
+    .optional({ values: "null" })
+    .isInt({ min: 0, max: 5000 })
+    .toInt(),
+  body("rating").optional({ values: "null" }).isInt({ min: 1, max: 5 }).toInt(),
   reasonRule,
   rejectInvalid,
   async (req: Request, res: Response) => {
     const reader = await readerOf(req);
     const row = await shelfRow(req, reader.id);
-    const data: Prisma.MangaUpdateInput = {};
+    const data: ShelfFields = {};
     if (req.body.owned !== undefined) {
       const owned = volumeList(req.body.owned);
       if (!owned) throw new AppError('Write volumes like "1-4, 6".', 400);
@@ -655,19 +730,17 @@ peopleRouter.patch(
     if (req.body.readVolume !== undefined)
       data.readVolume = req.body.readVolume;
     if (req.body.rating !== undefined) data.rating = req.body.rating;
-    const before = {
-      ownedList: row.ownedList,
-      volumesOwned: row.volumesOwned,
-      readVolume: row.readVolume,
-      rating: row.rating,
-    };
+    if (!Object.keys(data).length) return void res.sendStatus(204);
+    const before = Object.fromEntries(
+      Object.keys(data).map((f) => [f, row[f as keyof ShelfFields]]),
+    );
     await change(
       req,
       res,
       reader.id,
       {
         action: "shelf.edit",
-        target: `series:${row.name}`,
+        target: `series:${row.name}`.slice(0, 300),
         before: { mangaId: row.id, ...before },
         after: { mangaId: row.id, ...data },
       },
@@ -681,23 +754,27 @@ peopleRouter.patch(
   },
 );
 registerUndo("shelf.edit", async (tx, line) => {
-  const { mangaId, ...before } = line.before as {
+  const { mangaId, ...before } = line.before as ShelfFields & {
     mangaId: number;
-    ownedList: number[];
-    volumesOwned: number | null;
-    readVolume: number | null;
-    rating: number | null;
   };
-  const done = await tx.manga.updateMany({
+  const after = line.after as ShelfFields;
+  const row = await tx.manga.findFirst({
     where: { id: mangaId, userId: line.targetUserId },
-    data: before,
   });
-  if (!done.count)
-    throw new AppError("That series has left their shelf since.", 409);
+  if (!row) throw new UndoRefused("That series has left their shelf since.");
+  if (!sameFields(row, after)) throw changedSince();
+  await tx.manga.update({ where: { id: mangaId }, data: before });
 });
 
+// the whole series as it was, its owned books with it, for undoing
+type Removed = {
+  row: Prisma.MangaCreateManyInput;
+  books: Prisma.OwnedBookCreateManyInput[];
+};
+
 // DELETE /:id/shelf/:mangaId { reason }  takes a series off their shelf.
-// What it was is kept in the log, so undoing puts it back
+// All of it is kept in the log, its owned books too, so undoing puts it
+// back as it was (its release answers come again as it's used)
 peopleRouter.delete(
   "/:id/shelf/:mangaId",
   ownerArea("owner"),
@@ -708,19 +785,30 @@ peopleRouter.delete(
   async (req: Request, res: Response) => {
     const reader = await readerOf(req);
     const row = await shelfRow(req, reader.id);
+    const books = await prisma.ownedBook.findMany({
+      where: { mangaId: row.id },
+    });
+    const removed: Removed = { row, books };
     await change(
       req,
       res,
       reader.id,
-      { action: "shelf.remove", target: `series:${row.name}`, before: row },
+      {
+        action: "shelf.remove",
+        target: `series:${row.name}`.slice(0, 300),
+        before: removed,
+      },
       (tx) => tx.manga.delete({ where: { id: row.id } }),
     );
     res.sendStatus(204);
   },
 );
 registerUndo("shelf.remove", async (tx, line) => {
-  const row = line.before as ShelfRow;
+  const { row, books } = line.before as Removed;
   const user = await tx.user.findUnique({ where: { id: row.userId! } });
-  if (!user) throw new AppError("That account has been erased since.", 409);
+  if (!user) throw new UndoRefused("That account has been erased since.");
+  if (await tx.manga.findUnique({ where: { id: row.id! } }))
+    throw changedSince();
   await tx.manga.create({ data: row });
+  if (books.length) await tx.ownedBook.createMany({ data: books });
 });

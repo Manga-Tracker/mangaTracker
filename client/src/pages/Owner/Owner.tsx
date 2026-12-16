@@ -15,15 +15,16 @@ export default function Owner() {
   const me = useOwnerMe();
   const loadMe = me.load;
   const { pathname } = useLocation();
-  const isOwner = reaches(me.me?.role, "owner");
+  // the queues' counts: a moderator works them too
+  const seesQueues = reaches(me.me?.role, "moderator");
   // who you are here, once a visit to the area
   useEffect(() => {
     void loadMe();
   }, [loadMe]);
   // asked again on each page, so the count is never a visit old
   useEffect(() => {
-    if (isOwner) void load();
-  }, [load, pathname, isOwner]);
+    if (seesQueues) void load();
+  }, [load, pathname, seesQueues]);
 
   if (me.problem === "refused") return <ErrorPage />;
   if (!me.me)
@@ -47,8 +48,8 @@ export default function Owner() {
       : pathname.startsWith(tab.to),
   );
   if (!mine) return <Navigate to={tabs[0]!.to} replace />;
-  if (isOwner && problem === "refused") return <ErrorPage />;
-  if (isOwner && !waiting)
+  if (seesQueues && problem === "refused") return <ErrorPage />;
+  if (seesQueues && !waiting)
     return problem ? (
       <div className={styles.frame}>
         <p role="alert">

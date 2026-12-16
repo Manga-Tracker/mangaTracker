@@ -9,6 +9,7 @@
 // starts (Settings offers the restart). The site's notice and maintenance
 // mode aren't config: they're read here (siteNotice, readOnly)
 import config from "../config/config.js";
+import type { Prisma } from "../../generated/prisma/client.js";
 import { prisma } from "../config/prisma.js";
 import { pauseAtStart } from "../collector/fillShared.js";
 
@@ -146,7 +147,9 @@ export const SETTINGS: SettingDef[] = [
     group: "Daily limits",
     name: "Paid price searches a month (SerpApi)",
     help: "What visitors' fresh prices may spend. Each costs money.",
-    ...count(100000),
+    type: "number",
+    min: 1,
+    max: 100000,
     applies: "now",
   },
   {
@@ -223,17 +226,27 @@ export function checkValue(def: SettingDef, raw: unknown): string | Error {
   }
 }
 
+// The settings that aren't config: read here only (siteNotice, readOnly)
+const NOT_CONFIG = new Set(["SITE_NOTICE", "SITE_NOTICE_TONE", "READ_ONLY"]);
+// whether a setting is laid over config. Decided by the list, never by
+// what config holds: an optional variable Railway leaves unset isn't in
+// config at all, and a change to it must still reach the jobs that read it
+export const inConfig = (key: string) =>
+  SETTINGS.some((d) => d.key === key) && !NOT_CONFIG.has(key);
+
 // what the site uses now for each setting: the owner's value, or Railway's
 const saved = new Map<string, string>();
 const railway = new Map<string, unknown>();
 
 function lay(key: string, value: string | undefined) {
-  if (!(key in config)) return;
+  if (!inConfig(key)) return;
   const cfg = config as unknown as Record<string, unknown>;
   if (!railway.has(key)) railway.set(key, cfg[key]);
   const def = defOf(key);
-  if (value === undefined) cfg[key] = railway.get(key);
-  else cfg[key] = def?.type === "number" ? Number(value) : value;
+  if (value === undefined) {
+    if (railway.get(key) === undefined) delete cfg[key];
+    else cfg[key] = railway.get(key);
+  } else cfg[key] = def?.type === "number" ? Number(value) : value;
 }
 
 // read at startup, before any job starts. A database that can't be read
@@ -253,43 +266,53 @@ export async function loadSettings() {
 export const pausedJobs = () =>
   (saved.get(PAUSED_JOBS) ?? "").split("\n").filter(Boolean);
 
-// saves one (null: back to Railway's) and lays it over config at once
-export async function saveSetting(
+type Tx = Prisma.TransactionClient;
+
+// Saves one (null: back to Railway's) inside the change's transaction, and
+// gives back what to do once it has committed: lay it over config. Never
+// before, so a change rolled back never reaches the site
+export async function writeSetting(
+  tx: Tx,
   key: string,
   value: string | null,
   by: string,
 ) {
-  if (value === null) {
-    await prisma.siteSetting.deleteMany({ where: { key } });
-    saved.delete(key);
-  } else {
-    await prisma.siteSetting.upsert({
+  if (value === null) await tx.siteSetting.deleteMany({ where: { key } });
+  else
+    await tx.siteSetting.upsert({
       where: { key },
       create: { key, value, updatedBy: by },
       update: { value, updatedBy: by, updatedAt: new Date() },
     });
-    saved.set(key, value);
-  }
+  return () => applySetting(key, value);
+}
+
+export function applySetting(key: string, value: string | null) {
+  if (value === null) saved.delete(key);
+  else saved.set(key, value);
   lay(key, value ?? undefined);
 }
+
+// what's saved for a key now, read in the transaction
+export const savedIn = async (tx: Tx, key: string) =>
+  (await tx.siteSetting.findUnique({ where: { key } }))?.value ?? null;
 
 // every setting with what's in use, and whether the owner set it
 export function settingsNow() {
   const cfg = config as unknown as Record<string, unknown>;
   return SETTINGS.map((def) => {
-    const inUse = def.key in config ? cfg[def.key] : saved.get(def.key);
+    const inUse = inConfig(def.key) ? cfg[def.key] : saved.get(def.key);
     return {
       ...def,
       value: inUse === undefined || inUse === null ? "" : String(inUse),
       fromOwner: saved.has(def.key),
-      railway:
-        def.key in config
-          ? String(
-              railway.has(def.key)
-                ? (railway.get(def.key) ?? "")
-                : (cfg[def.key] ?? ""),
-            )
-          : "",
+      railway: inConfig(def.key)
+        ? String(
+            railway.has(def.key)
+              ? (railway.get(def.key) ?? "")
+              : (cfg[def.key] ?? ""),
+          )
+        : "",
     };
   });
 }

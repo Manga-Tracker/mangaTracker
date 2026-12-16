@@ -2,7 +2,7 @@
 // it, its log, and who helps run the site. A change always carries a reason,
 // which goes in the log. One the server wants a recent sign-in for comes
 // back as SignInAgain, for the page to offer
-import { API_URL, apiFetch, getJson, HttpError } from "./api";
+import { apiFetch, getJson, HttpError } from "./api";
 
 export type OwnerRole = "owner" | "moderator" | "viewer";
 export type OwnerMe = {
@@ -101,6 +101,13 @@ const ACTIONS: Record<string, string> = {
   "job.pause": "Paused or resumed a job",
   "server.restart": "Restarted the server",
   "redirect.set": "Changed a redirect",
+  "user.erase": "Erased an account for good",
+  "review.keep": "Kept a reported review",
+  "review.remove": "Removed a reported review",
+  "fix.accept": "Accepted an anime correction",
+  "fix.reject": "Turned down an anime correction",
+  "book.approve": "Added a reported edition book",
+  "book.reject": "Turned down a reported edition book",
 };
 export function actionName(action: string) {
   const undo = action.endsWith(".undo");
@@ -283,9 +290,30 @@ export const peopleActions = {
   removeSeries: (id: number, mangaId: number, reason: string) =>
     ownerSend(person(id, `shelf/${mangaId}`), "DELETE", { reason }),
 };
-// their data as a file: opened as a download, its reason in the address
-export const exportPath = (id: number, reason: string) =>
-  `${API_URL}/api/owner/people/${id}/export?${new URLSearchParams({ reason })}`;
+// their data as a file: asked for with a POST (the reason in its body,
+// never in an address), then saved from the answer. Problems come back as
+// ownerSend's, sign-in-again included
+export async function downloadExport(id: number, name: string, reason: string) {
+  const res = await apiFetch(`/api/owner/people/${id}/export`, {
+    method: "POST",
+    body: { reason },
+  });
+  if (!res.ok) {
+    const data = (await res.json().catch(() => null)) as {
+      error?: { msg: string }[];
+      signInAgain?: boolean;
+    } | null;
+    const msg = data?.error?.[0]?.msg ?? "That didn't download. Try again.";
+    if (data?.signInAgain) throw new SignInAgain(msg, res.status);
+    throw new HttpError(msg, res.status);
+  }
+  const url = URL.createObjectURL(await res.blob());
+  const link = document.createElement("a");
+  link.href = url;
+  link.download = `manga-tracker-${name}.json`;
+  link.click();
+  setTimeout(() => URL.revokeObjectURL(url), 10_000);
+}
 
 // "1, 2, 3, 5" -> "1-3, 5"
 export function volumesText(list: number[]) {

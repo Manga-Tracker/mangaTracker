@@ -5,21 +5,22 @@
 // carries a reason and goes into the log
 import { Router, type Request, type Response } from "express";
 import { body, param } from "express-validator";
+import type { Prisma } from "../../generated/prisma/client.js";
 import { prisma } from "../config/prisma.js";
 import { jobs } from "../collector/fillShared.js";
 import { AppError, NotFoundError } from "../errors/AppError.js";
 import { rejectInvalid } from "../middlewares/validate.js";
 import { freshSignIn, ownerArea } from "./ownerAccess.js";
-import { ownerChange, registerUndo } from "./ownerLog.js";
+import { changedSince, ownerChange, registerUndo } from "./ownerLog.js";
 import { reasonRule } from "./reasonRule.js";
 import {
+  applySetting,
   checkValue,
   PAUSED_JOBS,
-  pausedJobs,
-  saveSetting,
+  savedIn,
   SETTINGS,
   settingsNow,
-  settingValue,
+  writeSetting,
 } from "./siteSettings.js";
 
 export const operationsRouter = Router();
@@ -48,24 +49,28 @@ operationsRouter.put(
       if (checked instanceof Error) throw new AppError(checked.message, 400);
       value = checked;
     }
-    const before = settingValue(def.key) ?? null;
-    await ownerChange(
+    const apply = await ownerChange(
       res.locals.owner,
       {
         action: "setting.change",
         reason: req.body.reason,
         target: `setting:${def.key}`,
-        before: { key: def.key, value: before },
-        after: { key: def.key, value },
       },
-      () => saveSetting(def.key, value, res.locals.owner.name),
+      async (tx, line) => {
+        line.before = { key: def.key, value: await savedIn(tx, def.key) };
+        line.after = { key: def.key, value };
+        return writeSetting(tx, def.key, value, res.locals.owner.name);
+      },
     );
+    apply();
     res.json({ applies: def.applies });
   },
 );
-registerUndo("setting.change", async (_tx, line) => {
+registerUndo("setting.change", async (tx, line) => {
   const { key, value } = line.before as { key: string; value: string | null };
-  await saveSetting(key, value, "undo");
+  const after = (line.after as { value: string | null }).value;
+  if ((await savedIn(tx, key)) !== after) throw changedSince();
+  return writeSetting(tx, key, value, "undo");
 });
 
 // ---------- background jobs ----------
@@ -106,10 +111,10 @@ operationsRouter.post(
     await ownerChange(
       res.locals.owner,
       { action: "job.run", reason: req.body.reason, target: `job:${job.name}` },
-      async () => {
-        job.runNow();
-      },
+      async () => {},
     );
+    // started once its line is written; one that began meanwhile is told
+    if (!job.runNow()) throw new AppError("It's running right now.", 409);
     res.sendStatus(202);
   },
 );
@@ -118,6 +123,7 @@ operationsRouter.post(
 operationsRouter.put(
   "/jobs/:name",
   ownerArea("owner"),
+  freshSignIn,
   param("name").isString().isLength({ max: 80 }),
   body("paused").isBoolean(),
   reasonRule,
@@ -126,7 +132,7 @@ operationsRouter.put(
     const job = jobNamed(req);
     const paused = Boolean(req.body.paused);
     if (job.paused === paused) return void res.sendStatus(204);
-    await ownerChange(
+    const apply = await ownerChange(
       res.locals.owner,
       {
         action: "job.pause",
@@ -135,22 +141,39 @@ operationsRouter.put(
         before: { name: job.name, paused: job.paused },
         after: { name: job.name, paused },
       },
-      () => setPaused(job.name, paused, res.locals.owner.name),
+      (tx) => writePaused(tx, job.name, paused, res.locals.owner.name),
     );
+    apply();
     res.sendStatus(204);
   },
 );
-async function setPaused(name: string, paused: boolean, by: string) {
-  const names = new Set(pausedJobs());
+// the paused list, changed in the transaction; laid over the jobs after
+async function writePaused(
+  tx: Prisma.TransactionClient,
+  name: string,
+  paused: boolean,
+  by: string,
+) {
+  const names = new Set(
+    ((await savedIn(tx, PAUSED_JOBS)) ?? "").split("\n").filter(Boolean),
+  );
   if (paused) names.add(name);
   else names.delete(name);
-  await saveSetting(PAUSED_JOBS, [...names].join("\n") || null, by);
-  const job = jobs.get(name);
-  if (job) job.paused = paused;
+  const value = [...names].join("\n") || null;
+  await writeSetting(tx, PAUSED_JOBS, value, by);
+  return () => {
+    applySetting(PAUSED_JOBS, value);
+    const job = jobs.get(name);
+    if (job) job.paused = paused;
+  };
 }
-registerUndo("job.pause", async (_tx, line) => {
+registerUndo("job.pause", async (tx, line) => {
   const { name, paused } = line.before as { name: string; paused: boolean };
-  await setPaused(name, paused, "undo");
+  const now = ((await savedIn(tx, PAUSED_JOBS)) ?? "")
+    .split("\n")
+    .includes(name);
+  if (now !== (line.after as { paused: boolean }).paused) throw changedSince();
+  return writePaused(tx, name, paused, "undo");
 });
 
 // ---------- restarting ----------
@@ -178,13 +201,52 @@ operationsRouter.post(
 
 // ---------- redirects ----------
 
-const pathRule = (field: string) =>
-  body(field)
-    .isString()
+// An address on this site, and nothing else: one starting "//" or "/\\"
+// is another website to a browser, and a backslash anywhere can turn into
+// one. `from` is a page address only (no file: /assets, /sw.js), compared
+// in lowercase as the website's server does
+const SAFE_TO = /^\/(?![/\\])[^\s\\]*$/;
+const SAFE_FROM = /^\/[a-z0-9][a-z0-9\-_/]*$/;
+// the site's own routes and files: never sent elsewhere
+const KEPT = [
+  "/api",
+  "/owner",
+  "/assets",
+  "/fonts",
+  "/signin",
+  "/signup",
+  "/settings",
+  "/shelf",
+  "/prices",
+  "/u",
+  "/.well-known",
+];
+const MAX_PATH = 250;
+
+export const fromPath = (raw: unknown) =>
+  String(raw ?? "")
     .trim()
-    .matches(/^\/[^\s]*$/)
-    .withMessage("An address on the site, starting with /.")
-    .isLength({ max: 300 });
+    .toLowerCase()
+    .replace(/\/+$/, "") || "/";
+
+function checkRedirect(from: string, to: string) {
+  if (from.length > MAX_PATH || to.length > MAX_PATH)
+    throw new AppError("That address is too long.", 400);
+  if (!SAFE_FROM.test(from))
+    throw new AppError(
+      "From is a page address on the site: letters, numbers, - and /.",
+      400,
+    );
+  if (KEPT.some((kept) => from === kept || from.startsWith(`${kept}/`)))
+    throw new AppError("That address is one of the site's own.", 400);
+  if (!SAFE_TO.test(to))
+    throw new AppError(
+      "To is an address on this site, starting with one /.",
+      400,
+    );
+  if (fromPath(to.split(/[?#]/)[0]) === from)
+    throw new AppError("It would send the address to itself.", 400);
+}
 
 operationsRouter.get(
   "/redirects",
@@ -202,35 +264,50 @@ operationsRouter.get(
 operationsRouter.put(
   "/redirects",
   ownerArea("owner"),
-  pathRule("from"),
-  pathRule("to"),
+  freshSignIn,
+  body("from").isString(),
+  body("to").isString(),
   reasonRule,
   rejectInvalid,
   async (req: Request, res: Response) => {
-    const from = String(req.body.from).trim().replace(/\/+$/, "") || "/";
+    const from = fromPath(req.body.from);
     const to = String(req.body.to).trim();
-    if (from === "/" || from.startsWith("/api") || from.startsWith("/owner"))
-      throw new AppError("That address can't be sent elsewhere.", 400);
-    if (from.toLowerCase() === to.toLowerCase())
-      throw new AppError("It would send the address to itself.", 400);
-    const had = await prisma.siteRedirect.findUnique({
-      where: { fromPath: from },
+    checkRedirect(from, to);
+    // never a chain: where it goes isn't itself sent on, nor is this one a
+    // target of another
+    const target = fromPath(to.split(/[?#]/)[0]);
+    const chained = await prisma.siteRedirect.findFirst({
+      where: {
+        OR: [
+          { fromPath: target },
+          { toPath: { startsWith: from, mode: "insensitive" } },
+        ],
+      },
     });
+    if (chained && chained.fromPath !== from)
+      throw new AppError(
+        "That would chain two redirects. Send it straight to the final page.",
+        400,
+      );
     await ownerChange(
       res.locals.owner,
       {
         action: "redirect.set",
         reason: req.body.reason,
         target: `path:${from}`,
-        before: { from, to: had?.toPath ?? null },
-        after: { from, to },
       },
-      (tx) =>
-        tx.siteRedirect.upsert({
+      async (tx, line) => {
+        const had = await tx.siteRedirect.findUnique({
+          where: { fromPath: from },
+        });
+        line.before = { from, to: had?.toPath ?? null };
+        line.after = { from, to };
+        await tx.siteRedirect.upsert({
           where: { fromPath: from },
           create: { fromPath: from, toPath: to },
           update: { toPath: to },
-        }),
+        });
+      },
     );
     res.sendStatus(204);
   },
@@ -240,11 +317,12 @@ operationsRouter.put(
 operationsRouter.delete(
   "/redirects",
   ownerArea("owner"),
-  pathRule("from"),
+  freshSignIn,
+  body("from").isString(),
   reasonRule,
   rejectInvalid,
   async (req: Request, res: Response) => {
-    const from = String(req.body.from).trim();
+    const from = fromPath(req.body.from);
     const had = await prisma.siteRedirect.findUnique({
       where: { fromPath: from },
     });
@@ -258,13 +336,16 @@ operationsRouter.delete(
         before: { from, to: had.toPath },
         after: { from, to: null },
       },
-      (tx) => tx.siteRedirect.delete({ where: { fromPath: from } }),
+      (tx) => tx.siteRedirect.deleteMany({ where: { fromPath: from } }),
     );
     res.sendStatus(204);
   },
 );
 registerUndo("redirect.set", async (tx, line) => {
   const { from, to } = line.before as { from: string; to: string | null };
+  const now = await tx.siteRedirect.findUnique({ where: { fromPath: from } });
+  if ((now?.toPath ?? null) !== (line.after as { to: string | null }).to)
+    throw changedSince();
   if (to === null)
     await tx.siteRedirect.deleteMany({ where: { fromPath: from } });
   else

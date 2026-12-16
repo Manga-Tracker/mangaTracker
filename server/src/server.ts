@@ -22,11 +22,12 @@ import { startPageWarmer } from "./prices/pagesService.js";
 import { startPurgeDeleted } from "./owner/purgeDeleted.js";
 import { loadSettings } from "./owner/siteSettings.js";
 
-const server = app.listen(config.PORT, async () => {
+// the owner's switches and limits, laid over Railway's before the first
+// request is answered or any job starts (owner/siteSettings.ts)
+await loadSettings();
+
+const server = app.listen(config.PORT, () => {
   console.log(`API running on http://localhost:${config.PORT}`);
-  // the owner's switches and limits, laid over Railway's before any job
-  // starts (owner/siteSettings.ts)
-  await loadSettings();
   // ISBNs a trusted book took the place of, so an old address finds its
   // volume from the first request (prices/trustedBooks.ts)
   loadSwaps().catch((e: Error) =>

@@ -399,7 +399,17 @@ async function devicesByReader(userIds?: number[]) {
   const webReady = pushKeysSet();
   const devices = (
     await prisma.pushSubscription.findMany({
-      where: userIds ? { userId: { in: userIds } } : {},
+      where: {
+        ...(userIds && { userId: { in: userIds } }),
+        // never to an account the owner closed or suspended
+        user: {
+          deletingAt: null,
+          OR: [
+            { suspendedUntil: null },
+            { suspendedUntil: { lt: new Date() } },
+          ],
+        },
+      },
       orderBy: { id: "asc" },
       include: { user: { select: { id: true, prefs: true } } },
     })

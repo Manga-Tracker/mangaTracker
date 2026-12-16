@@ -4,7 +4,7 @@
 // peopleActions.ts. Days are Pacific, as the stats page has them
 import { Prisma } from "../../generated/prisma/client.js";
 import { prisma } from "../config/prisma.js";
-import { ACTIVE, dayIn, UNDATED } from "../stats/siteUse.js";
+import { dayIn, UNDATED } from "../stats/siteUse.js";
 import { statsDay } from "../stats/visits.js";
 import { roleOf, type OwnerRole } from "./roles.js";
 
@@ -88,7 +88,8 @@ function filterSql(filter: PeopleFilter, today: string) {
     case "unreviewed":
       return Prisma.sql`COALESCE(fin.n, 0) > 0 AND COALESCE(rv.n, 0) = 0`;
     case "premium":
-      return Prisma.sql`u.plan = 'collector' AND u.plan_until > now()`;
+      return Prisma.sql`u.plan = 'collector'
+        AND (u.plan_until IS NULL OR u.plan_until > now())`;
     case "team":
       return Prisma.sql`u.role IS NOT NULL`;
     case "suspended":
@@ -107,10 +108,18 @@ const ORDER: Record<PeopleSort, Prisma.Sql> = {
   name: Prisma.sql`lower(u.username), u.id`,
 };
 
+// the last day each reader was active: a visit, or a shelf change. UNION
+// ALL, as only the latest is wanted (no need to sort out repeats)
+const LAST_ACTIVE = Prisma.sql`
+  SELECT user_id, MAX(day) AS last FROM (
+    SELECT user_id, day FROM user_visits
+    UNION ALL
+    SELECT user_id, MAX(${dayIn("at")}) AS day FROM shelf_events GROUP BY user_id
+  ) d GROUP BY user_id`;
+
 const FROM = Prisma.sql`
   FROM users u
-  LEFT JOIN (SELECT user_id, MAX(day) AS last FROM (${ACTIVE}) d GROUP BY user_id)
-    active ON active.user_id = u.id
+  LEFT JOIN (${LAST_ACTIVE}) active ON active.user_id = u.id
   LEFT JOIN (SELECT user_id, COUNT(*)::int AS n FROM volume_reviews GROUP BY user_id)
     rv ON rv.user_id = u.id
   LEFT JOIN (SELECT user_id, COUNT(*)::int AS n FROM shelf_events
@@ -191,19 +200,32 @@ export async function findPeople({
   };
 }
 
-// how many readers each filter keeps, for its button
+// how many readers each filter keeps, for its button: one query, every
+// filter a FILTER of it, kept a minute (the list asks on every page)
+let countsKept: { at: number; counts: Record<PeopleFilter, number> } | null =
+  null;
+const COUNTS_MS = 60_000;
+export const forgetCounts = () => {
+  countsKept = null;
+};
+
 export async function filterCounts(now = new Date()) {
+  if (countsKept && now.getTime() - countsKept.at < COUNTS_MS)
+    return countsKept.counts;
   const today = statsDay(now).toISOString().slice(0, 10);
-  const counts = await Promise.all(
+  const columns = Prisma.join(
     FILTERS.map(
       (filter) =>
-        prisma.$queryRaw<{ n: number }[]>`
-          SELECT COUNT(*)::int AS n ${FROM} WHERE ${filterSql(filter, today)}`,
+        Prisma.sql`(COUNT(*) FILTER (WHERE ${filterSql(filter, today)}))::int`,
     ),
   );
-  return Object.fromEntries(
-    FILTERS.map((filter, i) => [filter, counts[i]![0]!.n]),
+  const [row] = await prisma.$queryRaw<{ counts: number[] }[]>`
+    SELECT ARRAY[${columns}] AS counts ${FROM}`;
+  const counts = Object.fromEntries(
+    FILTERS.map((filter, i) => [filter, row!.counts[i] ?? 0]),
   ) as Record<PeopleFilter, number>;
+  countsKept = { at: now.getTime(), counts };
+  return counts;
 }
 
 // one reader's whole page; null for no such account

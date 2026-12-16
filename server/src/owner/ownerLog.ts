@@ -57,7 +57,10 @@ export async function ownerChange<T>(
 
 // A way to undo one kind of change, from its line's before and after.
 // Registered by the part that makes that change; a kind with none can't be
-// undone from the log
+// undone from the log. It runs in the undo's transaction, and refuses
+// (changedSince) when what it would put back has been changed again, so an
+// old line never overwrites a newer change. It may give back what to do
+// once the transaction has committed (a setting laid over config)
 type Undo = (
   tx: Tx,
   line: {
@@ -66,7 +69,7 @@ type Undo = (
     targetUserId: number | null;
     target: string | null;
   },
-) => Promise<void>;
+) => Promise<void | (() => void)>;
 const undoers = new Map<string, Undo>();
 export const canUndo = (action: string) => undoers.has(action);
 export function registerUndo(action: string, undo: Undo) {
@@ -74,6 +77,11 @@ export function registerUndo(action: string, undo: Undo) {
 }
 
 export class UndoRefused extends Error {}
+
+export const changedSince = () =>
+  new UndoRefused(
+    "That's been changed again since. Change it directly instead.",
+  );
 
 // undoes a line's change and marks it undone, writing the undoing as a line
 // of its own. Refused for a kind that can't be undone, or one already undone
@@ -83,6 +91,7 @@ export async function undoChange(actor: Actor, id: bigint, reason: string) {
   if (found.undoneAt) throw new UndoRefused("That change was already undone");
   const undo = undoers.get(found.action);
   if (!undo) throw new UndoRefused("That kind of change can't be undone here");
+  const afterwards: { run: void | (() => void) } = { run: undefined };
   await ownerChange(
     actor,
     {
@@ -101,9 +110,10 @@ export async function undoChange(actor: Actor, id: bigint, reason: string) {
       });
       if (!marked.count)
         throw new UndoRefused("That change was already undone");
-      await undo(tx, found);
+      afterwards.run = await undo(tx, found);
     },
   );
+  afterwards.run?.();
 }
 
 export type LogLine = {

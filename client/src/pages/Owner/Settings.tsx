@@ -51,7 +51,9 @@ function SettingRow({
         aria-label={setting.name}
       >
         {setting.type === "switch" && value === "" && (
-          <option value="">Default</option>
+          <option value="">
+            {setting.key === "READ_ONLY" ? "off" : "Default (on in production)"}
+          </option>
         )}
         {(setting.type === "switch" ? ["on", "off"] : setting.choices!).map(
           (choice) => (
@@ -170,7 +172,10 @@ export default function Settings() {
     const fail = (e: Error) => {
       if (!controller.signal.aborted) setProblem(e.message);
     };
-    getSettings(controller.signal).then((r) => setSettings(r.settings), fail);
+    getSettings(controller.signal).then((r) => {
+      setSettings(r.settings);
+      setProblem(null);
+    }, fail);
     getJobs(controller.signal).then((r) => setJobs(r.jobs), fail);
     getRedirects(controller.signal).then(
       (r) => setRedirects(r.redirects),

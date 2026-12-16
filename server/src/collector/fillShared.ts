@@ -284,6 +284,7 @@ export type Job = {
   runs: number;
   // starts a run now, unless one is going; false if one was
   runNow: () => boolean;
+  timer?: NodeJS.Timeout;
 };
 export const jobs = new Map<string, Job>();
 
@@ -309,6 +310,10 @@ export function startEvery(
     runs: 0,
     runNow: () => start(true),
   };
+  // started again under the same name (a test, a second call): the old
+  // timer stops, so only the one listed runs
+  const had = jobs.get(name);
+  if (had?.timer) clearInterval(had.timer);
   jobs.set(name, job);
   const start = (asked = false) => {
     if (job.running || (job.paused && !asked)) return false;
@@ -333,6 +338,7 @@ export function startEvery(
   setTimeout(safely, firstAfterMs).unref();
   const timer = setInterval(safely, everyMs);
   timer.unref();
+  job.timer = timer;
   return timer;
 }
 

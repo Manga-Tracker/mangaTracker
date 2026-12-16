@@ -55,19 +55,31 @@ export default function People() {
   > | null>(null);
   const [page, setPage] = useState(0);
   const [problem, setProblem] = useState<string | null>(null);
+  const [loading, setLoading] = useState(true);
 
   useEffect(() => {
     const controller = new AbortController();
     getPeople({ q, filter, sort, page }, controller.signal)
-      .then((got) =>
-        setAnswer((had) =>
-          page && had
-            ? { ...got, people: [...had.people, ...got.people] }
-            : got,
-        ),
-      )
+      .then((got) => {
+        setProblem(null);
+        setAnswer((had) => {
+          if (!page || !had) return got;
+          // a reader already shown (the list moved meanwhile) isn't twice
+          const shown = new Set(had.people.map((p) => p.id));
+          return {
+            ...got,
+            people: [
+              ...had.people,
+              ...got.people.filter((p) => !shown.has(p.id)),
+            ],
+          };
+        });
+      })
       .catch((e: Error) => {
         if (!controller.signal.aborted) setProblem(e.message);
+      })
+      .finally(() => {
+        if (!controller.signal.aborted) setLoading(false);
       });
     return () => controller.abort();
   }, [q, filter, sort, page]);
@@ -77,6 +89,7 @@ export default function People() {
     if (value) next.set(key, value);
     else next.delete(key);
     setPage(0);
+    setLoading(true);
     setParams(next);
   };
 
@@ -210,9 +223,13 @@ export default function People() {
         <button
           type="button"
           className="btn self-start"
-          onClick={() => setPage((n) => n + 1)}
+          disabled={loading}
+          onClick={() => {
+            setLoading(true);
+            setPage((n) => n + 1);
+          }}
         >
-          Show more
+          {loading ? "Loading…" : "Show more"}
         </button>
       )}
     </div>

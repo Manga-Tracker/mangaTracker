@@ -87,21 +87,30 @@ export default function Log() {
   const [problem, setProblem] = useState<string | null>(null);
 
   const asked = params.get("q") ?? undefined;
-  // a page of the log; `before`: the last line already shown
+  const [loadingMore, setLoadingMore] = useState(false);
+  // a page of the log; `before`: the last line already shown. A line
+  // already shown isn't added twice
   const ask = useCallback(
-    (before?: string, signal?: AbortSignal) =>
-      getLog({ before, userId, q: asked }, signal).then(
-        (page) => {
-          setLines((had) =>
-            before ? [...(had ?? []), ...page.lines] : page.lines,
-          );
-          setMore(page.more);
-          setProblem(null);
-        },
-        (e: Error) => {
-          if (!signal?.aborted) setProblem(e.message);
-        },
-      ),
+    (before?: string) => {
+      if (before) setLoadingMore(true);
+      return getLog({ before, userId, q: asked })
+        .then(
+          (page) => {
+            setLines((had) => {
+              if (!before) return page.lines;
+              const shown = new Set((had ?? []).map((l) => l.id));
+              return [
+                ...(had ?? []),
+                ...page.lines.filter((l) => !shown.has(l.id)),
+              ];
+            });
+            setMore(page.more);
+            setProblem(null);
+          },
+          (e: Error) => setProblem(e.message),
+        )
+        .finally(() => setLoadingMore(false));
+    },
     [userId, asked],
   );
 
@@ -179,9 +188,10 @@ export default function Log() {
           <button
             type="button"
             className="btn self-start"
+            disabled={loadingMore}
             onClick={() => load(lines.at(-1)!.id)}
           >
-            Show older
+            {loadingMore ? "Loading…" : "Show older"}
           </button>
         )}
       </div>

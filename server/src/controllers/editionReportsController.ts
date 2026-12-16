@@ -3,7 +3,7 @@
 import type { Request, Response } from "express";
 import { body, matchedData } from "express-validator";
 import { NotFoundError } from "../errors/AppError.js";
-import { requireOwnerOfSite } from "../middlewares/ownerOfSite.js";
+import { noteDecision, requireModerator } from "../middlewares/ownerOfSite.js";
 import { rejectInvalid } from "../middlewares/validate.js";
 import { editionLinesOf } from "../prices/editionSource.js";
 import {
@@ -48,7 +48,7 @@ const report = [
 
 // GET /reports  the owner's review page
 const review = [
-  requireOwnerOfSite,
+  requireModerator,
   async (_req: Request, res: Response) => {
     res.json(await reportsToReview());
   },
@@ -56,7 +56,7 @@ const review = [
 
 // POST /reports/decide  { series, edition, number, volumes, approve }
 const decide = [
-  requireOwnerOfSite,
+  requireModerator,
   body("series").isString().isLength({ min: 2, max: 200 }),
   ...book,
   body("approve").isBoolean().toBoolean(),
@@ -69,6 +69,12 @@ const decide = [
       sent.number,
       sent.approve ? "approved" : "rejected",
       sent.volumes,
+    );
+    void noteDecision(
+      res,
+      sent.approve ? "book.approve" : "book.reject",
+      `series:${sent.series}`,
+      { edition: sent.edition, number: sent.number },
     );
     res.json({ ok: true });
   },

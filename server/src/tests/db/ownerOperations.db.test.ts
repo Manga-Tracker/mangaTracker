@@ -176,31 +176,38 @@ test("a background job is run now, paused, and stays paused across a restart", a
   }
 });
 
-test("old addresses are sent on, never the site's own routes", async () => {
+test("old addresses are sent on, only to this site, never the site's own", async () => {
   const boss = await reader(OWNER);
-  await boss.agent
-    .put("/api/owner/redirects")
-    .send({ from: "/terms", to: "/privacy", ...why })
-    .expect(204);
-  await boss.agent
-    .put("/api/owner/redirects")
-    .send({ from: "/api/manga", to: "/", ...why })
-    .expect(400);
-  await boss.agent
-    .put("/api/owner/redirects")
-    .send({ from: "/terms", to: "/terms", ...why })
-    .expect(400);
+  const put = (from: string, to: string) =>
+    boss.agent.put("/api/owner/redirects").send({ from, to, ...why });
+  await put("/Terms/", "/privacy").expect(204);
+  // another website, however it's written
+  for (const to of ["//evil.com", "/\\evil.com", "https://evil.com", "/a\\b"])
+    await put("/contact", to).expect(400);
+  // the site's own routes and files, in any capitals
+  for (const from of [
+    "/api/manga",
+    "/OWNER",
+    "/owner/people",
+    "/assets/x.js",
+    "/sw.js",
+    "/signin",
+  ])
+    await put(from, "/").expect(400);
+  await put("/terms", "/terms/").expect(400);
+  // no chains
+  await put("/legal", "/terms").expect(400);
   expect(
     (await request(app).get("/api/site/redirects")).body.redirects,
   ).toEqual([["/terms", "/privacy"]]);
+  // removed however it's written
   await boss.agent
     .delete("/api/owner/redirects")
-    .send({ from: "/terms", ...why })
+    .send({ from: "/TERMS/", ...why })
     .expect(204);
   expect(
     (await request(app).get("/api/site/redirects")).body.redirects,
   ).toEqual([]);
-  // undoing the delete puts it back
   await boss.agent
     .post(`/api/owner/log/${(await lastLine()).id}/undo`)
     .send(why)
@@ -208,6 +215,50 @@ test("old addresses are sent on, never the site's own routes", async () => {
   expect(
     (await request(app).get("/api/site/redirects")).body.redirects,
   ).toEqual([["/terms", "/privacy"]]);
+});
+
+test("a switch Railway leaves unset still reaches the jobs that read it", async () => {
+  const boss = await reader(OWNER);
+  const had = "PUSH_ALERTS" in config;
+  const before = config.PUSH_ALERTS;
+  delete (config as Record<string, unknown>).PUSH_ALERTS;
+  try {
+    await boss.agent
+      .put("/api/owner/settings/PUSH_ALERTS")
+      .send({ value: "off", ...why })
+      .expect(200);
+    expect(config.PUSH_ALERTS).toBe("off");
+    const shown = (
+      await boss.agent.get("/api/owner/settings")
+    ).body.settings.find((s: { key: string }) => s.key === "PUSH_ALERTS");
+    expect(shown).toMatchObject({ value: "off", fromOwner: true });
+    await boss.agent
+      .put("/api/owner/settings/PUSH_ALERTS")
+      .send({ value: null, ...why })
+      .expect(200);
+    expect("PUSH_ALERTS" in config).toBe(false);
+  } finally {
+    if (had) config.PUSH_ALERTS = before;
+  }
+});
+
+test("read-only mode still lets the phone apps earn passes, and the team work", async () => {
+  const boss = await reader(OWNER);
+  const mia = await reader("miamoderates");
+  await prisma.user.update({
+    where: { id: mia.id },
+    data: { role: "moderator" },
+  });
+  await boss.agent
+    .put("/api/owner/settings/READ_ONLY")
+    .send({ value: "on", ...why })
+    .expect(200);
+  const app_ = await request(app).post("/api/app/challenge").send({});
+  expect(JSON.stringify(app_.body)).not.toMatch(/read-only/);
+  const decided = await mia.agent
+    .post("/api/reviews/999999/decide")
+    .send({ keep: true });
+  expect(JSON.stringify(decided.body)).not.toMatch(/read-only/);
 });
 
 test("restarting is logged, answered, then the server stops for Railway to start", async () => {

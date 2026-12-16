@@ -37,14 +37,17 @@ export default function Team({ onChanged }: { onChanged: () => void }) {
         Team
       </h2>
       <p className={styles.note}>
-        Moderators handle reviews, reports and the catalog. Viewers only look.
+        Moderators work the review queues (reported reviews, anime fixes,
+        missing books) and see People and the Log. Viewers only look.
       </p>
       {problem && <p className={styles.problem}>{problem}</p>}
       <ul className={styles.rows}>
-        <li className={styles.row}>
-          <span className={styles.rowName}>{me?.name}</span>
-          <span className={styles.chipHot}>Owner</span>
-        </li>
+        {isOwner && (
+          <li className={styles.row}>
+            <span className={styles.rowName}>{me?.name}</span>
+            <span className={styles.chipHot}>Owner</span>
+          </li>
+        )}
         {team?.map((member) => (
           <li key={member.id} className="flex flex-col gap-1 py-1.5">
             <div className="flex items-center justify-between gap-2">

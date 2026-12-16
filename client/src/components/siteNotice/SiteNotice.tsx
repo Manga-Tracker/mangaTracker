@@ -26,7 +26,7 @@ export default function SiteNotice() {
   if (!got) return null;
   const lines = [
     got.readOnly &&
-      "Manga Tracker is read-only for a few minutes while it's being looked after. You can look around; changes will work again soon.",
+      "Manga Tracker is read-only for now while it's being looked after. You can look around; changes will work again soon.",
     got.notice?.text,
   ].filter(Boolean);
   if (!lines.length) return null;

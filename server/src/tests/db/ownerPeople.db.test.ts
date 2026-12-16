@@ -6,6 +6,7 @@ import { app } from "../../app.js";
 import config from "../../config/config.js";
 import userQueries from "../../models/userQueries.js";
 import { purgeDeleted } from "../../owner/purgeDeleted.js";
+import { forgetStanding } from "../../owner/standing.js";
 import { volumeList } from "../../owner/peopleRouter.js";
 import { closeDb, emptyDb, prisma } from "./testDb.js";
 
@@ -277,10 +278,12 @@ test("signing a reader out ends their sessions; exporting is logged", async () =
   expect(out.body.ended).toBe(1);
   await amy.agent.get("/api/account").expect(401);
   await boss.agent
-    .get(`/api/owner/people/${amy.id}/export`)
-    .query({ reason: "they asked for their data" })
+    .post(`/api/owner/people/${amy.id}/export`)
+    .send({ reason: "they asked for their data" })
     .expect(200)
     .expect("Content-Disposition", /attachment/);
+  // never as a GET a link on another site could set off
+  await boss.agent.get(`/api/owner/people/${amy.id}/export`).expect(404);
   expect((await lastLine()).action).toBe("user.export");
 });
 
@@ -291,4 +294,141 @@ test("volume lists are read the way they're written", () => {
   expect(volumeList("4-1")).toBeNull();
   expect(volumeList("1-9999")).toBeNull();
   expect(volumeList("vol 2")).toBeNull();
+});
+
+test("a session left open is ended on its next request once suspended", async () => {
+  const boss = await reader(OWNER);
+  const amy = await reader("amyreads");
+  await amy.agent.get("/api/account").expect(200);
+  // suspended straight in the database, as a session restored by a request
+  // in flight would leave it: the next request still ends it
+  await prisma.user.update({
+    where: { id: amy.id },
+    data: { suspendedUntil: new Date("2099-01-01") },
+  });
+  forgetStanding(amy.id);
+  await amy.agent.get("/api/account").expect(401);
+  void boss;
+});
+
+test("undoing an old change never overwrites a newer one", async () => {
+  const boss = await reader(OWNER);
+  const amy = await reader("amyreads");
+  await boss.agent
+    .put(`/api/owner/people/${amy.id}/premium`)
+    .send({ until: "2099-06-30", ...why })
+    .expect(204);
+  const first = await lastLine();
+  await boss.agent
+    .put(`/api/owner/people/${amy.id}/premium`)
+    .send({ until: "2099-12-31", ...why })
+    .expect(204);
+  const refused = await boss.agent
+    .post(`/api/owner/log/${first.id}/undo`)
+    .send(why);
+  expect(refused.status).toBe(409);
+  expect(refused.body.error[0].msg).toMatch(/changed again/);
+  const user = await prisma.user.findUnique({ where: { id: amy.id } });
+  expect(user!.planUntil!.getUTCFullYear()).toBe(2100);
+});
+
+test("Premium is never given to an early or lifetime account", async () => {
+  const boss = await reader(OWNER);
+  const amy = await reader("amyreads");
+  await prisma.user.update({ where: { id: amy.id }, data: { plan: "early" } });
+  await boss.agent
+    .put(`/api/owner/people/${amy.id}/premium`)
+    .send({ until: "2099-06-30", ...why })
+    .expect(409);
+  expect((await prisma.user.findUnique({ where: { id: amy.id } }))!.plan).toBe(
+    "early",
+  );
+});
+
+test("days are Pacific in summer too, and a day that doesn't exist is refused", async () => {
+  const boss = await reader(OWNER);
+  const amy = await reader("amyreads");
+  await boss.agent
+    .post(`/api/owner/people/${amy.id}/suspend`)
+    .send({ until: "2099-07-04", ...why })
+    .expect(204);
+  const user = await prisma.user.findUnique({ where: { id: amy.id } });
+  // the last moment of July 4 in Los Angeles: 06:59:59.999 on the 5th, UTC
+  expect(user!.suspendedUntil!.toISOString()).toBe("2099-07-05T06:59:59.999Z");
+  await boss.agent
+    .put(`/api/owner/people/${amy.id}/premium`)
+    .send({ until: "2099-02-31", ...why })
+    .expect(400);
+});
+
+test("a series put back comes with its owned books, and only what was changed changes", async () => {
+  const boss = await reader(OWNER);
+  const amy = await reader("amyreads");
+  const series = await prisma.manga.create({
+    data: { userId: amy.id, name: "Frieren", volumesOwned: 12, rating: 4 },
+  });
+  await prisma.ownedBook.create({
+    data: { mangaId: series.id, number: 1, isbn13: "9781974725762" },
+  });
+  // only the rating: the count of 12 stays
+  await boss.agent
+    .patch(`/api/owner/people/${amy.id}/shelf/${series.id}`)
+    .send({ rating: "5", ...why })
+    .expect(204);
+  let row = await prisma.manga.findUnique({ where: { id: series.id } });
+  expect(row).toMatchObject({ volumesOwned: 12, rating: 5 });
+  await boss.agent
+    .delete(`/api/owner/people/${amy.id}/shelf/${series.id}`)
+    .send(why)
+    .expect(204);
+  expect(await prisma.ownedBook.count({ where: { mangaId: series.id } })).toBe(
+    0,
+  );
+  await undoLast(boss.agent).then((res) => expect(res.status).toBe(204));
+  row = await prisma.manga.findUnique({ where: { id: series.id } });
+  expect(row).toMatchObject({ name: "Frieren", volumesOwned: 12, rating: 5 });
+  expect(await prisma.ownedBook.count({ where: { mangaId: series.id } })).toBe(
+    1,
+  );
+});
+
+test("a helper never sees the owner's notes; erasing scrubs the log's copies", async () => {
+  const boss = await reader(OWNER);
+  const vic = await reader("vicviews", "viewer");
+  const amy = await reader("amyreads");
+  await boss.agent
+    .put(`/api/owner/people/${amy.id}/note`)
+    .send({ note: "Found us on Reddit" })
+    .expect(204);
+  expect((await boss.agent.get(`/api/owner/people/${amy.id}`)).body.note).toBe(
+    "Found us on Reddit",
+  );
+  expect((await vic.agent.get(`/api/owner/people/${amy.id}`)).body.note).toBe(
+    "",
+  );
+  await boss.agent
+    .patch(`/api/owner/people/${amy.id}/username`)
+    .send({ username: "amynew", ...why })
+    .expect(204);
+  await boss.agent
+    .post(`/api/owner/people/${amy.id}/delete`)
+    .send(why)
+    .expect(200);
+  await purgeDeleted(new Date(Date.now() + 31 * 86_400_000));
+  const lines = await prisma.ownerAction.findMany({
+    where: { targetUserId: amy.id },
+  });
+  expect(lines.map((l) => l.action)).toContain("user.erase");
+  expect(lines.every((l) => l.before === null && l.after === null)).toBe(true);
+});
+
+test("a moderator works the review queues, a viewer doesn't", async () => {
+  await reader(OWNER);
+  const mia = await reader("miamoderates", "moderator");
+  const vic = await reader("vicviews", "viewer");
+  await mia.agent.get("/api/reviews/reported").expect(200);
+  await mia.agent.get("/api/stats/waiting").expect(200);
+  await vic.agent.get("/api/reviews/reported").expect(403);
+  // the owner's own pages stay the owner's
+  await mia.agent.get("/api/stats").expect(404);
 });

@@ -8,7 +8,7 @@ import clsx from "clsx";
 import { usePrivatePage } from "../../lib/seo";
 import {
   actionName,
-  exportPath,
+  downloadExport,
   getLog,
   getPerson,
   peopleActions as act,
@@ -49,8 +49,9 @@ const day = (iso: string) =>
     year: "numeric",
   });
 // a day a month or more out, for a date field
+// a day a month out, as the owner's own calendar has it
 const monthOut = () =>
-  new Date(Date.now() + 31 * 86_400_000).toISOString().slice(0, 10);
+  new Date(Date.now() + 31 * 86_400_000).toLocaleDateString("en-CA");
 
 const EVENT_WORDS: Record<string, string> = {
   added: "Added",
@@ -83,10 +84,17 @@ function ShelfRow({
   canChange: boolean;
   onChanged: () => void;
 }) {
-  const [owned, setOwned] = useState(volumesText(series.ownedList));
-  const [rating, setRating] = useState(
-    series.rating ? String(series.rating) : "",
-  );
+  const startOwned = volumesText(series.ownedList);
+  const startRating = series.rating ? String(series.rating) : "";
+  const [owned, setOwned] = useState(startOwned);
+  const [rating, setRating] = useState(startRating);
+  // only what was changed is sent: a series kept as a count alone ("owns
+  // 12", no list) keeps its count unless the volumes are written out
+  const changes = {
+    ...(owned.trim() !== startOwned && { owned }),
+    ...(rating !== startRating && { rating: rating ? Number(rating) : null }),
+  };
+  const countOnly = series.owned > 0 && series.ownedList.length === 0;
   return (
     <li className="flex flex-col gap-2 border-t border-line-soft py-2.5 first:border-t-0">
       <div className="flex flex-wrap items-baseline justify-between gap-2">
@@ -105,12 +113,7 @@ function ShelfRow({
           <Reasoned
             label="Edit"
             run={(reason) =>
-              act.editSeries(
-                readerId,
-                series.id,
-                { owned, rating: rating ? Number(rating) : null },
-                reason,
-              )
+              act.editSeries(readerId, series.id, changes, reason)
             }
             onDone={onChanged}
           >
@@ -120,7 +123,11 @@ function ShelfRow({
                 className={form.input}
                 value={owned}
                 onChange={(e) => setOwned(e.target.value)}
-                placeholder="1-4, 6"
+                placeholder={
+                  countOnly
+                    ? `${series.owned} (a count; leave empty to keep)`
+                    : "1-4, 6"
+                }
               />
             </label>
             <label className={form.field}>
@@ -184,12 +191,21 @@ function TheirLog({ id }: { id: number }) {
   );
 }
 
-export default function Reader() {
+// a fresh page for each reader: going from one to another (a follower's
+// link) never carries one reader's notes, forms or tab to the next
+export default function ReaderPage() {
   const id = Number(useParams().id);
+  return <Reader key={id} id={id} />;
+}
+
+function Reader({ id }: { id: number }) {
   const me = useOwnerMe((s) => s.me);
   const isOwner = reaches(me?.role, "owner");
   const [page, setPage] = useState<PersonPage | null>(null);
   const [missing, setMissing] = useState(false);
+  const [failed, setFailed] = useState<string | null>(null);
+  const [noteProblem, setNoteProblem] = useState<string | null>(null);
+  const [savingNote, setSavingNote] = useState(false);
   const [tab, setTab] = useState<Tab>("Activity");
   const [loads, setLoads] = useState(0);
   const [note, setNote] = useState<string | null>(null);
@@ -199,7 +215,6 @@ export default function Reader() {
   const [suspendUntil, setSuspendUntil] = useState(monthOut());
   const [suspendMessage, setSuspendMessage] = useState("");
   const [addName, setAddName] = useState("");
-  const [exportReason, setExportReason] = useState("");
   usePrivatePage(page?.name ?? "Reader");
 
   useEffect(() => {
@@ -207,16 +222,30 @@ export default function Reader() {
     getPerson(id, controller.signal)
       .then((got) => {
         setPage(got);
+        setFailed(null);
         setNote((had) => had ?? got.note);
       })
-      .catch((e: { status?: number }) => {
-        if (!controller.signal.aborted && e.status === 404) setMissing(true);
+      .catch((e: { status?: number; message?: string }) => {
+        if (controller.signal.aborted) return;
+        if (e.status === 404 || e.status === 400) setMissing(true);
+        else setFailed(e.message ?? "This didn't load.");
       });
     return () => controller.abort();
   }, [id, loads]);
   const reload = () => setLoads((n) => n + 1);
 
   if (missing) return <ErrorPage />;
+  if (!page && failed)
+    return (
+      <div className="flex flex-col gap-3">
+        <p role="alert" className={styles.problem}>
+          {failed}
+        </p>
+        <button type="button" className="btn self-start" onClick={reload}>
+          Try again
+        </button>
+      </div>
+    );
   if (!page) return <div className="skeleton h-96" aria-busy="true" />;
 
   const canChange = isOwner && page.role !== "owner";
@@ -231,6 +260,14 @@ export default function Reader() {
     page.suspended && new Date(page.suspended.until) > new Date()
       ? page.suspended
       : null;
+  // Premium the owner can't give or take here: a store's, an early
+  // account's, or one with no end
+  const premiumElsewhere =
+    page.plan.plan === "early" ||
+    (page.plan.plan === "collector" && !page.plan.until) ||
+    (page.plan.store !== null &&
+      page.plan.until !== null &&
+      new Date(page.plan.until) > new Date());
   const premium =
     page.plan.plan === "collector" &&
     page.plan.until &&
@@ -484,7 +521,7 @@ export default function Reader() {
               Notes
             </h2>
             <p className={styles.note}>
-              Private: only the owner area sees these.
+              Private: only you see these, never a moderator or viewer.
             </p>
             <textarea
               className={clsx(form.input, "min-h-24")}
@@ -496,17 +533,34 @@ export default function Reader() {
               }}
             />
             {isOwner && (
-              <button
-                type="button"
-                className="btn self-start"
-                onClick={() =>
-                  void act
-                    .note(page.id, note ?? "")
-                    .then(() => setNoteSaved(true))
-                }
-              >
-                {noteSaved ? "Saved" : "Save notes"}
-              </button>
+              <>
+                <button
+                  type="button"
+                  className="btn self-start"
+                  disabled={savingNote}
+                  onClick={() => {
+                    setSavingNote(true);
+                    setNoteProblem(null);
+                    act
+                      .note(page.id, note ?? "")
+                      .then(
+                        () => setNoteSaved(true),
+                        (e: Error) => setNoteProblem(e.message),
+                      )
+                      .finally(() => setSavingNote(false));
+                  }}
+                >
+                  {savingNote ? "Saving…" : "Save notes"}
+                </button>
+                <p role="status" className={styles.note}>
+                  {noteSaved ? "Saved." : ""}
+                </p>
+                {noteProblem && (
+                  <p role="alert" className={styles.problem}>
+                    {noteProblem}
+                  </p>
+                )}
+              </>
             )}
           </section>
           {!page.sharing.code ? null : (
@@ -550,22 +604,32 @@ export default function Reader() {
                 />
               </label>
             </Reasoned>
-            <Reasoned
-              label={premium ? "Change Premium" : "Give Premium"}
-              run={(reason) => act.premium(page.id, premiumUntil, reason)}
-              onDone={reload}
-            >
-              <label className={form.field}>
-                <span className={form.label}>Premium until</span>
-                <input
-                  type="date"
-                  className={form.input}
-                  value={premiumUntil}
-                  onChange={(e) => setPremiumUntil(e.target.value)}
-                />
-              </label>
-            </Reasoned>
-            {premium && (
+            {premiumElsewhere ? (
+              <p className={styles.note}>
+                {page.plan.store
+                  ? "They pay for Premium through the App Store or Google Play: it's changed there."
+                  : "They already have everything, for good."}
+              </p>
+            ) : (
+              <Reasoned
+                label={premium ? "Change Premium" : "Give Premium"}
+                run={(reason) => act.premium(page.id, premiumUntil, reason)}
+                onDone={reload}
+              >
+                <label className={form.field}>
+                  <span className={form.label}>
+                    Premium until (end of that day, Pacific)
+                  </span>
+                  <input
+                    type="date"
+                    className={form.input}
+                    value={premiumUntil}
+                    onChange={(e) => setPremiumUntil(e.target.value)}
+                  />
+                </label>
+              </Reasoned>
+            )}
+            {premium && !premiumElsewhere && (
               <Reasoned
                 label="Take Premium away"
                 danger
@@ -582,6 +646,7 @@ export default function Reader() {
               <Reasoned
                 label="Send a password reset link"
                 run={(reason) => act.resetLink(page.id, reason)}
+                done="Sent. The link works for 15 minutes."
               />
             )}
             {page.sharing.on && (
@@ -592,26 +657,11 @@ export default function Reader() {
                 onDone={reload}
               />
             )}
-            <div className="flex flex-col gap-2">
-              <label className={form.field}>
-                <span className={form.label}>Why download their data?</span>
-                <input
-                  className={form.input}
-                  value={exportReason}
-                  onChange={(e) => setExportReason(e.target.value)}
-                />
-              </label>
-              <a
-                className={clsx(
-                  "btn self-start",
-                  exportReason.trim().length < 3 &&
-                    "pointer-events-none opacity-50",
-                )}
-                href={exportPath(page.id, exportReason.trim())}
-              >
-                Download their data
-              </a>
-            </div>
+            <Reasoned
+              label="Download their data"
+              run={(reason) => downloadExport(page.id, page.name, reason)}
+              done="Downloaded."
+            />
             {suspended ? (
               <Reasoned
                 label="Lift the suspension"
@@ -633,7 +683,9 @@ export default function Reader() {
                 onDone={reload}
               >
                 <label className={form.field}>
-                  <span className={form.label}>Until</span>
+                  <span className={form.label}>
+                    Until (end of that day, Pacific)
+                  </span>
                   <input
                     type="date"
                     className={form.input}
@@ -660,6 +712,7 @@ export default function Reader() {
                 label="Delete account"
                 doing="Deleting…"
                 danger
+                confirm={page.name}
                 run={(reason) => act.remove(page.id, reason)}
                 onDone={reload}
               >
