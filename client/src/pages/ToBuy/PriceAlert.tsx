@@ -70,14 +70,20 @@ export default function PriceAlert({
     onDone?.(said);
     // back to the chip that opened it; opened at the top of the page, that
     // one is gone, so to the same volume's chip in the list
-    requestAnimationFrame(() => {
-      const target =
-        chip.current ??
-        document.querySelector<HTMLButtonElement>(
-          `[data-alert-chip="${item.isbn13}"]`,
-        );
-      target?.focus();
-    });
+    // (which appears a moment later, once the top one has gone)
+    const focusChip = (tries: number) => {
+      // opened at the top: its own chip goes with it, so the list's one
+      const target = startOpen
+        ? [
+            ...document.querySelectorAll<HTMLButtonElement>(
+              `[data-alert-chip="${item.isbn13}"]`,
+            ),
+          ].find((el) => el !== chip.current)
+        : chip.current;
+      if (target) target.focus();
+      else if (tries > 0) setTimeout(() => focusChip(tries - 1), 50);
+    };
+    requestAnimationFrame(() => focusChip(5));
   };
   const save = async (cents: number | null) => {
     setSaving(true);
