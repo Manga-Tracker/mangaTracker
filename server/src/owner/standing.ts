@@ -36,7 +36,13 @@ export async function signInRefusal(userId: number, now = new Date()) {
 // request; the owner's change forgets it at once (forgetStanding)
 const STANDING_MS = 30_000;
 const known = new Map<number, { at: number; refused: boolean }>();
-export const forgetStanding = (userId: number) => known.delete(userId);
+// bumped when the owner changes an account's standing: a read that began
+// before isn't kept after
+const generation = new Map<number, number>();
+export const forgetStanding = (userId: number) => {
+  known.delete(userId);
+  generation.set(userId, (generation.get(userId) ?? 0) + 1);
+};
 
 export async function enforceStanding(
   req: Request,
@@ -47,6 +53,7 @@ export async function enforceStanding(
   if (!userId) return next();
   let found = known.get(userId);
   if (!found || Date.now() - found.at > STANDING_MS) {
+    const asked = generation.get(userId) ?? 0;
     try {
       found = { at: Date.now(), refused: Boolean(await signInRefusal(userId)) };
     } catch {
@@ -54,7 +61,7 @@ export async function enforceStanding(
       return next();
     }
     if (known.size > 10_000) known.clear();
-    known.set(userId, found);
+    if ((generation.get(userId) ?? 0) === asked) known.set(userId, found);
   }
   if (!found.refused) return next();
   // a fresh, empty session in its place: the request goes on signed out

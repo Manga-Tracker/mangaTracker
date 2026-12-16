@@ -91,6 +91,9 @@ export async function undoChange(actor: Actor, id: bigint, reason: string) {
   if (found.undoneAt) throw new UndoRefused("That change was already undone");
   const undo = undoers.get(found.action);
   if (!undo) throw new UndoRefused("That kind of change can't be undone here");
+  // an erased account's lines keep no copy of what was there
+  if (found.before === null && found.after === null)
+    throw new UndoRefused("That account has been erased: nothing to put back.");
   const afterwards: { run: void | (() => void) } = { run: undefined };
   await ownerChange(
     actor,
@@ -190,7 +193,10 @@ export async function readLog({
       after: r.after,
       undoneAt: r.undoneAt?.toISOString() ?? null,
       undoneBy: r.undoneBy,
-      canUndo: !r.undoneAt && undoers.has(r.action),
+      canUndo:
+        !r.undoneAt &&
+        undoers.has(r.action) &&
+        !(r.before === null && r.after === null),
     })),
   };
 }

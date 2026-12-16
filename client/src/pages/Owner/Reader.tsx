@@ -388,7 +388,9 @@ function Reader({ id }: { id: number }) {
                 <ul className="flex flex-col">
                   {page.shelf.map((series) => (
                     <ShelfRow
-                      key={series.id}
+                      // a fresh form whenever the series changes, so an
+                      // edit never sends an old value as new
+                      key={`${series.id}:${series.updatedAt}`}
                       readerId={page.id}
                       series={series}
                       canChange={canChange}
@@ -664,12 +666,14 @@ function Reader({ id }: { id: number }) {
             />
             {suspended ? (
               <Reasoned
+                key="lift"
                 label="Lift the suspension"
                 run={(reason) => act.unsuspend(page.id, reason)}
                 onDone={reload}
               />
             ) : (
               <Reasoned
+                key="suspend"
                 label="Suspend"
                 danger
                 run={(reason) =>

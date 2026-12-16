@@ -229,6 +229,16 @@ export const fromPath = (raw: unknown) =>
     .toLowerCase()
     .replace(/\/+$/, "") || "/";
 
+// where a target really goes, as a browser reads it: "/old/.",
+// "/x/../old" and "/x/%2e%2e/old" all go to /old
+export function landsOn(to: string) {
+  try {
+    return fromPath(new URL(to, "http://site.invalid").pathname);
+  } catch {
+    return null;
+  }
+}
+
 function checkRedirect(from: string, to: string) {
   if (from.length > MAX_PATH || to.length > MAX_PATH)
     throw new AppError("That address is too long.", 400);
@@ -244,8 +254,29 @@ function checkRedirect(from: string, to: string) {
       "To is an address on this site, starting with one /.",
       400,
     );
-  if (fromPath(to.split(/[?#]/)[0]) === from)
+  if (/(^|\/)(\.|%2e){1,2}(\/|$|[?#])/i.test(to))
+    throw new AppError("Write the address without . or .. in it.", 400);
+  const lands = landsOn(to);
+  if (!lands || lands === from)
     throw new AppError("It would send the address to itself.", 400);
+}
+
+// never a chain or a loop: where it lands isn't itself sent on, and no
+// other redirect lands on this one. Read in the change's transaction
+async function checkNoChain(
+  tx: Prisma.TransactionClient,
+  from: string,
+  to: string,
+) {
+  const others = await tx.siteRedirect.findMany({
+    where: { NOT: { fromPath: from } },
+  });
+  const lands = landsOn(to);
+  if (others.some((r) => r.fromPath === lands || landsOn(r.toPath) === from))
+    throw new AppError(
+      "That would chain two redirects. Send it straight to the final page.",
+      400,
+    );
 }
 
 operationsRouter.get(
@@ -273,22 +304,6 @@ operationsRouter.put(
     const from = fromPath(req.body.from);
     const to = String(req.body.to).trim();
     checkRedirect(from, to);
-    // never a chain: where it goes isn't itself sent on, nor is this one a
-    // target of another
-    const target = fromPath(to.split(/[?#]/)[0]);
-    const chained = await prisma.siteRedirect.findFirst({
-      where: {
-        OR: [
-          { fromPath: target },
-          { toPath: { startsWith: from, mode: "insensitive" } },
-        ],
-      },
-    });
-    if (chained && chained.fromPath !== from)
-      throw new AppError(
-        "That would chain two redirects. Send it straight to the final page.",
-        400,
-      );
     await ownerChange(
       res.locals.owner,
       {
@@ -297,6 +312,7 @@ operationsRouter.put(
         target: `path:${from}`,
       },
       async (tx, line) => {
+        await checkNoChain(tx, from, to);
         const had = await tx.siteRedirect.findUnique({
           where: { fromPath: from },
         });
@@ -348,7 +364,12 @@ registerUndo("redirect.set", async (tx, line) => {
     throw changedSince();
   if (to === null)
     await tx.siteRedirect.deleteMany({ where: { fromPath: from } });
-  else
+  else {
+    // put back only if it's still safe: no chain or loop with what's there now
+    checkRedirect(from, to);
+    await checkNoChain(tx, from, to);
+  }
+  if (to !== null)
     await tx.siteRedirect.upsert({
       where: { fromPath: from },
       create: { fromPath: from, toPath: to },

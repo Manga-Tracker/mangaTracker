@@ -271,3 +271,31 @@ test("restarting is logged, answered, then the server stops for Railway to start
   await new Promise((done) => setTimeout(done, 1100));
   expect(exit).toHaveBeenCalledWith(1);
 });
+
+test("no redirect loop or chain, however it's reached", async () => {
+  const boss = await reader(OWNER);
+  const put = (from: string, to: string) =>
+    boss.agent.put("/api/owner/redirects").send({ from, to, ...why });
+  // a target that lands back on itself once a browser tidies it
+  for (const to of ["/old/.", "/x/../old", "/x/%2e%2e/old"])
+    await put("/old", to).expect(400);
+  // a prefix is not a chain: /a may go somewhere while /about is a target
+  await put("/b", "/about").expect(204);
+  await put("/a", "/help").expect(204);
+  // the loop through Undo: /c -> /d, removed, /d -> /c, then the removal
+  // undone. Refused, as it would loop
+  await put("/c", "/d").expect(204);
+  await boss.agent
+    .delete("/api/owner/redirects")
+    .send({ from: "/c", ...why })
+    .expect(204);
+  const removal = await lastLine();
+  await put("/d", "/c").expect(204);
+  await boss.agent
+    .post(`/api/owner/log/${removal.id}/undo`)
+    .send(why)
+    .expect(400);
+  const pairs = (await request(app).get("/api/site/redirects")).body.redirects;
+  expect(pairs).toContainEqual(["/d", "/c"]);
+  expect(pairs.find((p: string[]) => p[0] === "/c")).toBeUndefined();
+});

@@ -432,3 +432,49 @@ test("a moderator works the review queues, a viewer doesn't", async () => {
   // the owner's own pages stay the owner's
   await mia.agent.get("/api/stats").expect(404);
 });
+
+test("an erased account's lines can't be undone; history isn't counted twice", async () => {
+  const boss = await reader(OWNER);
+  const amy = await reader("amyreads");
+  const series = await prisma.manga.create({
+    data: { userId: amy.id, name: "Frieren", ownedList: [1, 2] },
+  });
+  const eventsBefore = await prisma.shelfEvent.count({
+    where: { userId: amy.id },
+  });
+  await boss.agent
+    .delete(`/api/owner/people/${amy.id}/shelf/${series.id}`)
+    .send(why)
+    .expect(204);
+  await undoLast(boss.agent).then((res) => expect(res.status).toBe(204));
+  expect(await prisma.shelfEvent.count({ where: { userId: amy.id } })).toBe(
+    eventsBefore,
+  );
+  expect(
+    await prisma.shelfEvent.count({
+      where: { userId: amy.id, mangaId: series.id },
+    }),
+  ).toBe(eventsBefore);
+  // the highest volume, not how many
+  await boss.agent
+    .patch(`/api/owner/people/${amy.id}/shelf/${series.id}`)
+    .send({ owned: "1, 4", ...why })
+    .expect(204);
+  expect(
+    (await prisma.manga.findUnique({ where: { id: series.id } }))!.volumesOwned,
+  ).toBe(4);
+  // erased: the lines stay, with nothing to put back
+  await boss.agent
+    .post(`/api/owner/people/${amy.id}/delete`)
+    .send(why)
+    .expect(200);
+  await purgeDeleted(new Date(Date.now() + 31 * 86_400_000));
+  const edit = (await prisma.ownerAction.findFirst({
+    where: { targetUserId: amy.id, action: "shelf.edit" },
+  }))!;
+  await boss.agent.post(`/api/owner/log/${edit.id}/undo`).send(why).expect(409);
+  const shown = (await boss.agent.get("/api/owner/log")).body.lines.find(
+    (l: { id: string }) => l.id === edit.id.toString(),
+  );
+  expect(shown.canUndo).toBe(false);
+});

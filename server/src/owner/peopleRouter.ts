@@ -684,7 +684,15 @@ registerUndo("shelf.add", async (tx, line) => {
     where: { id: mangaId, userId: line.targetUserId },
   });
   if (!row) return;
-  if (row.updatedAt.toISOString() !== updatedAt) throw changedSince();
+  // used since (volumes ticked, books added): the reader's now, not ours
+  const books = await tx.ownedBook.count({ where: { mangaId } });
+  if (
+    row.updatedAt.toISOString() !== updatedAt ||
+    row.ownedList.length ||
+    row.volumesOwned ||
+    books
+  )
+    throw changedSince();
   await tx.manga.delete({ where: { id: mangaId } });
 });
 
@@ -725,7 +733,8 @@ peopleRouter.patch(
       const owned = volumeList(req.body.owned);
       if (!owned) throw new AppError('Write volumes like "1-4, 6".', 400);
       data.ownedList = owned;
-      data.volumesOwned = owned.length;
+      // the highest volume they own, as the shelf keeps it
+      data.volumesOwned = owned.length ? Math.floor(Math.max(...owned)) : null;
     }
     if (req.body.readVolume !== undefined)
       data.readVolume = req.body.readVolume;
@@ -811,4 +820,12 @@ registerUndo("shelf.remove", async (tx, line) => {
     throw changedSince();
   await tx.manga.create({ data: row });
   if (books.length) await tx.ownedBook.createMany({ data: books });
+  // the shelf's history: putting it back isn't a new "added" (the insert
+  // trigger just wrote one); its old events are its own again
+  // (its old events were unlinked when it went, so any linked now is new)
+  await tx.shelfEvent.deleteMany({ where: { mangaId: row.id } });
+  await tx.shelfEvent.updateMany({
+    where: { userId: row.userId!, mangaId: null, series: row.name },
+    data: { mangaId: row.id },
+  });
 });
