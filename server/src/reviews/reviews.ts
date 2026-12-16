@@ -492,10 +492,15 @@ export async function decideReview(
     select: {
       userId: true,
       status: true,
-      user: { select: { username: true, ownerAs: true, role: true } },
+      user: {
+        select: { username: true, ownerAs: true, role: true, deletingAt: true },
+      },
     },
   });
   if (!review) throw new NotFoundError("That review is gone.");
+  // its writer is deleting their account: it stays hidden with the rest
+  if (keep && review.user.deletingAt)
+    throw new AppError("Its writer is deleting their account.", 409);
   if (review.status === "removed")
     throw new AppError(
       "That review was taken down: put it back from Reviews.",

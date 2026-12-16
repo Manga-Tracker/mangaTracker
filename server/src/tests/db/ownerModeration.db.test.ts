@@ -392,6 +392,14 @@ test("the old decide route keeps the same rules", async () => {
   await decide(mod.agent, reported.id, false).expect(403);
   const theirs = await make(mod.id, "9781974725786");
   await decide(mod.agent, theirs.id, true).expect(403);
+  // one hidden with an account being deleted stays hidden
+  const closing = await reader("cleocloses");
+  const closingReview = await make(closing.id, "9781974725793");
+  await prisma.user.update({
+    where: { id: closing.id },
+    data: { deletingAt: new Date() },
+  });
+  await decide(boss.agent, closingReview.id, true).expect(409);
   // keeping a reader's reported review still works for them; the owner may
   // remove one for good
   await decide(mod.agent, reported.id, true).expect(204);
