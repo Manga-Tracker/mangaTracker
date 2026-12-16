@@ -553,33 +553,53 @@ export async function countAnnouncement(userIds: number[] | null) {
   };
 }
 
-// Sends it: to each reader's devices that show it, kept a day for a phone
-// that's off. Never throws for one reader; says how many it reached
+// Sends announcement `id` to whoever of its readers hasn't had it and is
+// awake now (9am to 8pm their time, as every alert): each claimed first,
+// so a second server, a second run, or a run after a restart never sends
+// it to them twice. Readers asleep now are left for a later run (the
+// owner-alerts job, every 15 minutes, for a day). Kept a day for a phone
+// that's off. Never throws for one reader
 export async function sendAnnouncement(
+  id: string,
   userIds: number[] | null,
   message: { title: string; body: string; url: string; tag: string },
-  { send = realSend, sendExpo = sendToExpo }: Partial<Senders> = {},
+  {
+    send = realSend,
+    sendExpo = sendToExpo,
+    now = new Date(),
+  }: Partial<Senders> & { now?: Date } = {},
 ) {
-  if (!pushSwitchOn()) return { readers: 0, devices: 0, failed: 0 };
+  if (!pushSwitchOn()) return { readers: 0, failed: 0, asleep: 0 };
   const audience = await announcementAudience(userIds);
-  const alert: Alert = { kind: "releases", keys: [], ...message };
+  const item = `announce:${id}`;
+  const alert: Alert = { kind: "releases", keys: [item], ...message };
   let readers = 0;
   let failed = 0;
+  let asleep = 0;
   for (const { user, devices } of audience) {
+    const prefs = (user.prefs ?? {}) as Prefs;
+    if (!isAwake(prefs.timeZone, now)) {
+      asleep++;
+      continue;
+    }
+    if (!(await claim(user.id, item, now).catch(() => false))) continue;
     try {
       const sent = await deliver(
         user.id,
         devices,
         (d) => (deviceShows(d, "releases") ? alert : null),
         { send, sendExpo },
-        24 * 60 * 60,
+        secondsUntilEvening(prefs.timeZone, now),
       );
       failed += sent.failed;
-      if (sent.failed < devices.length) readers++;
+      if (sent.reached) readers++;
+      // it reached none of their devices: tried again on a later run
+      else await unclaim(user.id, item, now);
     } catch (e) {
       failed++;
+      await unclaim(user.id, item, now).catch(() => {});
       console.error(`announcement for user ${user.id}:`, (e as Error).message);
     }
   }
-  return { readers, failed };
+  return { readers, failed, asleep };
 }

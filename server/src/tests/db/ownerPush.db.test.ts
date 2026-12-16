@@ -7,6 +7,10 @@ import { app } from "../../app.js";
 import config from "../../config/config.js";
 import userQueries from "../../models/userQueries.js";
 import { countAnnouncement, sendAnnouncement } from "../../push/pushSender.js";
+import {
+  sendAnnouncements,
+  useSendersForTests,
+} from "../../owner/pushRouter.js";
 import { closeDb, emptyDb, prisma } from "./testDb.js";
 
 const OWNER = "chiefowner";
@@ -21,6 +25,7 @@ beforeEach(async () => {
 afterEach(() => {
   config.ADMIN_USERNAME = saved.owner;
   config.PUSH_ALERTS = saved.push;
+  useSendersForTests({});
 });
 afterAll(closeDb);
 
@@ -82,18 +87,43 @@ test("only readers with alerts on, on a device that shows them, never closed or 
   expect(await countAnnouncement(null)).toEqual({ readers: 1, devices: 1 });
   config.PUSH_ALERTS = "on";
   const sentTo: string[] = [];
+  const sendExpo = async (
+    token: string,
+    alert: { title: string; url: string },
+  ) => {
+    sentTo.push(`${token}:${alert.title}:${alert.url}`);
+    return "sent" as const;
+  };
+  // 3am in New York (their clock when unknown): nobody is woken
+  const night = new Date("2026-12-15T08:00:00Z");
+  expect(
+    await sendAnnouncement(
+      "1",
+      null,
+      { ...message, tag: "t" },
+      { sendExpo, now: night },
+    ),
+  ).toMatchObject({ readers: 0, asleep: 1 });
+  expect(sentTo).toEqual([]);
+  // their morning: sent, and a second run never sends it again
+  const noon = new Date("2026-12-15T17:00:00Z");
   const result = await sendAnnouncement(
+    "1",
     null,
     { ...message, tag: "t" },
-    {
-      sendExpo: async (token, alert) => {
-        sentTo.push(`${token}:${alert.title}:${alert.url}`);
-        return "sent";
-      },
-    },
+    { sendExpo, now: noon },
   );
-  expect(sentTo).toEqual([`ExponentPushToken[amyreads-device-token]:Hello:/deals`]);
+  expect(sentTo).toEqual([
+    `ExponentPushToken[amyreads-device-token]:Hello:/deals`,
+  ]);
   expect(result).toMatchObject({ readers: 1, failed: 0 });
+  await sendAnnouncement(
+    "1",
+    null,
+    { ...message, tag: "t" },
+    { sendExpo, now: noon },
+  );
+  expect(sentTo).toHaveLength(1);
   // one reader named: them only
   expect(await countAnnouncement([amy])).toMatchObject({ readers: 1 });
   expect(await countAnnouncement([])).toMatchObject({ readers: 0 });
@@ -104,6 +134,13 @@ test("sending names the count, waits a few minutes between, and is the owner's a
   await account(OWNER, false);
   const boss = await signedIn(OWNER);
   const to = { audience: "everyone" };
+  const sent: string[] = [];
+  useSendersForTests({
+    sendExpo: async (token) => {
+      sent.push(token);
+      return "sent";
+    },
+  });
   const counted = await boss.post("/api/owner/push/count").send(to).expect(200);
   expect(counted.body).toEqual({ readers: 1, devices: 1 });
   const send = (over: object = {}) =>
@@ -115,11 +152,17 @@ test("sending names the count, waits a few minutes between, and is the owner's a
   await send({ url: "https://evil.example/" }).expect(400);
   await send({ url: "//evil.example" }).expect(400);
   await send({ title: "x".repeat(66) }).expect(400);
+  // alerts switched off on this server: refused, not "sent" to nobody
+  await send().expect(409);
+  config.PUSH_ALERTS = "on";
   await send().expect(202);
+  // the run goes out (whoever is awake now gets it once)
+  await sendAnnouncements(new Date("2026-12-15T17:00:00Z"));
+  expect(sent).toEqual(["ExponentPushToken[amyreads-device-token]"]);
   const line = await prisma.ownerAction.findFirst({
     where: { action: "push.send" },
   });
-  expect(line?.after).toMatchObject({ title: "Hello", readers: 1 });
+  expect(line?.after).toMatchObject({ title: "Hello", readers: 1, reached: 1 });
   // a second press: refused
   await send().expect(429);
 
@@ -153,4 +196,25 @@ test("Premium readers, one series' readers, one reader", async () => {
     .post("/api/owner/push/count")
     .send({ audience: "reader", username: "nobodyhere" })
     .expect(404);
+});
+
+test("a username or series with _ or % in it finds only itself", async () => {
+  await readers();
+  await account("a_bc_reader");
+  await account("axbcxreader");
+  await account(OWNER, false);
+  const boss = await signedIn(OWNER);
+  // (alerts on for the two new readers: no prefs, so yes)
+  const count = async (to: object) =>
+    (await boss.post("/api/owner/push/count").send(to).expect(200)).body
+      .readers;
+  expect(await count({ audience: "reader", username: "a_bc_reader" })).toBe(1);
+  await boss
+    .post("/api/owner/push/count")
+    .send({ audience: "reader", username: "a%" })
+    .expect(404);
+  const amy = await prisma.user.findFirst({ where: { username: "amyreads" } });
+  await prisma.manga.create({ data: { userId: amy!.id, name: "100% Pure" } });
+  expect(await count({ audience: "series", series: "100% Pure" })).toBe(1);
+  expect(await count({ audience: "series", series: "100%" })).toBe(0);
 });

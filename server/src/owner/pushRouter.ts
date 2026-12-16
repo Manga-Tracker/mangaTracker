@@ -14,7 +14,13 @@ import { rejectInvalid } from "../middlewares/validate.js";
 import { freshSignIn, ownerArea } from "./ownerAccess.js";
 import { ownerChange } from "./ownerLog.js";
 import { reasonRule } from "./reasonRule.js";
-import { countAnnouncement, sendAnnouncement } from "../push/pushSender.js";
+import {
+  countAnnouncement,
+  pushSwitchOn,
+  sendAnnouncement,
+} from "../push/pushSender.js";
+import { exactly } from "../models/exactly.js";
+import { startEvery } from "../collector/fillShared.js";
 
 export const ownerPushRouter = Router();
 
@@ -38,11 +44,13 @@ const audienceRules = [
     .isLength({ min: 1, max: 40 }),
 ];
 
-// the readers an audience names (null: everyone)
-async function readersOf(req: Request): Promise<number[] | null> {
-  const audience = req.body.audience as Audience;
-  if (audience === "everyone") return null;
-  if (audience === "premium") {
+type Who = { audience: Audience; series?: string; userId?: number };
+
+// the readers an audience names (null: everyone), worked out again each
+// time it's sent (a reader who joined Premium since, or added the series)
+async function readersOfWho(who: Who): Promise<number[] | null> {
+  if (who.audience === "everyone") return null;
+  if (who.audience === "premium") {
     const rows = await prisma.user.findMany({
       where: {
         OR: [
@@ -57,28 +65,32 @@ async function readersOf(req: Request): Promise<number[] | null> {
     });
     return rows.map((r) => r.id);
   }
-  if (audience === "series") {
+  if (who.audience === "series") {
+    // the name exactly, in any capitals (exactly: "_" and "%" are letters)
     const rows = await prisma.manga.findMany({
-      where: {
-        name: { equals: String(req.body.series).trim(), mode: "insensitive" },
-      },
+      where: { name: exactly(String(who.series)) },
       select: { userId: true },
       distinct: ["userId"],
     });
     return rows.flatMap((r) => (r.userId === null ? [] : [r.userId]));
   }
+  return who.userId ? [who.userId] : [];
+}
+
+// what was asked, with a named reader found by their username
+async function whoOf(req: Request): Promise<Who> {
+  const audience = req.body.audience as Audience;
+  if (audience === "series")
+    return { audience, series: String(req.body.series).trim() };
+  if (audience !== "reader") return { audience };
   const one = await prisma.user.findFirst({
-    where: {
-      username: {
-        equals: String(req.body.username).trim(),
-        mode: "insensitive",
-      },
-    },
+    where: { username: exactly(String(req.body.username).trim()) },
     select: { id: true },
   });
   if (!one) throw new NotFoundError("No reader by that username.");
-  return [one.id];
+  return { audience, userId: one.id };
 }
+const readersOf = async (req: Request) => readersOfWho(await whoOf(req));
 
 // POST /count { audience, series?, username? }  how many would get it
 ownerPushRouter.post(
@@ -110,8 +122,13 @@ ownerPushRouter.post(
   reasonRule,
   rejectInvalid,
   async (req: Request, res: Response) => {
-    const userIds = await readersOf(req);
-    const { readers } = await countAnnouncement(userIds);
+    if (!pushSwitchOn())
+      throw new AppError(
+        "Alerts are switched off on this server (Settings, PUSH_ALERTS).",
+        409,
+      );
+    const who = await whoOf(req);
+    const { readers } = await countAnnouncement(await readersOfWho(who));
     if (readers === 0) throw new AppError("Nobody would get it.", 400);
     // who'd get it changed since the owner looked: they look again
     if (readers !== req.body.expectReaders)
@@ -131,12 +148,12 @@ ownerPushRouter.post(
         action: "push.send",
         reason: req.body.reason,
         target: `audience:${req.body.audience}`.slice(0, 300),
-        after: { ...message, audience: req.body.audience, readers },
+        after: { ...message, who, readers, reached: 0 },
       },
       async (tx) => {
-        // one at a time, a few minutes apart: a double press, or two tabs,
-        // never send it twice (the lock first, so a second waits and then
-        // sees the first's line)
+        // one at a time, a few minutes apart, and never while one is still
+        // going out here: a double press, or two tabs, never send twice
+        // (the lock first, so a second waits and then sees the first's line)
         await tx.$executeRaw`SELECT pg_advisory_xact_lock(424242)`;
         const lately = await tx.ownerAction.findFirst({
           where: {
@@ -144,7 +161,7 @@ ownerPushRouter.post(
             at: { gt: new Date(Date.now() - APART_MS) },
           },
         });
-        if (lately)
+        if (lately || sending)
           throw new AppError(
             "An alert went out in the last few minutes. Wait a moment.",
             429,
@@ -153,13 +170,87 @@ ownerPushRouter.post(
       },
     );
     res.status(202).json({ readers });
-    // and how it went, in the server's log
-    sendAnnouncement(userIds, message)
-      .then((sent) =>
-        console.log(
-          `owner alert sent: ${sent.readers} readers reached, ${sent.failed} failed`,
-        ),
-      )
-      .catch((e: Error) => console.error("owner alert:", e.message));
+    // now, to the readers awake; the rest as their morning comes
+    void sendAnnouncements();
   },
 );
+
+// ---------- going out ----------
+
+const SENDING_FOR_MS = 24 * 60 * 60 * 1000;
+let sending = false;
+// pretend senders, for tests only: nothing leaves
+type Senders = NonNullable<Parameters<typeof sendAnnouncement>[3]>;
+let sendersForTests: Senders = {};
+export const useSendersForTests = (senders: Senders) => {
+  sendersForTests = senders;
+};
+
+// Every announcement of the last day, to its readers who haven't had it and
+// are awake now: at once after sending, then every 15 minutes (a reader
+// asleep gets it in their morning; a send a restart cut short goes on).
+// Each reader is claimed before their alert goes (pushSender.ts), so none
+// is sent one twice. How many it reached is kept on its log line
+// (a run asked for while one is going waits for it, then goes too: what
+// the first missed, the second finds)
+let running: Promise<void> | null = null;
+export async function sendAnnouncements(now = new Date()): Promise<void> {
+  while (running) await running;
+  running = runAnnouncements(now).finally(() => {
+    running = null;
+  });
+  return running;
+}
+async function runAnnouncements(now: Date) {
+  sending = true;
+  try {
+    const lines = await prisma.ownerAction.findMany({
+      where: {
+        action: "push.send",
+        undoneAt: null,
+        at: { gt: new Date(now.getTime() - SENDING_FOR_MS) },
+      },
+      orderBy: { id: "asc" },
+    });
+    for (const line of lines) {
+      const after = line.after as {
+        title: string;
+        body: string;
+        url: string;
+        tag: string;
+        who: Who;
+        reached?: number;
+      } | null;
+      if (!after?.who) continue;
+      const sent = await sendAnnouncement(
+        line.id.toString(),
+        await readersOfWho(after.who),
+        {
+          title: after.title,
+          body: after.body,
+          url: after.url,
+          tag: after.tag,
+        },
+        { ...sendersForTests, now },
+      );
+      if (sent.readers)
+        await prisma.ownerAction.update({
+          where: { id: line.id },
+          data: {
+            after: { ...after, reached: (after.reached ?? 0) + sent.readers },
+          },
+        });
+    }
+  } catch (e) {
+    console.error("owner alerts:", (e as Error).message);
+  } finally {
+    sending = false;
+  }
+}
+
+export function startOwnerAlerts() {
+  startEvery("Owner alerts", sendAnnouncements, {
+    everyMs: 15 * 60 * 1000,
+    firstAfterMs: 60 * 1000,
+  });
+}

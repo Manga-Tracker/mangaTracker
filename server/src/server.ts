@@ -1,4 +1,5 @@
 // Entry point: start listening. Everything else is in app.ts.
+import { startOwnerAlerts } from "./owner/pushRouter.js";
 import { loadOwnerPrices, startOwnerPrices } from "./owner/ownerPrices.js";
 import { loadCatalog, startCatalog } from "./owner/catalog.js";
 import { app } from "./app.js";
@@ -67,6 +68,8 @@ const server = app.listen(config.PORT, () => {
   startEditionFinder();
   startDigestSender();
   startAlertSender();
+  // the owner's announcements, as readers wake (owner/pushRouter.ts)
+  startOwnerAlerts();
   // background volume lists for series nobody has opened yet (same switch)
   startSeriesFiller();
   // MyAnimeList's scores and AniList's means for every known series

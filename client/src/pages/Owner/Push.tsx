@@ -4,7 +4,7 @@
 // than shown. Only readers who left release alerts on get it, never a
 // closed or suspended account. It can't be unsent (server
 // src/owner/pushRouter.ts)
-import { useState } from "react";
+import { useRef, useState } from "react";
 import clsx from "clsx";
 import { usePrivatePage } from "../../lib/seo";
 import {
@@ -45,15 +45,22 @@ export default function Push() {
     ...(audience === "series" && { series: series.trim() }),
     ...(audience === "reader" && { username: username.trim() }),
   };
-  // anything about who gets it changed: count again before sending
-  const changed = () => setCount(null);
+  // anything about who gets it changed: count again before sending (and an
+  // answer to an older count is dropped)
+  const asked = useRef(0);
+  const changed = () => {
+    asked.current++;
+    setCount(null);
+  };
 
   const look = async () => {
     setCounting(true);
     setSent(null);
     setProblem(null);
+    const mine = ++asked.current;
     try {
-      setCount(await countPush(to));
+      const got = await countPush(to);
+      if (mine === asked.current) setCount(got);
     } catch (e) {
       setProblem((e as Error).message);
     } finally {
@@ -71,7 +78,10 @@ export default function Push() {
     <div className={styles.page}>
       <p className={styles.sub}>
         An alert on readers&apos; phones and browsers. It only reaches readers
-        who left release alerts on, and it can&apos;t be taken back once sent.
+        who left release alerts on, between 9am and 8pm their time (the rest get
+        it in their morning), and it can&apos;t be taken back once sent. Keep it
+        to news about the site and their books: Apple doesn&apos;t allow
+        promotional alerts readers didn&apos;t ask for.
       </p>
 
       <section className={styles.panel} aria-labelledby="push-who">
@@ -157,7 +167,9 @@ export default function Push() {
         </label>
         <label className={form.field}>
           <span className={form.label}>
-            The page it opens (on this site: /deals, /calendar)
+            The page it opens. In the phone app: a series or volume page,
+            /new-releases, /to-buy or /after-the-anime; anything else opens the
+            app
           </span>
           <input
             className={form.input}
