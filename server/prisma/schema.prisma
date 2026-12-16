@@ -1088,3 +1088,43 @@ model OwnerBoxSet {
   @@index([seriesSlug], map: "owner_box_sets_series")
   @@map("owner_box_sets")
 }
+
+// ---------- the owner's word on prices (owner area, Prices) ----------
+
+// a price the owner adds for a volume, shown as any store's until `until`
+model OwnerPrice {
+  id         Int      @id @default(autoincrement())
+  isbn13     String   @db.Char(13)
+  country    String   @default("us") @db.VarChar(2)
+  store      String   @db.VarChar(60)
+  condition  String   @default("new") @db.VarChar(10)
+  priceCents Int      @map("price_cents")
+  url        String   @db.VarChar(500)
+  until      DateTime @db.Timestamptz(6)
+  createdAt  DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  createdBy  String?  @map("created_by") @db.VarChar(40)
+
+  @@index([isbn13, country], map: "owner_prices_isbn")
+  @@map("owner_prices")
+}
+
+// a store's price for a volume the owner hid
+model OwnerPriceHide {
+  isbn13    String   @db.Char(13)
+  country   String   @default("us") @db.VarChar(2)
+  store     String   @db.VarChar(60)
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  createdBy String?  @map("created_by") @db.VarChar(40)
+
+  @@id([isbn13, country, store])
+  @@map("owner_price_hides")
+}
+
+// a volume kept off the deals page and rows
+model OwnerDealHide {
+  isbn13    String   @id @db.Char(13)
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  createdBy String?  @map("created_by") @db.VarChar(40)
+
+  @@map("owner_deal_hides")
+}

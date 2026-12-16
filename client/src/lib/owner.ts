@@ -112,6 +112,9 @@ const ACTIONS: Record<string, string> = {
   "catalog.volume": "Changed a volume",
   "catalog.boxset": "Changed a box set",
   "catalog.anime": "Changed After the anime",
+  "price.add": "Added or removed a price",
+  "price.hide": "Hid or showed a store's price",
+  "deal.hide": "Took a volume off the deals, or put it back",
 };
 export function actionName(action: string) {
   const undo = action.endsWith(".undo");
@@ -541,4 +544,72 @@ export const catalogActions = {
     }),
   removeAnime: (id: number, reason: string) =>
     ownerSend(`${catalog}/anime/${id}`, "DELETE", { reason }),
+};
+
+// ---------- Prices (server src/owner/ownerPrices.ts, pricesRouter.ts) ----------
+
+export type PriceCountry = "us" | "ca";
+export type ShownPrice = {
+  store: string;
+  source: string;
+  format: string;
+  condition: string;
+  priceCents: number;
+  currency: string;
+  inStock: boolean;
+  url: string | null;
+  fetchedAt: string;
+};
+export type VolumePrices = {
+  isbn13: string;
+  title: string | null;
+  prices: Record<PriceCountry, ShownPrice[]>;
+  added: {
+    id: number;
+    country: PriceCountry;
+    store: string;
+    condition: string;
+    priceCents: number;
+    url: string;
+    until: string;
+    createdBy: string | null;
+  }[];
+  hidden: { country: PriceCountry; store: string }[];
+  dealHidden: boolean;
+};
+
+const prices = "/api/owner/prices";
+export const getVolumePrices = (isbn: string, signal?: AbortSignal) =>
+  getJson<VolumePrices>(`${prices}/${encodeURIComponent(isbn)}`, signal);
+
+export const priceActions = {
+  add: (
+    isbn: string,
+    price: {
+      country: PriceCountry;
+      store: string;
+      condition: "new" | "used";
+      priceCents: number;
+      url: string;
+      days: number;
+    },
+    reason: string,
+  ) => ownerSend(`${prices}/${isbn}`, "POST", { ...price, reason }),
+  remove: (id: number, reason: string) =>
+    ownerSend(`${prices}/added/${id}`, "DELETE", { reason }),
+  hide: (
+    isbn: string,
+    country: PriceCountry,
+    store: string,
+    hidden: boolean,
+    reason: string,
+  ) =>
+    ownerSend(`${prices}/${isbn}/hidden`, "PUT", {
+      country,
+      store,
+      hidden,
+      reason,
+    }),
+  deal: (isbn: string, hidden: boolean, reason: string) =>
+    ownerSend(`${prices}/${isbn}/deal`, "PUT", { hidden, reason }),
 };

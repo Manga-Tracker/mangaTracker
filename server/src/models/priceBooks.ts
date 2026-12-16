@@ -18,6 +18,7 @@ import type { Offer } from "../prices/types.js";
 import { tablesOf, type Country } from "./priceTables.js";
 import { olderButKept, shownOnItsPage, stillShown } from "./priceAge.js";
 import { deliveredCents } from "../prices/shipping.js";
+import { withOwnerPrices } from "../owner/ownerPrices.js";
 import { dropUnlikelyNew } from "../prices/stores/retailers.js";
 
 export type { Book };
@@ -260,7 +261,10 @@ const paidOrOwn = (o: Offer) => deliveredCents(o) ?? o.priceCents;
 const byPricePaid = (a: Offer, b: Offer) => paidOrOwn(a) - paidOrOwn(b);
 const cheaperToBuy = (a: Offer, b: Offer) => paidOrOwn(a) < paidOrOwn(b);
 
-export const currentRows = (isbns: string[], country: Country = "us") =>
+// (with the owner's word over them: owner/ownerPrices.ts)
+export const currentRows = async (isbns: string[], country: Country = "us") =>
+  withOwnerPrices(await checkedRows(isbns, country), isbns, country);
+const checkedRows = (isbns: string[], country: Country) =>
   prisma.$queryRaw<CurrentRow[]>`
     SELECT ps.isbn13, ps.source, ps.store, ps.format, ps.condition,
            ps.price_cents AS "priceCents", ps.currency, ps.in_stock AS "inStock",

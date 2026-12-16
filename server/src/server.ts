@@ -1,4 +1,5 @@
 // Entry point: start listening. Everything else is in app.ts.
+import { loadOwnerPrices, startOwnerPrices } from "./owner/ownerPrices.js";
 import { loadCatalog, startCatalog } from "./owner/catalog.js";
 import { app } from "./app.js";
 import config from "./config/config.js";
@@ -31,6 +32,10 @@ await loadCatalog().catch((e: Error) =>
   console.error("owner catalog:", e.message),
 );
 startCatalog();
+await loadOwnerPrices().catch((e: Error) =>
+  console.error("owner prices:", e.message),
+);
+startOwnerPrices();
 
 const server = app.listen(config.PORT, () => {
   console.log(`API running on http://localhost:${config.PORT}`);

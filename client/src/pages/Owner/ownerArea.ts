@@ -12,6 +12,7 @@ export const TABS: { to: string; name: string; min: OwnerRole }[] = [
   { to: "/owner/stats", name: "Stats", min: "owner" },
   { to: "/owner/review", name: "To review", min: "moderator" },
   { to: "/owner/catalog", name: "Catalog", min: "viewer" },
+  { to: "/owner/prices", name: "Prices", min: "viewer" },
   { to: "/owner/sales", name: "Sales", min: "owner" },
   { to: "/owner/tools", name: "Tools", min: "owner" },
   { to: "/owner/settings", name: "Settings", min: "owner" },
