@@ -175,6 +175,13 @@ export async function sendDueDigests(
         { digestSentAt: null },
         { digestSentAt: { lt: new Date(now.getTime() - SINCE_LAST_MS) } },
       ],
+      // never the day after one of the other emails (digest/lifeEmails.ts)
+      digestItems: {
+        none: {
+          item: { startsWith: "life:" },
+          sentAt: { gte: new Date(now.getTime() - 2 * DAY_MS) },
+        },
+      },
     },
     // whoever has waited longest first
     orderBy: [{ digestSentAt: { sort: "asc", nulls: "first" } }, { id: "asc" }],
@@ -300,7 +307,7 @@ export function startDigestSender() {
       );
       if (result === "locked") return;
       // every run that looked at anyone: "no news" is worth seeing too
-      if (result.due)
+      if (result.sent + result.failed + result.quiet)
         console.log(
           `weekly email: ${result.sent} sent, ${result.failed} failed, ${result.quiet} with no news`,
         );

@@ -1,6 +1,8 @@
 // Browser entry point: mount the router into #root.
-// first, before the router reads the address (lib/appLaunch.ts)
+// first, before the router reads the address (lib/appLaunch.ts), and a
+// message link's "?via=" taken off it (lib/arrival.ts)
 import "./lib/appLaunch";
+import "./lib/arrival";
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 import { RouterProvider } from "react-router";
@@ -8,14 +10,12 @@ import router from "./pages/routes";
 import { listenForInstall } from "./lib/install";
 import { markInApp } from "./lib/inApp";
 import { startRipples } from "./lib/ripple";
-import { countStoreClicks, noteMessageArrival } from "./lib/stats";
+import { countStoreClicks } from "./lib/stats";
 
 // running as an app (that, or added to a home screen): marked for the
 // styles and the parts that behave like an app there (lib/inApp.ts)
 markInApp();
 startRipples();
-// before the router reads the address: a "?via=" is taken off it
-noteMessageArrival();
 countStoreClicks();
 
 // the browser offers to install the site as an app once, early: kept for

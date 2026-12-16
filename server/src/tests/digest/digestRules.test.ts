@@ -339,7 +339,8 @@ test("a price target met is mailed, and again only after a while", () => {
   };
   const digest = { out: [], soon: [], drops: [], targets: [target] };
   expect(isEmpty(digest)).toBe(false);
-  expect(keysOf(digest)).toEqual([target.key]);
+  // it stands for the plain drop of that volume too
+  expect(keysOf(digest)).toEqual([target.key, "drop:9780000000001"]);
   const lately = withoutSent(
     digest,
     [{ item: target.key, sentAt: new Date(now.getTime() - 2 * DAY) }],
@@ -352,4 +353,45 @@ test("a price target met is mailed, and again only after a while", () => {
     now,
   );
   expect(longAgo.targets).toEqual([target]);
+});
+
+test("the email: a run whose first came out a while ago is still news by its newest", () => {
+  // owns 1-2; vol. 3 out 60 days ago, vol. 4 out 5 days ago
+  const s = series([day(-400), day(-300), day(-60), day(-5)], {
+    owned: [1, 2],
+  });
+  expect(releaseNews([s], today, 60, 2).out).toEqual([
+    expect.objectContaining({ key: "out:7:4", book: "Vol. 3-4", day: day(-5) }),
+  ]);
+});
+
+test("the email: a run longer than allowed, every day recent, is a backlog", () => {
+  const s = series([day(-400), day(-40), day(-30), day(-20), day(-10)], {
+    owned: [1],
+  });
+  // 2-5: four behind
+  expect(releaseNews([s], today, 60, 2).out).toEqual([]);
+  // 2-4 with an allowance of three
+  expect(releaseNews([s], today, 60, 3).out).toEqual([
+    expect.objectContaining({ book: "Vol. 2-5" }),
+  ]);
+});
+
+test("the email: a later volume with only a month doesn't hide the one out", () => {
+  const s = series([day(-400), day(-6), "2099-03"], { owned: [1] });
+  // the alerts claim nothing (it may be out too)
+  expect(news(s).out).toEqual([]);
+  expect(releaseNews([s], today, 60, 2).out).toEqual([
+    expect.objectContaining({ key: "out:7:2", book: "Vol. 2" }),
+  ]);
+});
+
+test("the email: a dismissed first volume of a run isn't named", () => {
+  const s = series([day(-400), day(-20), day(-5)], {
+    owned: [1],
+    hiddenVolumes: [2],
+  });
+  expect(releaseNews([s], today, 60, 2).out).toEqual([
+    expect.objectContaining({ book: "Vol. 3", isbn13: "9780000000002" }),
+  ]);
 });

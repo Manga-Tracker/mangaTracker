@@ -69,7 +69,9 @@ export const getWaiting = () => getJson<Waiting>("/api/stats/waiting");
 // pushRules.ts). Counted once on arrival, kept for the visit (an hour at
 // most) so its store clicks say so too, and taken off the address, so a
 // copied or bookmarked link doesn't count again
-const VIA = /^(email|push)(-[a-z]{2,12})?$/;
+// the sources there are (server stats/messageVisits.ts SOURCES)
+const VIA =
+  /^(email|email-welcome|email-start|email-back|push-(out|soon|drop|target|arrived|today|news))$/;
 const CAME_BY = "cameBy";
 const VISIT_MS = 60 * 60_000;
 function cameBy(): { via?: string } {

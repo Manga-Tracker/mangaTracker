@@ -6,6 +6,7 @@ import {
 } from "../../digest/lifeEmails.js";
 import type { Mail } from "../../digest/digestEmail.js";
 import userQueries from "../../models/userQueries.js";
+import { volumesKey } from "../../prices/volumesKey.js";
 import { closeDb, emptyDb, prisma } from "./testDb.js";
 
 // midday in New York: everyone's waking hours
@@ -92,4 +93,63 @@ test("asleep: nothing goes until their morning", async () => {
   // 2am in Tokyo
   await sendDueLifeEmails(new Date("2026-12-16T17:00:00Z"), 10, keep);
   expect(outbox).toEqual([]);
+});
+
+test("away a month with no visit on record: what's waiting for their shelf", async () => {
+  const NAME = "Zzlife Away Manga";
+  const key = volumesKey(NAME);
+  await prisma.seriesVolumes.deleteMany({ where: { key } });
+  await prisma.seriesVolumes.create({
+    data: {
+      key,
+      volumes: [1, 2, 3].map((n) => ({
+        volume: n,
+        isbn13: `979999998000${n}`,
+        title: `${NAME}, Vol. ${n}`,
+        published: new Date(now.getTime() - (400 - n * 100) * DAY)
+          .toISOString()
+          .slice(0, 10),
+      })),
+    },
+  });
+  try {
+    const id = await reader("gonereader", {
+      createdAt: new Date(now.getTime() - 200 * DAY),
+    });
+    await prisma.digestItem.create({
+      data: {
+        userId: id,
+        item: "life:welcome",
+        sentAt: new Date(now.getTime() - 199 * DAY),
+      },
+    });
+    await prisma.manga.create({
+      data: {
+        userId: id,
+        name: NAME,
+        volumesOwned: 1,
+        updatedAt: new Date(now.getTime() - 60 * DAY),
+      },
+    });
+    await sendDueLifeEmails(now, 10, keep);
+    expect(outbox.map((o) => o.mail.subject)).toEqual([
+      `${NAME}: Vols. 2-3 out, waiting for your shelf`,
+    ]);
+    expect(outbox[0]!.mail.html).toContain(
+      "/prices/9799999980002?via=email-back",
+    );
+    // a visit lately: not away, nothing more
+    forgetLifeLooked();
+    outbox = [];
+    await prisma.digestItem.deleteMany({
+      where: { userId: id, item: "life:back" },
+    });
+    await prisma.userVisit.create({
+      data: { userId: id, day: new Date(now.getTime() - 2 * DAY) },
+    });
+    await sendDueLifeEmails(now, 10, keep);
+    expect(outbox).toEqual([]);
+  } finally {
+    await prisma.seriesVolumes.deleteMany({ where: { key } });
+  }
 });

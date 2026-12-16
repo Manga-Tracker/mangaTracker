@@ -111,8 +111,8 @@ test("the backlog: volumes out past where they are, unbroken, most first", () =>
     today,
   );
   expect(got).toEqual([
-    { mangaId: 2, series: "Ab", from: 2, to: 3 },
-    { mangaId: 4, series: "Abcd", from: 4, to: 4 },
+    { mangaId: 2, series: "Ab", from: 2, to: 3, isbn13: "978000000001" },
+    { mangaId: 4, series: "Abcd", from: 4, to: 4, isbn13: "978000000003" },
   ]);
 });
 
@@ -135,11 +135,11 @@ test("each email says where its links came from, and how to stop it", () => {
       );
   }
   expect(backMail(who, [line]).subject).toBe(
-    "Blue Box Vols. 15-17 came out while you were away",
+    "Blue Box: Vols. 15-17 out, waiting for your shelf",
   );
   expect(
     backMail(who, [line, { ...line, mangaId: 8, from: 3, to: 3 }]).subject,
-  ).toBe("4 volumes came out for your shelf while you were away");
+  ).toBe("4 volumes out for your shelf that you don't have yet");
   expect(startMail(who, "shelf").subject).toMatch(/series/);
   expect(startMail(who, "prices").subject).toMatch(/price/);
 });
@@ -147,4 +147,15 @@ test("each email says where its links came from, and how to stop it", () => {
 test("a reader's name is never read as HTML", () => {
   const mail = welcomeMail({ ...who, username: "<b>x</b>" });
   expect(mail.html).not.toContain("<b>x</b>");
+});
+
+test("the day-3 nudge names their next volume and goes to its prices", () => {
+  const mail = startMail(who, "prices", {
+    name: "Blue Box Vol. 15",
+    isbn13: "9781974700015",
+  });
+  expect(mail.html).toContain("/prices/9781974700015?via=email-start");
+  expect(mail.html).toContain("See prices for Blue Box Vol. 15");
+  // a welcome to a reader with series already doesn't ask for the first
+  expect(welcomeMail(who, 3).html).toContain("Add the other series");
 });

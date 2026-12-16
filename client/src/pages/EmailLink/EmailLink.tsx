@@ -101,7 +101,7 @@ export default function EmailLink({
       >
         <p className={styles.lead}>
           Your weekly email is on. It comes when a volume for your shelf is out,
-          or a price drops on your To buy list.
+          or a price drops on your To buy list or your series&apos; next volume.
         </p>
         <ToTheShelf />
       </Spread>

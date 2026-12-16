@@ -18,6 +18,8 @@ import { backMail, startMail, welcomeMail, type Mail } from "./digestEmail.js";
 import { digestSwitchOn } from "./digestSender.js";
 import {
   AWAY_DAYS,
+  BACK_AGAIN_DAYS,
+  WEEKLY_LATELY_DAYS,
   backlogOf,
   lifeEmailFor,
   lifeKey,
@@ -47,13 +49,36 @@ export async function sendDueLifeEmails(
     now.getTime() - Math.max(WELCOME_WITHIN_DAYS, START_WITHIN_DAYS) * DAY_MS,
   );
   const awaySince = new Date(now.getTime() - AWAY_DAYS * DAY_MS);
-  // readers away a month: their last visit before then
+  // readers away a month: their last visit before then, the most lately
+  // gone first (a cap keeps the list of ids within reason)
   const away = await prisma.userVisit.groupBy({
     by: ["userId"],
     _max: { day: true },
     having: { day: { _max: { lt: awaySince } } },
+    orderBy: { _max: { day: "desc" } },
+    take: 2000,
   });
-  const lastVisitOf = new Map(away.map((a) => [a.userId, a._max.day]));
+  const lastVisitOf = new Map<number, Date | null>(
+    away.map((a) => [a.userId, a._max.day]),
+  );
+  // "back" is only possible for one not told in 90 days, and whose weekly
+  // email didn't go this week: asked of the database, not reader by reader
+  const mayComeBack = {
+    digestItems: {
+      none: {
+        item: lifeKey("back"),
+        sentAt: { gte: new Date(now.getTime() - BACK_AGAIN_DAYS * DAY_MS) },
+      },
+    },
+    OR: [
+      { digestSentAt: null },
+      {
+        digestSentAt: {
+          lt: new Date(now.getTime() - WEEKLY_LATELY_DAYS * DAY_MS),
+        },
+      },
+    ],
+  };
   const due = await prisma.user.findMany({
     where: {
       weeklyEmail: true,
@@ -66,7 +91,14 @@ export async function sendDueLifeEmails(
         {
           OR: [
             { createdAt: { gte: newSince } },
-            { id: { in: [...lastVisitOf.keys()] } },
+            { id: { in: [...lastVisitOf.keys()] }, ...mayComeBack },
+            // no visit on record (visits have only been counted lately):
+            // their shelf's last change says when they were last here
+            {
+              createdAt: { lt: awaySince },
+              visits: { none: {} },
+              ...mayComeBack,
+            },
           ],
         },
       ],
@@ -104,23 +136,34 @@ export async function sendDueLifeEmails(
         prisma.manga.count({ where: { userId: user.id } }),
         prisma.toBuy.count({ where: { userId: user.id } }),
       ]);
-      const lastVisit = lastVisitOf.get(user.id) ?? null;
-      // the backlog only for a reader away: it reads their whole shelf
-      const backlog = lastVisit
-        ? backlogOf(await shelfOf(user.id, prefs.trackBy), day)
-        : [];
-      const kind = lifeEmailFor(
-        {
-          createdAt: user.createdAt,
-          sent: new Map(told.map((t) => [t.item, t.sentAt])),
-          lastVisit,
-          digestSentAt: user.digestSentAt,
-          series,
-          toBuy,
-          backlog,
-        },
-        now,
-      );
+      const lastVisit = lastVisitOf.has(user.id)
+        ? (lastVisitOf.get(user.id) ?? null)
+        : user.createdAt < awaySince
+          ? await lastShelfChange(user.id, user.createdAt)
+          : null;
+      const facts = {
+        createdAt: user.createdAt,
+        sent: new Map(told.map((t) => [t.item, t.sentAt])),
+        lastVisit,
+        digestSentAt: user.digestSentAt,
+        series,
+        toBuy,
+        backlog: [] as ReturnType<typeof backlogOf>,
+      };
+      // the cheap rules first; their shelf is read only when it's needed:
+      // "back" still possible (something out for them), or the nudge to
+      // watch a price (it names their next volume)
+      let kind = lifeEmailFor(facts, now);
+      let shelf: Awaited<ReturnType<typeof shelfOf>> = [];
+      const couldComeBack =
+        !kind &&
+        lifeEmailFor({ ...facts, backlog: [PLACEHOLDER_LINE] }, now) === "back";
+      if (couldComeBack || (kind === "start" && series > 0))
+        shelf = await shelfOf(user.id, prefs.trackBy);
+      if (couldComeBack) {
+        facts.backlog = backlogOf(shelf, day);
+        kind = lifeEmailFor(facts, now);
+      }
       if (!kind) {
         looked.mark(key, now.getTime());
         quiet++;
@@ -153,7 +196,10 @@ export async function sendDueLifeEmails(
       if (sent > 0) await pause(PAUSE_MS);
       const reader = { username: user.username, code: user.emailCode! };
       try {
-        await send(user.recoveryEmail!, mailOf(kind, reader, series, backlog));
+        await send(
+          user.recoveryEmail!,
+          mailOf(kind, reader, series, facts.backlog, nextToBuy(shelf, day)),
+        );
       } catch (e) {
         // not sent: as it was, so it's tried again tomorrow
         await (
@@ -186,10 +232,43 @@ function mailOf(
   reader: { username: string; code: string },
   series: number,
   backlog: ReturnType<typeof backlogOf>,
+  next: { name: string; isbn13: string } | null,
 ) {
-  if (kind === "welcome") return welcomeMail(reader);
-  if (kind === "start") return startMail(reader, series ? "prices" : "shelf");
+  if (kind === "welcome") return welcomeMail(reader, series);
+  if (kind === "start")
+    return startMail(reader, series ? "prices" : "shelf", next);
   return backMail(reader, backlog);
+}
+
+// a stand-in "something out", to ask whether "back" could be due before
+// their shelf is read
+const PLACEHOLDER_LINE = { mangaId: 0, series: "", from: 1, to: 1 };
+
+// when a reader with no visit on record was last here: their shelf's last
+// change, else when they joined
+async function lastShelfChange(userId: number, joined: Date) {
+  const latest = await prisma.manga.aggregate({
+    where: { userId },
+    _max: { updatedAt: true },
+  });
+  const changed = latest._max.updatedAt;
+  return changed && changed > joined ? changed : joined;
+}
+
+// the next volume to buy on their shelf: the first series whose next single
+// volume is out, with its ISBN (the day-3 nudge to watch a price names it)
+function nextToBuy(shelf: Awaited<ReturnType<typeof shelfOf>>, today: string) {
+  for (const series of shelf) {
+    if (series.line) continue;
+    const whole = series.owned.filter((v) => Number.isInteger(v) && v >= 1);
+    const furthest = Math.max(0, series.readVolume ?? 0, ...whole);
+    if (furthest < 1) continue;
+    const next = series.volumes.find((v) => v.volume === furthest + 1);
+    const isbn13 = next?.isbn13?.trim();
+    if (isbn13 && next?.published && next.published.slice(0, 10) <= today)
+      return { name: `${series.name} Vol. ${furthest + 1}`, isbn13 };
+  }
+  return null;
 }
 
 export function startLifeEmails() {
@@ -203,7 +282,7 @@ export function startLifeEmails() {
         50 * 60_000,
       );
       if (result === "locked") return;
-      if (result.due)
+      if (result.sent + result.failed + result.quiet)
         console.log(
           `life emails: ${result.sent} sent, ${result.failed} failed, ${result.quiet} with none due`,
         );

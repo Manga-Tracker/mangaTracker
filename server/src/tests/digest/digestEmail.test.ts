@@ -36,7 +36,7 @@ test("the subject names the first thing in it", () => {
     "Vagabond Vol. 9 comes out Dec 8",
   );
   expect(digestSubject({ ...empty, drops: [drop] })).toBe(
-    "Vagabond, Vol. 12 is $10.99",
+    "Price drop: Vagabond, Vol. 12, $10.99 (usually $14.99)",
   );
   expect(
     digestSubject({ out: [release({})], soon: [soon], drops: [drop] }),
@@ -86,7 +86,9 @@ test("a reader in Canada sees CA$, and prices are only mentioned with prices", (
     { ...reader, country: "ca" },
     { ...empty, drops: [drop] },
   );
-  expect(canada.subject).toBe("Vagabond, Vol. 12 is CA$10.99");
+  expect(canada.subject).toBe(
+    "Price drop: Vagabond, Vol. 12, CA$10.99 (usually CA$14.99)",
+  );
   expect(canada.html).toContain("CA$10.99");
   expect(canada.text).toContain(
     "CA$10.99 at Books-A-Million, usually CA$14.99",

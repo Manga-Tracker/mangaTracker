@@ -230,7 +230,10 @@ export async function newsFor(
       new Set(toBuy.map((b) => b.isbn13)),
       country,
       today,
-    ).catch(() => []),
+    ).catch((e: unknown) => {
+      console.error(`shelf price watch for user ${user.id}:`, e);
+      return [];
+    }),
   ]);
   const news: Digest = {
     ...releaseNews(shelf, today),
@@ -238,10 +241,23 @@ export async function newsFor(
   };
   // the weekly email's own: further ahead (preorders), a short run they're
   // behind on, and their price targets met
+  // a volume at their price isn't "cheaper than usual" as well, and one
+  // just out is told with its prices once (its line links to them)
+  const releases = releaseNews(
+    shelf,
+    today,
+    EMAIL_SOON_DAYS,
+    EMAIL_BEHIND_UP_TO,
+  );
+  const targets = targetHits(toBuy, now);
+  const saidOnce = new Set([
+    ...targets.map((t) => t.isbn13),
+    ...releases.out.flatMap((r) => (r.isbn13 ? [r.isbn13] : [])),
+  ]);
   const emailNews: Digest = {
-    ...releaseNews(shelf, today, EMAIL_SOON_DAYS, EMAIL_BEHIND_UP_TO),
-    drops: news.drops,
-    targets: targetHits(toBuy, now),
+    ...releases,
+    drops: news.drops.filter((d) => !saidOnce.has(d.isbn13)),
+    targets,
   };
   const alertNews: PushNews = {
     ...news,

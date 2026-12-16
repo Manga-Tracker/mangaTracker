@@ -5,9 +5,10 @@
 //            what the site does for them, and the three things to do
 //   start    three days on, only if their shelf or their prices are still
 //            unwatched: the one step that makes the email say anything
-//   back     away a month, with volumes out for their shelf since: what
-//            came out while they were away. Again after 90 days at most,
-//            and never the week their weekly email went
+//   back     away a month, with volumes out for their shelf they don't
+//            have: what's waiting to catch up on (all of it, not only
+//            what came out while they were away: the copy says so). Again
+//            after 90 days at most, never the week their weekly email went
 // Nothing here asks the database: lifeEmails.ts gathers, this decides.
 import type { DigestSeries } from "./digestRules.js";
 
@@ -34,6 +35,8 @@ export type BacklogLine = {
   series: string;
   from: number;
   to: number;
+  // the first of them, when its ISBN is known: its prices are next to buy
+  isbn13?: string | null;
 };
 
 export type LifeReader = {
@@ -107,8 +110,15 @@ export function backlogOf(shelf: DigestSeries[], today: string) {
     let to = furthest + 1;
     if (!has.has(to)) return [];
     while (has.has(to + 1)) to++;
+    const first = series.volumes.find((v) => v.volume === furthest + 1);
     return [
-      { mangaId: series.mangaId, series: series.name, from: furthest + 1, to },
+      {
+        mangaId: series.mangaId,
+        series: series.name,
+        from: furthest + 1,
+        to,
+        isbn13: first?.isbn13?.trim() || null,
+      },
     ];
   });
   return lines

@@ -4,8 +4,24 @@
 import { prisma } from "../config/prisma.js";
 import { statsDay } from "./visits.js";
 
-// "email", "email-welcome", "push-out", "push-drop", "push-news"...
-export const VIA = /^(email|push)(-[a-z]{2,12})?$/;
+// every source a link of ours carries (digest/digestEmail.ts, push/
+// pushRules.ts, push/pushSender.ts); nothing else is counted, so made-up
+// ones can't clutter the owner's stats. Kept in step with the client's
+// lib/stats.ts and pages/Owner/MessageStats.tsx
+export const SOURCES = [
+  "email",
+  "email-welcome",
+  "email-start",
+  "email-back",
+  "push-out",
+  "push-soon",
+  "push-drop",
+  "push-target",
+  "push-arrived",
+  "push-today",
+  "push-news",
+] as const;
+export const VIA = new RegExp(`^(${SOURCES.join("|")})$`);
 
 export async function countMessageVisit(
   via: string,

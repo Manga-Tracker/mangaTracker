@@ -381,11 +381,12 @@ export const settingValue = (key: string) => saved.get(key);
 
 const VERSION = /^\d{1,3}(\.\d{1,4}){0,3}$/;
 
-// what the phone apps read at start: the oldest version each may run, and
-// a notice of their own (else the website's)
 // the address every email shows at its foot, when the owner gave one
 export const mailingAddress = () =>
   saved.get("MAILING_ADDRESS")?.trim() || null;
+
+// what the phone apps read at start: the oldest version each may run, and
+// a notice of their own (else the website's)
 
 export function appControls() {
   const version = (key: string) => {

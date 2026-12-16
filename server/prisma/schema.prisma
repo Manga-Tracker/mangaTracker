@@ -985,8 +985,6 @@ model UserVisit {
   @@map("user_visits")
 }
 
-// Store links followed, counted by day and store (src/stats/storeClicks.ts).
-// Nothing about who followed them is kept
 // Visits that came from an email or an alert, and the store links followed
 // in them, by day and source ("email", "push-drop"): never who, or which
 // book (src/stats/messageVisits.ts)
@@ -1000,6 +998,8 @@ model MessageVisit {
   @@map("message_visits")
 }
 
+// Store links followed, counted by day and store (src/stats/storeClicks.ts).
+// Nothing about who followed them is kept
 model StoreClick {
   day       DateTime @db.Date
   store     String   @db.VarChar(40)

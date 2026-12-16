@@ -159,7 +159,8 @@ export function digestSubject(digest: Digest, country: "us" | "ca" = "us") {
   const [soon] = digest.soon;
   if (soon) return `${bookOf(soon)} comes out ${dayText(soon.day)}${rest}`;
   const [drop] = digest.drops;
-  if (drop) return `${drop.title} is ${money(drop.cents)}${rest}`;
+  if (drop)
+    return `Price drop: ${drop.title}, ${money(drop.cents)} (usually ${money(drop.usualCents)})${rest}`;
   const target = digest.targets![0]!;
   return `${target.title} is ${money(target.cents)}, at your price${rest}`;
 }
@@ -237,6 +238,13 @@ export function digestMail(
     );
 
   const subject = digestSubject(digest, country);
+  const firstOut = digest.out.find((i) => i.isbn13);
+  const firstPrice = targets[0] ?? digest.drops[0];
+  const topBuy = firstOut
+    ? { name: bookOf(firstOut), isbn13: firstOut.isbn13! }
+    : firstPrice
+      ? { name: firstPrice.title, isbn13: firstPrice.isbn13 }
+      : null;
   const card = [
     heading("New for your shelf"),
     `              <p style="margin:0; ${FONT} font-size:16px; line-height:1.55; color:${SOFT};">Hi ${esc(reader.username)}, here's what changed this week.</p>`,
@@ -245,7 +253,14 @@ export function digestMail(
     section("At your price", targetRows),
     section("Cheaper than usual", dropRows),
     `              <div style="height:24px; line-height:24px; font-size:0;">&nbsp;</div>`,
-    button("Open my shelf", from(`${home}/shelf`)),
+    // the first thing to buy, when there's one with prices: the button
+    // goes to them; else the shelf
+    topBuy
+      ? button(
+          `See prices for ${topBuy.name}`,
+          from(`${home}/prices/${topBuy.isbn13}`),
+        )
+      : button("Open my shelf", from(`${home}/shelf`)),
   ]
     .filter(Boolean)
     .join("\n");
@@ -446,13 +461,15 @@ const steps = (
 
 // Welcome: what the site does for them, and the three things that make it
 // work (a shelf, a price to watch, the app)
-export function welcomeMail(reader: LifeReaderMail): Mail {
+export function welcomeMail(reader: LifeReaderMail, series = 0): Mail {
   const home = site();
   const via = "email-welcome";
   const unsubscribeUrl = `${home}/email/unsubscribe/${reader.code}`;
   const items = [
     {
-      title: "Add the series you collect",
+      title: series
+        ? "Add the other series you collect"
+        : "Add the series you collect",
       detail: "We'll tell you when the next volume is out, or up for preorder.",
       url: from(`${home}/series`, via),
     },
@@ -504,6 +521,8 @@ export function welcomeMail(reader: LifeReaderMail): Mail {
 export function startMail(
   reader: LifeReaderMail,
   missing: "shelf" | "prices",
+  // their next volume to buy, when there's one out: the button goes to it
+  next: { name: string; isbn13: string } | null = null,
 ): Mail {
   const home = site();
   const via = "email-start";
@@ -514,14 +533,23 @@ export function startMail(
     : "Name a price, and we'll watch the stores";
   const says = shelf
     ? "Your shelf is still empty, so there's nothing for us to watch yet. Add one series you collect, and we'll tell you when its next volume is out and where it's cheapest."
-    : "Your shelf is set. One more step: put a volume you want on your To buy list and name your price. When any store gets there, we'll tell you.";
+    : next
+      ? `Your shelf is set. One more step: watch the price of ${next.name}. Tap "+ To buy" on its prices, then "Tell me when it's cheaper", and we'll tell you when any store gets there.`
+      : "Your shelf is set. One more step: put a volume you want on your To buy list and name your price. When any store gets there, we'll tell you.";
   const url = shelf
     ? from(`${home}/series`, via)
-    : from(`${home}/new-releases`, via);
+    : next
+      ? from(`${home}/prices/${next.isbn13}`, via)
+      : from(`${home}/new-releases`, via);
+  const label = shelf
+    ? "Find a series"
+    : next
+      ? `See prices for ${next.name}`
+      : "See what's out";
   const card = [
     heading(shelf ? "Add your first series" : "Watch a price"),
-    paragraph(`Hi ${esc(reader.username)}. ${says}`),
-    button(shelf ? "Find a series" : "See what's out", url),
+    paragraph(`Hi ${esc(reader.username)}. ${esc(says)}`),
+    button(label, url),
   ].join("\n");
   return {
     subject,
@@ -544,19 +572,19 @@ export function backMail(reader: LifeReaderMail, lines: BacklogLine[]): Mail {
   const [first] = lines;
   const subject =
     lines.length === 1
-      ? `${first!.series} ${volumesText(first!)} came out while you were away`
-      : `${count} volumes came out for your shelf while you were away`;
-  const rows = lines.map((l) =>
-    row(
-      esc(l.series),
-      from(`${home}/details/${l.mangaId}`, via),
-      volumesText(l),
-    ),
-  );
+      ? `${first!.series}: ${volumesText(first!)} out, waiting for your shelf`
+      : `${count} volumes out for your shelf that you don't have yet`;
+  // each to the prices of the first one they lack, else its series
+  const urlOf = (l: BacklogLine) =>
+    from(
+      l.isbn13 ? `${home}/prices/${l.isbn13}` : `${home}/details/${l.mangaId}`,
+      via,
+    );
+  const rows = lines.map((l) => row(esc(l.series), urlOf(l), volumesText(l)));
   const card = [
-    heading("While you were away"),
+    heading("Waiting for your shelf"),
     paragraph(
-      `Hi ${esc(reader.username)}, here's what's come out for the series on your shelf since you last looked.`,
+      `Hi ${esc(reader.username)}, it's been a while. These are out for the series on your shelf, and you don't have them yet.`,
     ),
     section("Out now", rows),
     `              <div style="height:24px; line-height:24px; font-size:0;">&nbsp;</div>`,
@@ -574,13 +602,10 @@ export function backMail(reader: LifeReaderMail, lines: BacklogLine[]): Mail {
       lifeFooter(unsubscribeUrl),
     ),
     text: [
-      `Hi ${reader.username}, here's what's come out for the series on your shelf since you last looked.`,
+      `Hi ${reader.username}, it's been a while. These are out for the series on your shelf, and you don't have them yet.`,
       "",
       "OUT NOW",
-      ...lines.map(
-        (l) =>
-          `${l.series}: ${volumesText(l)}\n  ${from(`${home}/details/${l.mangaId}`, via)}`,
-      ),
+      ...lines.map((l) => `${l.series}: ${volumesText(l)}\n  ${urlOf(l)}`),
       "",
       `See them all: ${from(`${home}/new-releases`, via)}`,
       ...lifeFooterText(unsubscribeUrl),

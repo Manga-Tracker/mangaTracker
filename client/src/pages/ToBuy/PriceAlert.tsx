@@ -25,7 +25,7 @@ const styles = {
   input:
     "h-[38px] w-28 border-[1.5px] border-line bg-card px-2 font-mono text-[0.95rem] text-ink tabular-nums",
   quiet:
-    "tap text-[0.88rem] text-ink-soft underline decoration-line-soft underline-offset-3 hover:text-ink hover:decoration-accent disabled:opacity-50",
+    "tap inline-flex h-[38px] items-center text-[0.88rem] text-ink-soft underline decoration-line-soft underline-offset-3 hover:text-ink hover:decoration-accent disabled:opacity-50",
   problem: "basis-full text-[0.88rem] text-ink-soft",
 };
 
@@ -64,9 +64,20 @@ export default function PriceAlert({
   const close = (said: string | null) => {
     setOpen(false);
     setProblem("");
+    // what was typed and not saved is let go
+    if (!said)
+      setText(item.alertCents ? (item.alertCents / 100).toFixed(2) : "");
     onDone?.(said);
-    // back to the chip that opened it
-    requestAnimationFrame(() => chip.current?.focus());
+    // back to the chip that opened it; opened at the top of the page, that
+    // one is gone, so to the same volume's chip in the list
+    requestAnimationFrame(() => {
+      const target =
+        chip.current ??
+        document.querySelector<HTMLButtonElement>(
+          `[data-alert-chip="${item.isbn13}"]`,
+        );
+      target?.focus();
+    });
   };
   const save = async (cents: number | null) => {
     setSaving(true);
@@ -91,6 +102,7 @@ export default function PriceAlert({
       <button
         ref={chip}
         type="button"
+        data-alert-chip={item.isbn13}
         className={clsx(
           styles.chip,
           item.alertCents ? styles.chipOn : styles.chipOff,

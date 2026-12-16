@@ -135,6 +135,8 @@ function singleVolumeNews(
   // books out after their furthest that still count as news (the email's)
   behindUpTo = 0,
 ): ReleaseItem | null {
+  if (behindUpTo > 0)
+    return emailSingleNews(series, today, soonWithin, behindUpTo);
   const whole = series.owned.filter((v) => Number.isInteger(v) && v >= 1);
   const furthest = Math.max(0, series.readVolume ?? 0, ...whole);
   // nothing of it yet: it isn't theirs to hear about
@@ -146,36 +148,11 @@ function singleVolumeNews(
   const kind = whenOf(day, today, soonWithin);
   if (!kind) return null;
   // out, and the one after it is out too: they're behind, which isn't news.
-  // (One after it with no day may be out as well, so nothing is claimed).
-  // The email still tells of a short run ("Vol. 15-16 are out"), by its
-  // newest, when every book of it has its day
+  // (One after it with no day may be out as well, so nothing is claimed)
   const after = numbered(furthest + 2);
   if (kind === "out" && after) {
     const afterDay = fullDay(after.published);
-    if (!afterDay || afterDay <= today) {
-      if (!behindUpTo) return null;
-      let last = furthest + 1;
-      let lastDay = day;
-      for (let n = furthest + 2; numbered(n); n++) {
-        const nDay = fullDay(numbered(n)!.published);
-        if (!nDay) return null;
-        if (nDay > today) break;
-        last = n;
-        lastDay = nDay;
-      }
-      if (last - furthest > behindUpTo + 1) return null;
-      if (daysBetween(lastDay, today) > NEW_FOR_DAYS) return null;
-      if (dismissed(series, last)) return null;
-      return {
-        key: `out:${series.mangaId}:${last}`,
-        kind: "out",
-        mangaId: series.mangaId,
-        series: series.name,
-        book: `Vol. ${furthest + 1}-${last}`,
-        day: lastDay,
-        isbn13: next?.isbn13?.trim() || null,
-      };
-    }
+    if (!afterDay || afterDay <= today) return null;
   }
   const volume = furthest + 1;
   if (dismissed(series, volume)) return null;
@@ -187,6 +164,51 @@ function singleVolumeNews(
     book: `Vol. ${volume}`,
     day,
     isbn13: next?.isbn13?.trim() || null,
+  };
+}
+
+// The email's own reading of a series in single volumes: the run of
+// volumes out since their furthest, each by its full day come, unbroken.
+// Where it stops (a day still to come, a month alone, no day) nothing more
+// is claimed, so a caught-up reader hears "Vol. 15 is out" even when
+// vol. 16 has only a month. A short run ("Vol. 15-16") is told by its
+// newest, while that one is new; a longer one is a backlog, not news.
+// Nothing out: what's coming, as for the alerts
+function emailSingleNews(
+  series: DigestSeries,
+  today: string,
+  soonWithin: number,
+  behindUpTo: number,
+): ReleaseItem | null {
+  const whole = series.owned.filter((v) => Number.isInteger(v) && v >= 1);
+  const furthest = Math.max(0, series.readVolume ?? 0, ...whole);
+  if (furthest < 1) return null;
+  const numbered = (n: number) => series.volumes.find((v) => v.volume === n);
+  let last = furthest;
+  let lastDay: string | null = null;
+  for (let n = furthest + 1; ; n++) {
+    const d = fullDay(numbered(n)?.published);
+    if (!d || d > today) break;
+    last = n;
+    lastDay = d;
+  }
+  if (last === furthest || !lastDay)
+    return singleVolumeNews(series, today, soonWithin, 0);
+  if (last - furthest > behindUpTo + 1) return null;
+  if (daysBetween(lastDay, today) > NEW_FOR_DAYS) return null;
+  if (dismissed(series, last)) return null;
+  // the ones dismissed at its start aren't named
+  let first = furthest + 1;
+  while (first < last && dismissed(series, first)) first++;
+  return {
+    key: `out:${series.mangaId}:${last}`,
+    kind: "out",
+    mangaId: series.mangaId,
+    series: series.name,
+    book: first === last ? `Vol. ${last}` : `Vol. ${first}-${last}`,
+    day: lastDay,
+    // the first they lack: its prices are the next to buy
+    isbn13: numbered(first)?.isbn13?.trim() || null,
   };
 }
 
@@ -381,8 +403,12 @@ export function withoutSent(
 export const isEmpty = (d: Digest) =>
   d.out.length + d.soon.length + d.drops.length + (d.targets?.length ?? 0) ===
   0;
-export const keysOf = (d: Digest) =>
-  [...d.out, ...d.soon, ...d.drops, ...(d.targets ?? [])].map((i) => i.key);
+// (a price target told stands for that volume's plain drop too, as the
+// alerts do: push/pushRules.ts targetAlert)
+export const keysOf = (d: Digest) => [
+  ...[...d.out, ...d.soon, ...d.drops, ...(d.targets ?? [])].map((i) => i.key),
+  ...(d.targets ?? []).map((t) => `drop:${t.isbn13}`),
+];
 
 // the most lines of each kind one email carries: the rest wait for the site
 export const MOST_PER_KIND = 8;
