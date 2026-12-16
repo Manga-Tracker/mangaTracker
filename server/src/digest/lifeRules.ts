@@ -37,6 +37,8 @@ export type BacklogLine = {
   to: number;
   // the first of them, when its ISBN is known: its prices are next to buy
   isbn13?: string | null;
+  // its cover (else the series'), for the email
+  coverUrl?: string | null;
 };
 
 export type LifeReader = {
@@ -118,6 +120,9 @@ export function backlogOf(shelf: DigestSeries[], today: string) {
         from: furthest + 1,
         to,
         isbn13: first?.isbn13?.trim() || null,
+        ...((first?.coverUrl || series.image) && {
+          coverUrl: first?.coverUrl || series.image,
+        }),
       },
     ];
   });

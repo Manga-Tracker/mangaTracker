@@ -43,6 +43,7 @@ export async function shelfOf(
   return manga.map((m) => ({
     mangaId: m.id,
     name: m.name,
+    image: m.image,
     // by the volume only when they track volumes, as the release check
     // reads it (util/releases/releaseStatus.ts placeFor): an old "read up
     // to vol. 12" a chapter reader still has saved isn't where they are

@@ -40,6 +40,8 @@ export const DROP_AGAIN_DAYS = 28;
 export type DigestSeries = {
   mangaId: number;
   name: string;
+  // the series' cover, for the email when a volume has none of its own
+  image?: string | null;
   readVolume: number | null;
   // the volumes they own
   owned: number[];
@@ -87,6 +89,8 @@ export type ReleaseItem = {
   // the book itself, when the saved list names it (a To buy alert about
   // the same book is then not sent as well: push/pushRules.ts)
   isbn13?: string | null;
+  // its cover (else the series'), for the email
+  coverUrl?: string | null;
 };
 
 export type DropItem = {
@@ -318,6 +322,17 @@ function pastEditionNews(
   };
 }
 
+// a release's cover: its own volume's from the saved list, else the
+// series'
+function withCover(item: ReleaseItem, series: DigestSeries): ReleaseItem {
+  const own =
+    (item.isbn13 &&
+      series.volumes.find((v) => v.isbn13?.trim() === item.isbn13)?.coverUrl) ||
+    null;
+  const coverUrl = own || series.image || null;
+  return coverUrl ? { ...item, coverUrl } : item;
+}
+
 // `soonWithin`: how far ahead a coming book still counts. The email's 60
 // days by default; the phone alerts ask for every one with a day, however
 // far (a book going up for preorder is their news: push/pushRules.ts)
@@ -332,7 +347,7 @@ export function releaseNews(
     const item = series.line
       ? editionNews(series, series.line, today, soonWithin)
       : singleVolumeNews(series, today, soonWithin, behindUpTo);
-    return item ? [item] : [];
+    return item ? [withCover(item, series)] : [];
   });
   const byDay = (a: ReleaseItem, b: ReleaseItem) => a.day.localeCompare(b.day);
   return {

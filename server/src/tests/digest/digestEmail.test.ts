@@ -74,8 +74,8 @@ test("only so many lines of a kind: the rest are a link to the site", () => {
     release({ key: `out:${i}:1`, mangaId: i, series: `Series ${i}` }),
   );
   const mail = digestMail(reader, { ...empty, out: many });
-  expect(mail.html).toContain("Series 7 ");
-  expect(mail.html).not.toContain("Series 8 ");
+  expect(mail.html).toContain(">Series 7<");
+  expect(mail.html).not.toContain(">Series 8<");
   expect(mail.html).toContain("and 4 more on your shelf");
 });
 

@@ -50,12 +50,23 @@ const moneyIn = (country: "us" | "ca") => (cents: number) =>
   `${country === "ca" ? "CA$" : "$"}${(cents / 100).toFixed(2)}`;
 
 const FONT = "font-family:Arial, Helvetica, sans-serif;";
+// the site's brand face is Bangers, which inboxes can't load: Impact is the
+// poster face every inbox has, and the nearest in spirit
+const DISPLAY =
+  "font-family:Impact, 'Arial Narrow Bold', 'Arial Black', sans-serif;";
 const INK = "#1d1a16";
 const SOFT = "#4a443b";
 const FAINT = "#6f6758";
 const RED = "#963d31";
+// the site's button and stamp red, and its paper and card
+const STAMP = "#b14a3c";
+const PAPER = "#f3eee2";
+const CARD = "#fbf8f0";
 
-// the page every email of ours is drawn on
+// The page every email of ours is drawn on: an ink band with the name, then
+// one panel, ink-bordered with the site's offset ink shadow (a thicker right
+// and bottom edge: every inbox draws borders, few draw box-shadow). Light
+// only: it says so, so a dark inbox leaves the paper alone
 const page = (title: string, preview: string, card: string, footer: string) =>
   `<!doctype html>
 <html lang="en">
@@ -63,27 +74,28 @@ const page = (title: string, preview: string, card: string, footer: string) =>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="color-scheme" content="light">
+  <meta name="supported-color-schemes" content="light">
   <title>${esc(title)}</title>
 </head>
-<body style="margin:0; padding:0; background-color:#f3eee2;">
+<body style="margin:0; padding:0; background-color:${PAPER};">
   <!-- shown beside the subject in the inbox, hidden in the email itself -->
-  <div style="display:none; max-height:0; overflow:hidden; opacity:0; color:#f3eee2;">${esc(preview)}</div>
-  <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="background-color:#f3eee2;">
+  <div style="display:none; max-height:0; overflow:hidden; opacity:0; color:${PAPER};">${esc(preview)}</div>
+  <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" bgcolor="${PAPER}" style="background-color:${PAPER};">
     <tr>
-      <td align="center" style="padding:32px 16px;">
-        <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="max-width:520px;">
+      <td align="center" style="padding:24px 12px 32px 12px;">
+        <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="max-width:540px;">
           <tr>
-            <td style="padding:0 4px 14px 4px; font-family:Impact, 'Arial Narrow', Arial, sans-serif; font-size:24px; line-height:1; letter-spacing:1px; text-transform:uppercase; color:${INK};">
-              Manga Tracker
+            <td bgcolor="${INK}" style="background-color:${INK}; padding:12px 18px; border:3px solid ${INK};">
+              <span style="${DISPLAY} font-size:22px; line-height:1; letter-spacing:1px; text-transform:uppercase; color:${CARD};">Manga Tracker</span>
             </td>
           </tr>
           <tr>
-            <td style="background-color:#fbf8f0; border:3px solid ${INK}; padding:28px 26px;">
+            <td bgcolor="${CARD}" style="background-color:${CARD}; border-left:3px solid ${INK}; border-right:7px solid ${INK}; border-bottom:7px solid ${INK}; padding:26px 22px 28px 22px;">
 ${card}
             </td>
           </tr>
           <tr>
-            <td style="padding:16px 4px 0 4px; ${FONT} font-size:12px; line-height:1.6; color:${FAINT};">
+            <td style="padding:18px 4px 0 4px; ${FONT} font-size:12px; line-height:1.6; color:${FAINT};">
 ${footer}
             </td>
           </tr>
@@ -95,50 +107,75 @@ ${footer}
 </html>
 `;
 
+// the panel's headline: the site's poster type, big, with a short red bar
+// under it, as the site's titles carry
 const heading = (text: string) =>
-  `              <h1 style="margin:0 0 14px 0; font-family:Georgia, 'Times New Roman', serif; font-size:26px; line-height:1.2; font-weight:bold; color:${INK};">${esc(text)}</h1>`;
+  `              <h1 style="margin:0; ${DISPLAY} font-size:34px; line-height:1.05; font-weight:normal; letter-spacing:0.5px; text-transform:uppercase; color:${INK};">${esc(text)}</h1>
+              <table role="presentation" cellpadding="0" cellspacing="0" border="0" style="margin:10px 0 16px 0;"><tr><td bgcolor="${STAMP}" style="background-color:${STAMP}; width:56px; height:6px; font-size:0; line-height:0;">&nbsp;</td></tr></table>`;
 const paragraph = (html: string) =>
   `              <p style="margin:0 0 18px 0; ${FONT} font-size:16px; line-height:1.55; color:${SOFT};">${html}</p>`;
+// the one thing to do: the site's red button, ink edge, offset shadow
 const button = (label: string, url: string) =>
-  `              <table role="presentation" cellpadding="0" cellspacing="0" border="0" style="margin:0 0 6px 0;">
+  `              <table role="presentation" cellpadding="0" cellspacing="0" border="0" style="margin:6px 0 4px 0;">
                 <tr>
-                  <td align="center" bgcolor="#b14a3c" style="background-color:#b14a3c; border:2px solid ${INK};">
-                    <a href="${url}" target="_blank" style="display:inline-block; padding:13px 24px; ${FONT} font-size:16px; font-weight:bold; color:#fbf8f0; text-decoration:none;">${esc(label)}</a>
+                  <td align="center" bgcolor="${STAMP}" style="background-color:${STAMP}; border:2px solid ${INK}; border-right-width:5px; border-bottom-width:5px;">
+                    <a href="${url}" target="_blank" style="display:inline-block; padding:13px 26px; ${DISPLAY} font-size:19px; letter-spacing:1px; text-transform:uppercase; color:${CARD}; text-decoration:none;">${esc(label)}</a>
                   </td>
                 </tr>
               </table>`;
 
-// one kind of news: a small heading, then a line each
+// one kind of news: a black tag for its name, as the site's stamps, then
+// its lines
 const section = (title: string, rows: string[]) =>
   rows.length
-    ? `              <h2 style="margin:22px 0 4px 0; padding-bottom:6px; border-bottom:2px solid ${INK}; font-family:Impact, 'Arial Narrow', Arial, sans-serif; font-size:15px; letter-spacing:1px; text-transform:uppercase; font-weight:normal; color:${INK};">${esc(title)}</h2>
+    ? `              <table role="presentation" cellpadding="0" cellspacing="0" border="0" style="margin:22px 0 4px 0;"><tr><td bgcolor="${INK}" style="background-color:${INK}; padding:5px 10px 4px 10px; ${DISPLAY} font-size:15px; line-height:1; letter-spacing:1.5px; text-transform:uppercase; color:${CARD};">${esc(title)}</td></tr></table>
               <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0">
 ${rows.join("\n")}
               </table>`
     : "";
-// a line of news: what it is (a link to its page) and a word beside it
-const row = (name: string, url: string, beside: string) =>
+// the number a book goes by, for the stand-in when it has no cover, as the
+// site's stand-in carries it: "Vol. 15" 15, "Vols. 13-15" 13-15, "VIZBIG 3" 3
+const numberOf = (book: string) => book.match(/(\d+(?:-\d+)?)\s*$/)?.[1] ?? "";
+
+// A volume's line: its cover in an ink frame (its number on paper when it
+// has none), the series in bold, the volume in poster type with a red stamp, and
+// its day. The whole line goes to its page
+const releaseRow = (
+  item: { series: string; book: string; coverUrl?: string | null },
+  url: string,
+  when: string,
+) =>
   `                <tr>
-                  <td style="padding:10px 0; border-bottom:1px dashed #d6ccb7; ${FONT} font-size:16px; line-height:1.4; color:${INK};">
-                    <a href="${url}" target="_blank" style="color:${INK}; font-weight:bold; text-decoration:underline;">${name}</a>
+                  <td width="64" valign="top" style="padding:14px 14px 14px 0; border-bottom:2px dashed #d6ccb7;">
+                    <a href="${url}" target="_blank" style="text-decoration:none;">${
+                      item.coverUrl
+                        ? `<img src="${esc(item.coverUrl)}" width="56" height="84" alt="" style="display:block; width:56px; height:84px; border:2px solid ${INK}; background-color:${PAPER}; object-fit:cover;">`
+                        : `<table role="presentation" cellpadding="0" cellspacing="0" border="0"><tr><td width="56" height="84" align="center" valign="middle" bgcolor="${PAPER}" style="width:56px; height:84px; background-color:${PAPER}; border:2px solid ${INK}; ${DISPLAY} font-size:${numberOf(item.book).length > 3 ? 17 : 26}px; line-height:1; color:${STAMP};">${esc(numberOf(item.book))}</td></tr></table>`
+                    }</a>
                   </td>
-                  <td align="right" style="padding:10px 0 10px 12px; border-bottom:1px dashed #d6ccb7; ${FONT} font-size:14px; line-height:1.4; color:${SOFT}; white-space:nowrap;">${beside}</td>
+                  <td valign="middle" style="padding:14px 0; border-bottom:2px dashed #d6ccb7; ${FONT} color:${INK};">
+                    <a href="${url}" target="_blank" style="color:${INK}; text-decoration:none;">
+                      <span style="display:block; font-size:15px; line-height:1.3; font-weight:bold;">${esc(item.series)}</span>
+                      <span style="display:inline-block; margin-top:6px; padding:3px 8px 2px 8px; background-color:${STAMP}; border:2px solid ${INK}; ${DISPLAY} font-size:17px; line-height:1; letter-spacing:0.5px; text-transform:uppercase; color:${CARD};">${esc(item.book)}</span>
+                      <span style="display:block; margin-top:7px; font-size:13px; line-height:1.3; color:${SOFT}; text-transform:uppercase; letter-spacing:0.5px;">${when}</span>
+                    </a>
+                  </td>
                 </tr>`;
 // a line of news whose detail is too long to sit beside it (a price, its
 // store and the usual price): the detail goes underneath, so a phone never
 // has to scroll sideways
 const rowWithDetail = (name: string, url: string, detail: string) =>
   `                <tr>
-                  <td colspan="2" style="padding:10px 0; border-bottom:1px dashed #d6ccb7; ${FONT} font-size:16px; line-height:1.4; color:${INK};">
-                    <a href="${url}" target="_blank" style="color:${INK}; font-weight:bold; text-decoration:underline;">${name}</a>
+                  <td colspan="2" style="padding:12px 0; border-bottom:2px dashed #d6ccb7; ${FONT} font-size:16px; line-height:1.4; color:${INK};">
+                    <a href="${url}" target="_blank" style="color:${INK}; font-weight:bold; text-decoration:underline; text-decoration-color:${STAMP};">${name}</a>
                     <div style="padding-top:3px; font-size:14px; color:${SOFT};">${detail}</div>
                   </td>
                 </tr>`;
 // "and 4 more on your shelf"
 const moreRow = (count: number, url: string, where: string) =>
   `                <tr>
-                  <td colspan="2" style="padding:10px 0 0 0; ${FONT} font-size:14px; color:${SOFT};">
-                    <a href="${url}" target="_blank" style="color:${RED};">and ${count} more ${where}</a>
+                  <td colspan="2" style="padding:12px 0 0 0; ${FONT} font-size:14px; font-weight:bold; color:${RED};">
+                    <a href="${url}" target="_blank" style="color:${RED};">and ${count} more ${where} &rarr;</a>
                   </td>
                 </tr>`;
 
@@ -193,10 +230,10 @@ export function digestMail(
   const extra = (items: unknown[]) => Math.max(0, items.length - MOST_PER_KIND);
 
   const outRows = shown(digest.out).map((item) =>
-    row(
-      esc(bookOf(item)),
+    releaseRow(
+      item,
       seriesUrl(item),
-      `${dayText(item.day)}${seePrices(item)}`,
+      `Out ${dayText(item.day)}${seePrices(item)}`,
     ),
   );
   if (extra(digest.out))
@@ -204,10 +241,10 @@ export function digestMail(
       moreRow(extra(digest.out), from(`${home}/new-releases`), "on your shelf"),
     );
   const soonRows = shown(digest.soon).map((item) =>
-    row(
-      esc(bookOf(item)),
+    releaseRow(
+      item,
       seriesUrl(item),
-      `${dayText(item.day)}${seePrices(item)}`,
+      `Coming ${dayText(item.day)}${seePrices(item)}`,
     ),
   );
   if (extra(digest.soon))
@@ -456,7 +493,7 @@ const GOOGLE_PLAY =
 type Step = { title: string; detail: string; url?: string; links?: string };
 const stepRow = (step: Step) =>
   `                <tr>
-                  <td style="padding:12px 0; border-bottom:1px dashed #d6ccb7; ${FONT} font-size:16px; line-height:1.4; color:${INK};">
+                  <td style="padding:12px 0; border-bottom:2px dashed #d6ccb7; ${FONT} font-size:16px; line-height:1.4; color:${INK};">
                     ${
                       step.url
                         ? `<a href="${step.url}" target="_blank" style="color:${INK}; font-weight:bold; text-decoration:underline;">${esc(step.title)}</a>`
@@ -481,8 +518,8 @@ const appNote = () =>
 const appButton = (label: string, url: string) =>
   `<table role="presentation" cellpadding="0" cellspacing="0" border="0" style="display:inline-table; margin:0 8px 8px 0; vertical-align:top;">
                       <tr>
-                        <td bgcolor="#fbf8f0" style="background-color:#fbf8f0; border:2px solid ${INK};">
-                          <a href="${url}" target="_blank" style="display:inline-block; padding:9px 16px; ${FONT} font-size:14px; font-weight:bold; color:${INK}; text-decoration:none; white-space:nowrap;">${label}</a>
+                        <td bgcolor="${CARD}" style="background-color:${CARD}; border:2px solid ${INK}; border-right-width:4px; border-bottom-width:4px;">
+                          <a href="${url}" target="_blank" style="display:inline-block; padding:10px 16px; ${DISPLAY} font-size:16px; letter-spacing:1px; text-transform:uppercase; color:${INK}; text-decoration:none; white-space:nowrap;">${label}</a>
                         </td>
                       </tr>
                     </table>`;
@@ -610,7 +647,13 @@ export function backMail(reader: LifeReaderMail, lines: BacklogLine[]): Mail {
         : `${home}/details/${l.mangaId}`,
       via,
     );
-  const rows = lines.map((l) => row(esc(l.series), urlOf(l), volumesText(l)));
+  const rows = lines.map((l) =>
+    releaseRow(
+      { series: l.series, book: volumesText(l), coverUrl: l.coverUrl },
+      urlOf(l),
+      "Out now",
+    ),
+  );
   const card = [
     heading("Waiting for your shelf"),
     paragraph(
