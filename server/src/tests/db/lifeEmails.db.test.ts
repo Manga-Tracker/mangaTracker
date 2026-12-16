@@ -328,3 +328,20 @@ test("just signed up: the welcome goes now, whatever their hour", async () => {
   await sendDueLifeEmails(now, 1, keep, id);
   expect(outbox).toHaveLength(1);
 });
+
+test("sent at once, only a welcome: a day-3 nudge waits for the hourly run", async () => {
+  // 2 a.m. in Tokyo, and the nudge is due
+  const id = await reader("latenight", {
+    createdAt: new Date(now.getTime() - 4 * DAY),
+    prefs: { timeZone: "Asia/Tokyo" },
+  });
+  await prisma.digestItem.create({
+    data: {
+      userId: id,
+      item: "life:welcome",
+      sentAt: new Date(now.getTime() - 3 * DAY),
+    },
+  });
+  await sendDueLifeEmails(now, 1, keep, id, "welcome");
+  expect(outbox).toEqual([]);
+});

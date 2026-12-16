@@ -61,6 +61,8 @@ export async function sendDueLifeEmails(
   // one reader only, now: just signed up or confirmed their address, so on
   // the site this minute (welcomeNow). Their waking hours aren't waited for
   only?: number,
+  // and only this kind (the welcome): the others keep to the hourly run
+  onlyKind?: LifeKind,
 ) {
   const newSince = new Date(
     now.getTime() - Math.max(WELCOME_WITHIN_DAYS, START_WITHIN_DAYS) * DAY_MS,
@@ -71,7 +73,10 @@ export async function sendDueLifeEmails(
   const checkedSince = new Date(now.getTime() - BACK_CHECK_DAYS * DAY_MS);
   // readers away a month who could hear "back": one query, every filter
   // before the cap, the most lately gone first (the cap keeps it in reason)
-  const away = await prisma.$queryRaw<{ user_id: number; last: Date }[]>`
+  // (not wanted for a welcome sent at once: welcomeNow)
+  const away = onlyKind
+    ? []
+    : await prisma.$queryRaw<{ user_id: number; last: Date }[]>`
     SELECT v.user_id, max(v.day) AS last
     FROM user_visits v JOIN users u ON u.id = v.user_id
     WHERE u.weekly_email AND u.email_confirmed AND u.deleting_at IS NULL
@@ -94,8 +99,10 @@ export async function sendDueLifeEmails(
   // day on record). A reader with none since: their shelf's last change, or
   // that first day, whichever is later. So nobody is "away" by this until
   // counting has run a month
-  const countingSince =
-    (await prisma.userVisit.aggregate({ _min: { day: true } }))._min.day ?? now;
+  const countingSince = onlyKind
+    ? now
+    : ((await prisma.userVisit.aggregate({ _min: { day: true } }))._min.day ??
+      now);
   const noVisitsYet = countingSince < awaySince;
   const mayComeBack = {
     digestItems: {
@@ -195,6 +202,15 @@ export async function sendDueLifeEmails(
       // "back" still possible (something out for them), or the nudge to
       // watch a price (it names their next volume)
       let kind = lifeEmailFor(facts, now);
+      // sent at once (welcomeNow): only that kind, the rest wait for the run
+      if (onlyKind && kind !== onlyKind) {
+        quiet++;
+        continue;
+      }
+      // the nudge to name a price points to the app: it sells, so only with
+      // a postal address in Settings. Without one, only "add a series" goes
+      // (decided before their shelf is read for it)
+      if (kind === "start" && series > 0 && !mailingAddress()) kind = null;
       let shelf: Awaited<ReturnType<typeof shelfOf>> = [];
       const couldComeBack =
         !kind &&
@@ -205,9 +221,6 @@ export async function sendDueLifeEmails(
         facts.backlog = backlogOf(shelf, day);
         kind = lifeEmailFor(facts, now);
       }
-      // the nudge to name a price points to the app: it sells, so only with
-      // a postal address in Settings. Without one, only "add a series" goes
-      if (kind === "start" && series > 0 && !mailingAddress()) kind = null;
       if (!kind) {
         looked.mark(key, now.getTime());
         if (couldComeBack)
@@ -286,7 +299,7 @@ export async function sendDueLifeEmails(
 // Never throws: the hourly run tries again
 export async function welcomeNow(userId: number) {
   if (!digestSwitchOn()) return;
-  await sendDueLifeEmails(new Date(), 1, undefined, userId).catch(
+  await sendDueLifeEmails(new Date(), 1, undefined, userId, "welcome").catch(
     (e: unknown) =>
       console.error(`welcome for user ${userId} failed: ${mailErrorCode(e)}`),
   );
@@ -294,11 +307,15 @@ export async function welcomeNow(userId: number) {
 
 // the same, for the reader whose confirm link this was
 export async function welcomeByCode(code: string) {
-  const user = await prisma.user.findUnique({
-    where: { emailCode: code },
-    select: { id: true },
-  });
-  if (user) await welcomeNow(user.id);
+  try {
+    const user = await prisma.user.findUnique({
+      where: { emailCode: code },
+      select: { id: true },
+    });
+    if (user) await welcomeNow(user.id);
+  } catch (e) {
+    console.error(`welcome after a confirm link: ${mailErrorCode(e)}`);
+  }
 }
 
 function mailOf(

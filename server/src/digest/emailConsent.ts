@@ -74,6 +74,21 @@ const EUROPE_ZONES = new Set([
   "Arctic/Longyearbyen",
 ]);
 
+// A time zone that says where someone is. "UTC", "GMT" and "Etc/..." say
+// nothing (privacy browsers report UTC wherever they are), nor does a value
+// that isn't a zone at all: their place stays unknown, and so the weekly
+// email stays off
+export function placeKnown(zone: string | undefined | null) {
+  if (!zone || zone === "UTC" || zone === "GMT" || zone.startsWith("Etc/"))
+    return false;
+  try {
+    new Intl.DateTimeFormat("en-US", { timeZone: zone });
+    return zone.includes("/") || zone === "GB" || zone === "Eire";
+  } catch {
+    return false;
+  }
+}
+
 export function needsYesFirst(place: { timeZone?: string; country?: string }) {
   if (place.country === "ca") return true;
   const zone = place.timeZone ?? "";
@@ -98,9 +113,13 @@ export async function placeLearned(
   patch: Prefs,
   now = new Date(),
 ) {
+  // the first place that says where they are (a zone like "UTC" doesn't);
+  // Canada chosen for prices says so too
   const firstPlace =
-    (patch.timeZone && !before.timeZone) ||
-    (patch.country === "ca" && before.country !== "ca" && !before.timeZone);
+    (placeKnown(patch.timeZone) && !placeKnown(before.timeZone)) ||
+    (patch.country === "ca" &&
+      before.country !== "ca" &&
+      !placeKnown(before.timeZone));
   if (!firstPlace) return false;
   if (needsYesFirst({ ...before, ...patch })) return false;
   const { count } = await prisma.user.updateMany({

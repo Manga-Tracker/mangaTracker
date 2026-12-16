@@ -1,7 +1,9 @@
 // Asking a Google or Apple reader if they'd like the weekly email, when theirs is
-// off: an account made before 2026-11-22 (new Google accounts start with it
-// on: server models/userQueries.ts addGoogleUser), or one that switched it
-// off. A tap on "Yes, send it" turns it on.
+// off: one somewhere that asks first (Europe, Canada: a new Google or Apple
+// account's goes on by itself elsewhere, once its place is known: server
+// digest/emailConsent.ts), one made before that, or one that switched it
+// off. Not while a new account's place isn't known yet (weeklyWaitsForPlace).
+// A tap on "Yes, send it" turns it on.
 //
 // Decided by the account, not by the moment it was made, so every device
 // they use asks: a Google reader with an email and the weekly email off.
@@ -36,7 +38,8 @@ export const weeklyAskFits = (account: Account | null) =>
     (account?.google || account?.apple) &&
     account.recoveryEmail &&
     account.emailConfirmed &&
-    !account.weeklyEmail,
+    !account.weeklyEmail &&
+    !account.weeklyWaitsForPlace,
   );
 
 // worth asking on this device now

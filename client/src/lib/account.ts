@@ -26,6 +26,9 @@ export type Account = {
   google: boolean;
   // signed up with Apple (the iPhone app, or the site's Apple button)
   apple?: boolean;
+  // a new Google or Apple account whose place isn't known yet: its weekly
+  // email goes on, or it's asked, once it is (lib/weeklyAsk.ts)
+  weeklyWaitsForPlace?: boolean;
   hasPassword: boolean;
   // only on the site owner's own account: the menu links to /owner
   isSiteOwner?: boolean;

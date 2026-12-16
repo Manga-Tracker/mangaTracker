@@ -349,17 +349,19 @@ export function digestMail(
               <a href="${esc(unsubscribeUrl)}" target="_blank" style="color:${FAINT}; text-decoration:underline;">Unsubscribe</a>${pricesNote}${addressLine()}`;
 
   const lines = [
-    `Hi ${reader.username}, here's what changed this week.`,
+    `Hi ${reader.username}, ${weekSays(digest)}`,
     ...textSection(
       "OUT NOW",
       digest.out.map(
-        (i) => `${bookOf(i)}, out ${dayText(i.day)}\n  ${seriesUrl(i)}`,
+        (i) =>
+          `${bookOf(i)}, out ${dayText(i.day)}${i.owned ? ` (you own ${i.owned})` : ""}\n  ${seriesUrl(i)}`,
       ),
     ),
     ...textSection(
       "COMING SOON",
       digest.soon.map(
-        (i) => `${bookOf(i)}, ${dayText(i.day)}\n  ${seriesUrl(i)}`,
+        (i) =>
+          `${bookOf(i)}, ${dayText(i.day)}${i.owned ? ` (you own ${i.owned})` : ""}\n  ${seriesUrl(i)}`,
       ),
     ),
     ...textSection(
@@ -725,7 +727,7 @@ export function backMail(reader: LifeReaderMail, lines: BacklogLine[]): Mail {
       urlOf(l),
       "Out now",
       withPrices && Boolean(l.isbn13),
-      l.from > 1 ? `You have up to Vol. ${l.from - 1}` : "",
+      l.from > 1 ? `You're up to Vol. ${l.from - 1}` : "",
     ),
   );
   const card = [
@@ -752,7 +754,10 @@ export function backMail(reader: LifeReaderMail, lines: BacklogLine[]): Mail {
       `Hi ${reader.username}, it's been a while! These are out for the series you collect, and they're not on your shelf yet.`,
       "",
       "OUT NOW",
-      ...lines.map((l) => `${l.series}: ${volumesText(l)}\n  ${urlOf(l)}`),
+      ...lines.map(
+        (l) =>
+          `${l.series}: ${volumesText(l)}${l.from > 1 ? ` (you're up to Vol. ${l.from - 1})` : ""}\n  ${urlOf(l)}`,
+      ),
       "",
       `See them all: ${from(`${home}/new-releases`, via)}`,
       ...lifeFooterText(unsubscribeUrl),

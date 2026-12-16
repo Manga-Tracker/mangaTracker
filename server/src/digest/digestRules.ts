@@ -333,7 +333,8 @@ function withCover(item: ReleaseItem, series: DigestSeries): ReleaseItem {
       series.volumes.find((v) => v.isbn13?.trim() === item.isbn13)?.coverUrl) ||
     null;
   const coverUrl = own || series.image || null;
-  const owned = series.line ? 0 : series.owned.length;
+  // whole volumes only: a .5 or a special isn't one of the run
+  const owned = series.line ? 0 : series.owned.filter(Number.isInteger).length;
   return {
     ...item,
     ...(coverUrl ? { coverUrl } : {}),

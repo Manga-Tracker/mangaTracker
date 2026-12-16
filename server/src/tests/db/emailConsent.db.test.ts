@@ -95,3 +95,26 @@ test("the account says how it was made", async () => {
   const account = await userQueries.getAccount(id);
   expect(account).toMatchObject({ apple: true, google: false });
 });
+
+test("a zone that says nothing (UTC, from a privacy browser) isn't a place", async () => {
+  const id = await google("privacyfan");
+  await userQueries.updatePrefs(id, { timeZone: "UTC" });
+  expect(await weekly(id)).toBe(false);
+  // still waiting: the site doesn't ask meanwhile
+  expect((await userQueries.getAccount(id))?.weeklyWaitsForPlace).toBe(true);
+  // a real place later still counts as the first
+  await userQueries.updatePrefs(id, { timeZone: "America/Chicago" });
+  expect(await weekly(id)).toBe(true);
+  expect((await userQueries.getAccount(id))?.weeklyWaitsForPlace).toBe(
+    undefined,
+  );
+});
+
+test("in Europe, once known: no longer waiting, so the site asks", async () => {
+  const id = await google("parisian");
+  expect((await userQueries.getAccount(id))?.weeklyWaitsForPlace).toBe(true);
+  await userQueries.updatePrefs(id, { timeZone: "Europe/Paris" });
+  const account = await userQueries.getAccount(id);
+  expect(account?.weeklyEmail).toBe(false);
+  expect(account?.weeklyWaitsForPlace).toBe(undefined);
+});

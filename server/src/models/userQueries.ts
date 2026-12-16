@@ -1,5 +1,9 @@
 // Accounts and their display preferences.
-import { placeLearned } from "../digest/emailConsent.js";
+import {
+  NEW_ACCOUNT_MS,
+  placeKnown,
+  placeLearned,
+} from "../digest/emailConsent.js";
 import config from "../config/config.js";
 import { isSiteOwner } from "../util/siteOwner.js";
 import { exactly } from "./exactly.js";
@@ -379,7 +383,11 @@ export async function updatePrefs(
     // their weekly email just went on: the welcome, now, not waited for
     // (loaded here, as the mail code itself reads accounts from this file)
     if (on)
-      void import("../digest/lifeEmails.js").then((m) => m.welcomeNow(userId));
+      void import("../digest/lifeEmails.js")
+        .then((m) => m.welcomeNow(userId))
+        .catch((e: unknown) =>
+          console.error(`welcome for user ${userId}:`, String(e)),
+        );
   }
   return rows[0]?.prefs ?? {};
 }
@@ -406,13 +414,18 @@ const SIGN_IN_FIELDS = {
   appleId: true,
   ownerAs: true,
   role: true,
+  // to say whether the weekly email waits for their place (below)
+  prefs: true,
+  createdAt: true,
 } as const;
-const withSignIn = <T extends { username: string }>({
+const withSignIn = <T extends { username: string; weeklyEmail: boolean }>({
   password,
   googleId,
   appleId,
   ownerAs,
   role,
+  prefs,
+  createdAt,
   ...account
 }: T & {
   password: string | null;
@@ -420,8 +433,15 @@ const withSignIn = <T extends { username: string }>({
   appleId: string | null;
   ownerAs: string | null;
   role?: string | null;
+  prefs: unknown;
+  createdAt: Date;
 }) => ({
   ...account,
+  // a new Google or Apple account whose place isn't known yet: its weekly
+  // email is off only until it is (digest/emailConsent.ts), so the site
+  // doesn't ask about it meanwhile (client lib/weeklyAsk.ts)
+  ...(waitsForPlace({ password, googleId, appleId, prefs, createdAt }) &&
+    !account.weeklyEmail && { weeklyWaitsForPlace: true }),
   // someone the owner gave a role in the owner area (owner/roles.ts): the
   // menu shows them the way in too
   ...(role && { ownerRole: role }),
@@ -435,6 +455,22 @@ const withSignIn = <T extends { username: string }>({
   // signed up with Apple: the site asks them about the weekly email too
   apple: appleId != null,
 });
+
+function waitsForPlace(user: {
+  password: string | null;
+  googleId: string | null;
+  appleId: string | null;
+  prefs: unknown;
+  createdAt: Date;
+}) {
+  const zone = ((user.prefs ?? {}) as Prefs).timeZone;
+  return (
+    user.password === null &&
+    (user.googleId !== null || user.appleId !== null) &&
+    !placeKnown(zone) &&
+    Date.now() - user.createdAt.getTime() < NEW_ACCOUNT_MS
+  );
+}
 
 export async function getAccount(id: number) {
   const user = await prisma.user.findUnique({
