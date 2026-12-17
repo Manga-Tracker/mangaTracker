@@ -2,7 +2,7 @@ import { useId, useRef, useState, type KeyboardEvent } from "react";
 import { keepFocus, onMouseHover } from "../../lib/keepFocus";
 import { pricesStyles as list } from "../Prices/styles";
 import { formStyles as styles } from "../../styles/form";
-import type { CoverHit } from "../../lib/anilist";
+import { hitMeta, type CoverHit } from "../../lib/anilist";
 import { hasBottomBar } from "../../lib/bottomBar";
 import { SearchIcon } from "../../components/icons/Icons";
 import { DID_YOU_MEAN } from "../../lib/nearMatches";
@@ -173,8 +173,8 @@ export default function TitleField({
                 </span>
                 <span className={list.suggestText}>
                   <span className={list.suggestName}>{hit.title}</span>
-                  {hit.year && (
-                    <span className={list.suggestMeta}>{hit.year}</span>
+                  {hitMeta(hit) && (
+                    <span className={list.suggestMeta}>{hitMeta(hit)}</span>
                   )}
                 </span>
               </li>

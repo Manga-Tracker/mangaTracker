@@ -12,12 +12,13 @@ import {
   EyeIcon,
   GearIcon,
   InfoIcon,
+  QuestionIcon,
   MoonIcon,
   SettingsIcon,
   ShareIcon,
   SignOutIcon,
   BookStackIcon,
-  StarIcon,
+  SparkleIcon,
   LinkIcon,
   SunIcon,
   TagIcon,
@@ -347,13 +348,13 @@ export default function SettingsMenu({ isSignedIn, onLogOut }: Props) {
               {divider}
               <li>
                 <NavLink to="/updates" className={item} viewTransition>
-                  <StarIcon />
+                  <SparkleIcon />
                   What's new
                 </NavLink>
               </li>
               <li>
                 <NavLink to="/faq" className={item} viewTransition>
-                  <InfoIcon />
+                  <QuestionIcon />
                   FAQ
                 </NavLink>
               </li>
