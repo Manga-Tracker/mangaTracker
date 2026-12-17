@@ -1,16 +1,39 @@
-// What's new: the big features, newest first. One list for the Updates page
-// (pages/Updates) and for the site's server (server.ts), which writes the
-// same words into the page a search engine reads. Plain text only.
+// What's new: the big features, newest first. One list for the website's
+// Updates page (pages/Updates) and the phone app's What's new (copied there
+// by its sync-core), so a feature is written up once. Plain text only.
+
+export type Update = {
+  name: string;
+  body: string;
+  // a feature of one of them only: left off the other's list
+  only?: "web" | "phone";
+  // how the phone app says it, when the website's words are about the
+  // website ("On iPhone, they work in the app")
+  phoneBody?: string;
+};
 
 // the big features only, a line each. Add new ones here when they ship
-export const UPDATES = [
+export const UPDATES: Update[] = [
+  {
+    name: "Your stats",
+    body: "The collector you are, your shelf in real life, the hours you've read, your taste in genres and stars, and what you've paid, all on one page from the menu.",
+    only: "phone",
+  },
   {
     name: "Alerts on your phone",
     body: "Switch them on in Settings: a volume for your shelf the day it's out, and price drops on your To buy list. On iPhone, they work in the app.",
+    phoneBody:
+      "Switch them on in Settings: a volume for your shelf the day it's out, and price drops on your To buy list.",
   },
   {
     name: "The app on your phone",
+    only: "web",
     body: "Get Manga Tracker in the App Store or on Google Play: same account, same shelf. It opens even with no signal, and the chapters and volumes you change offline save when you're back.",
+  },
+  {
+    name: "Your shelf with no signal",
+    body: "The app opens on your shelf even offline, and the chapters and volumes you change save when you're back.",
+    only: "phone",
   },
   {
     name: "A weekly email",
@@ -88,3 +111,18 @@ export const UPDATES = [
 
 export const UPDATES_DESCRIPTION =
   "New on Manga Tracker: an app for your phone that works offline, a weekly email for your shelf, shelves that count in deluxe and omnibus books, and new English volumes.";
+
+// the list as one of them shows it
+export const updatesFor = (where: "web" | "phone") =>
+  UPDATES.filter((update) => !update.only || update.only === where).map(
+    (update) => ({
+      name: update.name,
+      body: (where === "phone" && update.phoneBody) || update.body,
+    }),
+  );
+
+// what's coming next, under the list
+export const COMING_SOON = {
+  name: "A release calendar for everyone",
+  body: "Every English volume coming out, week by week, whether you have a shelf or not.",
+};

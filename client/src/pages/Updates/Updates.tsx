@@ -4,7 +4,11 @@ import { usePageMeta } from "../../lib/seo";
 import { useReleaseChecksOn } from "../../lib/prefs";
 import { openReleasesOnShelf } from "../../lib/shelf";
 import { useAuth } from "../../store/auth";
-import { UPDATES, UPDATES_DESCRIPTION } from "../../lib/content/updates";
+import {
+  COMING_SOON,
+  UPDATES_DESCRIPTION,
+  updatesFor,
+} from "../../lib/content/updates";
 import { updatesStyles as styles } from "./styles";
 
 export function UpdatesPage() {
@@ -65,7 +69,7 @@ export function UpdatesPage() {
 
       {/* role: Safari stops announcing a list once its bullets are styled away */}
       <ul role="list" className={styles.items}>
-        {UPDATES.map((update) => (
+        {updatesFor("web").map((update) => (
           <li key={update.name} className={styles.item}>
             <h2 className={styles.itemName}>{update.name}</h2>
             <p className={styles.itemBody}>{update.body}</p>
@@ -78,12 +82,9 @@ export function UpdatesPage() {
           Soon!
         </span>
         <h2 id="updates-soon" className={styles.soonTitle}>
-          A release calendar for everyone
+          {COMING_SOON.name}
         </h2>
-        <p className={styles.itemBody}>
-          Every English volume coming out, week by week, whether you have a
-          shelf or not.
-        </p>
+        <p className={styles.itemBody}>{COMING_SOON.body}</p>
       </section>
     </article>
   );
