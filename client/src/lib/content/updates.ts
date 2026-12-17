@@ -14,7 +14,7 @@ export const UPDATES = [
   },
   {
     name: "A weekly email",
-    body: "Switch it on in Settings for one email a week: volumes for your shelf that just came out or are due soon, and price drops on your To buy list. Quiet weeks, no email.",
+    body: "Switch it on in Settings for one email a week: volumes for your shelf that just came out or are due soon. Quiet weeks, no email. Price drops come as alerts on your phone.",
   },
   {
     name: "Your shelf, by edition",
