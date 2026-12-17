@@ -217,7 +217,21 @@ export type CoverHit = {
   genres: string[];
   tags: Tag[];
   lightNovel: boolean;
+  // a one-chapter story (often a series' pilot, under the same name): said
+  // in the list and put after the full series, so "Ao no Hako" the 2020
+  // pilot isn't taken for Blue Box itself
+  oneShot?: boolean;
 };
+
+// what's said under a match's name: its year, and "One-shot" for one
+export const hitMeta = (hit: { year: number | null; oneShot?: boolean }) =>
+  [hit.oneShot ? "One-shot" : null, hit.year].filter(Boolean).join(" · ");
+
+// the full series first, one-shots after, each kept in its order
+const oneShotsLast = (hits: CoverHit[]) => [
+  ...hits.filter((h) => !h.oneShot),
+  ...hits.filter((h) => h.oneShot),
+];
 
 // returns [{ id, title, year, cover, genres, tags }], throws on network / rate limit errors
 // perPage: the edit form's cover strip shows six; the add page's title
@@ -245,7 +259,7 @@ export const searchCovers = (
     () => true,
     signal,
     hasSome,
-  );
+  ).then(oneShotsLast);
 
 // MangaBaka's matches as cover hits: not adult ones (as AniList's search
 // asks), each with its cover from listCovers, the ones without left out.
@@ -325,6 +339,7 @@ async function aniListCovers(
       genres: m.genres ?? [],
       tags: (m.tags ?? []).slice(0, 60),
       lightNovel: m.format === "NOVEL",
+      oneShot: m.format === "ONE_SHOT",
     }));
 }
 
