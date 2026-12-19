@@ -1,9 +1,10 @@
 // /deals: volumes whose cheapest new copy now is well under their usual new
 // price, biggest discount first. Stored prices only (server: getDealsPage),
 // so it never sets off a check; each card opens the store with that price,
-// with a link under it to the volume's page, where every store's price is. Sorted, and narrowed by genre, by manga or light
-// novel, and (signed in) to series on the reader's shelf; the choices live
-// in the address, as on All series. 24 to a page (useUrlPages). The stores'
+// with a link under it to the volume's page, where every store's price is.
+// Sorted, and narrowed by genre, by manga or light novel, and (signed in) to
+// series on the reader's shelf; the choices live in the address, as on All
+// series. 24 to a page (useUrlPages). The stores'
 // sales are in a box under the filters, at every width (SalesBox.tsx)
 import AffiliateNote from "../../components/affiliateNote/AffiliateNote";
 import NoDealsPanel from "./NoDealsPanel";
@@ -417,6 +418,7 @@ function DealGrid({ deals }: { deals: DealCard[] }) {
             offPercent={percentOff(d)}
             // straight to the store with that price
             storeLink={storeLinkOf(d)}
+            compareStores
           />
         </li>
       ))}
