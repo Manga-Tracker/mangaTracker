@@ -26,10 +26,15 @@ import { checkCanada, dueGroups } from "../prices/canada/canadaPrices.js";
 import { prisma } from "../config/prisma.js";
 import priceQueries, {
   tablesOf,
+  forgetDealPrices,
   type Country,
 } from "../models/priceQueries.js";
 import { monthOf } from "../models/apiAllowance.js";
 import { ebayApiEnabled, ebayDay } from "../prices/providers/ebay.js";
+import { DEALS_OF_A_SERIES, fewOfASeries } from "../prices/shelfDeals.js";
+import { FREE_STORES } from "../prices/volumeService.js";
+import { dealHidden } from "../owner/ownerPrices.js";
+import { seriesOfBook } from "../prices/stores/match.js";
 import {
   checkAlone,
   dueProviders,
@@ -47,15 +52,26 @@ import {
   startEvery,
   toBuyVolumes,
   triedLately,
+  wantedVolumes,
   watchedVolumes,
   paced,
 } from "./fillShared.js";
 
-const EVERY_MS = 5 * 60_000;
+// often enough for a day's shares to fit in the day: one US volume a run
+const EVERY_MS = 3 * 60_000;
+// A volume on the deals page is looked at again once its price is this old
+// (so about daily): a card opens the store itself, and the one eBay copy
+// behind it may have sold. PRICE_FILL_DEALS a day. The volumes readers would
+// buy next (fillShared.ts wantedVolumes) are looked at every 3 days, so there
+// are deals for their shelves: PRICE_FILL_WANTED a day. Both after the To buy
+// lists, before the rest of the queue
+export const DEAL_CHECK_MS = 20 * 60 * 60_000;
 // a To buy book someone named a price for (and gets alerts on): looked at
 // this often, ahead of everything else, so their alert comes soon after the
 // price does
 export const WATCHED_MS = 6 * 60 * 60_000;
+// as many as the deals page works from (prices/pagesService.ts)
+const DEALS_LISTED = 480;
 // the queue is rebuilt now and then, not on every run
 const QUEUE_MS = 60 * 60_000;
 // page visits come first: the background stops once eBay's day is this far
@@ -79,7 +95,8 @@ export const fillerOn = () => fillSwitchOn() && ebayApiEnabled();
 // tried lately, whatever came of it: a volume that fails doesn't hold up the
 // queue, and gets another go a day later
 const tried = triedLately();
-let queue: { at: number; isbns: string[] } = { at: 0, isbns: [] };
+// `toBuy`: the ones of it on a To buy list
+let queue = { at: 0, isbns: [] as string[], toBuy: new Set<string>() };
 // the watched ones (WATCHED_MS) have their own, shorter wait, and at most
 // this much of the day's share: past it they wait in the queue like any
 // volume, so a long list of named prices never stops the rest being priced
@@ -88,29 +105,61 @@ export const watchedLabel = (country: Country, day = ebayDay()) =>
   `price-fill-watched-${country}:${day}`;
 // watched books' part of the day's share: half, and never nothing while
 // the share allows any (a share of 1 still has its one look)
+const dayShare = (country: Country) =>
+  paced(country === "ca" ? config.CANADA_FILL_DAILY : config.PRICE_FILL_DAILY);
+// whether a country's share of today has any left
+const shareLeft = (country: Country) => {
+  const day = ebayDay();
+  return priceQueries
+    .anyCallsLeft(
+      [country === "ca" ? fillCanadaLabel(day) : fillLabel(day)],
+      dayShare(country),
+      monthOf(day),
+    )
+    .catch(() => false);
+};
 const watchedPart = (country: Country) => {
-  const share = paced(
-    country === "ca" ? config.CANADA_FILL_DAILY : config.PRICE_FILL_DAILY,
-  );
+  const share = dayShare(country);
   return share > 0 ? Math.max(1, Math.floor(share * WATCHED_SHARE)) : 0;
 };
 const triedWatched = triedLately(WATCHED_MS);
 const triedWatchedInCanada = triedLately(WATCHED_MS);
+// the deals' looks and the wanted volumes', each counted apart
+export const dealsLabel = (day = ebayDay()) => `price-fill-deals:${day}`;
+export const wantedLabel = (day = ebayDay()) => `price-fill-wanted:${day}`;
+const ofItsOwn = (most: number) =>
+  config.BACKGROUND_PACE === "off" ? 0 : most;
+const triedDeals = triedLately(DEAL_CHECK_MS);
+const triedWanted = triedLately();
+let wantedList: { at: number; isbns: string[] } = { at: 0, isbns: [] };
+// a look with a part of the day of its own
+type OwnLook = {
+  isbn13: string;
+  wait: ReturnType<typeof triedLately>;
+  freshFor: number;
+  label: typeof dealsLabel;
+  most: number;
+};
 let watched: Record<Country, { at: number; isbns: string[] }> = {
   us: { at: 0, isbns: [] },
   ca: { at: 0, isbns: [] },
 };
 
 export const resetFiller = () => {
+  forgetDealPrices();
   tried.clear();
   triedWatched.clear();
+  triedDeals.clear();
+  triedWanted.clear();
+  wantedList = { at: 0, isbns: [] };
   triedWatchedInCanada.clear();
-  queue = { at: 0, isbns: [] };
+  queue = { at: 0, isbns: [], toBuy: new Set() };
   watched = { us: { at: 0, isbns: [] }, ca: { at: 0, isbns: [] } };
 };
 
 // a watched book due a look, if any: the list is read again every half hour.
-// None once watched books have had their part of today's share
+// None once watched books have had their part of today's share, or the share
+// itself is gone (one picked then would hold up the looks after it)
 async function watchedDue(
   country: Country,
   wait: ReturnType<typeof triedLately>,
@@ -124,13 +173,94 @@ async function watchedDue(
       monthOf(day),
     )
     .catch(() => false);
-  if (!left) return undefined;
+  if (!left || !(await shareLeft(country))) return undefined;
   if (now - watched[country].at > 30 * 60_000)
     watched[country] = {
       at: now,
       isbns: await watchedVolumes(country).catch(() => []),
     };
   return watched[country].isbns.find((isbn) => wait.isDue(isbn, now));
+}
+
+const roomIn = (label: typeof dealsLabel, most: number) => {
+  const day = ebayDay();
+  return priceQueries
+    .anyCallsLeft([label(day)], ofItsOwn(most), monthOf(day))
+    .catch(() => false);
+};
+
+// the volumes readers need next, read again every hour
+async function wantedNow(now: number) {
+  if (now - wantedList.at > QUEUE_MS)
+    wantedList = {
+      at: now,
+      isbns: await wantedVolumes(new Date(now)).catch(() => []),
+    };
+  return wantedList.isbns;
+}
+
+// A deal due another look, if any, the longest unchecked first: the ones
+// readers see, so the top of the page (as many as a day can look at, a few
+// to a series) and the ones somebody needs next. One too old to be shown is
+// still known (priceLists.ts), so it can come back
+async function dealDue(now: number): Promise<OwnLook | undefined> {
+  if (!(await roomIn(dealsLabel, config.PRICE_FILL_DEALS))) return undefined;
+  const [deals, wanted] = await Promise.all([
+    priceQueries.getDeals(DEALS_LISTED).catch(() => []),
+    wantedNow(now),
+  ]);
+  const needed = new Set(wanted);
+  const top = new Set(
+    fewOfASeries(deals, (d) => seriesOfBook(d.title), DEALS_OF_A_SERIES).slice(
+      0,
+      config.PRICE_FILL_DEALS,
+    ),
+  );
+  const isbn13 = deals
+    // another store's price can't be asked again here, and one the owner hid
+    // isn't shown
+    .filter((d) => FREE_STORES.has(d.source) && !dealHidden(d.isbn13))
+    .filter((d) => top.has(d) || needed.has(d.isbn13.trim()))
+    .filter((d) => now - d.fetchedAt.getTime() >= DEAL_CHECK_MS)
+    .sort((a, b) => a.fetchedAt.getTime() - b.fetchedAt.getTime())
+    .map((d) => d.isbn13.trim())
+    .find((isbn) => triedDeals.isDue(isbn, now));
+  return isbn13
+    ? {
+        isbn13,
+        wait: triedDeals,
+        freshFor: DEAL_CHECK_MS,
+        label: dealsLabel,
+        most: config.PRICE_FILL_DEALS,
+      }
+    : undefined;
+}
+
+// a volume readers need next: the first never looked at, else the one looked
+// at longest ago, if over 3 days (so a long list gets round to all of it)
+async function wantedDue(now: number): Promise<OwnLook | undefined> {
+  if (!(await roomIn(wantedLabel, config.PRICE_FILL_WANTED))) return undefined;
+  const isbns = (await wantedNow(now)).filter((i) => triedWanted.isDue(i, now));
+  const looks = isbns.length
+    ? await prisma.priceSourceCheck.findMany({
+        where: { isbn13: { in: isbns }, source: "ebay" },
+        select: { isbn13: true, checkedAt: true },
+        orderBy: { checkedAt: "asc" },
+      })
+    : [];
+  const looked = new Set(looks.map((l) => l.isbn13.trim()));
+  const isbn13 =
+    isbns.find((isbn) => !looked.has(isbn)) ??
+    looks.find((l) => now - l.checkedAt.getTime() > STALE_MS)?.isbn13.trim();
+  return isbn13
+    ? {
+        isbn13,
+        wait: triedWanted,
+        freshFor: STALE_MS,
+        label: wantedLabel,
+        most: config.PRICE_FILL_WANTED,
+      }
+    : undefined;
 }
 
 // the volumes a country's eBay has never looked at: To buy lists first, then
@@ -257,13 +387,28 @@ export async function fillOne(
   if (!fillerOn()) return "off";
   if (!(await ebayHeadroom().catch(() => false))) return "budget";
   if (now - queue.at > QUEUE_MS)
-    queue = { at: now, isbns: await pricingQueue(new Date(now)) };
+    queue = {
+      at: now,
+      isbns: await pricingQueue(new Date(now)),
+      toBuy: new Set(await toBuyVolumes(new Date(now))),
+    };
   // a watched To buy book first, on its own shorter wait
   const watchedIsbn = await watchedDue("us", triedWatched, now);
-  const isbn13 =
-    watchedIsbn ?? queue.isbns.find((isbn) => tried.isDue(isbn, now));
+  const waiting = queue.isbns.find((isbn) => tried.isDue(isbn, now));
+  // then the To buy lists, while the day's share lasts; then a deal shown,
+  // then a volume readers need next
+  const toBuyFirst =
+    !watchedIsbn &&
+    waiting !== undefined &&
+    queue.toBuy.has(waiting) &&
+    (await shareLeft("us"));
+  const own =
+    watchedIsbn || toBuyFirst
+      ? undefined
+      : ((await dealDue(now)) ?? (await wantedDue(now)));
+  const isbn13 = watchedIsbn ?? own?.isbn13 ?? waiting;
   if (!isbn13) return "nothing";
-  const wait = watchedIsbn ? triedWatched : tried;
+  const wait = watchedIsbn ? triedWatched : (own?.wait ?? tried);
   const freshFor = watchedIsbn ? WATCHED_MS : STALE_MS;
   wait.mark(isbn13, now);
   // a book no catalog knows can't be priced: no share spent on it (it waits
@@ -287,20 +432,35 @@ export async function fillOne(
             where: { isbn13, source: "ebay" },
           });
           // looked at since the queue was built (or lately enough): skipped
-          if (looked && now - looked.checkedAt.getTime() < freshFor) return;
+          // (a deal may be another store's: which are due says)
+          if (!own && looked && now - looked.checkedAt.getTime() < freshFor)
+            return;
           // the free stores due for it, as a page visit asks them: Books-A-
           // Million and Better World Books aren't asked again when another
           // job priced it lately (newPriceFiller.ts, usedFiller.ts)
           const due = await dueProviders(
             isbn13,
             true,
-            watchedIsbn ? WATCHED_MS : undefined,
+            watchedIsbn ? WATCHED_MS : own?.freshFor,
           );
           if (!due.length) return;
           // today's share of volumes, taken before looking. A watched
           // book takes its own part first: gone meanwhile (another
           // server), it waits in the queue like any volume
           const day = ebayDay();
+          // one with its own part of the day comes out of that alone
+          if (own) {
+            if (
+              !(await priceQueries.claimApiCall(
+                own.label(day),
+                ofItsOwn(own.most),
+                monthOf(day),
+              ))
+            )
+              throw new ShareUsed();
+            await fetchProviders(isbn13, book, due, { background: true });
+            return;
+          }
           if (
             watchedIsbn &&
             !(await priceQueries.claimApiCall(

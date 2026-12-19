@@ -6,6 +6,7 @@ import { type RecentPrice } from "./priceHistory.js";
 import {
   deliveredSql,
   shownSamples,
+  knownShopSql,
   withoutEbayShipping,
 } from "./priceTables.js";
 
@@ -87,8 +88,8 @@ async function queryRecentBestPrices(limit: number): Promise<RecentPrice[]> {
 
 // volumes whose cheapest new print copy now is well under their usual new
 // price (the /deals page): any priced volume, not just recent lookups, as
-// long as its prices were checked lately. Biggest discount first. Cached a
-// few minutes like the recent ones, since the page asks on every load
+// long as its price was checked in the last weeks. Biggest discount first.
+// Cached a few minutes like the recent ones, since the page asks on every load
 const DEALS_MS = 5 * 60 * 1000;
 // a fifth off at least: nearer its usual price it's mostly a store's everyday
 // one (Books-A-Million's $7.49 on a $9 book), not a deal
@@ -96,10 +97,26 @@ const DEAL_SHARE = 0.8;
 // the same, for a price checked again after the query (pagesService.ts)
 export const isDealPrice = (priceCents: number, usualCents: number) =>
   priceCents <= usualCents * DEAL_SHARE;
-const DEALS_FRESH_DAYS = 21;
-let deals: { at: number; rows: Promise<RecentPrice[]> } | null = null;
+// A deal is shown while its price was checked this lately: one eBay copy
+// sells, and its link is dead. Older ones are still known, so they're
+// checked again (collector/filler.ts dealDue) and can come back
+const DEALS_SHOWN_FOR_MS = 7 * 24 * 60 * 60 * 1000;
+export const dealStillShown = (checkedAt: Date, now = Date.now()) =>
+  now - checkedAt.getTime() <= DEALS_SHOWN_FOR_MS;
+const DEALS_KNOWN_DAYS = 21;
+// `onEbay`: whether its price is an eBay copy's, which its usual price
+// (avgCents) depends on; `otherAvgCents` is the usual price for the other kind
+// of store. `source`: the store's group, as price_source_checks has it
+export type DealPrice = RecentPrice & {
+  onEbay: boolean;
+  otherAvgCents: number | null;
+  source: string;
+};
+let deals: { at: number; rows: Promise<DealPrice[]> } | null = null;
 
-export function getDeals(limit = 60): Promise<RecentPrice[]> {
+export const forgetDealPrices = () => (deals = null);
+
+export function getDeals(limit = 60): Promise<DealPrice[]> {
   if (deals && Date.now() - deals.at < DEALS_MS) return deals.rows;
   const rows = queryDeals(limit);
   deals = { at: Date.now(), rows };
@@ -107,50 +124,77 @@ export function getDeals(limit = 60): Promise<RecentPrice[]> {
   return rows;
 }
 
-async function queryDeals(limit: number): Promise<RecentPrice[]> {
-  return prisma.$queryRaw<RecentPrice[]>`
+async function queryDeals(limit: number): Promise<DealPrice[]> {
+  return prisma.$queryRaw<DealPrice[]>`
     -- by what a reader pays: eBay's shipping counted, an eBay copy whose
     -- shipping isn't known passed over (prices/shipping.ts)
     WITH best AS (
       SELECT isbn13, fetched_at, MIN(${deliveredSql()}) AS p,
+             MIN(price_cents) FILTER (WHERE in_stock AND store !~* '^ebay([^a-z]|$)') AS shop_p,
+             MIN(price_cents) FILTER (WHERE in_stock AND store !~* '^ebay([^a-z]|$)' AND ${knownShopSql("us")}) AS known_p,
              bool_or(source IS NULL OR source NOT IN ('ebay', 'books-a-million', 'better-world-books')) AS full_check
       FROM price_samples
       WHERE condition = 'new' AND format = 'print' AND ${withoutEbayShipping}
         AND ${shownSamples("us")}
       GROUP BY isbn13, fetched_at
     ),
+    -- each volume's cheapest copy now, with its own store and check: how
+    -- old a deal is goes by the price it shows, not by another store's
     latest AS (
-      SELECT ps.isbn13,
-             (SELECT MIN(s2.checked_at) FROM price_source_checks s2
-               WHERE s2.isbn13 = ps.isbn13) AS fetched_at,
-             MIN(${deliveredSql("ps")}) AS p
+      SELECT DISTINCT ON (ps.isbn13) ps.isbn13, ps.fetched_at, ps.source,
+             ${deliveredSql("ps")} AS p,
+             ps.store ~* '^ebay([^a-z]|$)' AS on_ebay
       FROM price_source_checks sc
       JOIN price_samples ps
         ON ps.isbn13 = sc.isbn13 AND ps.source = sc.source
        AND ps.fetched_at = sc.checked_at
       WHERE ps.condition = 'new' AND ps.format = 'print' AND ps.in_stock
+        AND ${deliveredSql("ps")} IS NOT NULL
         AND ${shownSamples("us", "ps")}
-      GROUP BY ps.isbn13
+      -- (at the same price a shop before eBay, as getKnownOffers picks)
+      ORDER BY ps.isbn13, ${deliveredSql("ps")}, on_ebay, ps.fetched_at DESC
     ),
-    -- the usual price: from the full checks, or eBay's when it's all there is
     averages AS (
-      SELECT isbn13,
+      SELECT isbn13, AVG(known_p) AS known_avg,
+             AVG(shop_p) AS shop_avg, COUNT(shop_p)::int AS shop_n,
              COALESCE(AVG(p) FILTER (WHERE full_check), AVG(p)) AS avg_p,
              COALESCE(NULLIF(COUNT(p) FILTER (WHERE full_check), 0), COUNT(p))::int AS n
       FROM best GROUP BY isbn13
+    ),
+    -- The usual price. An eBay copy's is what bookstores ask, at every look
+    -- (its own price in the average made a deal wear itself away as it was
+    -- looked at again); where no store we know has had it, what its looks
+    -- found, from two on. A shop's is what shops asked, from two looks on:
+    -- beside one dear eBay seller, or a dear shop Google found, its everyday
+    -- price looked like a deal (every Books-A-Million one was)
+    settled AS (
+      SELECT isbn13, true AS on_ebay, n,
+             CASE WHEN known_avg IS NOT NULL THEN known_avg
+                  WHEN n >= 2 THEN avg_p END AS avg_p
+      FROM averages
+      UNION ALL
+      SELECT isbn13, false, shop_n, CASE WHEN shop_n >= 2 THEN shop_avg END
+      FROM averages
+    ),
+    -- never more than the cover price, where a trusted book says it
+    usual AS (
+      SELECT s.isbn13, s.on_ebay, s.n, LEAST(s.avg_p, t.list_cents) AS avg_p
+      FROM settled s LEFT JOIN trusted_books t USING (isbn13)
+      WHERE s.avg_p IS NOT NULL
     )
     SELECT b.isbn13, b.title, b.cover_url AS "coverUrl", l.p::int AS "priceCents",
            l.fetched_at AS "fetchedAt", ROUND(a.avg_p)::int AS "avgCents",
-           a.n AS "samples"
+           a.n AS "samples", l.on_ebay AS "onEbay", l.source,
+           ROUND(o.avg_p)::int AS "otherAvgCents"
     FROM latest l
-    JOIN averages a USING (isbn13)
-    JOIN books b USING (isbn13)
+    JOIN usual a ON a.isbn13 = l.isbn13 AND a.on_ebay = l.on_ebay
+    LEFT JOIN usual o ON o.isbn13 = l.isbn13 AND o.on_ebay <> l.on_ebay
+    JOIN books b ON b.isbn13 = l.isbn13
     WHERE l.isbn13 ~ '^(9780|9781|9798)'
       AND b.title !~ '[぀-ヿ一-鿿]'
       AND b.title ~* 'vol(ume)?[.]?[[:space:]]*[0-9]'
-      AND a.n >= 2
       AND l.p <= a.avg_p * ${DEAL_SHARE}
-      AND l.fetched_at > now() - make_interval(days => ${DEALS_FRESH_DAYS})
+      AND l.fetched_at > now() - make_interval(days => ${DEALS_KNOWN_DAYS})
     ORDER BY l.p / a.avg_p ASC
     LIMIT ${limit}
   `;

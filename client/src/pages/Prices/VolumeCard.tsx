@@ -11,6 +11,7 @@ import {
   formatCents,
   novelParts,
   offStamp,
+  timeAgo,
   DEAL_BURST,
   volumePath,
 } from "../../lib/prices";
@@ -108,10 +109,13 @@ export default function VolumeCard({
   bookNumber = null,
   lightNovel = false,
   storeLink = null,
+  checkedAt = null,
   shippingCents = null,
 }: {
   // a deal: the card opens that store's listing, in a new tab
   storeLink?: CardStoreLink | null;
+  // when that store's price was checked, said under it
+  checkedAt?: string | null;
   // the eBay shipping counted in priceCents (lib/shipping.ts): free shipping
   // gets a stamp on the cover; a cost isn't said, the price includes it
   shippingCents?: number | null;
@@ -304,23 +308,38 @@ export default function VolumeCard({
   );
   // a book no catalog lists yet (an edition's): drawn the same, opening nothing
   if (!isbn13) return <div className={styles.card}>{inner}</div>;
-  // a deal: straight to the store with that price
+  // a deal: straight to the store with that price, which the card names, with
+  // how long ago it was checked. Under it, the way to every other store: the
+  // one copy behind a deal can be gone
   if (storeLink)
     return (
-      <a
-        href={storeLink.url}
-        target="_blank"
-        rel={linkRel(storeLink)}
-        onClick={noteStoreClick}
-        onAuxClick={noteStoreClick}
-        className={styles.card}
-      >
-        {inner}
-        <span className="sr-only">
-          {" "}
-          at {storeLink.store}. Opens the store in a new tab
-        </span>
-      </a>
+      <>
+        <a
+          href={storeLink.url}
+          target="_blank"
+          rel={linkRel(storeLink)}
+          onClick={noteStoreClick}
+          onAuxClick={noteStoreClick}
+          className={styles.card}
+        >
+          {inner}
+          <span className={`${styles.cardMeta} wrap-anywhere`}>
+            <span className="sr-only">at </span>
+            {storeLink.store}
+            {checkedAt && `, checked ${timeAgo(checkedAt)}`}
+          </span>
+          <span className="sr-only">. Opens the store in a new tab</span>
+        </a>
+        <NavLink
+          to={volumePath(isbn13, fullTitle ?? title)}
+          className={`${styles.textBtn} mt-[13px] inline-block`}
+          viewTransition
+          {...stayInTrip(fromShelf)}
+        >
+          Compare stores
+          <span className="sr-only"> for {shown.title}</span>
+        </NavLink>
+      </>
     );
   return (
     <NavLink

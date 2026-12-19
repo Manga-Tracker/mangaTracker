@@ -30,6 +30,7 @@ import { FINAL } from "../prices/seriesCache.js";
 import type { EditionLine } from "../prices/editionLines.js";
 import { isOut, outOn, ownedSet, releaseDay } from "./shelfMath.js";
 import { shelfSeries } from "./shelfSeries.js";
+import { wantedNext } from "../prices/shelfDeals.js";
 
 export const DAY_MS = 24 * 60 * 60_000;
 
@@ -125,6 +126,50 @@ async function readShelfVolumes(now: Date) {
     }
   }
   return { owned, missing };
+}
+
+// The volumes readers would buy next (prices/shelfDeals.ts wantedNext), for
+// the deals page to have something for their shelf: everyone's next one
+// before anyone's one after, and of those, what most readers need first. A
+// volume twenty readers need is one look. Database only
+const sharedWanted = sharedByJobs(() => readWantedVolumes(new Date()));
+export const wantedVolumes = (now = new Date()) =>
+  inBackground() ? sharedWanted() : readWantedVolumes(now);
+
+async function readWantedVolumes(now: Date): Promise<string[]> {
+  // only what says where they are in it
+  const manga = await prisma.manga.findMany({
+    where: { userId: { not: null } },
+    select: {
+      name: true,
+      lightNovel: true,
+      volumesOwned: true,
+      ownedList: true,
+      orderedList: true,
+      planned: true,
+      readVolume: true,
+      edition: true,
+    },
+  });
+  const wanted = new Map<string, { place: number; readers: number }>();
+  for (const series of await shelfSeries(manga)) {
+    const isbnOf = new Map<number, string>();
+    for (const v of series.volumes)
+      if (v.isbn13 && v.volume !== null && v.volume >= 1 && isOut(v, now))
+        if (Number.isInteger(v.volume) && !isbnOf.has(v.volume))
+          isbnOf.set(v.volume, v.isbn13.trim());
+    wantedNext(series.manga, [...isbnOf.keys()]).forEach((volume, place) => {
+      const isbn = isbnOf.get(volume)!;
+      const had = wanted.get(isbn);
+      wanted.set(isbn, {
+        place: Math.min(place, had?.place ?? place),
+        readers: (had?.readers ?? 0) + 1,
+      });
+    });
+  }
+  return [...wanted]
+    .sort(([, a], [, b]) => a.place - b.place || b.readers - a.readers)
+    .map(([isbn]) => isbn);
 }
 
 // The volumes on readers' To buy lists that are out now, the latest added

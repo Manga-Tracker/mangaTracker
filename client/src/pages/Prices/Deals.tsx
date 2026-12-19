@@ -1,7 +1,7 @@
 // /deals: volumes whose cheapest new copy now is well under their usual new
 // price, biggest discount first. Stored prices only (server: getDealsPage),
-// so it never sets off a check; each card goes to the volume's page, where
-// every store's price is. Sorted, and narrowed by genre, by manga or light
+// so it never sets off a check; each card opens the store with that price,
+// with a link under it to the volume's page, where every store's price is. Sorted, and narrowed by genre, by manga or light
 // novel, and (signed in) to series on the reader's shelf; the choices live
 // in the address, as on All series. 24 to a page (useUrlPages). The stores'
 // sales are in a box under the filters, at every width (SalesBox.tsx)
@@ -25,7 +25,8 @@ import { inCanada } from "../../lib/country";
 import { usePageMeta } from "../../lib/seo";
 import { DEALS_DESCRIPTION, dealsTitle } from "../../lib/content/deals";
 import { storeLinkOf, type DealCard } from "../../lib/types";
-import { notOwned } from "../../lib/dealsShown";
+import { notOwned, splitByShelf } from "../../lib/dealsShown";
+import { topDeals } from "../../lib/topDeals";
 import { probablySignedIn, useAuth } from "../../store/auth";
 import { SortMenu } from "../Home/ShelfBar";
 import VolumeCard from "./VolumeCard";
@@ -79,6 +80,8 @@ export default function Deals() {
   const [shelf, setShelf] = useState<{
     isbns: Set<string>;
     owned: Set<string>;
+    // the volumes they need next first
+    first?: DealCard[];
     // the shelf couldn't be read: "On my shelf" says so, not "no deals"
     failed?: boolean;
   } | null>(null);
@@ -187,7 +190,24 @@ export default function Deals() {
     setParams(next, { replace: true });
   };
 
-  const { pageItems, pager } = useUrlPages(shown ?? [], "deals-list");
+  // Signed in, the deals on their own series come first, all of them, then
+  // everyone's, at most so many (lib/dealsShown.ts). "For my shelf" is the
+  // first part alone. In the order picked; by discount, the volumes they
+  // need next lead theirs
+  const { theirs, others } = useMemo(() => {
+    const split = splitByShelf(
+      shown ?? [],
+      onShelf,
+      sort === "discount" ? shelf?.first : [],
+    );
+    return { ...split, others: topDeals(split.others).sort(ORDER[sort]) };
+  }, [shown, onShelf, shelf, sort]);
+  const { pageItems, pager } = useUrlPages(
+    mine ? theirs : others,
+    "deals-list",
+  );
+  // above the rest, on the first page
+  const forShelf = mine || pager.page > 0 ? [] : theirs;
 
   usePageMeta({
     // as the site server's (lib/content/deals.ts)
@@ -342,42 +362,71 @@ export default function Deals() {
         </div>
       )}
 
+      {forShelf.length > 0 && (
+        <section aria-labelledby="deals-yours">
+          <h2 id="deals-yours" className={styles.sectionTitle}>
+            For your shelf
+          </h2>
+          <DealGrid deals={forShelf} />
+        </section>
+      )}
       {shown && shown.length > 0 && (
         <>
           <div id="deals-list" className="scroll-mt-4" />
-          <ul className={styles.grid}>
-            {pageItems.map((d) => (
-              <li key={d.isbn13}>
-                <VolumeCard
-                  {...d}
-                  priceCents={d.priceCents}
-                  wasCents={d.avgCents}
-                  // how much off, as a sticker on the cover, not a line of text
-                  offPercent={percentOff(d)}
-                  // straight to the store with that price
-                  storeLink={storeLinkOf(d)}
-                />
-              </li>
-            ))}
-          </ul>
-          <RangePager {...pager} label="Deal pages" />
-          {pageItems.some((d) => storeLinkOf(d)?.affiliate) && (
-            <AffiliateNote
-              amazon={pageItems.some(
-                (d) => storeLinkOf(d)?.affiliate && d.store === "Amazon",
+          {pageItems.length > 0 && (
+            <section
+              aria-labelledby={forShelf.length ? "deals-more" : undefined}
+            >
+              {forShelf.length > 0 && (
+                <h2 id="deals-more" className={styles.sectionTitle}>
+                  More deals
+                </h2>
               )}
-            />
+              <DealGrid deals={pageItems} />
+            </section>
           )}
+          <RangePager {...pager} label="Deal pages" />
+          <DealsNote deals={[...forShelf, ...pageItems]} />
         </>
       )}
       {/* a short list isn't a broken one: deals come from prices as they're
           checked, so it grows and changes through the day */}
-      {!filtered && shown && shown.length > 0 && shown.length < 8 && (
-        <p className={styles.sub}>
-          That's all for now. More turn up as prices are checked through the
-          day.
-        </p>
-      )}
+      {!filtered &&
+        shown &&
+        shown.length > 0 &&
+        theirs.length + others.length < 8 && (
+          <p className={styles.sub}>
+            That's all for now. More turn up as prices are checked through the
+            day.
+          </p>
+        )}
     </div>
   );
+}
+
+function DealGrid({ deals }: { deals: DealCard[] }) {
+  return (
+    <ul className={styles.grid}>
+      {deals.map((d) => (
+        <li key={d.isbn13}>
+          <VolumeCard
+            {...d}
+            priceCents={d.priceCents}
+            wasCents={d.avgCents}
+            // how much off, as a sticker on the cover, not a line of text
+            offPercent={percentOff(d)}
+            // straight to the store with that price
+            storeLink={storeLinkOf(d)}
+          />
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+// said when a link shown pays us
+function DealsNote({ deals }: { deals: DealCard[] }) {
+  const paying = deals.filter((d) => storeLinkOf(d)?.affiliate);
+  if (!paying.length) return null;
+  return <AffiliateNote amazon={paying.some((d) => d.store === "Amazon")} />;
 }

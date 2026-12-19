@@ -33,6 +33,7 @@ import { enoughPriced } from "./src/lib/enoughPriced.ts";
 import { nextInEnglish, originalRun } from "./src/lib/seriesFacts.ts";
 import { releaseDayText } from "./src/lib/releaseDate.ts";
 import { DEALS_DESCRIPTION, dealsTitle } from "./src/lib/content/deals.ts";
+import { topDeals } from "./src/lib/topDeals.ts";
 import { openedFromPlayApp } from "./src/lib/playAppReferrer.ts";
 import {
   EDITIONS_TITLE,
@@ -788,6 +789,7 @@ function editionsIndexTags(all: EditionsEntry[]): Tags {
 type Deal = {
   isbn13: string;
   title: string;
+  series: string;
   priceCents: number;
   avgCents: number;
 };
@@ -1774,7 +1776,7 @@ app.get(
       "/api/prices/deals",
       ipOf(req),
     );
-    return dealsTags(data?.deals ?? []);
+    return dealsTags(topDeals(data?.deals ?? []));
   }),
 );
 

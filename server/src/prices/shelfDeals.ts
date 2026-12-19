@@ -1,6 +1,7 @@
 // Which deals on a reader's own series come first in the home page's Latest
 // deals row: the volume they need next, then others they're missing, the
-// biggest discount first, two to a series so one never fills the row. Pure
+// biggest discount first, two to a series so one never fills the row. And
+// which volumes the price jobs look for deals on (wantedNext). Pure
 import { owns } from "../util/shelf/ownedList.js";
 
 const A_SERIES_SHOWS = 2;
@@ -17,7 +18,7 @@ export type DealShelfRow = {
 type ShelfDeal = { isbn13: string; volume: number | null; isEdition: boolean };
 
 // the volumes they have or have coming, from the first to the furthest
-function placeIn(m: DealShelfRow) {
+export function placeIn(m: DealShelfRow) {
   const has = (v: number) =>
     owns(m, v) || (m.orderedList ?? []).some((o) => o === v);
   const theirs = [
@@ -71,4 +72,45 @@ export function firstDeals<M extends DealShelfRow>(
       return count <= A_SERIES_SHOWS;
     })
     .map(({ deal }) => deal.isbn13);
+}
+
+// how many volumes of a series are looked at ahead for a reader: the next
+// one, and two more (a deal on vol. 50 is no use at vol. 5)
+const WANTED_AHEAD = 3;
+
+// The volumes of a series a reader would buy next, soonest first: from the
+// next one on, then the gaps before it. Of `out`, the numbered volumes out.
+// None for someone collecting an edition (its books aren't these), or whose
+// place isn't known. Someone reading on without buying has no gaps: the ones
+// they read aren't ones they need
+export function wantedNext(m: DealShelfRow, out: number[]): number[] {
+  if (m.edition && m.edition !== "singles") return [];
+  const next = nextFor(m);
+  if (next == null) return [];
+  const { has, first, furthest } = placeIn(m);
+  const buys = Boolean(m.planned) || furthest > 0;
+  const missing = [...new Set(out)]
+    .filter((v) => v >= first && !has(v))
+    .sort((a, b) => a - b);
+  return [
+    ...missing.filter((v) => v >= next),
+    ...(buys ? missing.filter((v) => v < next) : []),
+  ].slice(0, WANTED_AHEAD);
+}
+
+// how many deals of one series everyone's list shows, here and on the Deals
+// page (client lib/topDeals.ts OF_A_SERIES: keep the two the same)
+export const DEALS_OF_A_SERIES = 3;
+// at most so many of a series, the order kept
+export function fewOfASeries<T>(
+  items: T[],
+  seriesOf: (item: T) => string,
+  most: number,
+): T[] {
+  const seen = new Map<string, number>();
+  return items.filter((item) => {
+    const count = (seen.get(seriesOf(item)) ?? 0) + 1;
+    seen.set(seriesOf(item), count);
+    return count <= most;
+  });
 }
