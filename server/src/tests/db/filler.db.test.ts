@@ -6,6 +6,8 @@ import config from "../../config/config.js";
 import {
   fillCanadaLabel,
   fillLabel,
+  dealsLabel,
+  wantedLabel,
   watchedLabel,
   fillOne,
   fillCanadaOne,
@@ -15,7 +17,7 @@ import {
   staleQueue,
 } from "../../collector/filler.js";
 import { finalKey } from "../../prices/seriesCache.js";
-import { watchedVolumes } from "../../collector/fillShared.js";
+import { wantedVolumes, watchedVolumes } from "../../collector/fillShared.js";
 import { forgetKnownVolumes } from "../../prices/service.js";
 import priceQueries from "../../models/priceQueries.js";
 import userQueries from "../../models/userQueries.js";
@@ -71,6 +73,9 @@ const fakeEbay = () => {
 const saved = {
   PRICE_FILL: config.PRICE_FILL,
   PRICE_FILL_DAILY: config.PRICE_FILL_DAILY,
+  BACKGROUND_PACE: config.BACKGROUND_PACE,
+  PRICE_FILL_DEALS: config.PRICE_FILL_DEALS,
+  PRICE_FILL_WANTED: config.PRICE_FILL_WANTED,
   EBAY_CLIENT_ID: config.EBAY_CLIENT_ID,
   EBAY_CLIENT_SECRET: config.EBAY_CLIENT_SECRET,
   COLLECTOR_TOOLS: config.COLLECTOR_TOOLS,
@@ -109,6 +114,10 @@ beforeEach(async () => {
   Object.assign(config, {
     PRICE_FILL: "on",
     PRICE_FILL_DAILY: 160,
+    BACKGROUND_PACE: "normal" as const,
+    // each tried on its own below
+    PRICE_FILL_DEALS: 0,
+    PRICE_FILL_WANTED: 0,
     EBAY_CLIENT_ID: "test-id",
     EBAY_CLIENT_SECRET: "test-secret",
     COLLECTOR_TOOLS: "on",
@@ -699,4 +708,101 @@ test("then the most popular series' unpriced volumes, in order, out now only", a
   } finally {
     await prisma.seriesInfo.delete({ where: { slug } });
   }
+});
+
+test("a deal is looked at again after a day, ahead of the queue, on its own share", async () => {
+  config.PRICE_FILL_DEALS = 5;
+  const isbn13 = ISBN(5);
+  const now = Date.now();
+  const ago = (days: number) => new Date(now - days * 24 * 60 * 60_000);
+  await prisma.book.create({ data: { isbn13, title: `${SERIES}, Vol. 5` } });
+  for (const days of [20, 10])
+    await prisma.priceSample.create({
+      data: {
+        isbn13,
+        store: "Amazon",
+        source: "amazon",
+        priceCents: 1500,
+        fetchedAt: ago(days),
+      },
+    });
+  const onEbay = async (at: Date) => {
+    await prisma.priceSourceCheck.upsert({
+      where: { isbn13_source: { isbn13, source: "ebay" } },
+      create: { isbn13, source: "ebay", checkedAt: at },
+      update: { checkedAt: at },
+    });
+    await prisma.priceSample.create({
+      data: {
+        isbn13,
+        store: "eBay",
+        source: "ebay",
+        priceCents: 700,
+        shippingCents: 0,
+        fetchedAt: at,
+      },
+    });
+  };
+  // checked an hour ago: the shelf goes first, as ever
+  await onEbay(ago(1 / 24));
+  expect(await fillOne()).toEqual({ isbn13: ISBN(2) });
+  await prisma.priceSample.deleteMany({ where: { isbn13, source: "ebay" } });
+  await onEbay(ago(2));
+  resetFiller();
+  expect(await fillOne()).toEqual({ isbn13 });
+  // the copy had sold: no new price is left, so it's no deal any more
+  expect(
+    (await priceQueries.getKnownOffers([isbn13])).get(isbn13)?.store,
+  ).not.toBe("eBay");
+  // counted on the deals' own part, not the shelves'
+  const spent = (label: string) =>
+    prisma.apiUsage.findFirst({ where: { provider: label } });
+  expect((await spent(dealsLabel()))?.calls).toBe(1);
+  expect((await spent(fillLabel()))?.calls).toBe(1);
+});
+
+test("the volume readers need next is looked at first, on its own share", async () => {
+  // vol. 3 is next for the reader who has vol. 2; vol. 1 is a gap before it
+  expect(await wantedVolumes()).toEqual([ISBN(3)]);
+  // another reader is on To read with none of it: vol. 1, then 2 and 3
+  const other = await userQueries.addUser("other", "a good password");
+  await prisma.manga.create({
+    data: { userId: other!, name: SERIES, ownedList: [1], volumesOwned: 1 },
+  });
+  // everyone's next one first (3 and 2), however many come after
+  expect((await wantedVolumes()).slice(0, 2).sort()).toEqual([
+    ISBN(2),
+    ISBN(3),
+  ]);
+  config.PRICE_FILL_WANTED = 1;
+  const first = (await fillOne()) as { isbn13: string };
+  expect([ISBN(2), ISBN(3)]).toContain(first.isbn13);
+  const spent = async (label: string) =>
+    (await prisma.apiUsage.findFirst({ where: { provider: label } }))?.calls ??
+    0;
+  expect(await spent(wantedLabel())).toBe(1);
+  expect(await spent(fillLabel())).toBe(0);
+  // its part used up: the ordinary queue goes on
+  await fillOne();
+  expect(await spent(wantedLabel())).toBe(1);
+  expect(await spent(fillLabel())).toBe(1);
+});
+
+test("slow pace leaves the readers' part whole, off stops it; a To buy book goes before it", async () => {
+  config.PRICE_FILL_WANTED = 3;
+  config.BACKGROUND_PACE = "slow";
+  const reader = await prisma.user.findFirstOrThrow({
+    where: { manga: { some: { name: SERIES } } },
+  });
+  await prisma.toBuy.create({ data: { userId: reader.id, isbn13: ISBN(1) } });
+  expect(await fillOne()).toEqual({ isbn13: ISBN(1) });
+  // the next one they need, then
+  expect(await fillOne()).toEqual({ isbn13: ISBN(3) });
+  const spent = await prisma.apiUsage.findFirst({
+    where: { provider: wantedLabel() },
+  });
+  expect(spent?.calls).toBe(1);
+  config.BACKGROUND_PACE = "off";
+  resetFiller();
+  expect(typeof (await fillOne())).toBe("string");
 });

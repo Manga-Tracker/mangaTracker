@@ -104,7 +104,11 @@ const FRESH_FOR_PROVIDER_MS: Record<string, number> = {
 };
 // the stores asked for nothing: the ones a background check asks too
 // (collector/filler.ts)
-const FREE_STORES = new Set(["ebay", "books-a-million", "better-world-books"]);
+export const FREE_STORES = new Set([
+  "ebay",
+  "books-a-million",
+  "better-world-books",
+]);
 
 // a volume with no live price at all (out of print, sold out): the free
 // stores look again an hour after, when someone opens its page, since a

@@ -58,6 +58,19 @@ const schema = z.object({
     blankToUndefined,
     z.coerce.number().int().nonnegative().default(200),
   ),
+  // two parts of the day beside that share, about 2 eBay calls a volume:
+  // deals on the Deals page looked at again (daily, so their links stay
+  // good), and the volumes readers would buy next, for deals on their own
+  // series (collector/filler.ts). BACKGROUND_PACE "slow" doesn't cut them;
+  // 0, or a pace of "off", stops them
+  PRICE_FILL_DEALS: z.preprocess(
+    blankToUndefined,
+    z.coerce.number().int().nonnegative().default(60),
+  ),
+  PRICE_FILL_WANTED: z.preprocess(
+    blankToUndefined,
+    z.coerce.number().int().nonnegative().default(100),
+  ),
   // how hard the background jobs press the stores we're affiliates of (eBay,
   // Books-A-Million through CJ, Better World Books through Impact): "slow"
   // is about a quarter of the calls, "off" none (collector/fillShared.ts

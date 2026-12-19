@@ -26,3 +26,23 @@ export const homeDeals = (
   );
   return notOwned([...first, ...others], owned).slice(0, HOME_DEALS);
 };
+
+// the deals on a reader's series apart from the rest, the volumes they need
+// next first (`first`, as the server picked them), else in the order given
+export const splitByShelf = (
+  deals: DealCard[],
+  onShelf: Set<string> | null,
+  first: DealCard[] = [],
+) => {
+  const place = new Map(first.map((d, i) => [d.isbn13, i]));
+  const theirs = deals.filter((d) => onShelf?.has(d.isbn13));
+  return {
+    theirs: [
+      ...theirs
+        .filter((d) => place.has(d.isbn13))
+        .sort((a, b) => place.get(a.isbn13)! - place.get(b.isbn13)!),
+      ...theirs.filter((d) => !place.has(d.isbn13)),
+    ],
+    others: deals.filter((d) => !onShelf?.has(d.isbn13)),
+  };
+};

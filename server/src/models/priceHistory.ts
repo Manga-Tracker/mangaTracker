@@ -329,6 +329,8 @@ export async function getKnownPrices(
 export async function getKnownOffers(
   isbns: string[],
   country: Country = "us",
+  // only copies in stock: a sold-out one that's cheaper isn't a deal
+  inStockOnly = false,
 ): Promise<Map<string, CurrentRow>> {
   if (!isbns.length) return new Map();
   const [rows, looked, usual] = await Promise.all([
@@ -345,7 +347,12 @@ export async function getKnownOffers(
     const cheapest = shownCopies(shown, usual.get(isbn), country)
       .filter((o) => o.condition === "new" && o.format === "print")
       .filter((o) => deliveredCents(o) !== null)
-      .sort((x, y) => deliveredCents(x)! - deliveredCents(y)!)[0];
+      .filter((o) => o.inStock || !inStockOnly)
+      .sort(
+        (x, y) =>
+          deliveredCents(x)! - deliveredCents(y)! ||
+          Number(isEbayStore(x.store)) - Number(isEbayStore(y.store)),
+      )[0];
     if (cheapest) offers.set(isbn, cheapest);
   }
   return offers;

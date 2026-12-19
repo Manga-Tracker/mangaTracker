@@ -2,10 +2,19 @@
 // previews and crawler summaries, the deals page and the price home. Reads
 // only what's stored. Part of the price service (service.ts lists the parts).
 import { dealHidden } from "../owner/ownerPrices.js";
-import { shownCopies } from "../models/priceBooks.js";
+import { shownCopies, type CurrentRow } from "../models/priceBooks.js";
 import { pickedPopular } from "./popularPicks.js";
-import { isDealPrice } from "../models/priceLists.js";
-import { firstDeals, type DealShelfRow } from "./shelfDeals.js";
+import {
+  dealStillShown,
+  forgetDealPrices,
+  isDealPrice,
+} from "../models/priceLists.js";
+import {
+  DEALS_OF_A_SERIES,
+  fewOfASeries,
+  firstDeals,
+  type DealShelfRow,
+} from "./shelfDeals.js";
 import { deliveredCents, isEbayStore } from "./shipping.js";
 import { asBackground } from "./callLog.js";
 import { genreOf } from "../util/shelf/pickGenre.js";
@@ -513,6 +522,7 @@ export type DealCard = {
   // the eBay shipping in that (0: free); null at other stores
   shippingCents: number | null;
   avgCents: number;
+  // when that store's price was checked
   checkedAt: Date;
   // the store with that price and its link (our affiliate one where we
   // have it): a deal's card opens it. Null when no link is known
@@ -523,6 +533,7 @@ export type DealCard = {
 
 // the deals worked out again at the next ask (an owner's edit)
 export const forgetDeals = () => {
+  forgetDealPrices();
   dealsPage = null;
   highlightsPage = null;
 };
@@ -548,28 +559,35 @@ function rewarmDeals() {
 
 async function workOutDeals(): Promise<DealCard[]> {
   const rows = await priceQueries.getDeals(DEALS_MOST * 2);
-  const known = await priceQueries.getKnownPrices(
+  // the store offer behind each price (believable ones only, as each volume's
+  // page shows): its price, its link and when it was checked
+  const offers = await priceQueries.getKnownOffers(
     rows.map((r) => r.isbn13.trim()),
+    "us",
+    true,
   );
   const deals = rows
     // one the owner kept off the deals (owner/ownerPrices.ts)
     .filter((r) => !dealHidden(r.isbn13))
     .flatMap((r) => {
-      const price = known.get(r.isbn13.trim());
-      return price && isDealPrice(price.priceCents, r.avgCents)
-        ? [{ ...r, priceCents: price.priceCents }]
+      const offer = offers.get(r.isbn13.trim());
+      const priceCents = offer ? deliveredCents(offer) : null;
+      if (!offer || priceCents === null) return [];
+      // the usual price for this kind of store (priceLists.ts)
+      const avgCents =
+        isEbayStore(offer.store) === r.onEbay ? r.avgCents : r.otherAvgCents;
+      return avgCents !== null &&
+        dealStillShown(offer.fetchedAt) &&
+        isDealPrice(priceCents, avgCents)
+        ? [{ ...r, priceCents, avgCents, offer }]
         : [];
     })
     .sort((a, b) => a.priceCents / a.avgCents - b.priceCents / b.avgCents)
     .slice(0, DEALS_MOST);
   const names = [...new Set(deals.map((r) => seriesOfBook(r.title)))];
-  const [infos, offers] = await Promise.all([
-    savedSeriesInfos(names).catch(() => new Map<string, SeriesInfo>()),
-    // the store behind each price, the same pick as the price itself
-    priceQueries
-      .getKnownOffers(deals.map((r) => r.isbn13.trim()))
-      .catch(() => new Map()),
-  ]);
+  const infos = await savedSeriesInfos(names).catch(
+    () => new Map<string, SeriesInfo>(),
+  );
   lookUpLater(names.filter((n) => !infos.has(n)));
   return deals.map((r) => {
     const series = seriesOfBook(r.title);
@@ -584,30 +602,14 @@ async function workOutDeals(): Promise<DealCard[]> {
       seriesCoverUrl: info?.coverUrl ?? null,
       priceCents: r.priceCents,
       avgCents: r.avgCents,
-      checkedAt: r.fetchedAt,
-      ...dealLink(offers.get(r.isbn13.trim()), r.isbn13.trim(), r.priceCents),
+      checkedAt: r.offer.fetchedAt,
+      ...dealLink(r.offer, r.isbn13.trim()),
     };
   });
 }
 
-// a deal's store and link: the offer behind its price, when it is that
-// price (else none, rather than a link to a different price)
-function dealLink(
-  offer:
-    | {
-        store: string;
-        url: string | null;
-        format: string;
-        condition: string;
-        priceCents: number;
-        shippingCents?: number | null;
-      }
-    | undefined,
-  isbn13: string,
-  priceCents: number,
-) {
-  if (!offer || deliveredCents(offer) !== priceCents)
-    return { store: null, url: null, affiliate: false, shippingCents: null };
+// a deal's store and link: the offer behind its price
+function dealLink(offer: CurrentRow, isbn13: string) {
   const url = affiliateOfferUrl(offer, isbn13);
   return {
     store: offer.store,
@@ -771,8 +773,13 @@ async function workOutHighlights() {
     const price = known.get(r.isbn13.trim());
     return price ? [{ ...r, priceCents: price.priceCents }] : [];
   });
-  // the deals row is the top of the deals page, so the two always agree
-  const topDeals = await getDealsPage().catch(() => []);
+  // the deals row is the top of the deals page, a few to a series as there
+  // (client lib/topDeals.ts), so the two agree
+  const topDeals = fewOfASeries(
+    await getDealsPage().catch(() => []),
+    (d) => d.series,
+    DEALS_OF_A_SERIES,
+  );
   const dealRows = topDeals.slice(0, HOME_DEALS);
   const moreDealRows = topDeals.slice(
     HOME_DEALS,

@@ -65,5 +65,11 @@ export const shownSamples = (country: Country, table = "") => {
   )`;
 };
 
+// a store the site knows by name (canadaLinks.ts), or asks itself: never a
+// shop only Google Shopping turned up
+export const knownShopSql = (country: Country) => Prisma.sql`(
+  source IN ('books-a-million', 'better-world-books')
+  OR btrim(COALESCE(store, '')) ~* ANY(${knownStorePatterns(country).map((p) => p.source)}::text[]))`;
+
 export const withoutEbayShipping = Prisma.sql`
   NOT (store IN ('eBay', 'eBay.ca') AND fetched_at < ${EBAY_OWN_PRICES_SINCE})`;
