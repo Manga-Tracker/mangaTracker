@@ -1348,6 +1348,8 @@ app.use("/api", (req, res) => {
     },
     (answer) => {
       res.writeHead(answer.statusCode ?? 502, answer.headers);
+      // the API gone partway through an answer: the visitor isn't left waiting
+      answer.on("error", () => res.destroy());
       answer.pipe(res);
     },
   );
@@ -1356,10 +1358,17 @@ app.use("/api", (req, res) => {
   upstream.setTimeout(PASS_THROUGH_MS, () =>
     upstream.destroy(new Error("timed out")),
   );
+  let visitorLeft = false;
   res.on("close", () => {
-    if (!res.writableFinished) upstream.destroy();
+    if (res.writableFinished) return;
+    // (once the API has failed, this closing is ours, not the visitor's)
+    visitorLeft = !upstream.destroyed;
+    upstream.destroy();
   });
   upstream.on("error", (e) => {
+    // our own letting go, above, comes back as "socket hang up": nothing
+    // failed, and there's nobody to answer
+    if (visitorLeft) return;
     console.error(`API pass-through failed for ${req.originalUrl}:`, e.message);
     if (res.headersSent) res.destroy();
     else
