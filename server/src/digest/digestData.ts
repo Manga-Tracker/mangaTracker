@@ -9,7 +9,12 @@ import { getCheapestCopies, newMedians } from "../models/priceHistory.js";
 import { getSavedVolume } from "../models/savedVolumes.js";
 import type { Prefs } from "../models/userQueries.js";
 import { placeFor } from "../util/releases/releaseStatus.js";
+import { isNovelName, priceName } from "../prices/lightNovel.js";
+import { savedSeriesInfos } from "../prices/sources/anilist.js";
+import type { SeriesInfo } from "../prices/types.js";
 import { shopName } from "../prices/volumeNames.js";
+import { readerClock } from "../push/readerTime.js";
+import { seriesCoversOf } from "./emailCovers.js";
 import { mailingAddress } from "../owner/siteSettings.js";
 import {
   alertFreshSince,
@@ -23,6 +28,7 @@ import {
   EMAIL_SOON_DAYS,
   priceDrops,
   releaseNews,
+  surelyOut,
   withoutSent,
   type Digest,
   type DigestSeries,
@@ -35,15 +41,33 @@ export async function shelfOf(
   trackBy?: unknown,
 ): Promise<DigestSeries[]> {
   const manga = await prisma.manga.findMany({ where: { userId } });
-  const [listed, editions] = await Promise.all([
+  const [listed, editions, infos] = await Promise.all([
     shelfSeries(manga),
     shelfEditions(manga),
+    // AniList's name and cover for each, where they've been looked up, as
+    // the owner has corrected them (the email goes without them rather than
+    // not at all)
+    savedSeriesInfos(manga.map((m) => priceName(m))).catch(
+      () => new Map<string, SeriesInfo>(),
+    ),
   ]);
+  // (a light novel's row saved before novels were looked up as novels holds
+  // the manga's name and cover: not used)
+  const infoOf = (m: (typeof manga)[number]) => {
+    const name = priceName(m);
+    const info = infos.get(name);
+    return info && isNovelName(name) && !isNovelName(info.name) ? null : info;
+  };
   const volumesOf = new Map(listed.map((s) => [s.manga.id, s.volumes]));
   return manga.map((m) => ({
     mangaId: m.id,
     name: m.name,
-    image: m.image,
+    novel: isNovelName(priceName(m)),
+    seriesCovers: seriesCoversOf({
+      names: [priceName(m), infoOf(m)?.name],
+      theirs: m.image,
+      catalog: infoOf(m)?.coverUrl,
+    }),
     // by the volume only when they track volumes, as the release check
     // reads it (util/releases/releaseStatus.ts placeFor): an old "read up
     // to vol. 12" a chapter reader still has saved isn't where they are
@@ -168,8 +192,7 @@ async function nextVolumesPriced(
     if (furthest < 1) return [];
     const volume = series.volumes.find((v) => v.volume === furthest + 1);
     const isbn13 = volume?.isbn13?.trim();
-    // out: a day that's come (a month alone, from its 1st)
-    const out = volume?.published && volume.published.slice(0, 10) <= today;
+    const out = surelyOut(volume?.published, today);
     if (!isbn13 || !out || onToBuy.has(isbn13)) return [];
     return [
       {
@@ -278,7 +301,9 @@ export async function digestFor(
   user: { id: number; prefs: unknown },
   now = new Date(),
 ): Promise<Digest> {
-  const { emailNews, told } = await newsFor(user, now);
+  // by the reader's own day: a book out today in Auckland isn't "coming"
+  const { day } = readerClock((user.prefs as Prefs | null)?.timeZone, now);
+  const { emailNews, told } = await newsFor(user, now, false, day);
   const digest = withoutSent(
     emailNews,
     told.filter((t) => !t.item.startsWith(PUSH_PREFIX)),

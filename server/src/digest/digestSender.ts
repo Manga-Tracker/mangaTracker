@@ -14,7 +14,8 @@ import sendEmail from "../util/email/sendEmail.js";
 import { mailErrorCode } from "../util/email/mailError.js";
 import { digestFor } from "./digestData.js";
 import { confirmMail, digestMail, type Mail } from "./digestEmail.js";
-import { isEmpty, keysOf } from "./digestRules.js";
+import { withWorkingCovers } from "./emailCovers.js";
+import { isEmpty, keysOf, MOST_PER_KIND, shownOf } from "./digestRules.js";
 import userQueries, { type Prefs } from "../models/userQueries.js";
 import { isAwake, readerClock } from "../push/readerTime.js";
 import { claimApiCall, releaseApiCall } from "../models/apiAllowance.js";
@@ -221,6 +222,11 @@ export async function sendDueDigests(
         quiet++;
         continue;
       }
+      // the covers it will show, looked at before anything is marked
+      const [outShown, soonShown] = await Promise.all([
+        withWorkingCovers(digest.out.slice(0, MOST_PER_KIND)),
+        withWorkingCovers(digest.soon.slice(0, MOST_PER_KIND)),
+      ]);
       // the share used up: the rest wait for tomorrow (Sunday's catch-up,
       // or next weekend first in line)
       if (!(await claimApiCall(share, config.DIGEST_PER_DAY, month))) break;
@@ -234,6 +240,13 @@ export async function sendDueDigests(
         where: {
           id: user.id,
           digestSentAt: user.digestSentAt,
+          // still wanted, at this address: the list was read when the run
+          // began, and they may have unsubscribed since
+          weeklyEmail: true,
+          emailConfirmed: true,
+          deletingAt: null,
+          recoveryEmail: user.recoveryEmail,
+          emailCode: user.emailCode,
           digestItems: {
             none: {
               item: { startsWith: "life:" },
@@ -259,7 +272,11 @@ export async function sendDueDigests(
             country:
               (user.prefs as Prefs | null)?.country === "ca" ? "ca" : "us",
           },
-          digest,
+          {
+            ...digest,
+            out: [...outShown, ...digest.out.slice(MOST_PER_KIND)],
+            soon: [...soonShown, ...digest.soon.slice(MOST_PER_KIND)],
+          },
         ),
       );
       unspent = false;
@@ -270,10 +287,10 @@ export async function sendDueDigests(
       await prisma
         .$transaction([
           prisma.digestItem.deleteMany({
-            where: { userId: user.id, item: { in: keysOf(digest) } },
+            where: { userId: user.id, item: { in: keysOf(shownOf(digest)) } },
           }),
           prisma.digestItem.createMany({
-            data: keysOf(digest).map((item) => ({
+            data: keysOf(shownOf(digest)).map((item) => ({
               userId: user.id,
               item,
               sentAt: now,

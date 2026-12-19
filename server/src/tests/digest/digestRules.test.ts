@@ -51,8 +51,6 @@ test("the next volume, out this month, is news for someone caught up", () => {
       series: "Blue Box",
       book: "Vol. 3",
       day: day(-5),
-      // for the email: "You own 2"
-      owned: 2,
     },
   ]);
   expect(got.soon).toEqual([]);
@@ -290,7 +288,7 @@ test("a release is told once; a price again only after a month", () => {
 });
 
 test("the email tells of a short run a reader is behind on, by its newest", () => {
-  // owns 1-2; 3 and 4 are out lately: "Vol. 3-4", keyed by 4
+  // owns 1-2; 3 and 4 are out lately: "Vols. 3-4", keyed by 4
   const behindTwo = series([day(-400), day(-300), day(-20), day(-6)], {
     owned: [1, 2],
   });
@@ -299,7 +297,7 @@ test("the email tells of a short run a reader is behind on, by its newest", () =
   expect(forEmail.out).toEqual([
     expect.objectContaining({
       key: "out:7:4",
-      book: "Vol. 3-4",
+      book: "Vols. 3-4",
       day: day(-6),
       isbn13: "9780000000002",
     }),
@@ -315,10 +313,12 @@ test("the email tells of a short run a reader is behind on, by its newest", () =
     owned: [1, 2],
   });
   expect(releaseNews([unknown], today, 60, 2).out).toEqual([]);
-  // the newest hidden on the site: not mailed
+  // the newest hidden on the site: not mailed, only the one before it
   expect(
     releaseNews([{ ...behindTwo, hiddenVolumes: [4] }], today, 60, 2).out,
-  ).toEqual([]);
+  ).toEqual([
+    expect.objectContaining({ key: "out:7:3", book: "Vol. 3", day: day(-20) }),
+  ]);
 });
 
 test("the email reaches further ahead: a preorder months out", () => {
@@ -363,7 +363,11 @@ test("the email: a run whose first came out a while ago is still news by its new
     owned: [1, 2],
   });
   expect(releaseNews([s], today, 60, 2).out).toEqual([
-    expect.objectContaining({ key: "out:7:4", book: "Vol. 3-4", day: day(-5) }),
+    expect.objectContaining({
+      key: "out:7:4",
+      book: "Vols. 3-4",
+      day: day(-5),
+    }),
   ]);
 });
 
@@ -375,7 +379,7 @@ test("the email: a run longer than allowed, every day recent, is a backlog", () 
   expect(releaseNews([s], today, 60, 2).out).toEqual([]);
   // 2-4 with an allowance of three
   expect(releaseNews([s], today, 60, 3).out).toEqual([
-    expect.objectContaining({ book: "Vol. 2-5" }),
+    expect.objectContaining({ book: "Vols. 2-5" }),
   ]);
 });
 
@@ -396,4 +400,38 @@ test("the email: a dismissed first volume of a run isn't named", () => {
   expect(releaseNews([s], today, 60, 2).out).toEqual([
     expect.objectContaining({ book: "Vol. 3", isbn13: "9780000000002" }),
   ]);
+});
+
+test("the email's run names none they've hidden, and still tells the rest", () => {
+  const run = (over: Partial<DigestSeries>) =>
+    releaseNews(
+      [
+        {
+          mangaId: 7,
+          name: "Blue Box",
+          readVolume: null,
+          owned: [14],
+          line: null,
+          seenVolume: null,
+          hiddenVolumes: [],
+          volumes: ["2026-12-01", "2026-12-08", "2026-12-15"].map(
+            (published, i) => ({
+              volume: 15 + i,
+              isbn13: `978000000001${i}`,
+              title: `Blue Box ${15 + i}`,
+              published,
+            }),
+          ),
+          ...over,
+        },
+      ],
+      "2026-12-19",
+      180,
+      2,
+    ).out.map((i) => [i.book, i.day]);
+  expect(run({})).toEqual([["Vols. 15-17", "2026-12-15"]]);
+  expect(run({ hiddenVolumes: [16] })).toEqual([["Vol. 15", "2026-12-01"]]);
+  expect(run({ hiddenVolumes: [17] })).toEqual([["Vols. 15-16", "2026-12-08"]]);
+  expect(run({ seenVolume: 16 })).toEqual([["Vol. 17", "2026-12-15"]]);
+  expect(run({ seenVolume: 17 })).toEqual([]);
 });

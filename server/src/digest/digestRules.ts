@@ -16,6 +16,7 @@ import { bookName, type EditionLine } from "../prices/editionLines.js";
 import { comesAfter, editionPlaceOf } from "../util/shelf/editionPlace.js";
 import { pastTheEdition } from "../util/shelf/pastTheEdition.js";
 import type { ListedVolume } from "../collector/shelfMath.js";
+import { outOn } from "../collector/shelfMath.js";
 import type { TargetItem } from "../push/pushRules.js";
 
 const DAY_MS = 24 * 60 * 60 * 1000;
@@ -40,8 +41,11 @@ export const DROP_AGAIN_DAYS = 28;
 export type DigestSeries = {
   mangaId: number;
   name: string;
-  // the series' cover, for the email when a volume has none of its own
-  image?: string | null;
+  // a light novel (or any prose book), not a manga
+  novel?: boolean;
+  // the series' covers, best first, for the email when a volume has none
+  // of its own (emailCovers.ts seriesCoversOf)
+  seriesCovers?: string[];
   readVolume: number | null;
   // the volumes they own
   owned: number[];
@@ -60,8 +64,24 @@ export type DigestSeries = {
   hiddenBooks?: string[];
 };
 
+// a catalog's dates are kept as given: a month 00 or 13 isn't one
+const MONTH_ONLY = /^\d{4}-(0[1-9]|1[0-2])$/;
+const FULL_DAY = /^\d{4}-(0[1-9]|1[0-2])-(0[1-9]|[12]\d|3[01])$/;
+
+// Out for certain: its day has come, or its month (or year) is over, when
+// that's all that's known. No date: not certain
+export const surelyOut = (
+  published: string | null | undefined,
+  today: string,
+) => {
+  if (!published) return false;
+  if (/^\d{4}$/.test(published)) return published < today.slice(0, 4);
+  const real = MONTH_ONLY.test(published) || FULL_DAY.test(published);
+  return real && outOn(published, today);
+};
+
 // a volume they've dismissed on the site (releaseStatus.ts isHidden)
-const dismissed = (series: DigestSeries, volume: number) =>
+export const dismissed = (series: DigestSeries, volume: number) =>
   volume <= (series.seenVolume ?? 0) || series.hiddenVolumes.includes(volume);
 
 // an edition's book they've dismissed: hidden as that book ("vizbig:5", New's
@@ -82,6 +102,8 @@ export type ReleaseItem = {
   kind: "out" | "soon";
   mangaId: number;
   series: string;
+  // the light novel, not the manga of the same name: said on its cover
+  novel?: boolean;
   // "Vol. 15", "VIZBIG 13"
   book: string;
   // the day it came out or comes out, "2026-11-24"
@@ -89,11 +111,12 @@ export type ReleaseItem = {
   // the book itself, when the saved list names it (a To buy alert about
   // the same book is then not sent as well: push/pushRules.ts)
   isbn13?: string | null;
-  // its cover (else the series'), for the email
+  // the series' covers, best first, for when the book has none of its own
+  seriesCovers?: string[];
+  // the ones found to be there, just before the email goes (emailCovers.ts
+  // withWorkingCovers): the book's own, or the series' in its place
   coverUrl?: string | null;
-  // how many of the series' volumes they own, for the email ("You own 14");
-  // not for a series they collect in an edition (its books aren't volumes)
-  owned?: number;
+  seriesCoverUrl?: string | null;
 };
 
 export type DropItem = {
@@ -119,7 +142,7 @@ export type Digest = {
 };
 
 const fullDay = (published?: string | null) =>
-  /^\d{4}-\d{2}-\d{2}$/.test(published ?? "") ? published! : null;
+  FULL_DAY.test(published ?? "") ? published! : null;
 const daysBetween = (from: string, to: string) =>
   Math.round((Date.parse(to) - Date.parse(from)) / DAY_MS);
 
@@ -191,28 +214,30 @@ function emailSingleNews(
   const furthest = Math.max(0, series.readVolume ?? 0, ...whole);
   if (furthest < 1) return null;
   const numbered = (n: number) => series.volumes.find((v) => v.volume === n);
-  let last = furthest;
-  let lastDay: string | null = null;
-  for (let n = furthest + 1; ; n++) {
+  const isOut = (n: number) => {
     const d = fullDay(numbered(n)?.published);
-    if (!d || d > today) break;
-    last = n;
-    lastDay = d;
-  }
-  if (last === furthest || !lastDay)
+    return d !== null && d <= today;
+  };
+  let newest = furthest;
+  while (isOut(newest + 1)) newest++;
+  if (newest === furthest)
     return singleVolumeNews(series, today, soonWithin, 0);
-  if (last - furthest > behindUpTo + 1) return null;
-  if (daysBetween(lastDay, today) > NEW_FOR_DAYS) return null;
-  if (dismissed(series, last)) return null;
-  // the ones dismissed at its start aren't named
+  if (newest - furthest > behindUpTo + 1) return null;
+  // none they've dismissed is named: from the first they haven't, up to the
+  // next they have (as lifeRules.ts backlogOf)
   let first = furthest + 1;
-  while (first < last && dismissed(series, first)) first++;
+  while (first <= newest && dismissed(series, first)) first++;
+  if (first > newest) return null;
+  let last = first;
+  while (last < newest && !dismissed(series, last + 1)) last++;
+  const lastDay = fullDay(numbered(last)!.published)!;
+  if (daysBetween(lastDay, today) > NEW_FOR_DAYS) return null;
   return {
     key: `out:${series.mangaId}:${last}`,
     kind: "out",
     mangaId: series.mangaId,
     series: series.name,
-    book: first === last ? `Vol. ${last}` : `Vol. ${first}-${last}`,
+    book: first === last ? `Vol. ${last}` : `Vols. ${first}-${last}`,
     day: lastDay,
     // the first they lack: its prices are the next to buy
     isbn13: numbered(first)?.isbn13?.trim() || null,
@@ -325,22 +350,12 @@ function pastEditionNews(
   };
 }
 
-// a release's cover: its own volume's from the saved list, else the
-// series'; and how many they own
-function withCover(item: ReleaseItem, series: DigestSeries): ReleaseItem {
-  const own =
-    (item.isbn13 &&
-      series.volumes.find((v) => v.isbn13?.trim() === item.isbn13)?.coverUrl) ||
-    null;
-  const coverUrl = own || series.image || null;
-  // whole volumes only: a .5 or a special isn't one of the run
-  const owned = series.line ? 0 : series.owned.filter(Number.isInteger).length;
-  return {
-    ...item,
-    ...(coverUrl ? { coverUrl } : {}),
-    ...(owned ? { owned } : {}),
-  };
-}
+// a release with its series' covers, and whether it's a novel
+const withSeries = (item: ReleaseItem, series: DigestSeries): ReleaseItem => ({
+  ...item,
+  ...(series.novel && { novel: true }),
+  ...(series.seriesCovers?.length && { seriesCovers: series.seriesCovers }),
+});
 
 // `soonWithin`: how far ahead a coming book still counts. The email's 60
 // days by default; the phone alerts ask for every one with a day, however
@@ -356,7 +371,7 @@ export function releaseNews(
     const item = series.line
       ? editionNews(series, series.line, today, soonWithin)
       : singleVolumeNews(series, today, soonWithin, behindUpTo);
-    return item ? [withCover(item, series)] : [];
+    return item ? [withSeries(item, series)] : [];
   });
   const byDay = (a: ReleaseItem, b: ReleaseItem) => a.day.localeCompare(b.day);
   return {
@@ -436,3 +451,12 @@ export const keysOf = (d: Digest) => [
 
 // the most lines of each kind one email carries: the rest wait for the site
 export const MOST_PER_KIND = 8;
+
+// what one email shows of it: only that counts as told, so the rest can be
+// named another week
+export const shownOf = (d: Digest): Digest => ({
+  out: d.out.slice(0, MOST_PER_KIND),
+  soon: d.soon.slice(0, MOST_PER_KIND),
+  drops: d.drops.slice(0, MOST_PER_KIND),
+  targets: (d.targets ?? []).slice(0, MOST_PER_KIND),
+});
