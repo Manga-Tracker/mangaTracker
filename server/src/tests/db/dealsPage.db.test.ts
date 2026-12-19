@@ -38,7 +38,10 @@ const UNKNOWN_SHOP = "9781999998967";
 const DEAR_SHOPS = "9781999998974";
 // a shop and eBay at the same price
 const SAME_PRICE = "9781999998981";
+// out of print: its only shop price is an Amazon reseller's
+const RESELLER = "9781999998998";
 const BOOKS = [
+  RESELLER,
   LOOKED_AGAIN,
   SOLD_OUT,
   UNKNOWN_SHOP,
@@ -91,6 +94,7 @@ beforeAll(async () => {
     [UNKNOWN_SHOP, "Zz Other Deal Series, Vol. 12"],
     [DEAR_SHOPS, "Zz Other Deal Series, Vol. 13"],
     [SAME_PRICE, "Zz Other Deal Series, Vol. 14"],
+    [RESELLER, "Zz Other Deal Series, Vol. 15"],
   ] as const)
     await prisma.book.create({ data: { isbn13, title } });
   await look(SHOP_BY_EBAY, "ebay", "eBay", 1800, ago(3));
@@ -115,6 +119,9 @@ beforeAll(async () => {
   await look(SAME_PRICE, "ebay", "eBay", 900, ago(1));
   await look(SAME_PRICE, ...bam, 900, ago(1));
   await look(UNKNOWN_SHOP, "shopping", "Zz Gifts", 3000, ago(30));
+  await look(RESELLER, "ebay", "eBay", 2430, ago(20));
+  await look(RESELLER, "ebay", "eBay", 2430, ago(1));
+  await look(RESELLER, "amazon", "Amazon", 6959, ago(1));
   await look(UNKNOWN_SHOP, "ebay", "eBay", 1100, ago(1));
   await look(DEAR_SHOPS, "shopping", "Zz Gifts", 1400, ago(40));
   await look(DEAR_SHOPS, "shopping", "Zz Gifts", 1400, ago(35));
@@ -405,4 +412,5 @@ test("at the same price, the shop's copy is the deal", async () => {
 test("one unknown shop's price isn't a usual price, nor are a few dear ones", async () => {
   expect(await shownDeal(UNKNOWN_SHOP)).toBeUndefined();
   expect(await shownDeal(DEAR_SHOPS)).toBeUndefined();
+  expect(await shownDeal(RESELLER)).toBeUndefined();
 });
