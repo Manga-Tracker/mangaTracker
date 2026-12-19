@@ -66,10 +66,12 @@ export const shownSamples = (country: Country, table = "") => {
 };
 
 // a store the site knows by name (canadaLinks.ts), or asks itself: never a
-// shop only Google Shopping turned up
+// shop only Google Shopping turned up, nor a marketplace (an out-of-print
+// volume's only Amazon price is a reseller's: Vagabond 4 at $69.59)
 export const knownShopSql = (country: Country) => Prisma.sql`(
+  COALESCE(store, '') !~* '(amazon|walmart)' AND (
   source IN ('books-a-million', 'better-world-books')
-  OR btrim(COALESCE(store, '')) ~* ANY(${knownStorePatterns(country).map((p) => p.source)}::text[]))`;
+  OR btrim(COALESCE(store, '')) ~* ANY(${knownStorePatterns(country).map((p) => p.source)}::text[])))`;
 
 export const withoutEbayShipping = Prisma.sql`
   NOT (store IN ('eBay', 'eBay.ca') AND fetched_at < ${EBAY_OWN_PRICES_SINCE})`;
