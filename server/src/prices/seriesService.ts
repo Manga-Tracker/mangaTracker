@@ -25,11 +25,8 @@ import {
 import { titleVolume } from "./volumeNames.js";
 import { hasAnimeAnswer } from "./afterAnime/afterAnime.js";
 import { attachNoBookReviews, seriesReviews } from "../reviews/reviews.js";
-import { savedBoxSets } from "./boxSetScan.js";
-import priceQueries, {
-  stillShown,
-  type Country,
-} from "../models/priceQueries.js";
+import { savedBoxSets, setsToShow } from "./boxSetScan.js";
+import priceQueries, { type Country } from "../models/priceQueries.js";
 import { canadaBoxSetLinks, canadaOfferLink } from "./canada/canadaLinks.js";
 import { openLibraryTakes, searchVolumesDetailed } from "./sources/catalog.js";
 import { getSeriesInfo, knownSeriesName } from "./sources/anilist.js";
@@ -1302,14 +1299,12 @@ export async function getSeriesWithVolumes(
   const ratingOf = new Map(
     (reviews?.volumes ?? []).map((rated) => [rated.isbn13, rated.average]),
   );
-  // a scanned set has no book of its own: it borrows the first volume's ISBN.
-  // A scan too old to show (priceAge.ts) shows none
-  const scanShown = scanned ? stillShown(new Date(scanned.at)) : false;
   // (failing, no link: it never holds the page up)
   const annId = await annIdOf(trustedSeriesKey(info?.name ?? name)).catch(
     () => null,
   );
-  const scannedSets = (scanShown ? (scanned?.sets ?? []) : []).map((set) => ({
+  // a scanned set has no book of its own: it borrows the first volume's ISBN
+  const scannedSets = setsToShow(scanned).map((set) => ({
     ...set,
     shippingCents: set.shippingCents ?? null,
     isbn13: volumes[0]?.isbn13 ?? "",

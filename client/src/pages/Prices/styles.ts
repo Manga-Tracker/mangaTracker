@@ -227,20 +227,22 @@ export const pricesStyles = {
   // slanted "vs", the edition's half inked in. Side by side on a phone too;
   // on the smallest (320) a little tighter, so "$1,234.56 used" still fits
   vs: "mt-2 grid grid-cols-[1fr_30px_1fr] rounded-[6px] border-2 border-line bg-paper upto-520:grid-cols-[1fr_22px_1fr] max-[350px]:grid-cols-[1fr_16px_1fr]!",
+  // each half is a button for its own stores, under the box; the one on show
+  // is inked, as any switch here, and so is its side of the slash
   vsHalf:
-    "flex min-w-0 flex-col gap-0.5 px-3 pt-3.5 pb-2 upto-520:px-2.5 max-[350px]:px-2!",
+    "group flex min-w-0 flex-col gap-0.5 rounded-l-[4px] px-3 pt-3.5 pb-2 text-left text-ink transition-[background-color,color] duration-120 ease-[ease] focus-visible:-outline-offset-4 aria-pressed:bg-ink aria-pressed:text-paper aria-pressed:focus-visible:outline-paper upto-520:px-2.5 max-[350px]:px-2!",
   vsHalfWon:
-    "relative flex min-w-0 flex-col gap-0.5 rounded-r-[4px] bg-card px-3 pt-3.5 pb-2 upto-520:px-2.5 max-[350px]:px-2!",
+    "group relative flex min-w-0 flex-col gap-0.5 rounded-r-[4px] bg-card px-3 pt-3.5 pb-2 text-left text-ink transition-[background-color,color] duration-120 ease-[ease] focus-visible:-outline-offset-4 aria-pressed:bg-ink aria-pressed:text-paper aria-pressed:focus-visible:outline-paper upto-520:px-2.5 max-[350px]:px-2!",
   vsSlash:
-    "relative bg-[linear-gradient(to_bottom_left,transparent_calc(50%_-_1px),var(--line)_50%,transparent_calc(50%_+_1px))]",
+    "relative bg-[linear-gradient(to_bottom_left,var(--right,transparent)_calc(50%_-_1px),var(--line)_50%,var(--left,transparent)_calc(50%_+_1px))]",
+  vsSinglesOn: "[--left:var(--ink)]",
+  vsEditionOn: "[--right:var(--ink)]",
   vsWord:
     "absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 -rotate-[8deg] bg-paper px-[3px] py-[2px] font-brand text-[1rem] leading-none text-accent uppercase",
-  vsName: "mb-0.5 text-[0.95rem] font-medium text-ink",
-  vsNameLink:
-    "tap mb-0.5 self-start text-left text-[0.95rem] font-medium text-ink underline decoration-1 underline-offset-3 hover:text-accent",
-  vsUnder: "text-[0.8rem] text-ink-soft",
+  vsName: "mb-0.5 text-[0.95rem] font-medium",
+  vsUnder: "text-[0.8rem] text-ink-soft group-aria-pressed:text-paper",
   vsLine:
-    "font-display text-[1.2rem] leading-[1.6] whitespace-nowrap text-ink-soft upto-520:text-[1.02rem] max-[350px]:text-[0.95rem]! [&_small]:font-body [&_small]:text-[0.78rem] [&_strong]:font-semibold [&_strong]:text-ink [&_strong]:tabular-nums [&_span]:align-[0.12em] upto-520:[&_span]:text-[0.75rem] max-[350px]:whitespace-normal! max-[350px]:[&_small]:text-[0.68rem] max-[350px]:[&_span]:px-[0.2rem] max-[350px]:[&_span]:text-[0.68rem] max-[350px]:[&_span]:tracking-normal",
+    "block font-display text-[1.2rem] leading-[1.6] whitespace-nowrap text-ink-soft upto-520:text-[1.02rem] max-[350px]:text-[0.95rem]! [&_small]:font-body [&_small]:text-[0.78rem] [&_strong]:font-semibold [&_strong]:text-ink group-aria-pressed:text-paper group-aria-pressed:[&_strong]:text-paper [&_strong]:tabular-nums [&_span]:align-[0.12em] upto-520:[&_span]:text-[0.75rem] max-[350px]:whitespace-normal! max-[350px]:[&_small]:text-[0.68rem] max-[350px]:[&_span]:px-[0.2rem] max-[350px]:[&_span]:text-[0.68rem] max-[350px]:[&_span]:tracking-normal",
   // what an edition saves, and in which condition: a red stamp, as "Hard
   // to find" is. On the smallest phones "Saves $1,366 new" may take two lines
   saveStamp:
@@ -261,13 +263,18 @@ export const pricesStyles = {
   // new against used: the two totals as one switch, inked like the budgets,
   // for the stores under them
   costSwitch:
-    "mt-1 inline-flex self-start overflow-hidden rounded-ink border-2 border-line upto-520:grid upto-520:grid-cols-2 upto-520:self-stretch [&>button]:flex [&>button]:min-w-[8.5rem] [&>button]:flex-col [&>button]:items-start [&>button]:gap-1.5 [&>button]:bg-card [&>button]:px-4 [&>button]:py-2.5 [&>button]:text-ink [&>button]:transition-[background-color,color] [&>button]:duration-120 [&>button]:ease-[ease] [&>button]:hover:bg-accent-wash [&>button]:focus-visible:-outline-offset-4 upto-520:[&>button]:min-w-0 upto-520:[&>button]:px-3 [&>button+button]:border-l-2 [&>button+button]:border-line [&>button[aria-pressed=true]]:bg-ink [&>button[aria-pressed=true]]:text-paper",
+    "mt-1 inline-flex self-start overflow-hidden rounded-ink border-2 border-line upto-520:grid upto-520:grid-cols-2 upto-520:self-stretch [&>button]:flex [&>button]:min-w-[8.5rem] [&>button]:flex-col [&>button]:items-start [&>button]:gap-1.5 [&>button]:bg-card [&>button]:px-4 [&>button]:py-2.5 [&>button]:text-ink [&>button]:transition-[background-color,color] [&>button]:duration-120 [&>button]:ease-[ease] [&>button]:hover:bg-accent-wash [&>button]:focus-visible:-outline-offset-4 upto-520:[&>button]:min-w-0 upto-520:[&>button]:px-3 [&>button+button]:border-l-2 [&>button+button]:border-line [&>button[aria-pressed=true]]:bg-ink [&>button[aria-pressed=true]]:text-paper [&>button[aria-pressed=true]]:focus-visible:outline-paper",
   costNote: "max-w-[60ch] text-[0.85rem] text-ink-soft",
   // the box's buttons, and under them every volume's store, the box's width
   costActions:
     "flex flex-wrap items-center gap-3 empty:hidden upto-520:w-full upto-520:[&>.btn]:w-full",
+  // the list open: "Hide stores" beside the button on a phone, one row
+  costActionsOpen:
+    "flex flex-wrap items-center gap-3 empty:hidden upto-520:w-full upto-520:justify-center upto-520:[&>.btn]:flex-1",
   whereToBuy:
     "flex basis-full flex-col gap-4 border-t border-dashed border-line-soft pt-4 [&[hidden]]:hidden",
+  paidLinks:
+    "tap self-start text-[0.82rem] text-ink-soft underline decoration-line-soft underline-offset-3 hover:text-ink",
   whereHint: "text-[0.85rem] text-ink-soft",
   // the stores: each as wide as its covers (--n of them, 2 to 8), so they
   // share a row where they fit; on a phone one under another, with stores
@@ -643,7 +650,7 @@ export const pricesStyles = {
     "mt-1 flex flex-wrap items-center gap-x-6 gap-y-3 upto-520:gap-x-2",
   // two inked tabs, the pressed one filled
   segmented:
-    "inline-flex overflow-hidden rounded-ink border-2 border-line upto-520:flex upto-520:w-full upto-520:[&_button]:flex-1 upto-520:[&_button]:px-1.5 upto-520:[&_button]:text-[0.82rem] upto-520:[&_button]:whitespace-nowrap [&_button]:min-h-11 [&_button]:bg-card [&_button]:px-4 [&_button]:text-[0.92rem] [&_button]:font-medium [&_button]:text-ink-soft [&_button]:transition-[background-color,color] [&_button]:duration-120 [&_button]:ease-[ease] [&_button]:hover:text-ink [&_button+button]:border-l-2 [&_button+button]:border-line [&_button[aria-pressed=true]]:bg-ink [&_button[aria-pressed=true]]:text-paper",
+    "inline-flex overflow-hidden rounded-ink border-2 border-line upto-520:flex upto-520:w-full upto-520:[&_button]:flex-1 upto-520:[&_button]:px-1.5 upto-520:[&_button]:text-[0.82rem] upto-520:[&_button]:whitespace-nowrap [&_button]:min-h-11 [&_button]:bg-card [&_button]:px-4 [&_button]:text-[0.92rem] [&_button]:font-medium [&_button]:text-ink-soft [&_button]:transition-[background-color,color] [&_button]:duration-120 [&_button]:ease-[ease] [&_button]:hover:text-ink [&_button+button]:border-l-2 [&_button+button]:border-line [&_button[aria-pressed=true]]:bg-ink [&_button[aria-pressed=true]]:text-paper [&_button]:focus-visible:-outline-offset-4 [&_button[aria-pressed=true]]:focus-visible:outline-paper",
   // the budgets on "Complete series under $60": the same inked tabs as links,
   // each with how many series it holds. A phone's width shares them evenly
   budgets:

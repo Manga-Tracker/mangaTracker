@@ -36,6 +36,9 @@ export type CheaperWay = {
   newCents: number | null;
   // all of it, used
   usedCents: number | null;
+  // every one of them priced: to the cent, not an estimate
+  newExact: boolean;
+  usedExact: boolean;
   // clearly cheaper than the singles in that condition
   clearlyNew: boolean;
   clearlyUsed: boolean;
@@ -143,6 +146,12 @@ export function cheaperEdition(
           rest: [...rest],
           newCents,
           usedCents,
+          newExact:
+            books.every((b) => b.knownPriceCents != null) &&
+            (!rest.size || Boolean(finishCost(wanted(rest), singles)?.exact)),
+          usedExact:
+            books.every((b) => b.usedCents != null) &&
+            (!rest.size || Boolean(usedCopies(wanted(rest))?.complete)),
           clearlyNew,
           clearlyUsed,
         },
@@ -164,6 +173,8 @@ export function cheaperWords(way: CheaperWay) {
       : null,
     newCents: way.newCents,
     usedCents: way.usedCents,
+    newExact: way.newExact,
+    usedExact: way.usedExact,
     clearlyNew: way.clearlyNew,
     clearlyUsed: way.clearlyUsed,
   };
@@ -186,5 +197,5 @@ export function waysBooksText(way: CheaperWay) {
     start = n;
     prev = n;
   }
-  return `${way.line.label} books ${runs.join(", ")}`;
+  return `${way.line.label} ${numbers.length === 1 ? "book" : "books"} ${runs.join(", ")}`;
 }

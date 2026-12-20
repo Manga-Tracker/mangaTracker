@@ -6,7 +6,6 @@
 import clsx from "clsx";
 import { useState, type CSSProperties, type ReactNode } from "react";
 import { NavLink } from "react-router";
-import AffiliateNote from "../../components/affiliateNote/AffiliateNote";
 import Cover from "../../components/cover/Cover";
 import type { Copy, CopyKind } from "../../lib/copies";
 import { formatCents, volumePath } from "../../lib/prices";
@@ -95,10 +94,15 @@ export default function WhereToBuy({
         </p>
       )}
       {paid.length > 0 && (
-        <AffiliateNote
-          amazon={paid.some((c) => /^amazon/i.test(c.store))}
-          className="text-[0.78rem] leading-normal text-muted italic"
-        />
+        // short, in so busy a box: what it means, and Amazon's own sentence,
+        // are a tap away
+        <NavLink
+          to="/acknowledgements"
+          className={styles.paidLinks}
+          viewTransition
+        >
+          Includes paid links
+        </NavLink>
       )}
     </>
   );
@@ -163,13 +167,20 @@ function Book({ book, copy }: { book: ToGet; copy?: Copy }) {
     <>
       <span className={styles.storeCover}>
         <CoverFallback
-          number={Number.parseInt(book.corner, 10)}
+          number={Number.parseInt(book.corner.replace(/^\D+/, ""), 10)}
           seriesCoverUrl={null}
           numbered
           small
         />
         <Cover url={book.coverUrl} sizes="104px" />
-        <span className={volumesStyles.vol} aria-hidden>
+        <span
+          className={clsx(
+            volumesStyles.vol,
+            // "Vol. 37", beside an edition's book numbers: on one line
+            /^\D/.test(book.corner) && "text-[0.82rem]! whitespace-nowrap",
+          )}
+          aria-hidden
+        >
           {book.corner}
         </span>
       </span>

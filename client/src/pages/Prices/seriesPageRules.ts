@@ -3,6 +3,9 @@
 // the catalog. Pure: no requests and no state.
 import type { EditionBook } from "../../lib/editions";
 import type { ToGet } from "./WhereToBuy";
+import { enoughPriced } from "../../lib/enoughPriced";
+import { usedCopies } from "../../lib/finishCost";
+import type { CheaperWay } from "../../lib/finishWays";
 import { owns } from "../../lib/ownedVolumes";
 import { notOutYet, releaseDayText } from "../../lib/releaseDate";
 import type { SeriesVolume, ShelfMatch } from "../../lib/types";
@@ -139,3 +142,44 @@ export const editionToGet = (books: EditionBook[]): ToGet[] =>
         }
       : [],
   );
+
+// an edition's books used, by the same rule as a series' singles
+export const editionUsed = (books: EditionBook[]) =>
+  usedCopies(
+    books.map((b) => ({
+      usedCents: b.usedCents ?? null,
+      isbn13: b.isbn13 ?? undefined,
+    })),
+  );
+
+// the cheaper edition's books in the singles' place, and the volumes it
+// doesn't hold, which say "Vol." on their corner beside its book numbers
+export function editionWay(
+  way: CheaperWay,
+  // the singles it's weighed against
+  singles: Pick<
+    SeriesVolume,
+    "isbn13" | "volume" | "title" | "coverUrl" | "knownPriceCents"
+  >[],
+) {
+  const rest = new Set(way.rest);
+  return {
+    books: [
+      ...editionToGet(way.books).map((b) => ({
+        ...b,
+        label: `${way.line.label} ${b.corner}`,
+      })),
+      ...booksToGet(singles.filter((v) => rest.has(v.volume))).map((b) => ({
+        ...b,
+        corner: b.label,
+      })),
+    ],
+    unlisted: way.books
+      .filter((b) => !b.isbn13)
+      .map((b) => `${way.line.label} ${b.number}`),
+    first: !enoughPriced(
+      singles.filter((v) => v.knownPriceCents != null).length,
+      singles.length,
+    ),
+  };
+}

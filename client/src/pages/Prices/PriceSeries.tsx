@@ -77,6 +77,8 @@ import {
   booksToGet,
   cardsOf,
   editionToGet,
+  editionUsed,
+  editionWay,
   markOf,
   PAGE_SIZE,
   unlistedNumbers,
@@ -99,7 +101,7 @@ export default function PriceSeries() {
   const { slug: routeSlug, edition: pathEdition } = useParams();
   const slug = routeSlug!;
   const [params] = useSearchParams();
-  const { search, pathname } = useLocation();
+  const { search } = useLocation();
   const navigate = useNavigate();
   // the link carries the real name; a bare slug still works as a search
   const name = params.get("name") ?? slug.replace(/-/g, " ");
@@ -264,9 +266,13 @@ export default function PriceSeries() {
       : owner
         ? null
         : singles;
-  // and the used copies found for those same volumes, added up (the series'
-  // singles only: an edition's books have no used prices here)
-  const used = cost && !editionPage ? usedCopies(run) : null;
+  // and the used copies found for those same books, added up. An edition out
+  // of print can have those alone
+  const used = editionPage
+    ? editionUsed(editionPage.books)
+    : cost
+      ? usedCopies(run)
+      : null;
   const usedLeft = owner ? usedCopies(toGetWhole) : null;
   // the singles' totals the box shows, new and used: theirs to finish, or
   // all of it
@@ -297,24 +303,9 @@ export default function PriceSeries() {
         },
       );
   const cheaperShown = cheaper && cheaperWords(cheaper);
-  // opens that edition on the Editions tab, as an ?edition= link does
-  // and goes there itself every time: the address may ask for that edition
-  // already (a second click, a search), when the effect above won't run again
-  const openCheaper = () => {
-    if (!cheaper) return;
-    const next = new URLSearchParams(search);
-    next.set("edition", cheaper.line.key);
-    navigate(`${pathname}?${next}`, {
-      replace: true,
-      preventScrollReset: true,
-    });
-    setSeriesTab({ name, tab: "editions" });
-    requestAnimationFrame(() =>
-      document
-        .getElementById("series-tabs")
-        ?.scrollIntoView({ behavior: "smooth", block: "start" }),
-    );
-  };
+  const cheaperBooks = cheaper
+    ? editionWay(cheaper, owner ? toGetWhole : run)
+    : undefined;
   // "Not on your shelf" pages through just those, 30 at a time, in place of
   // the volume ranges, so the controls keep their shape
   // the catalog was slow, but is the list missing anything? Only a gap in
@@ -528,15 +519,15 @@ export default function PriceSeries() {
           books={booksToGet(toGetWhole)}
           addPath={addPath}
           cheaper={cheaperShown}
-          onCheaper={openCheaper}
+          edition={cheaperBooks}
         />
       )}
-      {cost && (
+      {(cost || (editionPage && used)) && (
         <SeriesCostBox
           cost={cost}
           used={used}
           cheaper={cheaperShown}
-          onCheaper={openCheaper}
+          edition={cheaperBooks}
           isSignedIn={isSignedIn}
           // another edition's page is another list to buy
           key={editionPage?.key ?? "series"}

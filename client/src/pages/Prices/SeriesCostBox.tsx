@@ -8,6 +8,8 @@
 // then used, never mixed, so every number is compared with its like; what
 // the edition saves is stamped on its side. Never asks for a price
 // (lib/finishCost.ts)
+import clsx from "clsx";
+import type { ReactNode } from "react";
 import { NavLink } from "react-router";
 import { signUpPath } from "../../lib/api";
 import type { CopyKind } from "../../lib/copies";
@@ -15,10 +17,11 @@ import { formatCents, wholeMoney } from "../../lib/prices";
 import { runTotal, toNearestTen, type SeriesCost } from "../../lib/finishCost";
 import type { CheaperWords } from "../../lib/finishWays";
 import { pricesStyles as styles } from "./styles";
-import { useWhereToBuy } from "./useWhereToBuy";
+import { useWhereToBuy, type Way } from "./useWhereToBuy";
 import type { ToGet } from "./WhereToBuy";
 
 type Total = { cents: number; exact: boolean };
+type WayKey = "singles" | "edition";
 
 // a total as it's said: to the cent when exact, else to the nearest $10
 const shownCents = ({ cents, exact }: Total) =>
@@ -99,10 +102,10 @@ function Totals({
 function Price({ total, kind }: { total: Total | null; kind: "new" | "used" }) {
   if (!total) return null;
   return (
-    <p className={styles.vsLine}>
+    <span className={styles.vsLine}>
       {!total.exact && <small>about </small>}
       <strong>{money(total)}</strong> <Kind kind={kind} />
-    </p>
+    </span>
   );
 }
 
@@ -112,47 +115,82 @@ function Price({ total, kind }: { total: Total | null; kind: "new" | "used" }) {
 // its corner when it has one
 function Versus({
   cheaper,
-  onCheaper,
+  guessed,
   singles,
   edition,
+  shown,
+  onShow,
 }: {
   cheaper: CheaperWords;
-  onCheaper?: () => void;
+  // the singles' new total is mostly estimates: no saving is claimed on it
+  guessed: boolean;
   singles: { new: Total | null; used: Total | null };
   edition: { new: Total | null; used: Total | null };
+  // whose stores are open under the box; null while they're shut
+  shown: string | null;
+  // null when there's nothing to open: the halves are only read
+  onShow: ((way: WayKey) => void) | null;
 }) {
-  const saves = savesText(cheaper, singles, edition);
+  const saves = savesText(cheaper, singles, edition, guessed);
+  const half = (way: WayKey, className: string, body: ReactNode) =>
+    onShow ? (
+      <button
+        type="button"
+        className={className}
+        aria-pressed={shown === way}
+        onClick={() => onShow(way)}
+      >
+        {body}
+      </button>
+    ) : (
+      <div className={className}>{body}</div>
+    );
   return (
-    <div className={styles.vs}>
-      <div className={styles.vsHalf}>
-        <p className={styles.vsName}>Singles</p>
-        <Price total={singles.new} kind="new" />
-        <Price total={singles.used} kind="used" />
-      </div>
-      <div className={styles.vsSlash} aria-hidden>
+    <div className={styles.vs} role="group" aria-label="Singles or edition">
+      {half(
+        "singles",
+        styles.vsHalf,
+        <>
+          <span className={styles.vsName}>Singles</span>
+          <Price total={singles.new} kind="new" />
+          <Price total={singles.used} kind="used" />
+        </>,
+      )}
+      <div
+        className={clsx(
+          styles.vsSlash,
+          shown === "singles" && styles.vsSinglesOn,
+          shown === "edition" && styles.vsEditionOn,
+        )}
+        aria-hidden
+      >
         <span className={styles.vsWord}>vs</span>
       </div>
-      <div className={styles.vsHalfWon}>
-        <button type="button" className={styles.vsNameLink} onClick={onCheaper}>
-          {cheaper.books}
-        </button>
-        {cheaper.plus && <p className={styles.vsUnder}>{cheaper.plus}</p>}
-        <Price total={edition.new} kind="new" />
-        {edition.used ? (
-          <Price total={edition.used} kind="used" />
-        ) : (
-          saves && (
-            <p className={styles.vsStampLine}>
-              <span className={styles.saveStamp}>{saves}</span>
-            </p>
-          )
-        )}
-        {edition.used && saves && (
-          <span className={`${styles.saveStamp} ${styles.saveCorner}`}>
-            {saves}
-          </span>
-        )}
-      </div>
+      {half(
+        "edition",
+        styles.vsHalfWon,
+        <>
+          <span className={styles.vsName}>{cheaper.books}</span>
+          {cheaper.plus && (
+            <span className={styles.vsUnder}>{cheaper.plus}</span>
+          )}
+          <Price total={edition.new} kind="new" />
+          {edition.used ? (
+            <Price total={edition.used} kind="used" />
+          ) : (
+            saves && (
+              <span className={styles.vsStampLine}>
+                <span className={styles.saveStamp}>{saves}</span>
+              </span>
+            )
+          )}
+          {edition.used && saves && (
+            <span className={`${styles.saveStamp} ${styles.saveCorner}`}>
+              {saves}
+            </span>
+          )}
+        </>,
+      )}
     </div>
   );
 }
@@ -164,10 +202,12 @@ function savesText(
   cheaper: CheaperWords,
   singles: { new: Total | null; used: Total | null },
   edition: { new: Total | null; used: Total | null },
+  guessed: boolean,
 ) {
   const by = (a: Total | null, b: Total | null) =>
     a && b ? shownCents(a) - shownCents(b) : 0;
-  const onNew = cheaper.clearlyNew ? by(singles.new, edition.new) : 0;
+  const onNew =
+    cheaper.clearlyNew && !guessed ? by(singles.new, edition.new) : 0;
   if (onNew > 0) return `Saves ${wholeMoney(onNew)} new`;
   const onUsed = cheaper.clearlyUsed ? by(singles.used, edition.used) : 0;
   return onUsed > 0 ? `Saves ${wholeMoney(onUsed)} used` : null;
@@ -183,9 +223,9 @@ export default function SeriesCostBox({
   also = null,
   newTotal,
   cheaper = null,
-  onCheaper,
   books,
   unlisted = [],
+  edition,
   addPath,
 }: {
   // what all of it comes to new; null with someone's own total in newTotal
@@ -207,12 +247,17 @@ export default function SeriesCostBox({
   newTotal?: Total | null;
   // an edition's books, clearly cheaper than singles in some condition
   cheaper?: CheaperWords | null;
-  // opens that edition (the Editions tab)
-  onCheaper?: () => void;
   // the volumes (an edition's books) the total counts, to buy from here
   books: ToGet[];
   // and an edition's books no catalog lists, which can't be bought from here
   unlisted?: string[];
+  // the cheaper edition's books to buy (and the singles it still takes).
+  // `first`: the stores open on them, when too few singles have a price
+  edition?: {
+    books: ToGet[];
+    unlisted: string[];
+    first: boolean;
+  };
   // the add form with this series in it
   addPath: string;
 }) {
@@ -229,15 +274,29 @@ export default function SeriesCostBox({
   const kinds: CopyKind[] = [];
   if (run) kinds.push("new");
   if (usedSaves) kinds.push("used");
-  const stores = useWhereToBuy(books, unlisted, kinds, Boolean(cheaper));
+  const ways: Way[] = [{ key: "singles", books, unlisted, kinds }];
+  // the edition beside them, its books to buy just as the singles are
+  if (cheaper && edition?.books.length) {
+    const { newCents, usedCents } = cheaper;
+    const its: CopyKind[] = [];
+    if (newCents != null) its.push("new");
+    if (usedCents != null && (newCents == null || usedCents < newCents))
+      its.push("used");
+    ways.push({ key: "edition", ...edition, kinds: its });
+  }
+  const stores = useWhereToBuy(
+    ways,
+    edition?.first ? "edition" : "singles",
+    Boolean(cheaper),
+  );
   if (!run && !usedRun) return null;
   const editionNew: Total | null =
     cheaper?.newCents != null
-      ? { cents: cheaper.newCents, exact: false }
+      ? { cents: cheaper.newCents, exact: cheaper.newExact }
       : null;
   const editionUsed: Total | null =
     cheaper?.usedCents != null
-      ? { cents: cheaper.usedCents, exact: false }
+      ? { cents: cheaper.usedCents, exact: cheaper.usedExact }
       : null;
   return (
     <aside
@@ -274,7 +333,9 @@ export default function SeriesCostBox({
         {cheaper ? (
           <Versus
             cheaper={cheaper}
-            onCheaper={onCheaper}
+            guessed={Boolean(edition?.first)}
+            shown={stores.way}
+            onShow={ways.length > 1 ? stores.showWay : null}
             singles={{ new: run, used: usedRun }}
             edition={{ new: editionNew, used: editionUsed }}
           />
@@ -288,7 +349,7 @@ export default function SeriesCostBox({
         )}
         {also && <p className="mt-1 text-ink-soft">{also}</p>}
       </div>
-      <div className={styles.costActions}>
+      <div className={stores.way ? styles.costActionsOpen : styles.costActions}>
         {stores.button}
         {/* signing up opens the add form with this series in it, its volumes
             ready to tick: not back here with nothing on their shelf */}

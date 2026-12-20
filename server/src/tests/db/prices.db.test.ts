@@ -598,3 +598,25 @@ test("the cheapest copy counts eBay's shipping, and passes over unknown shipping
     known: 1000,
   });
 });
+
+test("an eBay box set's old listing is gone, another store's stays", async () => {
+  const set = (store: string, url: string) =>
+    offer({ store, url, format: "set", priceCents: 9999 });
+  await priceQueries.saveCheck(
+    ISBN,
+    ["ebay", "books-a-million"],
+    new Map([
+      ["ebay", [set("eBay", "https://www.ebay.com/itm/1")]],
+      [
+        "books-a-million",
+        [set("Books-A-Million", "https://www.booksamillion.com/p/1")],
+      ],
+    ]),
+  );
+  const stores = async () =>
+    (await priceQueries.getCollectionOffers([ISBN])).map((o) => o.store).sort();
+  expect(await stores()).toEqual(["Books-A-Million", "eBay"]);
+  await prisma.$executeRaw`UPDATE price_samples SET fetched_at = fetched_at - interval '5 days'`;
+  await prisma.$executeRaw`UPDATE price_source_checks SET checked_at = checked_at - interval '5 days'`;
+  expect(await stores()).toEqual(["Books-A-Million"]);
+});
