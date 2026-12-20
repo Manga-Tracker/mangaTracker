@@ -1049,9 +1049,10 @@ const copies = [
 ];
 
 // GET /copies/check?isbns=a,b,c&human=  the same, after a free look at the
-// few that need it (copies.ts checkCopies). { copies: null } when nothing
-// was looked at: the page keeps what it has. Only for a person, and never a
-// paid search. US prices only: Canada's are few, and the background's
+// few that need it (copies.ts checkCopies). `copies` null when nothing was
+// looked at, and the page keeps what it has; `looked` says whether that's
+// because nothing was due, or because it couldn't look. Only for a person,
+// and never a paid search. US prices only: Canada's are few, and the background's
 const copiesChecked = [
   ...whichVolumes,
   async (req: Request, res: Response) => {
@@ -1061,8 +1062,9 @@ const copiesChecked = [
       countryOf(req.query.country) === "us" &&
       !isCrawler(req.get("user-agent")) &&
       (carriesAppPass(req) || (await isHuman(req.query.human, clientIp(req))));
-    const checked = allowed ? await checkCopies(isbns, kind) : 0;
+    const checked = allowed ? await checkCopies(isbns, kind) : null;
     res.set("Cache-Control", "no-store").json({
+      looked: checked !== null,
       copies: checked ? await copiesOf(isbns, kind) : null,
     });
   },

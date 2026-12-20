@@ -4,9 +4,10 @@
 // copiesOf    saved prices only: the same picks as the prices on the page
 //             (getKnownOffers, getCheapestCopies), so they always agree
 // checkCopies asks the free stores about a few of them, once someone has
-//             opened the list: eBay copies that may have sold, then volumes
-//             with no price. Never a paid search
-import { EBAY_LISTING_SURE_FOR_MS } from "../models/priceAge.js";
+//             opened the list: eBay copies that may have sold, volumes with
+//             no price, then any store's price over a week old. Never a paid
+//             search
+import { EBAY_LISTING_SURE_FOR_MS, FRESH_FOR_MS } from "../models/priceAge.js";
 import priceQueries, { type Country } from "../models/priceQueries.js";
 import { linkFor } from "./canada/canadaLinks.js";
 import { ebayCallsToSpare } from "./providers/ebay.js";
@@ -28,8 +29,9 @@ export type Copy = {
   shippingCents?: number;
   store: string;
   inStock: boolean;
-  // one seller's eBay listing, looked at long enough ago to have sold: its
-  // link is a search for the book, and a check looks at it first
+  // worth another look: one seller's eBay listing that may have sold since
+  // (its link is a search for the book until then), or any store's price
+  // over a week old
   old?: true;
   url: string | null;
   affiliate: boolean;
@@ -54,9 +56,9 @@ export async function copiesOf(
     },
   ) => {
     const { at, url, store, ...rest } = copy;
-    const old =
-      isEbayStore(store) &&
-      now - new Date(at).getTime() > EBAY_LISTING_SURE_FOR_MS;
+    const age = now - new Date(at).getTime();
+    const maybeSold = isEbayStore(store) && age > EBAY_LISTING_SURE_FOR_MS;
+    const old = maybeSold || age > FRESH_FOR_MS;
     answer[isbn] = {
       ...rest,
       store: shopName(store),
@@ -64,7 +66,12 @@ export async function copiesOf(
       // (with no link of its own, a store's is its search for the ISBN)
       ...linkFor(
         country,
-        { store, url: old ? null : url, format: "print", condition: kind },
+        {
+          store,
+          url: maybeSold ? null : url,
+          format: "print",
+          condition: kind,
+        },
         isbn,
       ),
     };
@@ -111,20 +118,22 @@ const AT_ONCE = 4;
 // no new ones are started after this: someone is waiting on the answer
 const START_WITHIN_MS = 15_000;
 
-// How many were looked at. `dueFor`: what's due for a volume, which a test
+// How many were looked at; null when it can't look now (eBay's day nearly
+// spent). `dueFor`: what's due for a volume, which a test
 // says itself
 export async function checkCopies(
   isbns: string[],
   kind: CopyKind,
   dueFor: (isbn13: string) => Promise<Provider[]> = (isbn13) =>
     dueProviders(isbn13, true),
-): Promise<number> {
-  if (!(await ebayCallsToSpare())) return 0;
+): Promise<number | null> {
+  if (!(await ebayCallsToSpare())) return null;
   const copies = await copiesOf(isbns, kind);
   const once = [...new Set(isbns)];
   const waiting = [
-    ...once.filter((isbn) => copies[isbn]?.old),
-    ...once.filter((isbn) => !copies[isbn]),
+    ...once.filter((i) => copies[i]?.old && isEbayStore(copies[i].store)),
+    ...once.filter((i) => !copies[i]),
+    ...once.filter((i) => copies[i]?.old && !isEbayStore(copies[i].store)),
   ].slice(0, CONSIDERED);
   const due = (
     await Promise.all(
