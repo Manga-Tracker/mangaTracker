@@ -95,6 +95,21 @@ test("a finished run with every volume priced is listed, whole", async () => {
   ]);
 });
 
+test("an Amazon seller's price is Amazon's: not counted", async () => {
+  await priced(ONE, { ...bam, cents: 900 });
+  const seller = { store: "Amazon.com - Bookseller", source: "serpapi" };
+  await priced(TWO, { ...seller, cents: 700 });
+  expect(await listed()).toEqual([]);
+  // the same price at another store is
+  await prisma.priceSample.updateMany({
+    where: { isbn13: TWO },
+    data: { store: "Books-A-Million" },
+  });
+  expect(await listed()).toEqual([
+    expect.objectContaining({ totalCents: 1600 }),
+  ]);
+});
+
 test("a volume only Amazon has, or only an old price: no total", async () => {
   await priced(ONE, { ...bam, cents: 900 });
   await priced(TWO, { store: "Amazon", source: "amazon", cents: 800 });

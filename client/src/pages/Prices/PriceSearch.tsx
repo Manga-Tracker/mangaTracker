@@ -1,5 +1,6 @@
 import { isbnFromTyped } from "../../lib/barcode";
 import { askedEdition } from "../../lib/editions";
+import { offersBudgets } from "../../lib/cheapSeries";
 import { inCanada } from "../../lib/country";
 import CountrySwitch from "./canada/CountrySwitch";
 import { useCountry } from "../../lib/prefs";
@@ -437,8 +438,8 @@ function Highlights() {
         </section>
       )}
 
-      {/* worked out from US prices, like the deals */}
-      {!canada && <BudgetRow />}
+      {/* worked out from US prices, like the deals; the website's only */}
+      {!canada && offersBudgets() && <BudgetRow />}
 
       {canada && deals.length > 0 && (
         <section aria-labelledby="deals-title">

@@ -11,6 +11,7 @@ import {
   keptSeriesIndex,
   seriesCanonicalPath,
 } from "../../lib/prices";
+import { offersBudgets } from "../../lib/cheapSeries";
 import { usePageMeta } from "../../lib/seo";
 import SeriesCard from "./SeriesCard";
 import Mascot from "../../components/mascot/Mascot";
@@ -214,13 +215,15 @@ export default function SeriesIndex() {
         <NavLink to="/editions" className={styles.editionsMore} viewTransition>
           Omnibus and deluxe editions →
         </NavLink>
-        <NavLink
-          to={CHEAP_SERIES_PATH}
-          className={styles.editionsMore}
-          viewTransition
-        >
-          {CHEAP_SERIES_LINK} →
-        </NavLink>
+        {offersBudgets() && (
+          <NavLink
+            to={CHEAP_SERIES_PATH}
+            className={styles.editionsMore}
+            viewTransition
+          >
+            {CHEAP_SERIES_LINK} →
+          </NavLink>
+        )}
 
         <div className={styles.indexControls}>
           <div className={styles.segmented} role="group" aria-label="Sort">

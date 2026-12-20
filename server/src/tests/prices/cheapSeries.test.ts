@@ -51,6 +51,23 @@ test("a run counts only when it's finished and every volume is out", () => {
   expect(wholeRun(novel, [vol(1), vol(2)], now)).toBe(null);
 });
 
+test("more volumes in English than AniList counts: not the whole run", () => {
+  expect(wholeRun(info(), [vol(1), vol(2), vol(3)], now)).toBe(null);
+});
+
+test("an omnibus or another language's book never stands in for a volume", () => {
+  const omnibus = {
+    ...vol(1, "9780000000009"),
+    title: "Zz Short (Omnibus Edition), Vol. 1",
+  };
+  const spanish = vol(2, "9786070000002");
+  expect(
+    wholeRun(info(), [vol(1), omnibus, vol(2), spanish], now)?.books,
+  ).toEqual([["9780000000001"], ["9780000000002"]]);
+  expect(wholeRun(info(), [omnibus, vol(2)], now)).toBe(null);
+  expect(wholeRun(info(), [vol(1), spanish], now)).toBe(null);
+});
+
 test("the total is every volume's, with its oldest price's day", () => {
   const copies = new Map([
     ["9780000000001", copy(3000, "eBay", "2026-12-18")],

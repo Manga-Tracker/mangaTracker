@@ -20,7 +20,7 @@ import {
   type CheapSeries as Series,
 } from "../../lib/content/cheapSeries";
 import { inCanada } from "../../lib/country";
-import { getCheapSeries } from "../../lib/prices";
+import { getCheapSeries } from "../../lib/cheapSeries";
 import { usePageMeta } from "../../lib/seo";
 import { BudgetLinks, CheapSeriesCard } from "./CheapSeriesParts";
 import { pricesStyles as styles } from "./styles";

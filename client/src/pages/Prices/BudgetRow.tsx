@@ -10,7 +10,7 @@ import {
   type Budget,
   type CheapSeries,
 } from "../../lib/content/cheapSeries";
-import { getCheapSeries } from "../../lib/prices";
+import { getCheapSeries } from "../../lib/cheapSeries";
 import { CheapSeriesCard } from "./CheapSeriesParts";
 import { pricesStyles as styles } from "./styles";
 
@@ -76,7 +76,10 @@ export default function BudgetRow() {
               </li>
             ))
           : Array.from({ length: COVERS }, (_, i) => (
-              <li key={i} className={`skeleton ${styles.cardSkeleton}`} />
+              // with room for the name and price, so the deals below stay put
+              <li key={i} className="pb-[4.6rem]">
+                <div className={`skeleton ${styles.cardSkeleton}`} />
+              </li>
             ))}
       </ul>
     </section>
