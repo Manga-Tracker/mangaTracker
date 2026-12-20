@@ -14,6 +14,9 @@ import { rangesText } from "./ownedVolumes";
 // clearly cheaper: by a tenth of the singles' cost, and five dollars
 export const CHEAPER_BY_SHARE = 0.1;
 export const CHEAPER_BY_CENTS = 500;
+// a new edition against used singles, with any price in it estimated: by a
+// quarter, so a saving is never only the guesses' doing
+export const UNSURE_BY_SHARE = 0.25;
 
 type Single = {
   volume: number;
@@ -25,7 +28,8 @@ type Single = {
 
 // New and used are weighed apart, never mixed: a collector wants to know
 // which they're paying for, and new singles against used books isn't a fair
-// race (a new edition under the price of used singles is: newUnderUsed). Each total null when too few are priced in that condition
+// race (a new edition under the price of used singles is: newUnderUsed). Each
+// total null when too few are priced in that condition
 export type CheaperWay = {
   line: EditionLine;
   // the edition's books to buy, in order
@@ -137,7 +141,14 @@ export function cheaperEdition(
     const clearlyNew = isClearly(allNew, newCents);
     const clearlyUsed = isClearly(allUsed, usedCents);
     // the one race across conditions that's fair: new for less than used
-    const newUnderUsed = allNew == null && isClearly(allUsed, newCents);
+    const newExact =
+      books.every((b) => b.knownPriceCents != null) &&
+      (!rest.size || Boolean(finishCost(wanted(rest), singles)?.exact));
+    const sure = newExact && Boolean(usedCopies(wanted(want))?.complete);
+    const newUnderUsed =
+      allNew == null &&
+      isClearly(allUsed, newCents) &&
+      (sure || newCents! <= allUsed! * (1 - UNSURE_BY_SHARE));
     if (!clearlyNew && !clearlyUsed && !newUnderUsed) continue;
     const saves = Math.max(
       clearlyNew ? allNew! - newCents! : 0,
@@ -152,9 +163,7 @@ export function cheaperEdition(
           rest: [...rest],
           newCents,
           usedCents,
-          newExact:
-            books.every((b) => b.knownPriceCents != null) &&
-            (!rest.size || Boolean(finishCost(wanted(rest), singles)?.exact)),
+          newExact,
           usedExact:
             books.every((b) => b.usedCents != null) &&
             (!rest.size || Boolean(usedCopies(wanted(rest))?.complete)),

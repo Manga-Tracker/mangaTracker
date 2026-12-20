@@ -132,6 +132,15 @@ test("a new edition under what used singles cost, when none are sold new", () =>
     clearlyNew: false,
     clearlyUsed: false,
   });
+  // $300 used against $260 new: enough when every price is known, but not
+  // with one of them guessed
+  const close = (...prices: (number | null)[]) =>
+    cheaperEdition(range(1, 6), singles(6, null, 5000), [
+      line("Omnibus", prices),
+    ]);
+  expect(close(13_000, 13_000)?.newUnderUsed).toBe(true);
+  expect(close(26_000, null)).toBeNull();
+  expect(close(13_000, null)).toBeNull();
   // used singles for less: nothing to say
   expect(
     cheaperEdition(range(1, 6), singles(6, null, 600), omnibus),
