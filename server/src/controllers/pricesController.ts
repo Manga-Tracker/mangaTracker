@@ -2,6 +2,9 @@
 // (Open Library, AniList, stores) become 502s with a friendly message, so
 // pages can show "try again" instead of a blank error.
 import { getCheapSeries } from "../prices/cheapSeries.js";
+import { linkFor } from "../prices/canada/canadaLinks.js";
+import { deliveredCents, isEbayStore } from "../prices/shipping.js";
+import { shopName } from "../prices/volumeNames.js";
 import { ownerCover } from "../owner/catalog.js";
 import { carriesAppPass } from "../appPass/passes.js";
 import { countScan, roomFor } from "../plan/plan.js";
@@ -1002,7 +1005,7 @@ const seriesSummary = [
 // price from its latest check, the very one a series page's Buy next shows
 // (getKnownPrices). Saved prices only, never a lookup. For the app's
 // "Cheapest now for your shelf", so it and Buy next say the same price
-const known = [
+const whichVolumes = [
   query("isbns")
     .customSanitizer((typed: unknown) =>
       String(typed ?? "")
@@ -1018,6 +1021,9 @@ const known = [
     )
     .withMessage("Which volumes?"),
   rejectInvalid,
+];
+const known = [
+  ...whichVolumes,
   async (req: Request, res: Response) => {
     const { isbns } = matchedData(req) as { isbns: string[] };
     const prices = await priceQueries.getKnownPrices(
@@ -1032,8 +1038,38 @@ const known = [
   },
 ];
 
+// GET /copies?isbns=a,b,c  the copy behind each of those prices: what a
+// reader pays, its store, and the way to it there (ours, where we have a
+// tag). The same pick (getKnownOffers), so it always agrees with the price
+// beside it. For "Where to buy them" on a series page. Saved prices only
+const copies = [
+  ...whichVolumes,
+  async (req: Request, res: Response) => {
+    const { isbns } = matchedData(req) as { isbns: string[] };
+    const country = countryOf(req.query.country);
+    const offers = await priceQueries.getKnownOffers(isbns, country);
+    res.json(
+      Object.fromEntries(
+        [...offers].map(([isbn, offer]) => [
+          isbn,
+          {
+            cents: deliveredCents(offer),
+            ...(isEbayStore(offer.store) && {
+              shippingCents: offer.shippingCents ?? 0,
+            }),
+            store: shopName(offer.store),
+            inStock: offer.inStock,
+            ...linkFor(country, offer, isbn),
+          },
+        ]),
+      ),
+    );
+  },
+];
+
 export default {
   known,
+  copies,
   seriesNear,
   japanVolume,
   stats,

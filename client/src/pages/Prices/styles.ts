@@ -255,6 +255,11 @@ export const pricesStyles = {
   costLabel:
     "font-brand text-[1.05rem] leading-none font-normal tracking-[0.04em] text-accent uppercase",
   costNote: "max-w-[60ch] text-[0.85rem] text-ink-soft",
+  // the box's buttons, and under them every volume's store, the box's width
+  costActions:
+    "flex flex-wrap items-center gap-3 upto-520:w-full upto-520:[&>.btn]:w-full",
+  whereToBuy:
+    "basis-full border-t border-dashed border-line-soft pt-4 [&[hidden]]:hidden",
   // "Not on your shelf": the series page's filter, for one on their shelf
   toGet:
     "tap rounded-[2px] border-[1.5px] border-line-soft bg-paper px-2.5 py-1 text-[0.85rem] font-medium text-ink-soft hover:border-line hover:text-ink aria-pressed:border-line aria-pressed:bg-ink aria-pressed:text-paper",

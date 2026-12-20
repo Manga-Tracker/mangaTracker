@@ -84,6 +84,16 @@ import { pricesStyles as styles } from "./styles";
 import { useBoxSetScan, useSeriesLoad, useShelfMatch } from "./useSeriesData";
 import Mascot from "../../components/mascot/Mascot";
 
+// the cost box's "Where to buy them"
+const booksToGet = (
+  volumes: { isbn13: string; volume: number; title: string }[],
+) =>
+  volumes.map((v) => ({
+    isbn13: v.isbn13,
+    label: `Vol. ${v.volume}`,
+    title: v.title,
+  }));
+
 // to the top of the list, after its page changes
 const scrollToVolumes = () =>
   document
@@ -388,6 +398,11 @@ export default function PriceSeries() {
 
   // a light novel's series is "Overlord Light Novel": shown as Overlord, tagged
   const named = novelParts(info?.name ?? data.name);
+  // the add form, with this series in it
+  const addPath = `/add?${new URLSearchParams({
+    title: named.title,
+    ...(named.lightNovel && { format: "novel" }),
+  })}`;
   return (
     <div className={`${styles.page} fade-in`}>
       {fromShelf && <BackToNew />}
@@ -479,6 +494,7 @@ export default function PriceSeries() {
                 altNames={info?.altNames}
                 cover={info?.coverUrl ?? null}
                 genre={info?.genre}
+                addPath={addPath}
               />
             )}
           </div>
@@ -517,6 +533,8 @@ export default function PriceSeries() {
           used={usedLeft}
           isSignedIn={isSignedIn}
           comingSoon={false}
+          books={booksToGet(toGetWhole)}
+          addPath={addPath}
           cheaper={cheaperShown}
           onCheaper={openCheaper}
         />
@@ -528,6 +546,20 @@ export default function PriceSeries() {
           cheaper={cheaperShown}
           onCheaper={openCheaper}
           isSignedIn={isSignedIn}
+          books={
+            editionPage
+              ? editionPage.books.flatMap((b) =>
+                  b.isbn13
+                    ? {
+                        isbn13: b.isbn13,
+                        label: `Book ${b.number}`,
+                        title: b.title ?? "",
+                      }
+                    : [],
+                )
+              : booksToGet(run)
+          }
+          addPath={addPath}
           comingSoon={!editionPage && onSale(volumes).length < volumes.length}
           {...(editionPage && {
             title: `Collect all ${editionPage.books.length} ${editionPage.label} books`,

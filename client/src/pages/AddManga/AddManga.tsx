@@ -161,12 +161,8 @@ export function AddManga() {
         isbn13: (searchParams.get("bookIsbn") ?? "").slice(0, 13),
       }
     : null;
-  // open when a link brought volumes along, so they see them; else as
-  // they left it
   const [moreOpen, setMoreOpen] = useState(
-    () =>
-      Boolean(volumesFromLink || bookVolumes.length) ||
-      localStorage.getItem(MORE_KEY) === "1",
+    () => localStorage.getItem(MORE_KEY) === "1",
   );
   // once they've picked a series, how many volumes are out, so the picker
   // stops there and says "of 113"
@@ -499,6 +495,10 @@ export function AddManga() {
               </div>
             )}
 
+            {/* what they own, before anything else: everything the shelf can
+                tell them (what's next, what's missing, prices) goes by it */}
+            {volumes.field}
+
             {/* the chapter, when it's asked for, beside the choice that
                 asks for it (under it on phones) */}
             <div
@@ -576,15 +576,12 @@ export function AddManga() {
             >
               <summary className={styles.moreSummary}>
                 <span className={styles.moreTitle}>More about it</span>
-                <span className={styles.moreSub}>
-                  Volumes, notes, type, genre
-                </span>
+                <span className={styles.moreSub}>Notes, type, genre</span>
                 <span className={styles.moreArrow} aria-hidden>
                   <ChevronDownIcon />
                 </span>
               </summary>
               <div className={styles.moreBody}>
-                {volumes.field}
                 <div className={styles.row}>
                   <FormatField
                     lightNovel={lightNovel}

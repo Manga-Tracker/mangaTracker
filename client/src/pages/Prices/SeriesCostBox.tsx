@@ -8,11 +8,14 @@
 // then used, never mixed, so every number is compared with its like; what
 // the edition saves is stamped on its side. Never asks for a price
 // (lib/finishCost.ts)
-import { NavLink, useLocation } from "react-router";
+import { NavLink } from "react-router";
+import { signUpPath } from "../../lib/api";
 import { formatCents, wholeMoney } from "../../lib/prices";
 import { runTotal, toNearestTen, type SeriesCost } from "../../lib/finishCost";
 import type { CheaperWords } from "../../lib/finishWays";
 import { pricesStyles as styles } from "./styles";
+import { useWhereToBuy } from "./useWhereToBuy";
+import type { ToGet } from "./WhereToBuy";
 
 type Total = { cents: number; exact: boolean };
 
@@ -124,6 +127,8 @@ export default function SeriesCostBox({
   newTotal,
   cheaper = null,
   onCheaper,
+  books,
+  addPath,
 }: {
   // what all of it comes to new; null with someone's own total in newTotal
   cost: SeriesCost | null;
@@ -146,7 +151,12 @@ export default function SeriesCostBox({
   cheaper?: CheaperWords | null;
   // opens that edition (the Editions tab)
   onCheaper?: () => void;
+  // the volumes (an edition's books) the total counts, to buy from here
+  books: ToGet[];
+  // the add form with this series in it
+  addPath: string;
 }) {
+  const stores = useWhereToBuy(books);
   const run = newTotal !== undefined ? newTotal : runTotal(cost);
   const usedRun: Total | null = used && {
     cents: used.estimateCents,
@@ -210,21 +220,22 @@ export default function SeriesCostBox({
         )}
         {also && <p className="mt-1 text-ink-soft">{also}</p>}
       </div>
-      {isSignedIn === false && <TrackButton />}
+      <div className={styles.costActions}>
+        {stores.button}
+        {/* signing up opens the add form with this series in it, its volumes
+            ready to tick: not back here with nothing on their shelf */}
+        {isSignedIn === false && (
+          <NavLink
+            to={signUpPath(addPath)}
+            className="btn btn-secondary"
+            rel="nofollow"
+            viewTransition
+          >
+            Track what you own
+          </NavLink>
+        )}
+      </div>
+      {stores.list}
     </aside>
-  );
-}
-
-// signing up brings them back to this series, not to an empty shelf
-function TrackButton() {
-  const { pathname } = useLocation();
-  return (
-    <NavLink
-      to={`/signup?${new URLSearchParams({ next: pathname })}`}
-      className="btn btn-primary"
-      viewTransition
-    >
-      Track what you own
-    </NavLink>
   );
 }

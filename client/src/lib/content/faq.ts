@@ -22,7 +22,7 @@ export const FAQ: FaqGroup[] = [
       },
       {
         q: "Is it free?",
-        a: "Yes. Price checks, your shelf, imports, the New tab and the weekly email are all free.\nIn the iPhone and Android apps, a free account holds up to 100 series, 80 barcode scans and price alerts on 3 To buy books.\nManga Tracker Premium lifts those limits. It also adds alerts for upcoming releases and preorders, the full release calendar, and In Japan.\nYour shelf is never locked: a limit only stops you adding more.",
+        a: "Yes. Price checks, your shelf, imports, the New tab and the weekly email are all free.\nIn the iPhone and Android apps, a free account holds up to 100 series, 80 barcode scans and price alerts on 3 To buy books.\nManga Tracker Premium lifts those limits. It also adds the full release calendar, In Japan and the manga themes.\nYour shelf is never locked: a limit only stops you adding more.",
       },
       {
         q: "Do I need an account?",

@@ -12,6 +12,7 @@ export type ToBuyPrice = {
   shippingCents?: number;
   store: string;
   url?: string | null;
+  affiliate?: boolean;
 } | null;
 
 export type ToBuyItem = {

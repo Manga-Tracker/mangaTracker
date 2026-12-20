@@ -10,7 +10,7 @@ import { noteStoreClick } from "../../lib/support";
 import { isCollection, type Offer } from "../../lib/types";
 import { pricesStyles as styles } from "./styles";
 import { awardsOf, linkRel } from "./offerLabels";
-import { paidOrOwn, shippingNote } from "../../lib/shipping";
+import { isEbayStore, paidOrOwn, shippingNote } from "../../lib/shipping";
 
 const VISIBLE_OFFERS = 5;
 
@@ -246,6 +246,12 @@ export default function OfferList({
           </li>
         )}
       </ul>
+      {/* eBay's is beside its price; the others' depends on the basket */}
+      {shown.some((o) => o.format === "print" && !isEbayStore(o.store)) && (
+        <p className={styles.costNote}>
+          Shipping may be extra where it isn't shown.
+        </p>
+      )}
     </>
   );
 }
