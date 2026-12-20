@@ -322,9 +322,9 @@ export default function SeriesIndex() {
                     <SeriesCard
                       canonical
                       series={{
-                        ...s,
-                        genre: s.genre ?? "",
-                        englishVolumes: s.knownVolumes,
+                        name: s.name,
+                        coverUrl: s.coverUrl,
+                        score: s.score,
                       }}
                     />
                   </li>
@@ -347,9 +347,9 @@ export default function SeriesIndex() {
                 <SeriesCard
                   canonical
                   series={{
-                    ...s,
-                    genre: s.genre ?? "",
-                    englishVolumes: s.knownVolumes,
+                    name: s.name,
+                    coverUrl: s.coverUrl,
+                    score: s.score,
                   }}
                 />
               </li>

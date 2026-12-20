@@ -320,6 +320,16 @@ export const pricesStyles = {
   // for a deal's burst (.deal-burst)
   row: "relative grid snap-x snap-proximity auto-cols-[132px] grid-flow-col gap-5 overflow-x-auto pt-4 pr-5 pb-[0.6rem] [scrollbar-color:var(--line-soft)_transparent] [scrollbar-width:thin] [&>li]:snap-start",
 
+  // with `row`: every price at its card's foot, level with its neighbours',
+  // whether a name takes one line or two
+  levelPrices: "[&>li>a]:h-full [&_[data-price]]:mt-auto",
+  // the same on Deals, whose cards have "Compare stores" under them
+  levelDeals:
+    "[&>li]:flex [&>li]:flex-col [&>li>a:first-child]:grow [&>li>a+a]:self-start [&_[data-price]]:mt-auto",
+  // with `grid`, for series: room for a name's second line, so the facts
+  // under the names start level (they can take two lines themselves)
+  levelNames: "[&_[data-name]]:min-h-[2.6em]",
+
   // ---------- empty and error states ----------
   empty:
     "mx-auto my-4 flex max-w-[460px] flex-col items-center gap-[0.6rem] border-[1.5px] border-dashed border-line-soft p-8 text-center text-ink-soft",
@@ -600,6 +610,8 @@ export const pricesStyles = {
   // each with how many series it holds. A phone's width shares them evenly
   budgets:
     "mt-2 grid w-full max-w-[30rem] grid-cols-3 overflow-hidden rounded-ink border-2 border-line [&_a]:flex [&_a]:min-h-14 [&_a]:flex-col [&_a]:items-center [&_a]:justify-center [&_a]:gap-0.5 [&_a]:bg-card [&_a]:px-1 [&_a]:py-2 [&_a]:whitespace-nowrap [&_a]:text-ink-soft [&_a]:transition-[background-color,color] [&_a]:duration-120 [&_a]:ease-[ease] [&_a]:hover:text-ink [&_a+a]:border-l-2 [&_a+a]:border-line [&_a[aria-current]]:bg-ink [&_a[aria-current]]:text-paper [&_a]:focus-visible:-outline-offset-4 [&_b]:text-[1.05rem] [&_b]:leading-tight [&_b]:font-semibold upto-520:[&_b]:text-[0.92rem] [&_span]:text-[0.8rem] [&_span]:leading-tight [&_span]:tabular-nums",
+  // two across on a phone: "$113.87 + shipping" doesn't fit a third of one
+  budgetGrid: "upto-520:grid-cols-2",
   // at the list's foot: the next budget up
   budgetMore: "self-start upto-720:self-center",
   genrePick: `${PICK} [&>div]:w-48`,

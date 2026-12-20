@@ -286,7 +286,8 @@ export default function VolumeCard({
         </span>
       )}
       {priceCents != null && (
-        <span className={styles.cardPrice}>
+        // data-price: what a row of cards keeps level (styles.levelPrices)
+        <span className={styles.cardPrice} data-price>
           {formatCents(priceCents)}
           {labelled && (
             <>
@@ -330,7 +331,9 @@ export default function VolumeCard({
         {compareStores && (
           <NavLink
             to={volumePath(isbn13, fullTitle ?? title)}
-            className={`${styles.textBtn} mt-[13px] inline-block`}
+            // close under the price; its tap area sits lower than its words, so
+            // a tap on the price still opens the store
+            className={`${styles.textBtn} mt-1.5 inline-block before:top-[calc(50%+7px)]`}
             viewTransition
             {...stayInTrip(fromShelf)}
           >

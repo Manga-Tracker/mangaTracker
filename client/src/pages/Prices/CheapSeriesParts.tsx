@@ -45,14 +45,14 @@ export function CheapSeriesCard({ series: s }: { series: CheapSeries }) {
   return (
     <NavLink
       to={seriesCanonicalPath(s.name)}
-      className={styles.card}
+      className={`${styles.card} h-full`}
       viewTransition
     >
       <span className={styles.cover}>
         <SeriesPicture
           name={s.name}
           url={s.coverUrl}
-          sizes="(max-width: 720px) 110px, 156px"
+          sizes="(max-width: 520px) 175px, 156px"
         />
         {/* the whole run, where a single book's card says "Vol. 3": the price
             is for all of them */}
@@ -61,7 +61,9 @@ export function CheapSeriesCard({ series: s }: { series: CheapSeries }) {
         </span>
       </span>
       <span className={styles.cardTitle}>{s.name}</span>
-      <span className={`${styles.cardPrice} flex-wrap`}>
+      {/* at the card's foot, on one line: level with its neighbours' prices,
+          whether a name takes one line or two */}
+      <span className={`${styles.cardPrice} mt-auto whitespace-nowrap`}>
         {formatUsd(s.totalCents)}
         {s.shippingExtra && (
           <span className={styles.cardPriceKind}>+ shipping</span>
