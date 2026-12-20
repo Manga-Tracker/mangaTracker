@@ -632,7 +632,7 @@ test("the address alone confirmed, on the weekly email's own page: that email st
   await switchOn(agent);
   const alone = await request(app)
     .post(`/api/email/confirm/${codeIn("confirm")}`)
-    .send({ addressOnly: true });
+    .send({ weekly: false });
   expect(alone.body).toEqual({ weekly: false });
   expect(await prisma.user.findUnique({ where: { id } })).toMatchObject({
     emailConfirmed: true,
@@ -645,4 +645,23 @@ test("the address alone confirmed, on the weekly email's own page: that email st
     }),
   ).toBe(1);
   expect(await sendDueDigests(now)).toMatchObject({ due: 0, sent: 0 });
+});
+
+test("the same link, the other choice: the last one pressed holds", async () => {
+  const { agent, id } = await signedIn();
+  await switchOn(agent);
+  const link = `/api/email/confirm/${codeIn("confirm")}`;
+  const press = async (body?: object) =>
+    (await request(app).post(link).send(body)).body;
+  expect(await press({ weekly: false })).toEqual({ weekly: false });
+  // not asked (an older page), or no real answer: left as it is
+  expect(await press()).toEqual({ weekly: false });
+  expect(await press({ weekly: "true" })).toEqual({ weekly: false });
+  expect(await press({ weekly: true })).toEqual({ weekly: true });
+  // only opening it changes nothing (a mail scanner does)
+  await request(app).get(link);
+  expect(await prisma.user.findUnique({ where: { id } })).toMatchObject({
+    emailConfirmed: true,
+    weeklyEmail: true,
+  });
 });

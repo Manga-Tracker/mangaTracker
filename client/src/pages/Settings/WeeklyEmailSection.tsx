@@ -154,8 +154,8 @@ function StartWeekly({
         onChange={(e) => setEmail(e.target.value)}
       />
       <p className={styles.body}>
-        We'll send a link to check it's yours. Confirm it, and the weekly email
-        starts.
+        We'll send a link to check it's yours. Open it and choose the weekly
+        email.
       </p>
       <div className={styles.actions}>
         <button type="submit" className="btn btn-primary" disabled={saving}>
