@@ -25,12 +25,10 @@ export const cheapSeriesTitle = (budget: Budget) =>
   `Complete manga series under $${budget}`;
 export const cheapSeriesDescription = (budget: Budget) =>
   `Finished manga you can buy whole for $${budget} or less before shipping, every volume new, from the prices Manga Tracker checks across US stores.`;
-export const CHEAP_SERIES_INTRO =
-  "Finished manga, every volume new, bought one by one. A box set can cost less, and some stores add shipping.";
 export const noCheapSeries = (budget: Budget) =>
   `No series under $${budget} right now.`;
 export const CHEAP_SERIES_NOTE =
-  "Totals use the cheapest new copy of each volume in stock when last checked, and prices change. eBay's shipping is included, other stores' isn't. Amazon's prices aren't counted.";
+  "Totals add up single volumes, so a box set can cost less. They use the cheapest new copy of each, checked in the last 30 days, and prices change. eBay's shipping is included, other stores' isn't. Amazon's prices aren't counted.";
 
 export type CheapSeries = {
   name: string;
@@ -57,10 +55,3 @@ export function nextBudget(series: CheapSeries[], budget: Budget) {
   }
   return null;
 }
-
-// "7 volumes, checked Dec 4": under its total
-export const cheapSeriesFacts = (s: CheapSeries) =>
-  `${s.volumes} volumes, checked ${new Date(s.checkedAt).toLocaleDateString(
-    "en-US",
-    { timeZone: "America/Los_Angeles", month: "short", day: "numeric" },
-  )}`;

@@ -34,12 +34,10 @@ import { nextInEnglish, originalRun } from "./src/lib/seriesFacts.ts";
 import { releaseDayText } from "./src/lib/releaseDate.ts";
 import {
   BUDGETS,
-  CHEAP_SERIES_INTRO,
   CHEAP_SERIES_LINK,
   CHEAP_SERIES_NOTE,
   CHEAP_SERIES_PATH,
   cheapSeriesDescription,
-  cheapSeriesFacts,
   cheapSeriesPath,
   cheapSeriesTitle,
   noCheapSeries,
@@ -847,13 +845,12 @@ function cheapSeriesTags(budget: Budget, all: CheapSeries[] | null): Tags {
     body: `<main class="crawl-page">
       ${crumbs([["/", SITE_NAME]])}
       <h1>${escapeHtml(cheapSeriesTitle(budget))}</h1>
-      <p>${escapeHtml(CHEAP_SERIES_INTRO)}</p>
       ${
         series?.length
           ? `<ul>${series
               .map(
                 (s) =>
-                  `<li><a href="${escapeHtml(seriesPath(s.name))}">${escapeHtml(s.name)}</a>: ${usd(s.totalCents)}${s.shippingExtra ? " plus shipping" : ""} (${escapeHtml(cheapSeriesFacts(s))})</li>`,
+                  `<li><a href="${escapeHtml(seriesPath(s.name))}">${escapeHtml(s.name)}</a>: ${usd(s.totalCents)}${s.shippingExtra ? " plus shipping" : ""}</li>`,
               )
               .join("")}</ul><p>${escapeHtml(CHEAP_SERIES_NOTE)}</p>`
           : series

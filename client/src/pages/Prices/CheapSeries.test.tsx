@@ -37,7 +37,7 @@ const series = (name: string, totalCents: number) => ({
 });
 const names = () =>
   screen
-    .queryAllByRole("link", { name: /checked/ })
+    .queryAllByRole("link", { name: /\$\d+\.\d\d/ })
     .map((a) => a.getAttribute("href")!.split("/").pop());
 beforeEach(() => localStorage.clear());
 afterEach(() => {
@@ -45,7 +45,7 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-test("each series with its total, its volumes and its day, to its page", async () => {
+test("each series with its total, to its page", async () => {
   answer(200, {
     series: [
       {
@@ -68,11 +68,10 @@ test("each series with its total, its volumes and its day, to its page", async (
   });
   open();
   const [first, second] = await screen.findAllByRole("link", {
-    name: /checked/,
+    name: /\$\d+\.\d\d/,
   });
   expect(first!.getAttribute("href")).toBe("/prices/series/a-silent-voice");
   expect(first!.textContent).toContain("$57.68+ shipping");
-  expect(first!.textContent).toContain("7 volumes, checked Nov 26");
   expect(second!.textContent).not.toContain("shipping");
   expect(screen.getByText(/Amazon's prices aren't counted/)).toBeTruthy();
 });

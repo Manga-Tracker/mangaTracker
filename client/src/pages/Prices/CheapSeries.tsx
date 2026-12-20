@@ -11,10 +11,8 @@ import SlowLoadQuote from "../../components/slowLoadQuote/SlowLoadQuote";
 import {
   budgetOf,
   BUDGETS,
-  CHEAP_SERIES_INTRO,
   CHEAP_SERIES_NOTE,
   cheapSeriesDescription,
-  cheapSeriesFacts,
   cheapSeriesPath,
   cheapSeriesTitle,
   nextBudget,
@@ -79,7 +77,6 @@ export default function CheapSeries() {
       </nav>
       <header className={styles.indexHead}>
         <h1 className={styles.title}>{cheapSeriesTitle(budget)}</h1>
-        <p className={styles.sub}>{CHEAP_SERIES_INTRO}</p>
         {/* nothing to pick between with no list at all */}
         {!canada && !failed && (
           <nav
@@ -166,10 +163,6 @@ export default function CheapSeries() {
                     {s.shippingExtra && (
                       <span className={styles.cardPriceKind}>+ shipping</span>
                     )}
-                  </span>
-                  {/* balanced: on two lines, the day stays in one piece */}
-                  <span className={`${styles.cardMeta} text-balance`}>
-                    {cheapSeriesFacts(s)}
                   </span>
                 </NavLink>
               </li>
