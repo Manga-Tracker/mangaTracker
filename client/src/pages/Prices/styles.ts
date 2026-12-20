@@ -254,6 +254,8 @@ export const pricesStyles = {
   vsStampLine: "leading-[1.6]",
   costLabel:
     "font-brand text-[1.05rem] leading-none font-normal tracking-[0.04em] text-accent uppercase",
+  // over the stores: singles or an edition, new or used
+  storeSwitches: "flex flex-wrap gap-3",
   costTotals:
     "mt-1 flex flex-wrap gap-x-6 gap-y-3 [&>p]:flex [&>p]:flex-col [&>p]:items-start [&>p]:gap-1.5",
   costAmount:

@@ -186,5 +186,5 @@ export function waysBooksText(way: CheaperWay) {
     start = n;
     prev = n;
   }
-  return `${way.line.label} books ${runs.join(", ")}`;
+  return `${way.line.label} ${numbers.length === 1 ? "book" : "books"} ${runs.join(", ")}`;
 }

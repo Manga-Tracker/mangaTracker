@@ -163,13 +163,20 @@ function Book({ book, copy }: { book: ToGet; copy?: Copy }) {
     <>
       <span className={styles.storeCover}>
         <CoverFallback
-          number={Number.parseInt(book.corner, 10)}
+          number={Number.parseInt(book.corner.replace(/^\D+/, ""), 10)}
           seriesCoverUrl={null}
           numbered
           small
         />
         <Cover url={book.coverUrl} sizes="104px" />
-        <span className={volumesStyles.vol} aria-hidden>
+        <span
+          className={clsx(
+            volumesStyles.vol,
+            // "Vol. 37", beside an edition's book numbers: on one line
+            /^\D/.test(book.corner) && "text-[0.82rem]! whitespace-nowrap",
+          )}
+          aria-hidden
+        >
           {book.corner}
         </span>
       </span>

@@ -7,7 +7,7 @@ import { afterEach, expect, test, vi } from "vitest";
 import { getCopies } from "../../lib/copies";
 import { SEE_STORES } from "../../lib/seeStores";
 import SeriesCostBox from "./SeriesCostBox";
-import { booksToGet, editionUsed } from "./seriesPageRules";
+import { booksToGet, editionUsed, editionWay } from "./seriesPageRules";
 
 const books = [1, 2, 3].map((n) => ({
   isbn13: `978000000000${n}`,
@@ -224,4 +224,120 @@ test("an edition's used copies are added up, once half its books have one", () =
     complete: true,
   });
   expect(editionUsed([book(1, 900), book(2, null), book(3, null)])).toBeNull();
+});
+
+test("singles against an edition: both can be bought from the box", async () => {
+  server.mockImplementation(
+    async (url) =>
+      new Response(
+        JSON.stringify(
+          String(url).includes("9780000000009")
+            ? { "9780000000009": COPIES["9780000000001"] }
+            : {},
+        ),
+      ),
+  );
+  vi.stubGlobal("fetch", server);
+  const box = (first: boolean) =>
+    render(
+      <RouterProvider
+        router={createMemoryRouter([
+          {
+            path: "/",
+            element: (
+              <SeriesCostBox
+                cost={null}
+                newTotal={{ cents: 10_000, exact: false }}
+                title="Finish your series"
+                used={null}
+                isSignedIn
+                comingSoon={false}
+                books={books}
+                addPath="/add?title=Zz+Run"
+                cheaper={{
+                  books: "VIZBIG books 12",
+                  plus: null,
+                  newCents: 4000,
+                  usedCents: null,
+                  clearlyNew: true,
+                  clearlyUsed: false,
+                }}
+                edition={{
+                  label: "VIZBIG",
+                  books: [
+                    {
+                      isbn13: "9780000000009",
+                      label: "VIZBIG 12",
+                      corner: "12",
+                      title: "Zz VIZBIG 12",
+                      coverUrl: null,
+                    },
+                  ],
+                  unlisted: [],
+                  first,
+                }}
+              />
+            ),
+          },
+        ])}
+      />,
+    );
+  const its = { name: /^VIZBIG 12: \$11\.24 at Books-A-Million/ };
+  // no single has a price: the stores open on the edition
+  box(true);
+  press();
+  expect(await screen.findByRole("link", its)).toBeTruthy();
+  fireEvent.click(screen.getByRole("button", { name: "Singles" }));
+  expect(
+    await screen.findByRole("region", { name: "No price yet" }),
+  ).toBeTruthy();
+  expect(screen.queryByRole("link", its)).toBeNull();
+  cleanup();
+  // else on the singles, the edition a press away
+  box(false);
+  press();
+  await screen.findByRole("region", { name: "No price yet" });
+  fireEvent.click(screen.getByRole("button", { name: "VIZBIG" }));
+  expect(await screen.findByRole("link", its)).toBeTruthy();
+});
+
+test("an edition's way to buy: its books, then the volumes it lacks", () => {
+  const single = (volume: number, knownPriceCents: number | null) => ({
+    isbn13: `978000000010${volume}`,
+    volume,
+    title: `Zz ${volume}`,
+    coverUrl: "/zz.jpg",
+    knownPriceCents,
+  });
+  const way = {
+    line: {
+      key: "vizbig",
+      kind: "deluxe" as const,
+      label: "VIZBIG",
+      books: [],
+    },
+    books: [
+      {
+        number: 1,
+        volumes: [1, 2, 3],
+        isbn13: "9780000000009",
+        title: "Zz VIZBIG 1",
+        listed: true,
+      },
+    ],
+    rest: [4],
+    newCents: 4000,
+    usedCents: null,
+    clearlyNew: true,
+    clearlyUsed: false,
+  };
+  const all = (cents: number | null) =>
+    [1, 2, 3, 4].map((v) => single(v, cents));
+  const unpriced = editionWay(way, all(null));
+  expect(unpriced.books.map((b) => [b.label, b.corner])).toEqual([
+    ["VIZBIG 1", "1"],
+    ["Vol. 4", "Vol. 4"],
+  ]);
+  expect(unpriced.first).toBe(true);
+  expect(editionWay(way, all(900)).first).toBe(false);
 });

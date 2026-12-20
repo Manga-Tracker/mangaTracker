@@ -78,6 +78,7 @@ import {
   cardsOf,
   editionToGet,
   editionUsed,
+  editionWay,
   markOf,
   PAGE_SIZE,
   unlistedNumbers,
@@ -302,6 +303,9 @@ export default function PriceSeries() {
         },
       );
   const cheaperShown = cheaper && cheaperWords(cheaper);
+  const cheaperBooks = cheaper
+    ? editionWay(cheaper, owner ? toGetWhole : run)
+    : undefined;
   // opens that edition on the Editions tab, as an ?edition= link does
   // and goes there itself every time: the address may ask for that edition
   // already (a second click, a search), when the effect above won't run again
@@ -533,6 +537,7 @@ export default function PriceSeries() {
           books={booksToGet(toGetWhole)}
           addPath={addPath}
           cheaper={cheaperShown}
+          edition={cheaperBooks}
           onCheaper={openCheaper}
         />
       )}
@@ -541,6 +546,7 @@ export default function PriceSeries() {
           cost={cost}
           used={used}
           cheaper={cheaperShown}
+          edition={cheaperBooks}
           onCheaper={openCheaper}
           isSignedIn={isSignedIn}
           // another edition's page is another list to buy

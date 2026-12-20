@@ -15,7 +15,7 @@ import { formatCents, wholeMoney } from "../../lib/prices";
 import { runTotal, toNearestTen, type SeriesCost } from "../../lib/finishCost";
 import type { CheaperWords } from "../../lib/finishWays";
 import { pricesStyles as styles } from "./styles";
-import { useWhereToBuy } from "./useWhereToBuy";
+import { useWhereToBuy, type Way } from "./useWhereToBuy";
 import type { ToGet } from "./WhereToBuy";
 
 type Total = { cents: number; exact: boolean };
@@ -186,6 +186,7 @@ export default function SeriesCostBox({
   onCheaper,
   books,
   unlisted = [],
+  edition,
   addPath,
 }: {
   // what all of it comes to new; null with someone's own total in newTotal
@@ -213,6 +214,14 @@ export default function SeriesCostBox({
   books: ToGet[];
   // and an edition's books no catalog lists, which can't be bought from here
   unlisted?: string[];
+  // the cheaper edition's books to buy (and the singles it still takes).
+  // `first`: the stores open on them, when too few singles have a price
+  edition?: {
+    label: string;
+    books: ToGet[];
+    unlisted: string[];
+    first: boolean;
+  };
   // the add form with this series in it
   addPath: string;
 }) {
@@ -229,7 +238,23 @@ export default function SeriesCostBox({
   const kinds: CopyKind[] = [];
   if (run) kinds.push("new");
   if (usedSaves) kinds.push("used");
-  const stores = useWhereToBuy(books, unlisted, kinds, Boolean(cheaper));
+  const ways: Way[] = [
+    { key: "singles", label: "Singles", books, unlisted, kinds },
+  ];
+  // the edition beside them, its books to buy just as the singles are
+  if (cheaper && edition?.books.length) {
+    const { newCents, usedCents } = cheaper;
+    const its: CopyKind[] = [];
+    if (newCents != null) its.push("new");
+    if (usedCents != null && (newCents == null || usedCents < newCents))
+      its.push("used");
+    ways.push({ key: "edition", ...edition, kinds: its });
+  }
+  const stores = useWhereToBuy(
+    ways,
+    edition?.first ? "edition" : "singles",
+    Boolean(cheaper),
+  );
   if (!run && !usedRun) return null;
   const editionNew: Total | null =
     cheaper?.newCents != null

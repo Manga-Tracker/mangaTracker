@@ -5,20 +5,35 @@ import { useEffect, useId, useState } from "react";
 import { getCopies, type Copy, type CopyKind } from "../../lib/copies";
 import { isDemo } from "../../lib/demo";
 import { useSeeStores } from "../../lib/seeStores";
+import StoreSwitch from "./StoreSwitch";
 import WhereToBuy, { type ToGet } from "./WhereToBuy";
 import { pricesStyles as styles } from "./styles";
 
+// one way to buy it: the singles, or an edition's books in their place
+export type Way = {
+  key: string;
+  // on the switch, where there are two: "Singles", "VIZBIG"
+  label: string;
+  books: ToGet[];
+  // an edition's books no catalog lists
+  unlisted: string[];
+  // which copies it has a total for, the one to start with first
+  kinds: CopyKind[];
+};
+
 export function useWhereToBuy(
-  books: ToGet[],
-  unlisted: string[],
-  // which copies the box has a total for, the one to start with first
-  kinds: CopyKind[],
+  ways: Way[],
+  // the way to start on
+  startOn: string,
   // the box's own totals can't be pressed (singles against an edition): the
-  // list carries the switch
+  // list carries the switches
   ownSwitch: boolean,
 ) {
   const id = useId();
   const [open, setOpen] = useState(useSeeStores());
+  const [pickedWay, setPickedWay] = useState<string | null>(null);
+  const way = ways.find((w) => w.key === (pickedWay ?? startOn)) ?? ways[0]!;
+  const { books, unlisted, kinds } = way;
   const [picked, setPicked] = useState<CopyKind>("new");
   const kind = kinds.includes(picked) ? picked : (kinds[0] ?? "new");
   // by what was asked, so another kind or another run is its own answer
@@ -71,22 +86,24 @@ export function useWhereToBuy(
     ),
     list: (
       <div id={id} className={styles.whereToBuy} hidden={!open}>
-        {ownSwitch && kinds.length > 1 && (
-          <div
-            className={`${styles.segmented} self-start`}
-            role="group"
-            aria-label="New or used copies"
-          >
-            {kinds.map((k) => (
-              <button
-                key={k}
-                type="button"
-                aria-pressed={k === kind}
-                onClick={() => show(k)}
-              >
-                {k === "new" ? "New" : "Used"}
-              </button>
-            ))}
+        {ownSwitch && (ways.length > 1 || kinds.length > 1) && (
+          <div className={styles.storeSwitches}>
+            {ways.length > 1 && (
+              <StoreSwitch
+                label="Singles or edition"
+                choices={ways.map((w) => [w.key, w.label])}
+                chosen={way.key}
+                onChoose={setPickedWay}
+              />
+            )}
+            {kinds.length > 1 && (
+              <StoreSwitch
+                label="New or used copies"
+                choices={kinds.map((k) => [k, k === "new" ? "New" : "Used"])}
+                chosen={kind}
+                onChoose={show}
+              />
+            )}
           </div>
         )}
         {answer === "failed" ? (
