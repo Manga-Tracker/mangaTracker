@@ -346,7 +346,7 @@ export default function PriceSearch() {
               ? DID_YOU_MEAN
               : `${result.items.length} series for “${query}”`}
           </h2>
-          <ul className={styles.grid}>
+          <ul className={`${styles.grid} ${styles.levelNames}`}>
             {pageItems.map((s) => (
               <li key={s.slug}>
                 <SeriesCard

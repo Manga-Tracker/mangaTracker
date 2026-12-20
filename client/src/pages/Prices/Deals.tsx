@@ -407,7 +407,7 @@ export default function Deals() {
 
 function DealGrid({ deals }: { deals: DealCard[] }) {
   return (
-    <ul className={styles.grid}>
+    <ul className={`${styles.grid} ${styles.levelDeals}`}>
       {deals.map((d) => (
         <li key={d.isbn13}>
           <VolumeCard

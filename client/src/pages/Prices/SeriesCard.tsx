@@ -64,7 +64,9 @@ export default function SeriesCard({
         {/* its score, as stars */}
         <SeriesScoreBadge percent={series.score} overBand={shown.lightNovel} />
       </span>
-      <span className={styles.cardTitle}>{shown.title}</span>
+      <span className={styles.cardTitle} data-name>
+        {shown.title}
+      </span>
       <span className={styles.cardMeta}>
         {/* a light novel's cover says so (its band, big enough to read here) */}
         {[series.year, volumesText(series, shown.lightNovel), series.genre]

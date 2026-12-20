@@ -316,7 +316,7 @@ export default function SeriesIndex() {
               <h2 id={`letter-${letter}-title`} className={styles.sectionTitle}>
                 {letter}
               </h2>
-              <ul className={styles.grid}>
+              <ul className={`${styles.grid} ${styles.levelNames}`}>
                 {list.map((s) => (
                   <li key={s.name}>
                     <SeriesCard
@@ -341,7 +341,7 @@ export default function SeriesIndex() {
           <div id="series-list" className="scroll-mt-4">
             {pager("top")}
           </div>
-          <ul className={styles.grid}>
+          <ul className={`${styles.grid} ${styles.levelNames}`}>
             {pageItems.map((s) => (
               <li key={s.name}>
                 <SeriesCard

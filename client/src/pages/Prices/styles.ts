@@ -323,6 +323,12 @@ export const pricesStyles = {
   // with `row`: every price at its card's foot, level with its neighbours',
   // whether a name takes one line or two
   levelPrices: "[&>li>a]:h-full [&_[data-price]]:mt-auto",
+  // the same on Deals, whose cards have "Compare stores" under them
+  levelDeals:
+    "[&>li]:flex [&>li]:flex-col [&>li>a:first-child]:grow [&>li>a+a]:self-start [&_[data-price]]:mt-auto",
+  // with `grid`, for series: room for a name's second line, so the facts
+  // under the names start level (they can take two lines themselves)
+  levelNames: "[&_[data-name]]:min-h-[2.6em]",
 
   // ---------- empty and error states ----------
   empty:

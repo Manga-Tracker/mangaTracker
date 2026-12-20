@@ -161,8 +161,9 @@ export const shareStyles = {
   // the first visit's pointer to the first series
   tapMe:
     "pointer-events-none absolute -bottom-3 -left-2 z-[1] -rotate-6 bg-accent px-2 py-0.5 font-brand text-[1rem] leading-[1.3] tracking-[0.06em] text-on-accent shadow-[2px_2px_0_var(--hard-shadow)] animate-drop",
+  // two lines' room, so what's under the names starts level
   cardName:
-    "line-clamp-2 font-display text-[1.05rem] leading-[1.25] font-semibold group-hover/card:underline group-hover/card:decoration-accent group-hover/card:decoration-2 group-hover/card:underline-offset-3",
+    "line-clamp-2 min-h-[2.5em] font-display text-[1.05rem] leading-[1.25] font-semibold group-hover/card:underline group-hover/card:decoration-accent group-hover/card:decoration-2 group-hover/card:underline-offset-3",
   cardMeta: "truncate font-mono text-[0.76rem] text-muted",
   cardVols: "font-mono text-[0.76rem] font-semibold text-ink",
 
