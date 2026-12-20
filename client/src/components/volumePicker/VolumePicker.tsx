@@ -310,7 +310,7 @@ export function useVolumePicker(
     <div className={styles.field} data-tour="volume-picker">
       <div className={styles.head}>
         <span className={formStyles.label} id={labelId}>
-          Your shelf{" "}
+          Volumes you own{" "}
           {/* phones: the room goes to "Up to vol.", on the same line */}
           <span className={`${formStyles.optional} upto-480:hidden`}>
             (optional)

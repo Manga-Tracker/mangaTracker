@@ -161,6 +161,34 @@ test("shelf and series prices read the prices now, across groups", async () => {
   expect(known?.priceCents).toBe(1250);
 });
 
+test("the copies route gives the store behind that price, and the way to it", async () => {
+  await priceQueries.saveCheck(
+    ISBN,
+    ["ebay", "books-a-million"],
+    new Map([
+      ["ebay", [offer({ store: "eBay", priceCents: 1250 })]],
+      [
+        "books-a-million",
+        [offer({ store: "Books-A-Million", priceCents: 999 })],
+      ],
+    ]),
+  );
+  const known = await request(app).get(`/api/prices/known?isbns=${ISBN}`);
+  const res = await request(app).get(`/api/prices/copies?isbns=${ISBN}`);
+  expect(res.status).toBe(200);
+  expect(res.body[ISBN]).toMatchObject({
+    cents: (known.body as Record<string, number>)[ISBN],
+    store: "Books-A-Million",
+    inStock: true,
+  });
+  expect(res.body[ISBN].url).toMatch(/^https:/);
+  expect(typeof res.body[ISBN].affiliate).toBe("boolean");
+  // its shipping isn't known: nothing is said of it
+  expect(res.body[ISBN]).not.toHaveProperty("shippingCents");
+  const bad = await request(app).get("/api/prices/copies?isbns=123");
+  expect(bad.status).toBe(400);
+});
+
 test("the known-price route gives Buy next's price, by ISBN", async () => {
   await priceQueries.saveCheck(
     ISBN,

@@ -57,7 +57,10 @@ import { volumesStyles } from "../Home/volumesStyles";
 import { CoverFallback } from "../Prices/VolumeCard";
 import { releaseDay } from "../Prices/volumePageRules";
 import { orOffline } from "../../lib/offline";
+import AffiliateNote from "../../components/affiliateNote/AffiliateNote";
 import { withShipping } from "../../lib/shipping";
+import { noteStoreClick } from "../../lib/support";
+import { linkRel } from "../Prices/offerLabels";
 
 const styles = {
   // the sort, close above the list it orders
@@ -74,6 +77,8 @@ const styles = {
   cover:
     "relative block aspect-2/3 w-[60px] overflow-hidden border-[1.5px] border-line bg-paper-2 [&>img]:relative [&>img]:size-full [&>img]:object-cover",
   words: "flex min-w-0 flex-col gap-1",
+  storeLink:
+    "tap underline decoration-line-soft underline-offset-3 hover:text-ink hover:decoration-current",
   name: "tap text-[1rem] leading-snug font-semibold underline decoration-transparent underline-offset-3 hover:decoration-accent",
   prices:
     "flex flex-wrap gap-x-4 gap-y-0.5 font-mono text-[0.85rem] text-ink-soft [&_b]:font-medium [&_b]:text-ink [&_b]:tabular-nums",
@@ -159,11 +164,27 @@ function settledNote(item: ToBuyItem, settled: Settled): ReactNode {
 
 function Price({ label, price }: { label: string; price: ToBuyPrice }) {
   if (!price) return null;
-  return (
-    <span>
+  const words = (
+    <>
       {label} <b>{formatCents(price.cents)}</b> at {price.store}
       {withShipping(price)}
-    </span>
+    </>
+  );
+  // straight to that copy, as the app's list does
+  return price.url ? (
+    <a
+      href={price.url}
+      target="_blank"
+      rel={linkRel(price)}
+      className={styles.storeLink}
+      onClick={noteStoreClick}
+      onAuxClick={noteStoreClick}
+    >
+      {words}
+      <span className="sr-only">. Opens the store in a new tab</span>
+    </a>
+  ) : (
+    <span>{words}</span>
   );
 }
 
@@ -279,6 +300,7 @@ export default function ToBuy() {
     setParams(next, { replace: true });
   };
   const { pageItems, pager } = useUrlPages(sorted, "to-buy-list");
+  const priced = pageItems.flatMap((item) => [item.new, item.used]);
   return (
     // pulled down in the app: the list and its prices asked again
     <PullPage className={`${pricesStyles.page} fade-in`} refresh={load}>
@@ -499,6 +521,14 @@ export default function ToBuy() {
               </li>
             ))}
           </ul>
+          {/* the prices above are links to their stores */}
+          {priced.some((p) => p?.url && p.affiliate) && (
+            <AffiliateNote
+              amazon={priced.some(
+                (p) => p?.affiliate && /^amazon/i.test(p.store),
+              )}
+            />
+          )}
           <RangePager {...pager} label="To buy pages" />
         </>
       )}

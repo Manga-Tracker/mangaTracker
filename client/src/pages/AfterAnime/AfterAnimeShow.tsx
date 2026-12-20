@@ -34,7 +34,7 @@ import {
   type AfterAnime,
   type VolumeOffers,
 } from "../../lib/afterAnime";
-import { HttpError, signInPath } from "../../lib/api";
+import { HttpError, signUpPath } from "../../lib/api";
 import {
   formatCents,
   seriesCanonicalPath,
@@ -321,9 +321,9 @@ export default function AfterAnimeShow() {
               <p className={styles.track}>
                 Going to read it?{" "}
                 <NavLink
-                  to={isSignedIn === false ? signInPath(trackPath) : trackPath}
+                  to={isSignedIn === false ? signUpPath(trackPath) : trackPath}
                   className={styles.link}
-                  // a sign-in page per show is nothing for a search engine
+                  // a sign-up page per show is nothing for a search engine
                   rel="nofollow"
                   viewTransition
                 >

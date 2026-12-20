@@ -134,6 +134,10 @@ export const afterSignIn = (params: URLSearchParams) => {
 // a sign-in link that comes back to `path` afterwards
 export const signInPath = (path: string) =>
   `/signin?${new URLSearchParams({ next: path })}`;
+// the same for someone who has no account yet, as most people pressing a
+// price page's buttons don't: sign-up, with sign-in one link away on it
+export const signUpPath = (path: string) =>
+  `/signup?${new URLSearchParams({ next: path })}`;
 
 // A search list's covers we already have, before AniList is asked (lib/
 // anilist.ts listCovers): plugged in here, so that file stays free of the API

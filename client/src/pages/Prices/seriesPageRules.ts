@@ -1,6 +1,8 @@
 // What a series' price page works out from its list of volumes: how they're
 // grouped into cards, what each card says, and which numbers are missing from
 // the catalog. Pure: no requests and no state.
+import type { EditionBook } from "../../lib/editions";
+import type { ToGet } from "./WhereToBuy";
 import { owns } from "../../lib/ownedVolumes";
 import { notOutYet, releaseDayText } from "../../lib/releaseDate";
 import type { SeriesVolume, ShelfMatch } from "../../lib/types";
@@ -99,3 +101,41 @@ export function volumesOnPage(volumes: SeriesVolume[], pageIndex: number) {
     return (v.volume >= first || isBeforeTheFirst) && v.volume <= last;
   });
 }
+
+// what the cost box's "Where to buy them" lists: each book once, as its
+// total counts it (one holding vols. 1 and 2 is one copy to buy)
+export function booksToGet(
+  volumes: Pick<SeriesVolume, "isbn13" | "volume" | "title" | "coverUrl">[],
+): ToGet[] {
+  const held = new Map<string, number[]>();
+  for (const v of volumes)
+    held.set(v.isbn13, [...(held.get(v.isbn13) ?? []), v.volume]);
+  return [...held].map(([isbn13, numbers]) => {
+    const { title, coverUrl } = volumes.find((v) => v.isbn13 === isbn13)!;
+    const corner =
+      numbers.length > 2
+        ? `${numbers[0]}–${numbers.at(-1)}`
+        : numbers.join(" & ");
+    return {
+      isbn13,
+      label: `${numbers.length > 1 ? "Vols." : "Vol."} ${corner}`,
+      corner,
+      title,
+      coverUrl,
+    };
+  });
+}
+
+// the same for an edition's books; one no catalog lists has nothing to open
+export const editionToGet = (books: EditionBook[]): ToGet[] =>
+  books.flatMap((b) =>
+    b.isbn13
+      ? {
+          isbn13: b.isbn13,
+          label: `Book ${b.number}`,
+          corner: String(b.number),
+          title: b.title ?? "",
+          coverUrl: `/api/prices/cover/${b.isbn13}`,
+        }
+      : [],
+  );

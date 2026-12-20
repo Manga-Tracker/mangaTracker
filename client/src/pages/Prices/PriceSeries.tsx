@@ -74,7 +74,9 @@ import {
   SeriesVolumeCard,
 } from "./SeriesPageParts";
 import {
+  booksToGet,
   cardsOf,
+  editionToGet,
   markOf,
   PAGE_SIZE,
   unlistedNumbers,
@@ -388,6 +390,11 @@ export default function PriceSeries() {
 
   // a light novel's series is "Overlord Light Novel": shown as Overlord, tagged
   const named = novelParts(info?.name ?? data.name);
+  // the add form, with this series in it
+  const addPath = `/add?${new URLSearchParams({
+    title: named.title,
+    ...(named.lightNovel && { format: "novel" }),
+  })}`;
   return (
     <div className={`${styles.page} fade-in`}>
       {fromShelf && <BackToNew />}
@@ -479,6 +486,7 @@ export default function PriceSeries() {
                 altNames={info?.altNames}
                 cover={info?.coverUrl ?? null}
                 genre={info?.genre}
+                addPath={addPath}
               />
             )}
           </div>
@@ -517,6 +525,8 @@ export default function PriceSeries() {
           used={usedLeft}
           isSignedIn={isSignedIn}
           comingSoon={false}
+          books={booksToGet(toGetWhole)}
+          addPath={addPath}
           cheaper={cheaperShown}
           onCheaper={openCheaper}
         />
@@ -528,6 +538,15 @@ export default function PriceSeries() {
           cheaper={cheaperShown}
           onCheaper={openCheaper}
           isSignedIn={isSignedIn}
+          // another edition's page is another list to buy
+          key={editionPage?.key ?? "series"}
+          books={
+            editionPage ? editionToGet(editionPage.books) : booksToGet(run)
+          }
+          unlisted={editionPage?.books
+            .filter((b) => !b.isbn13)
+            .map((b) => `Book ${b.number}`)}
+          addPath={addPath}
           comingSoon={!editionPage && onSale(volumes).length < volumes.length}
           {...(editionPage && {
             title: `Collect all ${editionPage.books.length} ${editionPage.label} books`,

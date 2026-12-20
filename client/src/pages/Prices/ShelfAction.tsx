@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { NavLink, useLocation } from "react-router";
-import { signInPath } from "../../lib/api";
+import { signUpPath } from "../../lib/api";
 import { changeOwned, findOnShelf } from "../../lib/shelf";
 import { owns, type OwnedChange } from "../../lib/ownedVolumes";
 import { newBook } from "../../lib/books";
@@ -108,9 +108,9 @@ export default function ShelfAction({
       // does today (the New tab, shelf value, what finishing costs)
       <div className={styles.trackPitch}>
         <NavLink
-          to={signInPath(pathname)}
+          to={signUpPath(pathname)}
           className="btn btn-primary"
-          // a sign-in page per volume is nothing for search engines to follow
+          // a sign-up page per volume is nothing for search engines to follow
           rel="nofollow"
           viewTransition
         >

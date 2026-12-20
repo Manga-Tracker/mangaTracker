@@ -37,6 +37,8 @@ type Price = {
   cents: number;
   store: string;
   url: string | null;
+  // that link pays us
+  affiliate: boolean;
   shippingCents?: number;
 } | null;
 
@@ -187,7 +189,7 @@ const priceOf = (
   country: Country,
 ): Price => {
   if (!copy) return null;
-  const { url } = linkFor(
+  const { url, affiliate } = linkFor(
     country,
     { ...copy, format: "print", condition },
     isbn13,
@@ -196,6 +198,7 @@ const priceOf = (
     cents: copy.cents,
     store: shopName(copy.store),
     url: url ?? null,
+    affiliate,
     ...(copy.shippingCents !== undefined && {
       shippingCents: copy.shippingCents,
     }),

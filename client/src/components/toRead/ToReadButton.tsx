@@ -2,7 +2,7 @@
 // without going through the add page. One quiet line under the series' facts.
 import { useEffect, useState } from "react";
 import { NavLink, useLocation } from "react-router";
-import { apiFetch, signInPath } from "../../lib/api";
+import { apiFetch, signUpPath } from "../../lib/api";
 import { novelParts } from "../../lib/prices";
 import { useAuth } from "../../store/auth";
 import { useShelf } from "../../store/shelf";
@@ -10,6 +10,9 @@ import { titleKey as sameName } from "../../lib/titleKey";
 import { orOffline } from "../../lib/offline";
 
 type Props = {
+  // the add form with this series in it, for someone who has some of it (a
+  // series page; a volume page has its own button for that)
+  addPath?: string;
   name: string;
   altNames?: string[];
   cover: string | null;
@@ -26,6 +29,7 @@ export default function ToReadButton({
   altNames = [],
   cover,
   genre,
+  addPath,
 }: Props) {
   const { pathname } = useLocation();
   const isSignedIn = useAuth((s) => s.isSignedIn);
@@ -41,10 +45,10 @@ export default function ToReadButton({
   if (!isSignedIn) {
     return isSignedIn === false ? (
       <p className={line}>
-        {/* the same button signed in or out: signed out it goes to sign in
+        {/* the same button signed in or out: signed out it goes to sign up
             first, then back here */}
         <NavLink
-          to={signInPath(pathname)}
+          to={signUpPath(pathname)}
           className="btn btn-secondary btn-sm"
           rel="nofollow"
           viewTransition
@@ -112,6 +116,15 @@ export default function ToReadButton({
       >
         {saving ? "Adding…" : "+ Add to my to-read"}
       </button>
+      {addPath && (
+        <NavLink
+          to={addPath}
+          className="btn btn-secondary btn-sm"
+          viewTransition
+        >
+          I own some
+        </NavLink>
+      )}
       {error && (
         <span className="font-medium text-accent" role="alert">
           {error}
