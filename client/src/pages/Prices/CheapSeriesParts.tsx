@@ -1,5 +1,5 @@
-// What the budget pages ("Complete manga series under $60") and their row on
-// the price home share: the budgets to press, and a series with its total
+// The parts of the budget pages ("Complete manga series under $60"): the
+// budgets to press, and a series with its total (the price home's row too)
 import { Link, NavLink } from "react-router";
 import SeriesPicture from "../../components/cover/SeriesPicture";
 import {
@@ -12,17 +12,15 @@ import {
 import { formatUsd, seriesCanonicalPath } from "../../lib/prices";
 import { pricesStyles as styles } from "./styles";
 
-// `current`: the budget whose page this is; none on the price home
+// on a budget's page, as the other lists' filters: the page stays where it
+// is, and Back leaves it
 export function BudgetLinks({
   all,
   current,
 }: {
   all: CheapSeries[] | null;
-  current?: Budget;
+  current: Budget;
 }) {
-  // on a budget's page, as the other lists' filters: the page stays where it
-  // is, and Back leaves it
-  const stay = current !== undefined;
   return (
     <nav className={styles.budgets} aria-label="Your budget" data-keeps-focus>
       {BUDGETS.map((b) => (
@@ -30,8 +28,8 @@ export function BudgetLinks({
           key={b}
           to={cheapSeriesPath(b)}
           aria-current={b === current ? "page" : undefined}
-          replace={stay}
-          preventScrollReset={stay}
+          replace
+          preventScrollReset
         >
           <b>Under ${b}</b>
           <span>
@@ -56,6 +54,11 @@ export function CheapSeriesCard({ series: s }: { series: CheapSeries }) {
           url={s.coverUrl}
           sizes="(max-width: 720px) 110px, 156px"
         />
+        {/* the whole run, where a single book's card says "Vol. 3": the price
+            is for all of them */}
+        <span className={`card-vol ${styles.vol}`} data-range>
+          <small>Vols.</small>1–{s.volumes}
+        </span>
       </span>
       <span className={styles.cardTitle}>{s.name}</span>
       <span className={`${styles.cardPrice} flex-wrap`}>

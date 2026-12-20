@@ -1,22 +1,27 @@
-// The price home's row of series to buy whole: the budgets, and the best
-// known of one of them. Gone with nothing to show or when it can't be read
-import { useEffect, useState } from "react";
+// The price home's row of series to buy whole. Press a budget and the covers
+// change in place; "See all" opens that budget's page. Gone with nothing to
+// show or when it can't be read
+import { useEffect, useRef, useState } from "react";
 import { NavLink } from "react-router";
 import {
+  BUDGETS,
   cheapSeriesPath,
   withinBudget,
+  type Budget,
   type CheapSeries,
 } from "../../lib/content/cheapSeries";
 import { getCheapSeries } from "../../lib/prices";
-import { BudgetLinks, CheapSeriesCard } from "./CheapSeriesParts";
+import { CheapSeriesCard } from "./CheapSeriesParts";
 import { pricesStyles as styles } from "./styles";
 
-// the budget whose series it shows: the first with names most people know
-const SHOWN = 120;
+// the budget it opens on: the first with names most people know
+const FIRST: Budget = 120;
 const COVERS = 8;
 
 export default function BudgetRow() {
   const [all, setAll] = useState<CheapSeries[] | null>(null);
+  const [budget, setBudget] = useState<Budget>(FIRST);
+  const row = useRef<HTMLUListElement>(null);
   useEffect(() => {
     const controller = new AbortController();
     getCheapSeries(controller.signal)
@@ -27,26 +32,45 @@ export default function BudgetRow() {
     return () => controller.abort();
   }, []);
 
-  const shown = all && withinBudget(all, SHOWN).slice(0, COVERS);
-  if (shown?.length === 0) return null;
+  // only budgets with something in them are offered
+  const budgets = BUDGETS.filter((b) => !all || withinBudget(all, b).length);
+  if (!budgets.length) return null;
+  const picked = budgets.includes(budget) ? budget : budgets[0]!;
+  const within = all && withinBudget(all, picked);
+
   return (
-    <section aria-labelledby="budget-title" aria-busy={!shown}>
+    <section aria-labelledby="budget-title" aria-busy={!all}>
       <div className={styles.linkHeadRow}>
         <h2 id="budget-title" className={styles.sectionTitle}>
-          Complete series for your budget
+          Buy a whole series
         </h2>
         <NavLink
-          to={cheapSeriesPath(SHOWN)}
+          to={cheapSeriesPath(picked)}
           className={styles.textBtn}
           viewTransition
         >
-          See all →
+          See all{within ? ` ${within.length}` : ""} →
         </NavLink>
       </div>
-      <BudgetLinks all={all} />
-      <ul className={styles.row}>
-        {shown
-          ? shown.map((s) => (
+      <div className={styles.segmented} role="group" aria-label="Your budget">
+        {budgets.map((b) => (
+          <button
+            key={b}
+            type="button"
+            aria-pressed={b === picked}
+            onClick={() => {
+              setBudget(b);
+              // the new covers from the first one
+              row.current?.scrollTo?.({ left: 0 });
+            }}
+          >
+            Under ${b}
+          </button>
+        ))}
+      </div>
+      <ul className={styles.row} ref={row}>
+        {within
+          ? within.slice(0, COVERS).map((s) => (
               <li key={s.name}>
                 <CheapSeriesCard series={s} />
               </li>
