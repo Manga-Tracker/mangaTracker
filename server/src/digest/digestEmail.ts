@@ -26,13 +26,11 @@ import {
   hello,
   howItWorks,
   lastLine,
-  line,
   linkInFull,
   linkLine,
   note,
   page,
   plainLink,
-  smallPrint,
   strip,
   strong,
   tag,
@@ -747,91 +745,40 @@ function unsubscribeHeaders(code: string): Record<string, string> | undefined {
 
 const SENT_BY = "Sent by Manga Tracker, mangatracker.xyz.";
 const NOT_YOU = "Not you?";
-const CONFIRM_SUBJECT = "Confirm your email for Manga Tracker";
-const BY_MISTAKE = "Someone may have typed your address by mistake.";
-// what's asked of them, as the plain-text email has it
-const asText = (says: string) =>
-  says.replace("press the button", "open the link");
 
-// The confirm link of an address. With the weekly email on, sent when an
-// address is added (the weekly email is on from then), when it's switched on,
-// and again when the address changes. It asks for the one thing they expect,
-// to confirm, and gives the next volume as the reason. The weekly email is
-// chosen on the page its button opens (client EmailLink.tsx), which says what
-// that yes covers: nothing weekly goes out before it.
-// With it off (`addressMail`), for an address changed or sent again, as an
-// address only counts (signing in with it, reset links) once confirmed. Both
-// greet by the whole name, even one we made up: it says which account this is
+// The confirm link of an address: sent when one is added or changed, when the
+// weekly email is switched on before it's confirmed, and when asked for
+// again. It only counts (signing in with it, reset links, the weekly email)
+// once confirmed. That's all this email is about: nothing in it sells the
+// weekly one. When that's waiting for it (`weekly`), the page its button
+// opens asks about it and says what the yes covers (client EmailLink.tsx).
+// It greets by the whole name, even one we made up: it says which account
+// this is
 export function confirmMail(reader: {
   username: string;
   code: string;
   weekly?: boolean;
 }): Mail {
-  if (reader.weekly === false) return addressMail(reader);
-  // (its page asks about the weekly email too: EmailLink.tsx)
-  const url = `${site()}/email/confirm/${reader.code}?weekly`;
-  const subject = CONFIRM_SUBJECT;
-  const ask = `Hi ${reader.username}, confirm this email is yours, and we can tell you when your next volume is out.`;
-  const sample = "Blue Box Vol. 15 is out";
-  const also =
-    "You'll also be able to sign in with it, and reset your password.";
-  const ignore = "Ignore this email and nothing will start.";
-  return {
-    subject,
-    html: page(
-      subject,
-      "Then we can tell you when your next volume is out.",
-      [
-        hello(ask),
-        wideButton("Confirm my email", url),
-        note("note-fifteen", "welcome-first", example(sample)),
-        lastLine(also),
-        smallPrint(`${strong(NOT_YOU)} ${ignore}`),
-        linkInFull(url),
-      ].join("\n"),
-      `              ${SENT_BY}${addressLine()}`,
-      weekPanel("weekly-soon", "Confirm", "your email"),
-    ),
-    text: [
-      ask,
-      "",
-      `Confirm my email: ${url}`,
-      "",
-      `For example: "${sample}"`,
-      "",
-      also,
-      "",
-      `${NOT_YOU} ${ignore}`,
-      "",
-      SENT_BY,
-      ...addressText(),
-    ].join("\n"),
-  };
-}
-
-// "Confirm your email": the confirm link of an address with the weekly email
-// off. Pressed, they can sign in with it and get reset links at it
-function addressMail(reader: { username: string; code: string }): Mail {
-  const url = `${site()}/email/confirm/${reader.code}`;
-  const subject = CONFIRM_SUBJECT;
+  const url = `${site()}/email/confirm/${reader.code}${reader.weekly === false ? "" : "?weekly"}`;
+  const subject = "Confirm your email for Manga Tracker";
   const added = `Hi ${reader.username}, this email address was added to your Manga Tracker account.`;
   const then =
     "Then you can sign in with it, and reset your password if you forget it.";
-  const notYou = `${BY_MISTAKE} Don't press the button, and it won't be confirmed.`;
+  const notYou =
+    "Someone may have typed your address by mistake. Ignore this email and it won't be confirmed.";
   return {
     subject,
     html: page(
       subject,
       "Press the button to confirm this address is yours.",
       [
-        headline("Confirm", "your email", { straight: true }),
         words(added, `Press the button to confirm it's yours. ${then}`),
         wideButton("Confirm my email", url),
         aside(`${strong(NOT_YOU)} ${notYou}`),
         linkInFull(url),
       ].join("\n"),
       `              ${SENT_BY}`,
-      line("account"),
+      weekPanel("weekly-soon", "Confirm", "your email"),
     ),
     text: [
       added,
@@ -839,7 +786,7 @@ function addressMail(reader: { username: string; code: string }): Mail {
       `Open this link to confirm it's yours. ${then}`,
       url,
       "",
-      `${NOT_YOU} ${asText(notYou)}`,
+      `${NOT_YOU} ${notYou}`,
       "",
       SENT_BY,
     ].join("\n"),

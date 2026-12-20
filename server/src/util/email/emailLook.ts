@@ -221,9 +221,6 @@ export const lastLine = (text: string) => lastWords(esc(text));
 // the same, of HTML
 export const lastWords = (html: string) =>
   `              <p style="margin:18px 0 0 0; ${FONT} font-size:15px; line-height:1.5; color:${SOFT};">${html}</p>`;
-// what has to be said, but isn't why they'd press. `html` is HTML
-export const smallPrint = (html: string) =>
-  `              <p style="margin:16px 0 0 0; ${FONT} font-size:13px; line-height:1.55; color:${FAINT};">${html}</p>`;
 // words to press inside a line
 export const inLink = (label: string, url: string) =>
   `<a href="${esc(url)}" style="padding:13px 0; color:${RED}; font-weight:bold; text-decoration:underline;">${esc(label)}</a>`;

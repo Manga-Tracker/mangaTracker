@@ -293,25 +293,25 @@ test("the weekly email has one still picture, by the kind of week", () => {
   expect(art({ drops: [drop] })).toEqual(["/email/weekly-prices.png"]);
 });
 
-test("an address to confirm says so first, with the next volume as the reason", () => {
-  applySetting("MAILING_ADDRESS", null);
-  const { subject, html, text } = confirmMail(reader);
-  expect(subject).toBe("Confirm your email for Manga Tracker");
-  const button = html.indexOf(">Confirm my email</a>");
-  expect(button).toBeGreaterThan(0);
-  expect(html.indexOf("confirm this email is yours")).toBeLessThan(button);
-  for (const half of [html, text]) {
-    expect(half).toContain("we can tell you when your next volume is out");
-    expect(half).toContain("sign in with it, and reset your password");
-    // its page asks about the weekly email
-    expect(half).toContain(`/email/confirm/${reader.code}?weekly`);
+test("the confirm email only confirms: nothing in it sells the weekly email", () => {
+  for (const address of [null, "PO Box 1, Testville"]) {
+    applySetting("MAILING_ADDRESS", address);
+    for (const weekly of [true, false]) {
+      const { subject, html, text } = confirmMail({ ...reader, weekly });
+      expect(subject).toBe("Confirm your email for Manga Tracker");
+      expect(html).toContain(">Confirm my email</a>");
+      for (const half of [html, text]) {
+        expect(half).toContain("was added to your Manga Tracker account");
+        expect(half).not.toMatch(/weekly email|next volume|Vol\. |price|tip/i);
+        // its page asks about the weekly email, when that waits for it
+        expect(half.includes(`${reader.code}?weekly`)).toBe(weekly);
+      }
+    }
   }
-  applySetting("MAILING_ADDRESS", "PO Box 1, Testville");
-  expect(confirmMail(reader).html).toContain("Testville");
   applySetting("MAILING_ADDRESS", null);
 });
 
-test("the emails an account needs are plain: no picture, whole name, whole link", () => {
+test("the emails an account needs: whole name, whole link, no picture but Kenji on the confirm one", () => {
   const username = "reader482913";
   const token = "a1".repeat(32);
   const address = confirmMail({ ...reader, username, weekly: false });
@@ -324,9 +324,13 @@ test("the emails an account needs are plain: no picture, whole name, whole link"
     }),
     text: resetText(token, username),
   };
-  for (const [mail, path] of [
-    [address, `/email/confirm/${reader.code}`],
-    [reset, `/reset-password/${token}`],
+  for (const [mail, path, pictures] of [
+    [
+      address,
+      `/email/confirm/${reader.code}`,
+      ["/email/name.png", "/email/weekly-soon.png"],
+    ],
+    [reset, `/reset-password/${token}`, ["/email/name.png"]],
   ] as const) {
     expect(mail.html).toContain(`Hi ${username}, `);
     expect(mail.text).toContain(`Hi ${username}, `);
@@ -334,9 +338,7 @@ test("the emails an account needs are plain: no picture, whole name, whole link"
     expect(mail.html.split(`${path}"`)).toHaveLength(3);
     expect(mail.html).toContain(`${path}</a>`);
     expect(mail.text).toContain(path);
-    expect(mail.html.match(/\/email\/[\w-]+\.(?:png|gif)/g)).toEqual([
-      "/email/name.png",
-    ]);
+    expect(mail.html.match(/\/email\/[\w-]+\.(?:png|gif)/g)).toEqual(pictures);
     expect(mail.html + mail.text).not.toMatch(/weekly email|\u2014/);
   }
   expect(reset.subject).toBe("Reset your Manga Tracker password");

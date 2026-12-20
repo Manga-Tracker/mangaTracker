@@ -123,7 +123,7 @@ export default function EmailLink({
       >
         <p className={styles.lead}>
           {asksWeekly
-            ? "The weekly email tells you when your next volumes come out, only when there's news. We may also send a welcome, a tip, or a note when volumes pile up while you're away. Stop any time: each has an Unsubscribe link."
+            ? "Want the weekly email too? It comes only when there's news for your shelf. We may also send a welcome, a tip or a catch-up note. Unsubscribe any time."
             : "Press the button if this email is yours. If your weekly email is switched on, this starts it too."}
         </p>
         <button
@@ -150,26 +150,6 @@ export default function EmailLink({
         )}
       </Spread>
     );
-
-  return stage === "done" ? (
-    <Spread
-      sfx="You're in!"
-      line="We only write when there's news."
-      title="Email confirmed"
-    >
-      <p className={styles.lead}>
-        Your weekly email is on. It comes when there&apos;s news for your shelf:
-        volumes out and release days coming up.
-      </p>
-      <ToTheShelf />
-    </Spread>
-  ) : (
-    <Spread sfx="One sec!" line="Checking your link." title="Confirming…">
-      <p className={styles.lead} aria-busy>
-        Checking your link.
-      </p>
-    </Spread>
-  );
 
   return stage === "done" ? (
     <Spread
