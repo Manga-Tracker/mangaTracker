@@ -130,6 +130,10 @@ test("the used total only when it's cheaper than new", () => {
   expect(screen.getByText("$30.00")).toBeTruthy();
   expect(screen.queryByText("used")).toBeNull();
   cleanup();
+  // "about $30" beside $30.00 saves nothing to look at
+  open(true, { estimateCents: 2_900, complete: false });
+  expect(screen.queryByText("used")).toBeNull();
+  cleanup();
   open(true, { estimateCents: 2_100, complete: true });
   expect(screen.getByText("used")).toBeTruthy();
   expect(screen.getByText("$21.00")).toBeTruthy();

@@ -221,10 +221,11 @@ export default function SeriesCostBox({
     cents: used.estimateCents,
     exact: used.complete,
   };
-  // used only when it saves something: a few sellers asking a lot can put a
-  // run's used total far over its new one
+  // used only when it saves something, on the totals as shown: a few sellers
+  // asking a lot can put a run's used total far over its new one, and two
+  // estimates can round to the same "about $90"
   const usedSaves =
-    usedRun && run && usedRun.cents >= run.cents ? null : usedRun;
+    usedRun && run && shownCents(usedRun) >= shownCents(run) ? null : usedRun;
   const kinds: CopyKind[] = [];
   if (run) kinds.push("new");
   if (usedSaves) kinds.push("used");
