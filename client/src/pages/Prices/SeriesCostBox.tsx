@@ -202,7 +202,7 @@ export default function SeriesCostBox({
       aria-labelledby="series-cost-title"
       data-tour="series-cost"
     >
-      {/* singles against an edition: centred in the box on a big screen */}
+      {/* singles against an edition take more room than plain totals */}
       <div
         className={
           cheaper ? `${styles.costText} ${styles.costTextVs}` : styles.costText

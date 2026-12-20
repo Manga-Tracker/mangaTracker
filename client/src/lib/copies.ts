@@ -13,15 +13,22 @@ export type Copy = {
   affiliate: boolean;
 };
 
-// as many as the server takes at once
+// as many as the server takes at once: a longer run is asked for in parts
 const AT_ONCE = 200;
 
-export const getCopies = (isbns: string[], signal?: AbortSignal) =>
-  getJson<Record<string, Copy>>(
-    withCountry(
-      `/api/prices/copies?${new URLSearchParams({
-        isbns: isbns.slice(0, AT_ONCE).join(","),
-      })}`,
-    ),
-    signal,
-  );
+export async function getCopies(
+  isbns: string[],
+): Promise<Record<string, Copy>> {
+  const asks = [];
+  for (let i = 0; i < isbns.length; i += AT_ONCE)
+    asks.push(
+      getJson<Record<string, Copy>>(
+        withCountry(
+          `/api/prices/copies?${new URLSearchParams({
+            isbns: isbns.slice(i, i + AT_ONCE).join(","),
+          })}`,
+        ),
+      ),
+    );
+  return Object.assign({}, ...(await Promise.all(asks)));
+}

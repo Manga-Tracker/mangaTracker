@@ -3,6 +3,7 @@
 // only once it's opened
 import { useId, useState } from "react";
 import { getCopies, type Copy } from "../../lib/copies";
+import { isDemo } from "../../lib/demo";
 import WhereToBuy, { type ToGet } from "./WhereToBuy";
 import { pricesStyles as styles } from "./styles";
 
@@ -11,7 +12,8 @@ export function useWhereToBuy(books: ToGet[], unlisted: string[]) {
   const [open, setOpen] = useState(false);
   const [copies, setCopies] = useState<Record<string, Copy> | null>(null);
   const [failed, setFailed] = useState(false);
-  if (!books.length) return { button: null, list: null };
+  // the demo's made-up shelf has no stores to send anyone to
+  if (!books.length || isDemo()) return { button: null, list: null };
 
   const ask = () => {
     setFailed(false);

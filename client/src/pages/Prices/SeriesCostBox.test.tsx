@@ -4,6 +4,7 @@
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { createMemoryRouter, RouterProvider } from "react-router";
 import { afterEach, expect, test, vi } from "vitest";
+import { getCopies } from "../../lib/copies";
 import SeriesCostBox from "./SeriesCostBox";
 import { booksToGet } from "./seriesPageRules";
 
@@ -139,4 +140,18 @@ test("a book holding two volumes is one to buy", () => {
   expect(
     booksToGet([vol(1, "a"), vol(2, "a"), vol(3, "b")]).map((b) => b.label),
   ).toEqual(["Vols. 1 & 2", "Vol. 3"]);
+});
+
+test("a run longer than one ask is asked for in parts", async () => {
+  server.mockImplementation(async (url) => {
+    const isbns = new URL(String(url), "http://site.test").searchParams;
+    const asked = isbns.get("isbns")!.split(",");
+    return new Response(
+      JSON.stringify(Object.fromEntries(asked.map((i) => [i, { cents: 1 }]))),
+    );
+  });
+  vi.stubGlobal("fetch", server);
+  const isbns = Array.from({ length: 250 }, (_, i) => String(i));
+  expect(Object.keys(await getCopies(isbns))).toHaveLength(250);
+  expect(server).toHaveBeenCalledTimes(2);
 });

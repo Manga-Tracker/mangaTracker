@@ -259,7 +259,7 @@ export const pricesStyles = {
   costNote: "max-w-[60ch] text-[0.85rem] text-ink-soft",
   // the box's buttons, and under them every volume's store, the box's width
   costActions:
-    "flex flex-wrap items-center gap-3 upto-520:w-full upto-520:[&>.btn]:w-full",
+    "flex flex-wrap items-center gap-3 empty:hidden upto-520:w-full upto-520:[&>.btn]:w-full",
   whereToBuy:
     "flex basis-full flex-col gap-4 border-t border-dashed border-line-soft pt-4 [&[hidden]]:hidden",
   whereHint: "text-[0.85rem] text-ink-soft",
