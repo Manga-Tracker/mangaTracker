@@ -118,6 +118,18 @@ export default function EmailLink({
       >
         <p className={styles.lead}>
           Your weekly email is {weekly ? "on" : "off"}.
+          {!weekly && (
+            <>
+              {" "}
+              <NavLink
+                to="/settings/new-releases"
+                viewTransition
+                className="font-semibold text-ink underline decoration-accent underline-offset-3"
+              >
+                Turn it on in Settings
+              </NavLink>
+            </>
+          )}
         </p>
         <ToTheShelf />
       </Spread>

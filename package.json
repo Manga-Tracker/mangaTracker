@@ -10,7 +10,7 @@
     "dev-server": "cd server && npm run dev",
     "install:all": "npm install && cd server && npm install && cd ../client && npm install",
     "typecheck": "cd server && npm run typecheck && cd ../client && npm run typecheck",
-    "test": "cd server && npm test",
+    "test": "cd server && npm test && cd ../client && npm test",
     "build": "cd server && npm run build && cd ../client && npm run build",
     "lint": "cd server && npm run lint && cd ../client && npm run lint",
     "format": "prettier --write .",
