@@ -316,15 +316,15 @@ export default function SeriesIndex() {
               <h2 id={`letter-${letter}-title`} className={styles.sectionTitle}>
                 {letter}
               </h2>
-              <ul className={`${styles.grid} ${styles.levelNames}`}>
+              <ul className={styles.grid}>
                 {list.map((s) => (
                   <li key={s.name}>
                     <SeriesCard
                       canonical
                       series={{
-                        ...s,
-                        genre: s.genre ?? "",
-                        englishVolumes: s.knownVolumes,
+                        name: s.name,
+                        coverUrl: s.coverUrl,
+                        score: s.score,
                       }}
                     />
                   </li>
@@ -341,15 +341,15 @@ export default function SeriesIndex() {
           <div id="series-list" className="scroll-mt-4">
             {pager("top")}
           </div>
-          <ul className={`${styles.grid} ${styles.levelNames}`}>
+          <ul className={styles.grid}>
             {pageItems.map((s) => (
               <li key={s.name}>
                 <SeriesCard
                   canonical
                   series={{
-                    ...s,
-                    genre: s.genre ?? "",
-                    englishVolumes: s.knownVolumes,
+                    name: s.name,
+                    coverUrl: s.coverUrl,
+                    score: s.score,
                   }}
                 />
               </li>

@@ -4,7 +4,8 @@ import { novelParts, seriesCanonicalPath, seriesPath } from "../../lib/prices";
 import { SeriesScoreBadge } from "./SeriesScore";
 import { pricesStyles as styles } from "./styles";
 
-// one series: cover, name and a line of facts. Used on the price home
+// one series: cover, name and, where they're given (search results), a line
+// of facts. Used on the price home
 // (popular this season, search results) and the /series index
 // the fields a card shows; search hits and index entries both fit
 type SeriesCardData = {
@@ -13,25 +14,17 @@ type SeriesCardData = {
   year?: number | null;
   // how many volumes Japan has (AniList's count)
   volumes?: number | null;
-  // how many are out in English, where we've counted them
-  englishVolumes?: number | null;
   score?: number | null;
   genre?: string;
 };
 
 const vols = (count: number) => `${count} vol${count === 1 ? "" : "s"}`;
 
-// How many volumes there are, the English count first: that's the one a
-// shopper here can buy. "14 in English · 24 in Japan", or plain "24 vols"
-// when both are the same. Without an English count, AniList's is said to be
-// Japan's (the US edition can be fewer, or omnibuses). A novel's count is
-// the English list we keep
-function volumesText(series: SeriesCardData, lightNovel: boolean) {
-  const { volumes: japan, englishVolumes: english } = series;
-  if (lightNovel) return japan ? vols(japan) : null;
-  if (!english) return japan ? `${vols(japan)} in Japan` : null;
-  if (!japan || english === japan) return vols(english);
-  return `${english} in English · ${japan} in Japan`;
+// How many volumes there are. The count is Japan's, and says so: the US
+// edition can be fewer, or omnibuses. A novel's is the English list we keep
+function volumesText({ volumes }: SeriesCardData, lightNovel: boolean) {
+  if (!volumes) return null;
+  return lightNovel ? vols(volumes) : `${vols(volumes)} in Japan`;
 }
 
 // `canonical`: the name is AniList's own (a stored series), so the link can be
@@ -51,6 +44,13 @@ export default function SeriesCard({
     : seriesPath(series.name);
   // "Overlord Light Novel" is shown as Overlord, a light novel
   const shown = novelParts(series.name);
+  const facts = [
+    series.year,
+    volumesText(series, shown.lightNovel),
+    series.genre,
+  ]
+    .filter(Boolean)
+    .join(" · ");
   return (
     <NavLink to={to ?? pricePage} className={styles.card} viewTransition>
       <span className={styles.scoredCover}>
@@ -67,12 +67,8 @@ export default function SeriesCard({
       <span className={styles.cardTitle} data-name>
         {shown.title}
       </span>
-      <span className={styles.cardMeta}>
-        {/* a light novel's cover says so (its band, big enough to read here) */}
-        {[series.year, volumesText(series, shown.lightNovel), series.genre]
-          .filter(Boolean)
-          .join(" · ")}
-      </span>
+      {/* a light novel's cover says so (its band, big enough to read here) */}
+      {facts && <span className={styles.cardMeta}>{facts}</span>}
     </NavLink>
   );
 }
