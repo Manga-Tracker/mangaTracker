@@ -2,9 +2,7 @@
 // (Open Library, AniList, stores) become 502s with a friendly message, so
 // pages can show "try again" instead of a blank error.
 import { getCheapSeries } from "../prices/cheapSeries.js";
-import { linkFor } from "../prices/canada/canadaLinks.js";
-import { deliveredCents, isEbayStore } from "../prices/shipping.js";
-import { shopName } from "../prices/volumeNames.js";
+import { checkCopies, copiesOf } from "../prices/copies.js";
 import { ownerCover } from "../owner/catalog.js";
 import { carriesAppPass } from "../appPass/passes.js";
 import { countScan, roomFor } from "../plan/plan.js";
@@ -1038,59 +1036,42 @@ const known = [
   },
 ];
 
-// GET /copies?isbns=a,b,c  the copy behind each of those prices: what a
-// reader pays, its store, and the way to it there (ours, where we have a
-// tag). The same pick (getKnownOffers), so it always agrees with the price
-// beside it. &used=1: the used copy behind each volume's used price instead
-// (getCheapestCopies, as the series answer's usedCents). For "See stores" on
-// a series page. Saved prices only
+// GET /copies?isbns=a,b,c  the copy behind each of those prices, and the way
+// to it; &used=1: the used ones (prices/copies.ts copiesOf). For "See
+// stores" on a series page. Saved prices only
+const kindOf = (req: Request) => (req.query.used === "1" ? "used" : "new");
 const copies = [
   ...whichVolumes,
   async (req: Request, res: Response) => {
     const { isbns } = matchedData(req) as { isbns: string[] };
-    const country = countryOf(req.query.country);
-    const answer: Record<string, object> = {};
-    if (req.query.used === "1") {
-      const cheapest = await priceQueries.getCheapestCopies(
-        isbns,
-        undefined,
-        country,
-      );
-      for (const [isbn, { used }] of cheapest)
-        if (used)
-          answer[isbn] = {
-            cents: used.cents,
-            ...(used.shippingCents !== undefined && {
-              shippingCents: used.shippingCents,
-            }),
-            store: shopName(used.store),
-            inStock: true,
-            ...linkFor(
-              country,
-              { ...used, format: "print", condition: "used" },
-              isbn,
-            ),
-          };
-    } else {
-      const offers = await priceQueries.getKnownOffers(isbns, country);
-      for (const [isbn, offer] of offers)
-        answer[isbn] = {
-          cents: deliveredCents(offer),
-          ...(isEbayStore(offer.store) && {
-            shippingCents: offer.shippingCents ?? 0,
-          }),
-          store: shopName(offer.store),
-          inStock: offer.inStock,
-          ...linkFor(country, offer, isbn),
-        };
-    }
-    res.json(answer);
+    res.json(await copiesOf(isbns, kindOf(req), countryOf(req.query.country)));
+  },
+];
+
+// GET /copies/check?isbns=a,b,c&human=  the same, after a free look at the
+// few that need it (copies.ts checkCopies). { copies: null } when nothing
+// was looked at: the page keeps what it has. Only for a person, and never a
+// paid search. US prices only: Canada's are few, and the background's
+const copiesChecked = [
+  ...whichVolumes,
+  async (req: Request, res: Response) => {
+    const { isbns } = matchedData(req) as { isbns: string[] };
+    const kind = kindOf(req);
+    const allowed =
+      countryOf(req.query.country) === "us" &&
+      !isCrawler(req.get("user-agent")) &&
+      (carriesAppPass(req) || (await isHuman(req.query.human, clientIp(req))));
+    const checked = allowed ? await checkCopies(isbns, kind) : 0;
+    res.set("Cache-Control", "no-store").json({
+      copies: checked ? await copiesOf(isbns, kind) : null,
+    });
   },
 ];
 
 export default {
   known,
   copies,
+  copiesChecked,
   seriesNear,
   japanVolume,
   stats,

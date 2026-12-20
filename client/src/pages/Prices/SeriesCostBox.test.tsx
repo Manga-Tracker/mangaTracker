@@ -1,13 +1,25 @@
 // @vitest-environment jsdom
 // A series' cost box: the whole run can be bought from it, and someone new is
 // taken to the add form with this series in it, not back here with nothing
-import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import {
+  cleanup,
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+} from "@testing-library/react";
 import { createMemoryRouter, RouterProvider } from "react-router";
 import { afterEach, expect, test, vi } from "vitest";
 import { getCopies } from "../../lib/copies";
 import { SEE_STORES } from "../../lib/seeStores";
 import SeriesCostBox from "./SeriesCostBox";
-import { booksToGet, editionUsed, editionWay } from "./seriesPageRules";
+import {
+  booksToGet,
+  editionUsed,
+  editionWay,
+  pricedNow,
+  type Checked,
+} from "./seriesPageRules";
 
 const books = [1, 2, 3].map((n) => ({
   isbn13: `978000000000${n}`,
@@ -33,7 +45,13 @@ const COPIES = {
     affiliate: false,
   },
 };
+// (the person check loads Cloudflare's script, which no test has)
+vi.mock("../../lib/turnstile", () => ({ humanQuery: async () => "" }));
 const server = vi.fn<typeof fetch>();
+// the saved lists asked for, the checks under them aside
+const listsAsked = () =>
+  server.mock.calls.filter(([url]) => !String(url).includes("/copies/check"))
+    .length;
 const open = (
   isSignedIn: boolean,
   used: { estimateCents: number; complete: boolean } | null = null,
@@ -98,7 +116,7 @@ test("every volume's store, asked for once it's opened", async () => {
   // shut and opened again: not asked twice
   fireEvent.click(screen.getByRole("button", { name: "Hide stores" }));
   press();
-  expect(server).toHaveBeenCalledTimes(1);
+  expect(listsAsked()).toBe(1);
 });
 
 test("a failure is said, with another try", async () => {
@@ -197,7 +215,7 @@ test("pressing the used total shows the used copies", async () => {
   // back to used: already here
   fireEvent.click(total(/used/));
   await screen.findByRole("link", { name: /^Vol\. 1: \$7\.00/ });
-  expect(server).toHaveBeenCalledTimes(2);
+  expect(listsAsked()).toBe(2);
 });
 
 test("open on arrival from Buy a whole series, and only from there", async () => {
@@ -401,4 +419,113 @@ test("in Canada the stores are asked for in Canada, said once", async () => {
   // twice, and the server hears neither: it answered with US stores
   expect(asked.searchParams.getAll("country")).toEqual(["ca"]);
   localStorage.removeItem("country");
+});
+
+// saved prices first, then what the check says once it's let through
+const withCheck = (fresh: unknown) => {
+  let finish = () => {};
+  const held = new Promise<void>((go) => (finish = go));
+  const asked: string[] = [];
+  server.mockImplementation(async (url) => {
+    const path = new URL(String(url), "http://site.test").pathname;
+    asked.push(path);
+    if (!path.endsWith("/check")) return new Response(JSON.stringify(COPIES));
+    await held;
+    return new Response(JSON.stringify({ copies: fresh }));
+  });
+  return { asked, finish };
+};
+const checkedBox = (onChecked: (found: Checked) => void) => {
+  vi.stubGlobal("fetch", server);
+  render(
+    <RouterProvider
+      router={createMemoryRouter([
+        {
+          path: "/",
+          element: (
+            <SeriesCostBox
+              cost={null}
+              newTotal={{ cents: 3000, exact: true }}
+              title="Collect all 3"
+              used={null}
+              isSignedIn
+              comingSoon={false}
+              books={books}
+              addPath="/add?title=Zz+Run"
+              onChecked={onChecked}
+            />
+          ),
+        },
+      ])}
+    />,
+  );
+  press();
+};
+const FRESH = {
+  ...COPIES,
+  "9780000000003": { ...COPIES["9780000000001"], cents: 999 },
+};
+
+test("the stores are asked once more under the saved prices, and all changes together", async () => {
+  const { asked, finish } = withCheck(FRESH);
+  const onChecked = vi.fn();
+  checkedBox(onChecked);
+  // the saved ones are up while it runs
+  await screen.findByRole("link", { name: /^Vol\. 1/ });
+  expect(await screen.findByText(/Checking for newer prices/)).toBeTruthy();
+  expect(screen.getByRole("region", { name: "No price yet" })).toBeTruthy();
+  finish();
+  await screen.findByRole("link", { name: /^Vol\. 3: \$9\.99/ });
+  expect(screen.queryByText(/Checking for newer prices/)).toBeNull();
+  // the page's own prices are told, for its totals
+  expect(onChecked).toHaveBeenCalledWith({
+    "9780000000001": { new: 1124 },
+    "9780000000002": { new: 1371 },
+    "9780000000003": { new: 999 },
+  });
+  // shut and opened again: once is enough
+  fireEvent.click(screen.getByRole("button", { name: "Hide stores" }));
+  press();
+  expect(asked.filter((p) => p.endsWith("/check"))).toHaveLength(1);
+});
+
+test("once a copy is tapped, nothing moves under their finger", async () => {
+  const { finish } = withCheck(FRESH);
+  const onChecked = vi.fn();
+  checkedBox(onChecked);
+  const link = await screen.findByRole("link", { name: /^Vol\. 1/ });
+  link.addEventListener("click", (e) => e.preventDefault());
+  fireEvent.click(link);
+  finish();
+  await waitFor(() =>
+    expect(screen.queryByText(/Checking for newer prices/)).toBeNull(),
+  );
+  expect(screen.getByRole("region", { name: "No price yet" })).toBeTruthy();
+  expect(onChecked).not.toHaveBeenCalled();
+});
+
+test("every copy fresh and priced: the stores aren't asked again", async () => {
+  const asked: string[] = [];
+  server.mockImplementation(async (url) => {
+    asked.push(new URL(String(url), "http://site.test").pathname);
+    return new Response(JSON.stringify(FRESH));
+  });
+  checkedBox(() => {});
+  await screen.findByRole("link", { name: /^Vol\. 3/ });
+  expect(asked).toEqual(["/api/prices/copies"]);
+});
+
+test("the page's prices follow a check, and a copy that sold has none", () => {
+  const book = (isbn13: string) => ({
+    isbn13,
+    knownPriceCents: 900,
+    usedCents: 500,
+  });
+  const [a, b, c] = pricedNow([book("a"), book("b"), book("c")], {
+    a: { new: 800 },
+    b: { used: null },
+  });
+  expect(a).toMatchObject({ knownPriceCents: 800, usedCents: 500 });
+  expect(b).toMatchObject({ knownPriceCents: 900, usedCents: null });
+  expect(c).toEqual(book("c"));
 });

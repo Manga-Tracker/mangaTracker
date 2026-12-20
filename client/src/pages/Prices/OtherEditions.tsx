@@ -26,6 +26,7 @@ import { formatCents, wholeMoney } from "../../lib/prices";
 import { lineCost, runTotal, type SeriesCost } from "../../lib/finishCost";
 import { nextVolumeFor } from "../../lib/editionLookup";
 import EditionFinder from "./EditionFinder";
+import { pricedNow, type Checked } from "./seriesPageRules";
 import { pricesStyles as styles } from "./styles";
 
 type Props = {
@@ -45,6 +46,8 @@ type Props = {
   singles: SeriesCost | null;
   // the series' own cover, for a book with no cover of its own
   seriesCoverUrl?: string | null;
+  // prices just checked with the stores (useStores.ts)
+  checked?: Checked;
 };
 
 export default function OtherEditions({
@@ -55,6 +58,7 @@ export default function OtherEditions({
   onLines,
   singles,
   seriesCoverUrl = null,
+  checked = {},
 }: Props) {
   const [state, setState] = useState<{ name: string; lines: EditionLine[] }>({
     name: "",
@@ -100,7 +104,10 @@ export default function OtherEditions({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [name]);
 
-  const lines = state.name === name ? state.lines : [];
+  const lines = (state.name === name ? state.lines : []).map((line) => ({
+    ...line,
+    books: pricedNow(line.books, checked),
+  }));
   const wanted = lineFor(lines, asked);
   if (!lines.length) return null;
   const line = wanted ?? lines[0]!;
