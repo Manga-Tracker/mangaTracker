@@ -1,9 +1,11 @@
 // The emails beside the weekly one: which, when, and what they say
 // (src/digest/lifeRules.ts, digestEmail.ts)
+import { existsSync } from "node:fs";
 import {
   backlogOf,
   lifeEmailFor,
   lifeKey,
+  welcomeShelf,
   type LifeReader,
 } from "../../digest/lifeRules.js";
 import { backMail, startMail, welcomeMail } from "../../digest/digestEmail.js";
@@ -29,6 +31,12 @@ const line = { mangaId: 7, series: "Blue Box", from: 15, to: 17 };
 test("a new reader is welcomed once, in their first two weeks", () => {
   expect(lifeEmailFor(reader(), now)).toBe("welcome");
   expect(lifeEmailFor(reader({ createdAt: ago(20) }), now)).toBeNull();
+  // half an hour to add their series first
+  const minutes = (n: number) => ago(n / (24 * 60));
+  expect(lifeEmailFor(reader({ createdAt: minutes(29) }), now)).toBeNull();
+  expect(lifeEmailFor(reader({ createdAt: minutes(30) }), now)).toBe("welcome");
+  // their weekly email went first: no "welcome" after it
+  expect(lifeEmailFor(reader({ digestSentAt: ago(0.9) }), now)).toBeNull();
   expect(
     lifeEmailFor(
       reader({ sent: new Map([[lifeKey("welcome"), ago(0)]]) }),
@@ -175,7 +183,9 @@ test("each email says where its links came from, and how to stop it", () => {
   expect(
     backMail(who, [line, { ...line, mangaId: 8, from: 3, to: 3 }]).subject,
   ).toBe("Blue Box Vols. 15-17 are out, and 1 more series");
-  expect(startMail(who, "shelf").subject).toMatch(/series/);
+  expect(startMail(who, "shelf").subject).toBe("Already keep a manga list?");
+  expect(startMail(who, "shelf").html).toMatch(/\/import\?via=email-start/);
+  expect(startMail(who, "shelf").html).toMatch(/\/add\?via=email-start/);
   // the price nudge only with a postal address; without, never the app
   applySetting("MAILING_ADDRESS", null);
   expect(startMail(who, "prices").html).not.toContain("apps.apple.com");
@@ -184,8 +194,10 @@ test("each email says where its links came from, and how to stop it", () => {
 });
 
 test("a reader's name is never read as HTML", () => {
-  const mail = welcomeMail({ ...who, username: "<b>x</b>" });
-  expect(mail.html).not.toContain("<b>x</b>");
+  for (const kind of ["empty", "no-volumes", "ready"] as const)
+    expect(
+      welcomeMail({ ...who, username: "<b>x</b>" }, { kind }).html,
+    ).not.toContain("<b>x</b>");
 });
 
 test("the day-3 nudge names their next volume and points to the app", () => {
@@ -202,20 +214,114 @@ test("the day-3 nudge names their next volume and points to the app", () => {
   expect(mail.text).toContain("Android: https://play.google.com");
   // no store links, no prices
   expect(mail.html).not.toContain("/prices/");
-  // a welcome to a reader with series already doesn't ask for the first
-  expect(welcomeMail(who, 3).html).toContain("Add the rest of your series");
-  // the app, for both phones
-  const welcome = welcomeMail(who);
-  expect(welcome.html).toContain("apps.apple.com");
-  expect(welcome.html).toContain("play.google.com");
-  expect(welcome.html).toContain(">iPhone app<");
-  expect(welcome.html).toContain(">Android app<");
-  // without the address: the welcome is the account alone, no app
-  applySetting("MAILING_ADDRESS", null);
-  const plain = welcomeMail(who);
-  expect(plain.html).not.toContain("apps.apple.com");
-  expect(plain.html).not.toContain("Get price drops on your phone");
-  expect(plain.html).toContain("Add your series");
+});
+
+const row = {
+  id: 7,
+  volumesOwned: null as number | null,
+  ownedList: [] as number[],
+  readVolume: null as number | null,
+  byVolume: false,
+  bookmark: null as number | null,
+};
+
+test("which welcome: by whether we know where they are in any series", () => {
+  expect(welcomeShelf([], undefined)).toEqual({ kind: "empty" });
+  expect(welcomeShelf([row], undefined)).toEqual({
+    kind: "no-volumes",
+    onlyId: 7,
+  });
+  expect(welcomeShelf([row, { ...row, id: 8 }], undefined)).toEqual({
+    kind: "no-volumes",
+  });
+  const ready = { kind: "ready" };
+  expect(welcomeShelf([row, { ...row, volumesOwned: 1 }], undefined)).toEqual(
+    ready,
+  );
+  expect(welcomeShelf([{ ...row, ownedList: [4] }], undefined)).toEqual(ready);
+  // an old "read up to" on a chapter reader isn't where they are
+  const read = { ...row, readVolume: 12 };
+  expect(welcomeShelf([read], "chapters").kind).toBe("no-volumes");
+  expect(welcomeShelf([read], "volumes")).toEqual(ready);
+});
+
+test("each welcome asks for its one thing, and never sells", () => {
+  for (const address of ["PO Box 1, Testville", null]) {
+    applySetting("MAILING_ADDRESS", address);
+    const empty = welcomeMail(who);
+    const marks = welcomeMail(who, { kind: "no-volumes" });
+    const one = welcomeMail(who, { kind: "no-volumes", onlyId: 7 });
+    const ready = welcomeMail(who, { kind: "ready" });
+    expect([empty, marks, ready].map((m) => m.subject)).toEqual([
+      "Welcome! What are you reading?",
+      "Welcome! Which volume is next?",
+      "Welcome! Here's what happens next",
+    ]);
+    expect(empty.html).toContain("/add?via=email-welcome");
+    expect(empty.html).toContain("/import?via=email-welcome");
+    expect(empty.html).toContain("For example");
+    expect(empty.text).toContain("For example");
+    expect(marks.html).toContain("/shelf?via=email-welcome");
+    expect(one.html).toContain("/details/7?via=email-welcome");
+    expect(ready.html).toMatch(/\/shelf\?tab=new&(amp;)?via=email-welcome/);
+    // not asked again for what they've done
+    expect(ready.html).not.toContain("first series");
+    expect(marks.html).not.toContain("/import");
+    for (const mail of [empty, marks, one, ready]) {
+      expect(mail.html).not.toMatch(
+        /apps\.apple\.com|play\.google\.com|\/prices\//,
+      );
+      expect(mail.subject + mail.html + mail.text).not.toContain("\u2014");
+    }
+  }
+});
+
+test("a made-up or very long name isn't greeted", () => {
+  const mails = (username: string) => [
+    ...(["empty", "no-volumes", "ready"] as const).map((kind) =>
+      welcomeMail({ ...who, username }, { kind }),
+    ),
+    startMail({ ...who, username }, "shelf"),
+  ];
+  for (const mail of mails("stephanie"))
+    expect(mail.text).toContain("Hi stephanie, ");
+  for (const username of ["reader482913", "x".repeat(40)])
+    for (const mail of mails(username)) {
+      expect(mail.html + mail.text).not.toContain(username);
+      expect(mail.text).toMatch(/Welcome to Manga Tracker|It's Manga Tracker/);
+    }
+});
+
+test("every picture in them is one the site has; Kenji's line is in words", () => {
+  const mails = [
+    ...(["empty", "no-volumes", "ready"] as const).map((kind) =>
+      welcomeMail(who, { kind }),
+    ),
+    startMail(who, "shelf"),
+  ];
+  const strips = mails.map((mail) => {
+    const files = [...mail.html.matchAll(/\/email\/([\w-]+\.(?:gif|png))"/g)];
+    // (the tests run in server/)
+    for (const [, file] of files)
+      expect(existsSync(`../client/public/email/${file}`)).toBe(true);
+    const [, strip, alt] = mail.html.match(
+      /\/email\/([\w-]+\.gif)" width="530" alt="([^"]+)"/,
+    )!;
+    expect(alt).toMatch(/^Kenji: ./);
+    return strip;
+  });
+  expect(new Set(strips).size).toBe(4);
+  // the other emails keep their own look
+  expect(backMail(who, [line]).html).not.toContain("/email/name.png");
+});
+
+test("a welcome's headline and words are the same in both its halves", () => {
+  const mail = welcomeMail(who, { kind: "ready" });
+  expect(mail.text).toContain("Now go read something good");
+  expect(mail.text).toContain(
+    "The weekly email comes on Saturday or Sunday, only when there's news.",
+  );
+  expect(mail.html).toContain("something good</span>");
 });
 
 test("readers who signed up before the welcome shipped aren't welcomed late", () => {

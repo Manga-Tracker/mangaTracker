@@ -318,7 +318,8 @@ const weeklyEmail = [
       ...withNames(now),
       ...(mailed ? {} : { confirmNotSent: true }),
     });
-    // on, to a confirmed address: their welcome now, if it's due (an
+    // on, to a confirmed address: their welcome now, if it's due (over
+    // half an hour after they joined; an
     // unconfirmed one gets it when the link is pressed)
     if (on && now?.weeklyEmail && now.emailConfirmed) void welcomeNow(userId);
   },

@@ -10,6 +10,21 @@ import config from "../config/config.js";
 import { site } from "../util/email/emailTemplate.js";
 import { mailingAddress } from "../owner/siteSettings.js";
 import { drawnCover, LINE_HEIGHT } from "./drawnCover.js";
+import {
+  example,
+  headline,
+  howItWorks,
+  lastLine,
+  letteredName,
+  linkLine,
+  note,
+  plainLink,
+  strip,
+  strong,
+  wideButton,
+  words,
+  type Strip,
+} from "./welcomeLook.js";
 import { emailCover } from "./emailCovers.js";
 import { MOST_PER_KIND, type Digest, type ReleaseItem } from "./digestRules.js";
 import {
@@ -17,6 +32,7 @@ import {
   upToOf,
   volumesText,
   type BacklogLine,
+  type WelcomeShelf,
 } from "./lifeRules.js";
 
 export type Mail = {
@@ -74,12 +90,27 @@ const CARD = "#fbf8f0";
 // with the top of the email
 const PREVIEW_END = "&#847;&zwnj;&nbsp;".repeat(80);
 
+// Outlook on Windows has no max-width: a table of that width around it, for
+// the emails with a strip (a wide picture there would stretch the page)
+const OUTLOOK_WIDTH = [
+  `<!--[if mso]><table role="presentation" cellpadding="0" cellspacing="0" border="0" width="540" align="center"><tr><td><![endif]-->`,
+  `<!--[if mso]></td></tr></table><![endif]-->`,
+];
+
 // The page every email of ours is drawn on: an ink band with the name, then
 // one panel, ink-bordered with the site's offset ink shadow (a thicker right
 // and bottom edge: every inbox draws borders, few draw box-shadow). Light
 // only: it says so, and Gmail's apps and Apple Mail leave the paper alone in
 // the dark (Outlook and Yahoo may still recolour it)
-const page = (title: string, preview: string, card: string, footer: string) =>
+// `art`: for a welcome or the reminder, the strip under the band, with the
+// site's name lettered and a little less room (welcomeLook.ts)
+const page = (
+  title: string,
+  preview: string,
+  card: string,
+  footer: string,
+  art?: Strip,
+) =>
   `<!doctype html>
 <html lang="en">
 <head>
@@ -95,18 +126,19 @@ const page = (title: string, preview: string, card: string, footer: string) =>
   <div style="display:none; max-height:0; overflow:hidden; opacity:0; mso-hide:all; color:${PAPER};">${esc(preview)}${PREVIEW_END}</div>
   <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" bgcolor="${PAPER}" style="background-color:${PAPER};">
     <tr>
-      <td align="center" style="padding:24px 12px 32px 12px;">
+      <td align="center" style="padding:${art ? 16 : 24}px 12px 32px 12px;">
+        ${art ? OUTLOOK_WIDTH[0] : ""}
         <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="max-width:540px;">
           <tr>
-            <td bgcolor="${INK}" style="background-color:${INK}; padding:12px 18px; border:3px solid ${INK};">
+            <td bgcolor="${INK}" style="background-color:${INK}; padding:${art ? "9px 16px" : "12px 18px"}; border:3px solid ${INK};">
               <table role="presentation" cellpadding="0" cellspacing="0" border="0"><tr>
                 <td valign="middle" style="padding-right:10px;"><img src="${esc(site())}/icon-192.png" width="28" height="28" alt="" style="display:block; width:28px; height:28px; border:0;"></td>
-                <td valign="middle"><span style="${DISPLAY} font-size:22px; line-height:1; letter-spacing:1px; text-transform:uppercase; color:${CARD};">Manga Tracker</span></td>
+                <td valign="middle">${art ? letteredName() : `<span style="${DISPLAY} font-size:22px; line-height:1; letter-spacing:1px; text-transform:uppercase; color:${CARD};">Manga Tracker</span>`}</td>
               </tr></table>
             </td>
-          </tr>
+          </tr>${art ? strip(art) : ""}
           <tr>
-            <td bgcolor="${CARD}" style="background-color:${CARD}; border-left:3px solid ${INK}; border-right:7px solid ${INK}; border-bottom:7px solid ${INK}; padding:26px 22px 28px 22px;">
+            <td bgcolor="${CARD}" style="background-color:${CARD}; border-left:3px solid ${INK}; border-right:7px solid ${INK}; border-bottom:7px solid ${INK}; padding:${art ? "22px 20px 26px 20px" : "26px 22px 28px 22px"};">
 ${card}
             </td>
           </tr>
@@ -116,6 +148,7 @@ ${footer}
             </td>
           </tr>
         </table>
+        ${art ? OUTLOOK_WIDTH[1] : ""}
       </td>
     </tr>
   </table>
@@ -664,9 +697,10 @@ function addressMail(reader: { username: string; code: string }): Mail {
 // the foot each of them ends with: why it came, how to stop it
 const LIFE_WHY =
   "You get this because the weekly email is on for your Manga Tracker account. Unsubscribing stops the weekly email and ones like this.";
-const lifeFooter = (unsubscribeUrl: string) =>
+// (`roomy`: the link easier to press)
+const lifeFooter = (unsubscribeUrl: string, roomy = false) =>
   `              ${LIFE_WHY}<br>
-              <a href="${esc(unsubscribeUrl)}" target="_blank" style="color:${FAINT}; text-decoration:underline;">Unsubscribe</a>${addressLine()}`;
+              <a href="${esc(unsubscribeUrl)}" target="_blank" style="${roomy ? "display:inline-block; padding:13px 16px 13px 0; " : ""}color:${FAINT}; text-decoration:underline;">Unsubscribe</a>${addressLine()}`;
 const lifeFooterText = (unsubscribeUrl: string) => [
   "",
   LIFE_WHY,
@@ -682,196 +716,259 @@ const APP_STORE =
 const GOOGLE_PLAY =
   "https://play.google.com/store/apps/details?id=xyz.mangatracker.app";
 
-// a list of short steps: what to do (a link to do it, or plain when the
-// links are underneath), and a line on why
-// a numbered step: the number big and red, as the site's chapter stamps
-const numberedRow = (n: number, step: Step) =>
-  `                <tr>
-                  <td width="52" valign="top" style="padding:14px 14px 14px 0; border-bottom:2px dashed #d6ccb7;">
-                    <table role="presentation" cellpadding="0" cellspacing="0" border="0"><tr><td width="40" height="40" align="center" valign="middle" bgcolor="${STAMP}" style="width:40px; height:40px; background-color:${STAMP}; border:2px solid ${INK}; border-right-width:4px; border-bottom-width:4px; ${DISPLAY} font-size:22px; line-height:1; color:${CARD};">${n}</td></tr></table>
-                  </td>
-                  <td valign="top" style="padding:14px 0; border-bottom:2px dashed #d6ccb7; ${FONT} font-size:16px; line-height:1.4; color:${INK};">
-                    ${
-                      step.url
-                        ? `<a href="${esc(step.url)}" target="_blank" style="color:${INK}; font-weight:bold; text-decoration:underline; text-decoration-color:${STAMP};">${esc(step.title)}</a>`
-                        : `<strong>${esc(step.title)}</strong>`
-                    }
-                    <div style="padding-top:4px; font-size:14px; line-height:1.45; color:${SOFT};">${esc(step.detail)}</div>${
-                      step.links
-                        ? `
-                    <div style="padding-top:10px; font-size:0;">${step.links}</div>`
-                        : ""
-                    }
-                  </td>
-                </tr>`;
-const numberedSection = (title: string, steps: Step[]) =>
-  section(
-    title,
-    steps.map((step, i) => numberedRow(i + 1, step)),
-  );
-
-type Step = {
-  title: string;
-  detail: string;
-  url?: string;
-  // more links under it, and the same in the plain-text email
-  links?: string;
-  also?: string;
-};
 // the weekly email's one line for the app, when it carries no prices: where
 // price drops are
 const appNote = () =>
   `              <p style="margin:18px 0 0 0; ${FONT} font-size:14px; line-height:1.5; color:${SOFT};">Waiting for a better price? In the app, put it on your To buy list and name your price. With alerts on, we'll tell you when a store we check gets there. <span style="white-space:nowrap;"><a href="${APP_STORE}" target="_blank" style="color:${RED};">iPhone</a> · <a href="${GOOGLE_PLAY}" target="_blank" style="color:${RED};">Android</a></span></p>`;
 
-// a store button for the app: the main button's shape, quieter (paper with
-// an ink border), so the email's own red button stays the first thing to
-// do. Inline, so on a narrow phone the second wraps under the first
-// (`main`: in the red button's colours, for an email whose one thing to do
-// is getting the app)
-const appButton = (label: string, url: string, main: boolean) =>
+// a store button for the app, in the main button's colours: getting it is
+// that email's one thing to do. Inline, so on a narrow phone the second wraps
+// under the first
+const appButton = (label: string, url: string) =>
   `<table role="presentation" cellpadding="0" cellspacing="0" border="0" style="display:inline-table; margin:0 8px 8px 0; vertical-align:top;">
                       <tr>
-                        <td bgcolor="${main ? STAMP : CARD}" style="mso-padding-alt:10px 16px; background-color:${main ? STAMP : CARD}; border:2px solid ${INK}; border-right-width:4px; border-bottom-width:4px;">
-                          <a href="${esc(url)}" target="_blank" style="display:inline-block; padding:10px 16px; ${FONT} font-size:15px; font-weight:bold; color:${main ? CARD : INK}; text-decoration:none; white-space:nowrap;">${label}</a>
+                        <td bgcolor="${STAMP}" style="mso-padding-alt:10px 16px; background-color:${STAMP}; border:2px solid ${INK}; border-right-width:4px; border-bottom-width:4px;">
+                          <a href="${esc(url)}" target="_blank" style="display:inline-block; padding:10px 16px; ${FONT} font-size:15px; font-weight:bold; color:${CARD}; text-decoration:none; white-space:nowrap;">${label}</a>
                         </td>
                       </tr>
                     </table>`;
-const appButtons = (main = false) =>
-  `${appButton("iPhone app", APP_STORE, main)}${appButton("Android app", GOOGLE_PLAY, main)}`;
+const appButtons = () =>
+  `${appButton("iPhone app", APP_STORE)}${appButton("Android app", GOOGLE_PLAY)}`;
 
-// Welcome: what the site does for them, and the three things that make it
-// work (their series, a price to watch, the app)
-export function welcomeMail(reader: LifeReaderMail, series = 0): Mail {
+// the name to greet them by: none when it's one we made up (reader482913)
+// or too long for a subject line
+const greetName = (username: string) =>
+  /^reader\d{6}$/.test(username) || username.length > 15 ? null : username;
+
+// "Hi stephanie, welcome to Manga Tracker", or without a name to say
+const greet = (username: string, rest: string) => {
+  const name = greetName(username);
+  return name
+    ? `Hi ${name}, ${rest}`
+    : `${rest[0]!.toUpperCase()}${rest.slice(1)}`;
+};
+
+// The welcome: the one thing to do next, by what's on their shelf
+// (lifeRules.ts welcomeShelf). Nothing in it sells, so it's the same with or
+// without a postal address
+export function welcomeMail(
+  reader: LifeReaderMail,
+  shelf: WelcomeShelf = { kind: "empty" },
+): Mail {
   const home = site();
-  const via = "email-welcome";
+  const to = (path: string) => from(`${home}${path}`, "email-welcome");
   const unsubscribeUrl = `${home}/email/unsubscribe/${reader.code}`;
-  // the app pointed to only with a postal address in Settings: without
-  // one the welcome is the account alone, nothing that sells
-  const withApp = Boolean(mailingAddress());
-  const addUrl = from(`${home}/add`, via);
-  const importUrl = from(`${home}/import`, via);
-  const steps: Step[] = [
-    {
-      title: series ? "Add the rest of your series" : "Add your series",
-      detail:
-        "Search by name, or bring your list over from MyAnimeList, AniList or Goodreads in one go.",
-      url: addUrl,
-      links: `<a href="${esc(importUrl)}" target="_blank" style="${FONT} font-size:14px; font-weight:bold; color:${RED};">Import my list</a>`,
-      also: `Import my list: ${importUrl}`,
-    },
-    {
-      title: "Mark the volumes you own",
-      detail:
-        "Tap them on your shelf. Then we know which one comes next for you.",
-      url: from(`${home}/shelf`, via),
-    },
-    {
-      title: "We'll keep watch",
-      detail:
-        "When your next volume is out or has a release date coming up, it's in your weekly email. No news, no email.",
-    },
-    ...(withApp
-      ? [
-          {
-            title: "Get price drops on your phone",
-            detail:
-              "In the app, put a volume on your To buy list and name your price. With alerts on, we'll tell you when a store we check gets there.",
-            links: appButtons(),
-          },
-        ]
-      : []),
+  const importUrl = to("/import");
+  const addUrl = to("/add");
+  const steps: [string, string, string] = [
+    "Add a series by name.",
+    "Tap the volumes you own.",
+    "When the next one is out, we'll tell you in your weekly email.",
   ];
-  const subject = `Welcome to Manga Tracker, ${reader.username}`;
-  const intro = withApp
-    ? "Tell us which volumes you own, and we'll email you when the next one is out. You can also compare prices across the stores we check."
-    : "Tell us which volumes you own, and we'll email you when the next one is out.";
-  const card = [
-    heading(`Welcome, ${reader.username}!`),
-    paragraph(esc(intro)),
-    numberedSection("How it works", steps),
-    `              <div style="height:24px; line-height:24px; font-size:0;">&nbsp;</div>`,
-    series
-      ? button("Open my shelf", from(`${home}/shelf`, via))
-      : button("Add my first series", addUrl),
-  ]
-    .filter(Boolean)
-    .join("\n");
+  const sample = "Blue Box Vol. 15 is out";
+  // `hello` and `then`: the two paragraphs. `after`: what's under the button
+  const said: {
+    art: Strip;
+    subject: string;
+    preview: string;
+    heading: [string, string];
+    hello: string;
+    then: string;
+    button: string;
+    url: string;
+    after: string[];
+    afterText: string[];
+  } = {
+    empty: {
+      art: "welcome-first" as const,
+      subject: "Welcome! What are you reading?",
+      preview: "One series is enough to begin.",
+      heading: ["Let's start", "your shelf"] as [string, string],
+      hello: "welcome to Manga Tracker, the place to keep track of your manga.",
+      then: "Start with one series you're reading now.",
+      button: "Add my first series",
+      url: addUrl,
+      after: [
+        linkLine(
+          "Or ",
+          "import your list",
+          " from MyAnimeList, AniList or Goodreads.",
+          importUrl,
+        ),
+        howItWorks(steps),
+        note("note-fifteen", "welcome-first", example(sample)),
+      ],
+      afterText: [
+        `Or import your list from MyAnimeList, AniList or Goodreads: ${importUrl}`,
+        "",
+        "HOW IT WORKS",
+        ...steps.map((s, i) => `${i + 1}. ${s}`),
+        "",
+        `For example: "${sample}"`,
+      ],
+    },
+    "no-volumes": {
+      art: "welcome-marks" as const,
+      subject: "Welcome! Which volume is next?",
+      preview: "Tap the ones you own, and we'll watch for the next.",
+      heading: ["Let's find your", "next volume"] as [string, string],
+      hello: `welcome to Manga Tracker! ${shelf.onlyId ? "Your first series is" : "Your series are"} on your shelf.`,
+      then: `${shelf.onlyId ? "Now" : "Open one and"} tap the volumes you own. When the next one is out, we'll tell you in your weekly email.`,
+      button: "Mark my volumes",
+      url: to(shelf.onlyId ? `/details/${shelf.onlyId}` : "/shelf"),
+      after: shelf.onlyId
+        ? []
+        : [
+            note(
+              "note-reading",
+              "welcome-marks",
+              `${strong("Start with the one you're reading now.")} The others can wait.`,
+            ),
+          ],
+      afterText: shelf.onlyId
+        ? []
+        : ["Start with the one you're reading now. The others can wait."],
+    },
+    ready: {
+      art: "welcome-ready" as const,
+      subject: "Welcome! Here's what happens next",
+      preview: "What we'll send you, and when.",
+      heading: ["Now go read", "something good"] as [string, string],
+      hello: "welcome to Manga Tracker!",
+      then: "When your next volume is out, or has a release date coming up, we'll tell you in your weekly email.",
+      button: "See what's new",
+      // the shelf's New tab: not the shelf they've just filled
+      url: to("/shelf?tab=new"),
+      after: [
+        note(
+          "note-mail",
+          "welcome-ready",
+          `The weekly email comes on ${strong("Saturday or Sunday")}, only when there's news.`,
+        ),
+        lastLine(
+          "Got a new volume? Mark it on your shelf, so we know which one is next.",
+        ),
+        plainLink("Add another series", addUrl),
+      ],
+      afterText: [
+        "The weekly email comes on Saturday or Sunday, only when there's news.",
+        "Got a new volume? Mark it on your shelf, so we know which one is next.",
+        `Add another series: ${addUrl}`,
+      ],
+    },
+  }[shelf.kind];
+  const hello = greet(reader.username, said.hello);
   return {
-    subject,
+    subject: said.subject,
     html: page(
-      subject,
-      series
-        ? "Mark the volumes you own, and we'll watch for the next one."
-        : "Add a series, mark what you own, and we'll watch for the next volume.",
-      card,
-      lifeFooter(unsubscribeUrl),
+      said.subject,
+      said.preview,
+      [
+        headline(...said.heading),
+        words(hello, esc(said.then)),
+        wideButton(said.button, said.url),
+        ...said.after,
+      ].join("\n"),
+      lifeFooter(unsubscribeUrl, true),
+      said.art,
     ),
     text: [
-      `Welcome, ${reader.username}!`,
-      intro,
+      said.heading.join(" "),
       "",
-      "HOW IT WORKS",
-      ...steps.map((s, n) =>
-        s.url
-          ? `${n + 1}. ${s.title}: ${s.detail}\n   ${s.url}${s.also ? `\n   ${s.also}` : ""}`
-          : `${n + 1}. ${s.title}: ${s.detail}`,
-      ),
-      ...(withApp
-        ? [`   iPhone: ${APP_STORE}`, `   Android: ${GOOGLE_PLAY}`]
-        : []),
+      `${hello} ${said.then}`,
+      "",
+      `${said.button}: ${said.url}`,
+      ...said.afterText,
       ...lifeFooterText(unsubscribeUrl),
     ].join("\n"),
     headers: unsubscribeHeaders(reader.code),
   };
 }
 
-// Three days on: the one step still missing. An empty shelf: add a series;
-// a shelf but no prices watched: watch one
+// Three days on, the shelf still empty: bring a list over (the welcome asked
+// for one series), or add one
+function listMail(reader: LifeReaderMail): Mail {
+  const home = site();
+  const unsubscribeUrl = `${home}/email/unsubscribe/${reader.code}`;
+  const addUrl = from(`${home}/add`, "email-start");
+  const importUrl = from(`${home}/import`, "email-start");
+  const subject = "Already keep a manga list?";
+  const hello = greet(
+    reader.username,
+    "it's Manga Tracker. We help you keep track of the manga you own.",
+  );
+  return {
+    subject,
+    html: page(
+      subject,
+      "Import it, or start with one series.",
+      [
+        headline("No need to start", "from zero"),
+        words(
+          hello,
+          `Is your list on ${strong("MyAnimeList")}, ${strong("AniList")} or ${strong("Goodreads")}? You can import it here.`,
+        ),
+        wideButton("Import my list", importUrl),
+        note(
+          "note-one",
+          "reminder-list",
+          linkLine(
+            "No list? ",
+            "Add one series",
+            " and tap the volumes you own.",
+            addUrl,
+          ),
+        ),
+      ].join("\n"),
+      lifeFooter(unsubscribeUrl, true),
+      "reminder-list",
+    ),
+    text: [
+      "No need to start from zero",
+      "",
+      `${hello} Is your list on MyAnimeList, AniList or Goodreads? You can import it here.`,
+      "",
+      `Import my list: ${importUrl}`,
+      `No list? Add one series and tap the volumes you own: ${addUrl}`,
+      ...lifeFooterText(unsubscribeUrl),
+    ].join("\n"),
+    headers: unsubscribeHeaders(reader.code),
+  };
+}
+
+// Three days on: the one step still missing. An empty shelf: the above; a
+// shelf but no prices watched: watch one
 export function startMail(
   reader: LifeReaderMail,
   missing: "shelf" | "prices",
   // their next volume to buy, when there's one out: the button goes to it
   next: { name: string; isbn13: string } | null = null,
 ): Mail {
-  const home = site();
-  const via = "email-start";
-  const unsubscribeUrl = `${home}/email/unsubscribe/${reader.code}`;
   // the price nudge points to the app: it sells, so never without a postal
   // address in Settings, whoever asks for it (lifeEmails.ts doesn't)
-  const shelf = missing === "shelf" || !mailingAddress();
-  const subject = shelf
-    ? "Which series are you collecting right now?"
-    : next
-      ? `Name your price on ${next.name}`
-      : "Name your price, we'll watch it";
-  const says = shelf
-    ? "Start with one you're buying now. Add it and mark the volumes you own. When the next one is out, it'll be in your weekly email."
-    : `${next ? `${next.name} is next for your shelf. Waiting for a better price? In the app, put it` : "Waiting for a better price on a volume? In the app, put it"} on your To buy list and name your price. With alerts on, we'll tell you when a store we check gets there.`;
-  const url = from(`${home}/add`, via);
-  const card = [
-    heading(shelf ? "Add your first series" : "Get price drops on your phone"),
-    paragraph(`Hi ${esc(reader.username)}. ${esc(says)}`),
-    shelf
-      ? button("Add my first series", url)
-      : `              <div style="font-size:0;">${appButtons(true)}</div>`,
-  ]
-    .filter(Boolean)
-    .join("\n");
+  if (missing === "shelf" || !mailingAddress()) return listMail(reader);
+  const unsubscribeUrl = `${site()}/email/unsubscribe/${reader.code}`;
+  const subject = next
+    ? `Name your price on ${next.name}`
+    : "Name your price, we'll watch it";
+  const says = `${next ? `${next.name} is next for your shelf. Waiting for a better price? In the app, put it` : "Waiting for a better price on a volume? In the app, put it"} on your To buy list and name your price. With alerts on, we'll tell you when a store we check gets there.`;
+  const said = `Hi ${reader.username}. ${says}`;
   return {
     subject,
     html: page(
       subject,
-      shelf
-        ? "Add it, mark what you own, and we'll watch for the next volume."
-        : says,
-      card,
+      says,
+      [
+        heading("Get price drops on your phone"),
+        paragraph(esc(said)),
+        `              <div style="font-size:0;">${appButtons()}</div>`,
+      ].join("\n"),
       lifeFooter(unsubscribeUrl),
     ),
     text: [
-      `Hi ${reader.username}. ${says}`,
-      ...(shelf
-        ? [`Add my first series: ${url}`]
-        : [`iPhone: ${APP_STORE}`, `Android: ${GOOGLE_PLAY}`]),
+      said,
+      `iPhone: ${APP_STORE}`,
+      `Android: ${GOOGLE_PLAY}`,
       ...lifeFooterText(unsubscribeUrl),
     ].join("\n"),
     headers: unsubscribeHeaders(reader.code),

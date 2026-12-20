@@ -45,8 +45,11 @@ import {
   START_WITHIN_DAYS,
   MAILS_APART_MS,
   readerMailShare,
+  WELCOME_AFTER_MS,
   WELCOME_WITHIN_DAYS,
+  welcomeShelf,
   type LifeKind,
+  type WelcomeShelf,
 } from "./lifeRules.js";
 
 const FROM = "updates@mangatracker.xyz";
@@ -138,6 +141,11 @@ export async function sendDueLifeEmails(
       emailCode: { not: null },
       deletingAt: null,
       AND: [
+        // Too new for anything yet: left out here, not only by the rules, as
+        // a reader looked at and found early would be left a whole day
+        {
+          createdAt: { lte: new Date(now.getTime() - WELCOME_AFTER_MS) },
+        },
         { OR: [{ suspendedUntil: null }, { suspendedUntil: { lt: now } }] },
         // not too soon after their weekly email
         {
@@ -223,6 +231,8 @@ export async function sendDueLifeEmails(
       // "back" still possible (something out for them), or the nudge to
       // watch a price (it names their next volume)
       let kind = lifeEmailFor(facts, now);
+      // the welcome promises release news: none with release checks off
+      if (kind === "welcome" && prefs.releaseChecks === "off") kind = null;
       // sent at once (welcomeNow): only that kind, the rest wait for the run
       if (onlyKind && kind !== onlyKind) {
         quiet++;
@@ -332,11 +342,17 @@ export async function sendDueLifeEmails(
         quiet++;
         continue;
       }
+      const welcome =
+        kind === "welcome"
+          ? await welcomeShelfOf(user.id, series, prefs.trackBy)
+          : null;
       if (sent > 0) await pause(PAUSE_MS);
       const reader = { username: user.username, code: user.emailCode! };
       await send(
         user.recoveryEmail!,
-        mailOf(kind, reader, series, facts.backlog, nextToBuy(shelf, day)),
+        welcome
+          ? welcomeMail(reader, welcome)
+          : mailOf(kind, reader, series, facts.backlog, nextToBuy(shelf, day)),
       );
       undo = null;
       unspent = false;
@@ -356,8 +372,10 @@ export async function sendDueLifeEmails(
   return { due: due.length, sent, quiet, failed };
 }
 
-// The welcome, as soon as it can go: when a new reader's weekly email goes
-// on (their place known: emailConsent.ts) or their address is confirmed.
+// The welcome, at once, for a reader who joined over half an hour ago: when
+// their weekly email goes on (their place known: emailConsent.ts) or their
+// address is confirmed. A newer one waits for the hourly run, with time to
+// add their series first (lifeRules.ts WELCOME_AFTER_MS).
 // Only what the hourly run would send them (lifeRules.ts), with the same
 // checks; nothing when the weekly email isn't sent from this server.
 // Never throws: the hourly run tries again
@@ -399,6 +417,32 @@ const unNote = (
       })
     : prisma.digestItem.deleteMany({ where: { userId, item, sentAt: now } });
 
+// their shelf, for which welcome to send. Not read: the one that does no
+// harm whatever they've marked
+async function welcomeShelfOf(
+  userId: number,
+  series: number,
+  trackBy: unknown,
+): Promise<WelcomeShelf> {
+  if (!series) return { kind: "empty" };
+  try {
+    const rows = await prisma.manga.findMany({
+      where: { userId },
+      select: {
+        id: true,
+        volumesOwned: true,
+        ownedList: true,
+        readVolume: true,
+        byVolume: true,
+        bookmark: true,
+      },
+    });
+    return welcomeShelf(rows, trackBy);
+  } catch {
+    return { kind: "no-volumes" };
+  }
+}
+
 function mailOf(
   kind: LifeKind,
   reader: { username: string; code: string },
@@ -406,7 +450,6 @@ function mailOf(
   backlog: ReturnType<typeof backlogOf>,
   next: { name: string; isbn13: string } | null,
 ) {
-  if (kind === "welcome") return welcomeMail(reader, series);
   if (kind === "start")
     return startMail(reader, series ? "prices" : "shelf", next);
   return backMail(reader, backlog);

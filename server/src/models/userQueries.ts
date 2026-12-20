@@ -381,8 +381,8 @@ export async function updatePrefs(
       console.error(`email consent for user ${userId}:`, String(e));
       return false;
     });
-    // their weekly email just went on: the welcome, now, not waited for
-    // (loaded here, as the mail code itself reads accounts from this file)
+    // their weekly email just went on: the welcome now, if they joined
+    // over half an hour ago (loaded here, as the mail code itself reads accounts from this file)
     if (on)
       void import("../digest/lifeEmails.js")
         .then((m) => m.welcomeNow(userId))
