@@ -799,7 +799,7 @@ function addressMail(reader: { username: string; code: string }): Mail {
         headline("Confirm", "your email", { straight: true }),
         words(added, `Press the button to confirm it's yours. ${then}`),
         wideButton("Confirm my email", url),
-        aside("account", `${strong(NOT_YOU)} ${notYou}`),
+        aside(`${strong(NOT_YOU)} ${notYou}`),
         linkInFull(url),
       ].join("\n"),
       `              ${SENT_BY}`,

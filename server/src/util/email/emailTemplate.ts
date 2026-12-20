@@ -52,7 +52,6 @@ export const emailTemplate = (props: Props) => {
           `The link works for ${strong(WORKS_FOR)}, and only once. ${NEWEST}`,
         ),
         aside(
-          "account",
           `${strong(NOT_THEM)} ${STAYS}<br>Need help? Write to ${inLink(SUPPORT, `mailto:${SUPPORT}`)}`,
         ),
         linkInFull(url),

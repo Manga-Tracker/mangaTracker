@@ -233,8 +233,8 @@ export const linkInFull = (url: string) =>
 export const gap = (px: number) =>
   `              <table ${TABLE} width="100%"><tr><td height="${px}" style="height:${px}px; font-size:0; line-height:0;">&nbsp;</td></tr></table>`;
 // a small box's words
-const boxed = (html: string, over = 8) =>
-  `                  <td valign="middle" bgcolor="${PAPER}" style="background-color:${PAPER}; border:3px solid ${INK}; border-left:0; border-right-width:6px; padding:${over}px 12px ${over}px 14px; ${FONT} font-size:15px; line-height:1.45; color:${INK};">${html}</td>`;
+const boxed = (html: string) =>
+  `                  <td valign="middle" bgcolor="${PAPER}" style="background-color:${PAPER}; border:3px solid ${INK}; border-left:0; border-right-width:6px; padding:8px 12px 8px 14px; ${FONT} font-size:15px; line-height:1.45; color:${INK};">${html}</td>`;
 // one thing worth knowing, beside a small drawing. `html` is HTML
 export const note = (drawing: string, of: Look, html: string) =>
   `${gap(26)}
@@ -244,13 +244,12 @@ export const note = (drawing: string, of: Look, html: string) =>
 ${boxed(html)}
                 </tr>
               </table>`;
-// the same with no drawing, for an account's email: a bar of its colour
-export const aside = (of: Look, html: string) =>
+// the same with no drawing, for an account's email: a plain box
+export const aside = (html: string) =>
   `${gap(22)}
               <table ${TABLE} width="100%">
                 <tr>
-                  <td width="10" bgcolor="${COLOURS[of]}" style="width:10px; background-color:${COLOURS[of]}; border:3px solid ${INK}; font-size:0; line-height:0;">&nbsp;</td>
-${boxed(html, 12)}
+                  <td bgcolor="${PAPER}" style="background-color:${PAPER}; border:3px solid ${INK}; border-right-width:6px; border-bottom-width:6px; padding:12px 14px; ${FONT} font-size:15px; line-height:1.45; color:${INK};">${html}</td>
                 </tr>
               </table>`;
 export const example = (text: string) =>
