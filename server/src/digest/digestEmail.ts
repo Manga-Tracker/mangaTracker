@@ -25,7 +25,6 @@ import {
   headline,
   hello,
   howItWorks,
-  inLink,
   lastLine,
   line,
   linkInFull,
@@ -768,8 +767,8 @@ export function confirmMail(reader: {
   weekly?: boolean;
 }): Mail {
   if (reader.weekly === false) return addressMail(reader);
-  const url = `${site()}/email/confirm/${reader.code}`;
-  const settingsUrl = `${site()}/settings/new-releases`;
+  // (its page asks about the weekly email too: EmailLink.tsx)
+  const url = `${site()}/email/confirm/${reader.code}?weekly`;
   const subject = "Want to know when your next volume is out?";
   const why = `Hi ${reader.username}, tell us what you collect, and we'll tell you when the next volume comes out.`;
   const deal = `One weekly email, only when there's news${mailingAddress() ? " or a good price" : ""}, and a tip now and then. Stop any time.`;
@@ -778,9 +777,9 @@ export function confirmMail(reader: {
     "This also confirms your email, so you can sign in with it and reset your password.",
     "We may also send a welcome, or a note when volumes pile up while you're away. Every one has an Unsubscribe link.",
   ];
-  const only = "Only want to confirm your email?";
-  const switchOff = "First turn off the weekly email in";
-  const ignore = "Ignore this email, and the weekly one won't start.";
+  const choice =
+    "Don't want it? You can confirm just your email on the next page.";
+  const ignore = "Ignore this email and nothing will start.";
   return {
     subject,
     html: page(
@@ -791,9 +790,7 @@ export function confirmMail(reader: {
         wideButton("Start my weekly email", url),
         note("note-fifteen", "welcome-first", example(sample)),
         smallPrint(esc(small.join(" "))),
-        smallPrint(
-          `${strong(only)} ${switchOff} ${inLink("Settings, New releases", settingsUrl)}. ${strong(NOT_YOU)} ${ignore}`,
-        ),
+        smallPrint(`${esc(choice)} ${strong(NOT_YOU)} ${ignore}`),
         linkInFull(url),
       ].join("\n"),
       `              ${SENT_BY}${addressLine()}`,
@@ -810,7 +807,7 @@ export function confirmMail(reader: {
       "",
       ...small,
       "",
-      `${only} ${switchOff} Settings, New releases: ${settingsUrl}`,
+      choice,
       `${NOT_YOU} ${ignore}`,
       "",
       SENT_BY,

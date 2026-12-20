@@ -318,7 +318,7 @@ test("start-weekly leads with what they get; what the yes covers is by the butto
     for (const said of [...before, ...under]) expect(text).toContain(said);
     // prices, and the address itself, only with a postal address
     for (const half of [html, text]) {
-      expect(half).toContain("/settings/new-releases");
+      expect(half).toContain(`/email/confirm/${reader.code}?weekly`);
       expect(half.includes("a good price")).toBe(Boolean(address));
       expect(half.includes("Testville")).toBe(Boolean(address));
     }
@@ -445,8 +445,7 @@ test("every email the weekly yes covers can be stopped in one press", () => {
 test("what to do if it wasn't them, and how to say no, are in both halves", () => {
   const weekly = confirmMail(reader);
   for (const half of [weekly.html, weekly.text]) {
-    expect(half).toContain("Only want to confirm your email?");
-    expect(half).toMatch(/turn off the weekly email/);
+    expect(half).toContain("You can confirm just your email on the next page.");
     expect(half).toContain("Not you?");
   }
   const address = confirmMail({ ...reader, weekly: false });

@@ -353,7 +353,9 @@ const confirmEmail = [
   rejectInvalid,
   async (req: Request, res: Response) => {
     const { code } = matchedData(req);
-    const done = await userQueries.confirmEmailByCode(code);
+    const addressOnly =
+      (req.body as { addressOnly?: unknown } | undefined)?.addressOnly === true;
+    const done = await userQueries.confirmEmailByCode(code, addressOnly);
     if (!done) return sendError(res, 404, "This link doesn't work any more.");
     // which the page says: their weekly email on, or the address alone
     res.json(done);

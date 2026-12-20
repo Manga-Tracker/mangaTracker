@@ -589,16 +589,18 @@ export const confirmLinkFor = (id: number) =>
 
 // the link in a confirm email was pressed: whether their weekly email is on
 // now. Null for a code nobody has (an old link, after the address changed)
-export async function confirmEmailByCode(code: string) {
+// `addressOnly`: they chose that on its page, so the weekly email goes off
+export async function confirmEmailByCode(code: string, addressOnly = false) {
   const { count } = await prisma.user.updateMany({
     where: { emailCode: code, recoveryEmail: { not: null } },
-    data: { emailConfirmed: true },
+    data: { emailConfirmed: true, ...(addressOnly && { weeklyEmail: false }) },
   });
   if (!count) return null;
   const user = await prisma.user.findUnique({
     where: { emailCode: code },
-    select: { weeklyEmail: true },
+    select: { id: true, weeklyEmail: true },
   });
+  if (user && addressOnly) await choseWeekly(user.id);
   return { weekly: Boolean(user?.weeklyEmail) };
 }
 

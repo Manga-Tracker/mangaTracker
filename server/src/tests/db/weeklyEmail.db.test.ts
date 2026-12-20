@@ -94,7 +94,7 @@ const lastMail = () => {
 };
 // the code in the last email's link of this kind
 const codeIn = (kind: "confirm" | "unsubscribe") =>
-  lastMail().html.match(new RegExp(`/email/${kind}/([\\w-]+)"`))?.[1] ?? "";
+  lastMail().html.match(new RegExp(`/email/${kind}/([\\w-]+)["?]`))?.[1] ?? "";
 
 test("it needs an email saved first", async () => {
   const { agent } = await signedIn(null);
@@ -625,4 +625,24 @@ test("prices in it are said once to each reader, the first time", async () => {
   sent.length = 0;
   expect((await sendDueDigests(now)).sent).toBe(1);
   expect(sent[0]!.text).not.toContain("can show good prices");
+});
+
+test("the address alone confirmed, on the weekly email's own page: that email stays off", async () => {
+  const { agent, id } = await signedIn();
+  await switchOn(agent);
+  const alone = await request(app)
+    .post(`/api/email/confirm/${codeIn("confirm")}`)
+    .send({ addressOnly: true });
+  expect(alone.body).toEqual({ weekly: false });
+  expect(await prisma.user.findUnique({ where: { id } })).toMatchObject({
+    emailConfirmed: true,
+    weeklyEmail: false,
+  });
+  // their own choice: never switched on for them later
+  expect(
+    await prisma.digestItem.count({
+      where: { userId: id, item: "chose:weekly" },
+    }),
+  ).toBe(1);
+  expect(await sendDueDigests(now)).toMatchObject({ due: 0, sent: 0 });
 });

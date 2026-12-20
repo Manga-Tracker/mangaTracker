@@ -5,7 +5,7 @@
 // Both wait for one press here: a mail scanner opens every link in an inbox,
 // and mustn't start someone's weekly email or stop it.
 import { useState } from "react";
-import { NavLink, useParams } from "react-router";
+import { NavLink, useParams, useSearchParams } from "react-router";
 import Spread from "../../components/authArt/Spread";
 import { apiFetch } from "../../lib/api";
 import { usePrivatePage } from "../../lib/seo";
@@ -30,13 +30,25 @@ export default function EmailLink({
   // confirmed: whether their weekly email is on (the link may have been for
   // the address alone)
   const [weekly, setWeekly] = useState(false);
+  // the link was in the email that starts the weekly one (?weekly): the
+  // address can be confirmed without it
+  const asksWeekly = useSearchParams()[0].has("weekly");
+  const [addressOnly, setAddressOnly] = useState(false);
 
-  const ask = async () => {
+  const ask = async (alone = addressOnly) => {
+    setAddressOnly(alone);
     setStage("asking");
     try {
       const result = await apiFetch(
         `/api/email/${action}/${encodeURIComponent(code)}`,
-        { method: "POST" },
+        {
+          method: "POST",
+          ...(confirming &&
+            alone && {
+              headers: { "Content-Type": "application/json" },
+              body: JSON.stringify({ addressOnly: true }),
+            }),
+        },
       );
       if (!result.ok)
         return setStage(
@@ -107,20 +119,35 @@ export default function EmailLink({
       <Spread
         sfx="Almost!"
         line="One press and you're done."
-        title="Confirm your email"
+        title={asksWeekly ? "Start your weekly email?" : "Confirm your email"}
       >
         <p className={styles.lead}>
-          Press the button if this email is yours. If your weekly email is
-          switched on, this starts it too.
+          {asksWeekly
+            ? "We'll tell you when your next volumes come out, only when there's news. This confirms your email too."
+            : "Press the button if this email is yours. If your weekly email is switched on, this starts it too."}
         </p>
         <button
           type="button"
           className="btn btn-primary btn-lg btn-block"
           disabled={stage === "asking"}
-          onClick={() => void ask()}
+          onClick={() => void ask(false)}
         >
-          {stage === "asking" ? "Confirming…" : "Confirm my email"}
+          {stage === "asking"
+            ? "One moment…"
+            : asksWeekly
+              ? "Start my weekly email"
+              : "Confirm my email"}
         </button>
+        {asksWeekly && (
+          <button
+            type="button"
+            className="btn btn-lg btn-block mt-3"
+            disabled={stage === "asking"}
+            onClick={() => void ask(true)}
+          >
+            Just confirm my email
+          </button>
+        )}
       </Spread>
     );
 
