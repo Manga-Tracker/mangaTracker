@@ -77,6 +77,7 @@ import {
   booksToGet,
   cardsOf,
   editionToGet,
+  editionUsed,
   markOf,
   PAGE_SIZE,
   unlistedNumbers,
@@ -264,9 +265,13 @@ export default function PriceSeries() {
       : owner
         ? null
         : singles;
-  // and the used copies found for those same volumes, added up (the series'
-  // singles only: an edition's books have no used prices here)
-  const used = cost && !editionPage ? usedCopies(run) : null;
+  // and the used copies found for those same books, added up. An edition out
+  // of print can have those alone
+  const used = editionPage
+    ? editionUsed(editionPage.books)
+    : cost
+      ? usedCopies(run)
+      : null;
   const usedLeft = owner ? usedCopies(toGetWhole) : null;
   // the singles' totals the box shows, new and used: theirs to finish, or
   // all of it
@@ -531,7 +536,7 @@ export default function PriceSeries() {
           onCheaper={openCheaper}
         />
       )}
-      {cost && (
+      {(cost || (editionPage && used)) && (
         <SeriesCostBox
           cost={cost}
           used={used}

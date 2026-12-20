@@ -17,6 +17,10 @@ const DAY_MS = 24 * 60 * 60 * 1000;
 export const FRESH_FOR_MS = 7 * DAY_MS;
 export const SHOWN_FOR_MS = 30 * DAY_MS;
 export const ON_ITS_OWN_PAGE_FOR_MS = 90 * DAY_MS;
+// An eBay box set is one seller's one listing: sold, its link is dead, so it
+// shows only this long after eBay last had it. A series' page looks again
+// once it's older (boxSetScan.ts)
+export const EBAY_SET_SHOWN_FOR_MS = 3 * DAY_MS;
 
 // whether a price checked then can still be shown (`forMs`: on its own page,
 // ON_ITS_OWN_PAGE_FOR_MS)

@@ -1,4 +1,4 @@
-import { sampleTitles } from "../../prices/boxSetScan.js";
+import { sampleTitles, setsToShow } from "../../prices/boxSetScan.js";
 import { browseOffers, type ItemSummary } from "../../prices/providers/ebay.js";
 
 const vol = (volume: number | null, title = `Naruto, Vol. ${volume}`) => ({
@@ -46,4 +46,29 @@ test("a search by the series' name keeps its box sets and nothing else", () => {
   // each set is found from a volume it holds
   expect(sets("Naruto, Vol. 1")).toEqual([13999]);
   expect(sets("Naruto, Vol. 72")).toEqual([15000]);
+});
+
+test("an eBay set is let go once its listing has likely sold", () => {
+  const DAY = 24 * 60 * 60 * 1000;
+  const now = Date.now();
+  const set = (store: string, seenAt?: number) => ({
+    store,
+    priceCents: 9999,
+    url: `https://example.com/${store}`,
+    condition: "new" as const,
+    shippingCents: null,
+    format: "set" as const,
+    ...(seenAt !== undefined && { seenAt }),
+  });
+  const shown = (at: number, ...sets: ReturnType<typeof set>[]) =>
+    setsToShow({ at, sets }, now).map((s) => s.store);
+  // a store's own set stays as long as any price; one seller's listing doesn't
+  expect(shown(now - 10 * DAY, set("eBay"), set("Books-A-Million"))).toEqual([
+    "Books-A-Million",
+  ]);
+  expect(shown(now - DAY, set("eBay"))).toEqual(["eBay"]);
+  // carried over a scan eBay didn't answer, it's still as old as it was
+  expect(shown(now, set("eBay", now - 10 * DAY))).toEqual([]);
+  expect(shown(now - 31 * DAY, set("Books-A-Million"))).toEqual([]);
+  expect(setsToShow(null)).toEqual([]);
 });

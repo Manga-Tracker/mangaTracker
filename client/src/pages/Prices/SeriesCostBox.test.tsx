@@ -7,7 +7,7 @@ import { afterEach, expect, test, vi } from "vitest";
 import { getCopies } from "../../lib/copies";
 import { SEE_STORES } from "../../lib/seeStores";
 import SeriesCostBox from "./SeriesCostBox";
-import { booksToGet } from "./seriesPageRules";
+import { booksToGet, editionUsed } from "./seriesPageRules";
 
 const books = [1, 2, 3].map((n) => ({
   isbn13: `978000000000${n}`,
@@ -208,4 +208,20 @@ test("open on arrival from Buy a whole series, and only from there", async () =>
   cleanup();
   open(false);
   expect(screen.getByRole("button", { name: "See stores" })).toBeTruthy();
+});
+
+test("an edition's used copies are added up, once half its books have one", () => {
+  const book = (number: number, usedCents: number | null) => ({
+    number,
+    volumes: [number],
+    listed: true,
+    title: `Zz Deluxe ${number}`,
+    isbn13: `978000000000${number}`,
+    usedCents,
+  });
+  expect(editionUsed([book(1, 900), book(2, 1100)])).toMatchObject({
+    estimateCents: 2000,
+    complete: true,
+  });
+  expect(editionUsed([book(1, 900), book(2, null), book(3, null)])).toBeNull();
 });

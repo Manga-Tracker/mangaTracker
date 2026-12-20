@@ -3,6 +3,7 @@
 // the catalog. Pure: no requests and no state.
 import type { EditionBook } from "../../lib/editions";
 import type { ToGet } from "./WhereToBuy";
+import { usedCopies } from "../../lib/finishCost";
 import { owns } from "../../lib/ownedVolumes";
 import { notOutYet, releaseDayText } from "../../lib/releaseDate";
 import type { SeriesVolume, ShelfMatch } from "../../lib/types";
@@ -138,4 +139,13 @@ export const editionToGet = (books: EditionBook[]): ToGet[] =>
           coverUrl: `/api/prices/cover/${b.isbn13}`,
         }
       : [],
+  );
+
+// an edition's books used, by the same rule as a series' singles
+export const editionUsed = (books: EditionBook[]) =>
+  usedCopies(
+    books.map((b) => ({
+      usedCents: b.usedCents ?? null,
+      isbn13: b.isbn13 ?? undefined,
+    })),
   );
