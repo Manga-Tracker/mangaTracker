@@ -170,7 +170,10 @@ function Versus({
         "edition",
         styles.vsHalfWon,
         <>
-          <span className={styles.vsName}>{cheaper.books}</span>
+          <span className={styles.vsName}>
+            {/* "1–12" stays on one line (a word joiner each side) */}
+            {cheaper.books.replace(/–/g, "\u2060–\u2060")}
+          </span>
           {cheaper.plus && (
             <span className={styles.vsUnder}>{cheaper.plus}</span>
           )}
@@ -209,6 +212,9 @@ function savesText(
   const onNew =
     cheaper.clearlyNew && !guessed ? by(singles.new, edition.new) : 0;
   if (onNew > 0) return `Saves ${wholeMoney(onNew)} new`;
+  // new for less than the singles used: no one condition to name
+  const onEither = cheaper.newUnderUsed ? by(singles.used, edition.new) : 0;
+  if (onEither > 0) return `Saves ${wholeMoney(onEither)}`;
   const onUsed = cheaper.clearlyUsed ? by(singles.used, edition.used) : 0;
   return onUsed > 0 ? `Saves ${wholeMoney(onUsed)} used` : null;
 }

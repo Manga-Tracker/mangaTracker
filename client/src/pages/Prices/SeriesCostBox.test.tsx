@@ -263,6 +263,7 @@ test("singles against an edition: both can be bought from the box", async () => 
                   usedExact: false,
                   clearlyNew: true,
                   clearlyUsed: false,
+                  newUnderUsed: false,
                 }}
                 edition={{
                   books: [
@@ -339,6 +340,7 @@ test("an edition's way to buy: its books, then the volumes it lacks", () => {
     usedExact: false,
     clearlyNew: true,
     clearlyUsed: false,
+    newUnderUsed: false,
   };
   const all = (cents: number | null) =>
     [1, 2, 3, 4].map((v) => single(v, cents));
@@ -349,4 +351,43 @@ test("an edition's way to buy: its books, then the volumes it lacks", () => {
   ]);
   expect(unpriced.first).toBe(true);
   expect(editionWay(way, all(900)).first).toBe(false);
+});
+
+test("a new edition under what used singles cost says what it saves", () => {
+  vi.stubGlobal("fetch", server);
+  render(
+    <RouterProvider
+      router={createMemoryRouter([
+        {
+          path: "/",
+          element: (
+            <SeriesCostBox
+              cost={null}
+              newTotal={null}
+              title="Collect all 3"
+              used={{ estimateCents: 78_300, complete: false }}
+              isSignedIn
+              comingSoon={false}
+              books={books}
+              addPath="/add?title=Zz+Run"
+              cheaper={{
+                books: "Perfect Edition books 1–9",
+                plus: null,
+                newCents: 15_746,
+                usedCents: null,
+                newExact: true,
+                usedExact: false,
+                clearlyNew: false,
+                clearlyUsed: false,
+                newUnderUsed: true,
+              }}
+              edition={{ books, unlisted: [], first: true }}
+            />
+          ),
+        },
+      ])}
+    />,
+  );
+  // $780 as shown, less $157.46
+  expect(screen.getByText("Saves $623")).toBeTruthy();
 });

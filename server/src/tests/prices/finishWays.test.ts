@@ -121,3 +121,32 @@ test("the cheapest of several editions; books named with their gaps", () => {
     }),
   ).toBe("Omnibus books 1, 3");
 });
+
+test("a new edition under what used singles cost, when none are sold new", () => {
+  // 1-6 used at $50 each, $300; two new omnibuses, $40
+  const omnibus = [line("Omnibus", [2000, 2000])];
+  const way = cheaperEdition(range(1, 6), singles(6, null, 5000), omnibus)!;
+  expect(way).toMatchObject({
+    newCents: 4000,
+    newUnderUsed: true,
+    clearlyNew: false,
+    clearlyUsed: false,
+  });
+  // $300 used against $260 new: enough when every price is known, but not
+  // with one of them guessed
+  const close = (...prices: (number | null)[]) =>
+    cheaperEdition(range(1, 6), singles(6, null, 5000), [
+      line("Omnibus", prices),
+    ]);
+  expect(close(13_000, 13_000)?.newUnderUsed).toBe(true);
+  expect(close(26_000, null)).toBeNull();
+  expect(close(13_000, null)).toBeNull();
+  // used singles for less: nothing to say
+  expect(
+    cheaperEdition(range(1, 6), singles(6, null, 600), omnibus),
+  ).toBeNull();
+  // sold new as well: weighed new against new, as ever
+  expect(
+    cheaperEdition(range(1, 6), singles(6, 700, 5000), omnibus),
+  ).toBeNull();
+});

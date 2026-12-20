@@ -217,7 +217,9 @@ export const pricesStyles = {
   costText: "flex min-w-0 flex-1 flex-col gap-1 max-w-[34rem]",
   // the singles-against-an-edition panels need this much room: the buttons go
   // under them where there's less (a tablet)
-  costTextVs: "basis-[22rem] upto-520:basis-full",
+  // (@container: with large text there, the halves stack, as one line of a
+  // price no longer fits half the box)
+  costTextVs: "basis-[22rem] upto-520:basis-full @container",
   // the title, and right after it how many volumes are left, on a little
   // sticker
   costHead: "flex flex-wrap items-center gap-x-3 gap-y-1",
@@ -226,15 +228,15 @@ export const pricesStyles = {
   // singles against the edition: one frame split down the middle by a
   // slanted "vs", the edition's half inked in. Side by side on a phone too;
   // on the smallest (320) a little tighter, so "$1,234.56 used" still fits
-  vs: "mt-2 grid grid-cols-[1fr_30px_1fr] rounded-[6px] border-2 border-line bg-paper upto-520:grid-cols-[1fr_22px_1fr] max-[350px]:grid-cols-[1fr_16px_1fr]!",
+  vs: "mt-2 grid grid-cols-[1fr_30px_1fr] rounded-[6px] border-2 border-line bg-paper upto-520:grid-cols-[1fr_22px_1fr] max-[350px]:grid-cols-[1fr_16px_1fr]! @max-[14rem]:grid-cols-1!",
   // each half is a button for its own stores, under the box; the one on show
   // is inked, as any switch here, and so is its side of the slash
   vsHalf:
-    "group flex min-w-0 flex-col gap-0.5 rounded-l-[4px] px-3 pt-3.5 pb-2 text-left text-ink transition-[background-color,color] duration-120 ease-[ease] focus-visible:-outline-offset-4 aria-pressed:bg-ink aria-pressed:text-paper aria-pressed:focus-visible:outline-paper upto-520:px-2.5 max-[350px]:px-2!",
+    "group flex min-w-0 flex-col gap-0.5 rounded-l-[4px] px-3 pt-3.5 pb-2 text-left text-ink transition-[background-color,color] duration-120 ease-[ease] focus-visible:-outline-offset-4 aria-pressed:bg-ink aria-pressed:text-paper aria-pressed:focus-visible:outline-paper upto-520:px-2.5 max-[350px]:px-2! @max-[14rem]:rounded-none",
   vsHalfWon:
-    "group relative flex min-w-0 flex-col gap-0.5 rounded-r-[4px] bg-card px-3 pt-3.5 pb-2 text-left text-ink transition-[background-color,color] duration-120 ease-[ease] focus-visible:-outline-offset-4 aria-pressed:bg-ink aria-pressed:text-paper aria-pressed:focus-visible:outline-paper upto-520:px-2.5 max-[350px]:px-2!",
+    "group relative flex min-w-0 flex-col gap-0.5 rounded-r-[4px] bg-card px-3 pt-3.5 pb-2 text-left text-ink transition-[background-color,color] duration-120 ease-[ease] focus-visible:-outline-offset-4 aria-pressed:bg-ink aria-pressed:text-paper aria-pressed:focus-visible:outline-paper upto-520:px-2.5 max-[350px]:px-2! @max-[14rem]:rounded-none",
   vsSlash:
-    "relative bg-[linear-gradient(to_bottom_left,var(--right,transparent)_calc(50%_-_1px),var(--line)_50%,var(--left,transparent)_calc(50%_+_1px))]",
+    "relative bg-[linear-gradient(to_bottom_left,var(--right,transparent)_calc(50%_-_1px),var(--line)_50%,var(--left,transparent)_calc(50%_+_1px))] @max-[14rem]:z-1 @max-[14rem]:h-0 @max-[14rem]:border-t-2 @max-[14rem]:border-line @max-[14rem]:bg-none",
   vsSinglesOn: "[--left:var(--ink)]",
   vsEditionOn: "[--right:var(--ink)]",
   vsWord:
@@ -242,7 +244,7 @@ export const pricesStyles = {
   vsName: "mb-0.5 text-[0.95rem] font-medium",
   vsUnder: "text-[0.8rem] text-ink-soft group-aria-pressed:text-paper",
   vsLine:
-    "block font-display text-[1.2rem] leading-[1.6] whitespace-nowrap text-ink-soft upto-520:text-[1.02rem] max-[350px]:text-[0.95rem]! [&_small]:font-body [&_small]:text-[0.78rem] [&_strong]:font-semibold [&_strong]:text-ink group-aria-pressed:text-paper group-aria-pressed:[&_strong]:text-paper [&_strong]:tabular-nums [&_span]:align-[0.12em] upto-520:[&_span]:text-[0.75rem] max-[350px]:whitespace-normal! max-[350px]:[&_small]:text-[0.68rem] max-[350px]:[&_span]:px-[0.2rem] max-[350px]:[&_span]:text-[0.68rem] max-[350px]:[&_span]:tracking-normal",
+    "block font-display text-[1.2rem] leading-[1.6] whitespace-nowrap text-ink-soft upto-520:text-[1.02rem] max-[350px]:text-[0.95rem]! [&_small]:font-body [&_small]:text-[0.78rem] [&_strong]:font-semibold [&_strong]:text-ink group-aria-pressed:text-paper group-aria-pressed:[&_strong]:text-paper [&_strong]:tabular-nums [&_span]:align-[0.12em] upto-520:[&_span]:text-[0.75rem] max-[350px]:whitespace-normal! max-[350px]:[&_small]:text-[0.68rem] max-[350px]:[&_span]:px-[0.2rem] max-[350px]:[&_span]:text-[0.68rem] max-[350px]:[&_span]:tracking-normal @max-[14rem]:whitespace-normal",
   // what an edition saves, and in which condition: a red stamp, as "Hard
   // to find" is. On the smallest phones "Saves $1,366 new" may take two lines
   saveStamp:
@@ -250,7 +252,8 @@ export const pricesStyles = {
   // on the edition's corner, when its used price takes the line
   // the halves start a little lower than they end, so the stamp has room
   // above the name
-  saveCorner: "absolute -top-3.5 -right-2",
+  saveCorner:
+    "absolute -top-3.5 -right-2 @max-[14rem]:static @max-[14rem]:mt-1 @max-[14rem]:self-start",
   // the stamp in the line the edition's used price would take: the line's
   // height only, none of a price line's word styles
   vsStampLine: "leading-[1.6]",
