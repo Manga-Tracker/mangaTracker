@@ -460,7 +460,7 @@ function Highlights() {
               All deals →
             </NavLink>
           </div>
-          <ul className={styles.row}>
+          <ul className={`${styles.row} ${styles.levelPrices}`}>
             {deals.map((d) => (
               <li key={d.isbn13}>
                 <VolumeCard
@@ -486,7 +486,7 @@ function Highlights() {
           <h2 id="recent-title" className={styles.sectionTitle}>
             Prices just checked
           </h2>
-          <ul className={styles.row}>
+          <ul className={`${styles.row} ${styles.levelPrices}`}>
             {recent.map((r) => (
               <li key={r.isbn13}>
                 <VolumeCard {...r} priceCents={r.priceCents} />

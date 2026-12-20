@@ -286,7 +286,8 @@ export default function VolumeCard({
         </span>
       )}
       {priceCents != null && (
-        <span className={styles.cardPrice}>
+        // data-price: what a row of cards keeps level (styles.levelPrices)
+        <span className={styles.cardPrice} data-price>
           {formatCents(priceCents)}
           {labelled && (
             <>

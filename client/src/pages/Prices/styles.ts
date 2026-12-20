@@ -320,6 +320,10 @@ export const pricesStyles = {
   // for a deal's burst (.deal-burst)
   row: "relative grid snap-x snap-proximity auto-cols-[132px] grid-flow-col gap-5 overflow-x-auto pt-4 pr-5 pb-[0.6rem] [scrollbar-color:var(--line-soft)_transparent] [scrollbar-width:thin] [&>li]:snap-start",
 
+  // with `row`: every price at its card's foot, level with its neighbours',
+  // whether a name takes one line or two
+  levelPrices: "[&>li>a]:h-full [&_[data-price]]:mt-auto",
+
   // ---------- empty and error states ----------
   empty:
     "mx-auto my-4 flex max-w-[460px] flex-col items-center gap-[0.6rem] border-[1.5px] border-dashed border-line-soft p-8 text-center text-ink-soft",
