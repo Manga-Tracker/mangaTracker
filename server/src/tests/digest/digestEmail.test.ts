@@ -293,36 +293,21 @@ test("the weekly email has one still picture, by the kind of week", () => {
   expect(art({ drops: [drop] })).toEqual(["/email/weekly-prices.png"]);
 });
 
-test("start-weekly leads with what they get; what the yes covers is by the button", () => {
-  for (const address of [null, "PO Box 1, Testville"]) {
-    applySetting("MAILING_ADDRESS", address);
-    const { html, text } = confirmMail(reader);
-    const button = html.indexOf(">Start my weekly email</a>");
-    const before = [
-      "we'll tell you when the next volume comes out",
-      "One weekly email, only when there's news",
-      "a tip now and then",
-      "Stop any time.",
-    ];
-    const under = [
-      "This also confirms your email",
-      "a welcome, or a note when volumes pile up while you're away",
-      "Every one has an Unsubscribe link.",
-    ];
-    for (const said of before) {
-      expect(html.indexOf(said)).toBeGreaterThan(0);
-      expect(html.indexOf(said)).toBeLessThan(button);
-    }
-    for (const said of under)
-      expect(html.indexOf(said)).toBeGreaterThan(button);
-    for (const said of [...before, ...under]) expect(text).toContain(said);
-    // prices, and the address itself, only with a postal address
-    for (const half of [html, text]) {
-      expect(half).toContain(`/email/confirm/${reader.code}?weekly`);
-      expect(half.includes("a good price")).toBe(Boolean(address));
-      expect(half.includes("Testville")).toBe(Boolean(address));
-    }
+test("an address to confirm says so first, with the next volume as the reason", () => {
+  applySetting("MAILING_ADDRESS", null);
+  const { subject, html, text } = confirmMail(reader);
+  expect(subject).toBe("Confirm your email for Manga Tracker");
+  const button = html.indexOf(">Confirm my email</a>");
+  expect(button).toBeGreaterThan(0);
+  expect(html.indexOf("confirm this email is yours")).toBeLessThan(button);
+  for (const half of [html, text]) {
+    expect(half).toContain("we can tell you when your next volume is out");
+    expect(half).toContain("sign in with it, and reset your password");
+    // its page asks about the weekly email
+    expect(half).toContain(`/email/confirm/${reader.code}?weekly`);
   }
+  applySetting("MAILING_ADDRESS", "PO Box 1, Testville");
+  expect(confirmMail(reader).html).toContain("Testville");
   applySetting("MAILING_ADDRESS", null);
 });
 
@@ -445,7 +430,6 @@ test("every email the weekly yes covers can be stopped in one press", () => {
 test("what to do if it wasn't them, and how to say no, are in both halves", () => {
   const weekly = confirmMail(reader);
   for (const half of [weekly.html, weekly.text]) {
-    expect(half).toContain("You can confirm just your email on the next page.");
     expect(half).toContain("Not you?");
   }
   const address = confirmMail({ ...reader, weekly: false });

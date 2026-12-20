@@ -70,9 +70,9 @@ export function WeeklyEmailSection({ account }: { account: Account }) {
           </label>
           {waitingToConfirm && (
             <p className={styles.body}>
-              Almost there: press Start my weekly email in the email to{" "}
-              <strong>{account.recoveryEmail}</strong>. No email? Send the link
-              again.
+              Almost there: press Confirm my email in the email to{" "}
+              <strong>{account.recoveryEmail}</strong>, then choose the weekly
+              email. No email? Send the link again.
             </p>
           )}
           {account.weeklyEmail && account.emailConfirmed && (
@@ -154,7 +154,8 @@ function StartWeekly({
         onChange={(e) => setEmail(e.target.value)}
       />
       <p className={styles.body}>
-        We'll send a link to check it's yours. Press it and the email starts.
+        We'll send a link to check it's yours. Confirm it, and the weekly email
+        starts.
       </p>
       <div className={styles.actions}>
         <button type="submit" className="btn btn-primary" disabled={saving}>

@@ -30,8 +30,8 @@ export default function EmailLink({
   // confirmed: whether their weekly email is on (the link may have been for
   // the address alone)
   const [weekly, setWeekly] = useState(false);
-  // the link was in the email that starts the weekly one (?weekly): the
-  // address can be confirmed without it
+  // their weekly email waits for this (?weekly): it's chosen here, with what
+  // that yes covers beside the button, or the address is confirmed alone
   const asksWeekly = useSearchParams()[0].has("weekly");
   const [addressOnly, setAddressOnly] = useState(false);
 
@@ -119,11 +119,11 @@ export default function EmailLink({
       <Spread
         sfx="Almost!"
         line="One press and you're done."
-        title={asksWeekly ? "Start your weekly email?" : "Confirm your email"}
+        title="Confirm your email"
       >
         <p className={styles.lead}>
           {asksWeekly
-            ? "We'll tell you when your next volumes come out, only when there's news. This confirms your email too."
+            ? "The weekly email tells you when your next volumes come out, only when there's news. We may also send a welcome, a tip, or a note when volumes pile up while you're away. Stop any time: each has an Unsubscribe link."
             : "Press the button if this email is yours. If your weekly email is switched on, this starts it too."}
         </p>
         <button
@@ -135,7 +135,7 @@ export default function EmailLink({
           {stage === "asking"
             ? "One moment…"
             : asksWeekly
-              ? "Start my weekly email"
+              ? "Confirm and get the weekly email"
               : "Confirm my email"}
         </button>
         {asksWeekly && (
