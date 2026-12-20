@@ -92,8 +92,8 @@ test.each([
     expect(asked()).toEqual([
       { path: `/api/email/confirm/${CODE}`, method: "POST", body: { weekly } },
     ]);
-    // a screen reader hears it
-    expect(document.activeElement).toBe(title());
+    // a screen reader hears it: the focus follows just after the words
+    await waitFor(() => expect(document.activeElement).toBe(title()));
     // off: where to switch it on
     const turnOn = screen.queryByRole("link", {
       name: "Turn it on in Settings",
