@@ -6,7 +6,6 @@
 import clsx from "clsx";
 import { useState, type CSSProperties, type ReactNode } from "react";
 import { NavLink } from "react-router";
-import AffiliateNote from "../../components/affiliateNote/AffiliateNote";
 import Cover from "../../components/cover/Cover";
 import type { Copy, CopyKind } from "../../lib/copies";
 import { formatCents, volumePath } from "../../lib/prices";
@@ -95,10 +94,15 @@ export default function WhereToBuy({
         </p>
       )}
       {paid.length > 0 && (
-        <AffiliateNote
-          amazon={paid.some((c) => /^amazon/i.test(c.store))}
-          className="text-[0.78rem] leading-normal text-muted italic"
-        />
+        // short, in so busy a box: what it means, and Amazon's own sentence,
+        // are a tap away
+        <NavLink
+          to="/acknowledgements"
+          className={styles.paidLinks}
+          viewTransition
+        >
+          Includes paid links
+        </NavLink>
       )}
     </>
   );

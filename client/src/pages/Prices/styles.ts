@@ -273,6 +273,8 @@ export const pricesStyles = {
     "flex flex-wrap items-center gap-3 empty:hidden upto-520:w-full upto-520:justify-center upto-520:[&>.btn]:flex-1",
   whereToBuy:
     "flex basis-full flex-col gap-4 border-t border-dashed border-line-soft pt-4 [&[hidden]]:hidden",
+  paidLinks:
+    "tap self-start text-[0.82rem] text-ink-soft underline decoration-line-soft underline-offset-3 hover:text-ink",
   whereHint: "text-[0.85rem] text-ink-soft",
   // the stores: each as wide as its covers (--n of them, 2 to 8), so they
   // share a row where they fit; on a phone one under another, with stores

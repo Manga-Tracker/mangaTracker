@@ -84,7 +84,7 @@ test("every volume's store, asked for once it's opened", async () => {
   expect(first.getAttribute("href")).toBe("https://www.example.com/one");
   // a link that pays us says so, to search engines and to the reader
   expect(first.getAttribute("rel")).toContain("sponsored");
-  expect(screen.getByText(/affiliate links/)).toBeTruthy();
+  expect(screen.getByText("Includes paid links")).toBeTruthy();
   const second = screen.getByRole("link", { name: /^Vol\. 2/ });
   expect(second.getAttribute("rel")).not.toContain("sponsored");
   // each store says how many are cheapest there, and what they come to
