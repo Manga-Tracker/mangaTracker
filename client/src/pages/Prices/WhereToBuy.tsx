@@ -64,13 +64,6 @@ export default function WhereToBuy({
   const paid = Object.values(copies).filter((c) => c.url && c.affiliate);
   return (
     <>
-      {groups.length > 0 && (
-        <p className={styles.whereHint}>
-          Each cover opens its store.
-          {/* one "eBay" can be a seller a volume, each posting their own */}
-          {kind === "used" && " Used copies can come from different sellers."}
-        </p>
-      )}
       <div className={styles.stores}>
         {groups.map(([store, group]) => (
           <Store
