@@ -26,7 +26,7 @@ pricesRouter.get("/stats", perMinute(60), prices.stats);
 pricesRouter.get("/deals", perMinute(60), prices.deals);
 // each volume's known price, as Buy next shows it (the app's shelf strip)
 pricesRouter.get("/known", perMinute(60), prices.known);
-// and the store each one is at, for a series page's "Where to buy them"
+// and the store each one is at, for a series page's "See stores"
 pricesRouter.get("/copies", perMinute(60), prices.copies);
 pricesRouter.get(
   "/deals/shelf",

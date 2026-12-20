@@ -1041,7 +1041,7 @@ const known = [
 // GET /copies?isbns=a,b,c  the copy behind each of those prices: what a
 // reader pays, its store, and the way to it there (ours, where we have a
 // tag). The same pick (getKnownOffers), so it always agrees with the price
-// beside it. For "Where to buy them" on a series page. Saved prices only
+// beside it. For "See stores" on a series page. Saved prices only
 const copies = [
   ...whichVolumes,
   async (req: Request, res: Response) => {

@@ -102,7 +102,7 @@ export function volumesOnPage(volumes: SeriesVolume[], pageIndex: number) {
   });
 }
 
-// what the cost box's "Where to buy them" lists: each book once, as its
+// what the cost box's "See stores" lists: each book once, as its
 // total counts it (one holding vols. 1 and 2 is one copy to buy)
 export function booksToGet(
   volumes: Pick<SeriesVolume, "isbn13" | "volume" | "title" | "coverUrl">[],

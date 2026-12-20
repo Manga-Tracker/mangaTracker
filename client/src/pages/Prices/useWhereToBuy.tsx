@@ -1,4 +1,4 @@
-// "Where to buy them", in a series' cost box: its button, and the list it
+// "See stores", in a series' cost box: its button, and the list it
 // opens, so a whole run can be bought from one page. The stores are asked for
 // only once it's opened
 import { useId, useState } from "react";
@@ -39,9 +39,7 @@ export function useWhereToBuy(books: ToGet[], unlisted: string[]) {
         aria-controls={id}
         onClick={toggle}
       >
-        {open
-          ? "Hide stores"
-          : `Where to buy ${books.length > 1 ? "them" : "it"}`}
+        {open ? "Hide stores" : "See stores"}
       </button>
     ),
     list: (
