@@ -128,14 +128,16 @@ export default function EmailLink({
         line={asksWeekly ? "Pick one." : "One press!"}
         title="Confirm your email"
       >
-        <p className={styles.lead}>
-          {asksWeekly
-            ? "Want weekly news about your shelf?"
-            : "If your weekly email is on, it starts too."}
-        </p>
-        <p className="-mt-3 mb-5 text-[0.85rem] leading-[1.45] text-muted">
-          Unsubscribe anytime.
-        </p>
+        {/* (without ?weekly there's nothing to add: the weekly email is off,
+            or it's an older email that said the press starts it) */}
+        {asksWeekly && (
+          <>
+            <p className={styles.lead}>Want weekly news about your shelf?</p>
+            <p className="-mt-3 mb-5 text-[0.85rem] leading-[1.45] text-muted">
+              Unsubscribe anytime.
+            </p>
+          </>
+        )}
         <button
           type="button"
           className="btn btn-primary btn-lg btn-block"
