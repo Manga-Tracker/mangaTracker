@@ -25,6 +25,39 @@ const shownCents = ({ cents, exact }: Total) =>
 const money = (total: Total) =>
   total.exact ? formatCents(total.cents) : wholeMoney(shownCents(total));
 
+// new or used, in the labels the store lists give their copies
+const Kind = ({ kind }: { kind: "new" | "used" }) => (
+  <span className={kind === "new" ? styles.labelNew : styles.labelMarket}>
+    {kind}
+  </span>
+);
+
+// the box's own totals, side by side and alike, each under its label
+function Totals({ run, used }: { run: Total | null; used: Total | null }) {
+  const shown = [
+    ["new", run],
+    ["used", used],
+  ] as const;
+  return (
+    <dl className={styles.costTotals}>
+      {shown.map(
+        ([kind, total]) =>
+          total && (
+            <div key={kind}>
+              <dt>
+                <Kind kind={kind} />
+              </dt>
+              <dd>
+                {!total.exact && <small>about </small>}
+                {money(total)}
+              </dd>
+            </div>
+          ),
+      )}
+    </dl>
+  );
+}
+
 // one price: "about $460 new", "$1,059.43 used" once every volume is
 // priced. The same line alone or in the split. Nothing at all when nothing's
 // on sale in that condition
@@ -33,18 +66,7 @@ function Price({ total, kind }: { total: Total | null; kind: "new" | "used" }) {
   return (
     <p className={styles.vsLine}>
       {!total.exact && <small>about </small>}
-      <strong>{money(total)}</strong>{" "}
-      {/* "used": dark on a yellow marker (as the Resold stamp), readable
-          in both themes, where yellow lettering on light paper wasn't */}
-      <span
-        className={
-          kind === "new"
-            ? "text-award-new"
-            : "rounded-[2px] bg-award-market px-1 text-stamp-ink"
-        }
-      >
-        {kind}
-      </span>
+      <strong>{money(total)}</strong> <Kind kind={kind} />
     </p>
   );
 }
@@ -128,6 +150,7 @@ export default function SeriesCostBox({
   cheaper = null,
   onCheaper,
   books,
+  unlisted = [],
   addPath,
 }: {
   // what all of it comes to new; null with someone's own total in newTotal
@@ -153,10 +176,12 @@ export default function SeriesCostBox({
   onCheaper?: () => void;
   // the volumes (an edition's books) the total counts, to buy from here
   books: ToGet[];
+  // and an edition's books no catalog lists, which can't be bought from here
+  unlisted?: string[];
   // the add form with this series in it
   addPath: string;
 }) {
-  const stores = useWhereToBuy(books);
+  const stores = useWhereToBuy(books, unlisted);
   const run = newTotal !== undefined ? newTotal : runTotal(cost);
   const usedRun: Total | null = used && {
     cents: used.estimateCents,
@@ -180,9 +205,7 @@ export default function SeriesCostBox({
       {/* singles against an edition: centred in the box on a big screen */}
       <div
         className={
-          cheaper
-            ? `${styles.costText} ${styles.costTextCentred}`
-            : styles.costText
+          cheaper ? `${styles.costText} ${styles.costTextVs}` : styles.costText
         }
       >
         {/* the title, and right after it how many volumes are left, on a
@@ -213,10 +236,12 @@ export default function SeriesCostBox({
             edition={{ new: editionNew, used: editionUsed }}
           />
         ) : (
-          <>
-            <Price total={run} kind="new" />
-            <Price total={usedRun} kind="used" />
-          </>
+          // used only when it saves something: a few sellers asking a lot can
+          // put a run's used total far over its new one
+          <Totals
+            run={run}
+            used={usedRun && run && usedRun.cents >= run.cents ? null : usedRun}
+          />
         )}
         {also && <p className="mt-1 text-ink-soft">{also}</p>}
       </div>

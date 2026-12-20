@@ -74,7 +74,9 @@ import {
   SeriesVolumeCard,
 } from "./SeriesPageParts";
 import {
+  booksToGet,
   cardsOf,
+  editionToGet,
   markOf,
   PAGE_SIZE,
   unlistedNumbers,
@@ -83,16 +85,6 @@ import {
 import { pricesStyles as styles } from "./styles";
 import { useBoxSetScan, useSeriesLoad, useShelfMatch } from "./useSeriesData";
 import Mascot from "../../components/mascot/Mascot";
-
-// the cost box's "Where to buy them"
-const booksToGet = (
-  volumes: { isbn13: string; volume: number; title: string }[],
-) =>
-  volumes.map((v) => ({
-    isbn13: v.isbn13,
-    label: `Vol. ${v.volume}`,
-    title: v.title,
-  }));
 
 // to the top of the list, after its page changes
 const scrollToVolumes = () =>
@@ -546,19 +538,14 @@ export default function PriceSeries() {
           cheaper={cheaperShown}
           onCheaper={openCheaper}
           isSignedIn={isSignedIn}
+          // another edition's page is another list to buy
+          key={editionPage?.key ?? "series"}
           books={
-            editionPage
-              ? editionPage.books.flatMap((b) =>
-                  b.isbn13
-                    ? {
-                        isbn13: b.isbn13,
-                        label: `Book ${b.number}`,
-                        title: b.title ?? "",
-                      }
-                    : [],
-                )
-              : booksToGet(run)
+            editionPage ? editionToGet(editionPage.books) : booksToGet(run)
           }
+          unlisted={editionPage?.books
+            .filter((b) => !b.isbn13)
+            .map((b) => `Book ${b.number}`)}
           addPath={addPath}
           comingSoon={!editionPage && onSale(volumes).length < volumes.length}
           {...(editionPage && {

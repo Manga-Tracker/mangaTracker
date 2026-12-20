@@ -215,9 +215,9 @@ export const pricesStyles = {
   costBox:
     "mb-8 flex flex-wrap items-center justify-between gap-x-8 gap-y-4 border-2 border-line bg-card px-5 py-4 shadow-ink upto-520:px-4 upto-520:[&>.btn]:w-full",
   costText: "flex min-w-0 flex-1 flex-col gap-1 max-w-[34rem]",
-  // the singles-against-an-edition panels, in the middle of a wide box (a
-  // phone's box is their width already)
-  costTextCentred: "mx-auto",
+  // the singles-against-an-edition panels need this much room: the buttons go
+  // under them where there's less (a tablet)
+  costTextVs: "basis-[22rem] upto-520:basis-full",
   // the title, and right after it how many volumes are left, on a little
   // sticker
   costHead: "flex flex-wrap items-center gap-x-3 gap-y-1",
@@ -240,7 +240,7 @@ export const pricesStyles = {
     "tap mb-0.5 self-start text-left text-[0.95rem] font-medium text-ink underline decoration-1 underline-offset-3 hover:text-accent",
   vsUnder: "text-[0.8rem] text-ink-soft",
   vsLine:
-    "font-display text-[1.2rem] leading-[1.6] whitespace-nowrap text-ink-soft upto-520:text-[1.02rem] max-[350px]:text-[0.95rem]! [&_small]:font-body [&_small]:text-[0.78rem] [&_strong]:font-semibold [&_strong]:text-ink [&_strong]:tabular-nums [&_span]:font-body [&_span]:text-[0.8rem] [&_span]:font-semibold",
+    "font-display text-[1.2rem] leading-[1.6] whitespace-nowrap text-ink-soft upto-520:text-[1.02rem] max-[350px]:text-[0.95rem]! [&_small]:font-body [&_small]:text-[0.78rem] [&_strong]:font-semibold [&_strong]:text-ink [&_strong]:tabular-nums [&_span]:align-[0.12em] upto-520:[&_span]:text-[0.75rem] max-[350px]:whitespace-normal! max-[350px]:[&_small]:text-[0.68rem] max-[350px]:[&_span]:px-[0.2rem] max-[350px]:[&_span]:text-[0.68rem] max-[350px]:[&_span]:tracking-normal",
   // what an edition saves, and in which condition: a red stamp, as "Hard
   // to find" is. On the smallest phones "Saves $1,366 new" may take two lines
   saveStamp:
@@ -254,12 +254,39 @@ export const pricesStyles = {
   vsStampLine: "leading-[1.6]",
   costLabel:
     "font-brand text-[1.05rem] leading-none font-normal tracking-[0.04em] text-accent uppercase",
+  costTotals:
+    "mt-1 flex flex-wrap gap-x-6 gap-y-3 [&>div]:flex [&>div]:flex-col [&>div]:items-start [&>div]:gap-1.5 [&>div+div]:border-l [&>div+div]:border-dashed [&>div+div]:border-line-soft [&>div+div]:pl-6 [&_dd]:font-display [&_dd]:text-[1.6rem] [&_dd]:leading-none [&_dd]:font-semibold [&_dd]:whitespace-nowrap [&_dd]:tabular-nums [&_small]:font-body [&_small]:text-[0.8rem] [&_small]:font-normal [&_small]:text-ink-soft",
   costNote: "max-w-[60ch] text-[0.85rem] text-ink-soft",
   // the box's buttons, and under them every volume's store, the box's width
   costActions:
     "flex flex-wrap items-center gap-3 upto-520:w-full upto-520:[&>.btn]:w-full",
   whereToBuy:
-    "basis-full border-t border-dashed border-line-soft pt-4 [&[hidden]]:hidden",
+    "flex basis-full flex-col gap-4 border-t border-dashed border-line-soft pt-4 [&[hidden]]:hidden",
+  whereHint: "text-[0.85rem] text-ink-soft",
+  // the stores: each as wide as its covers (--n of them, 2 to 8), so they
+  // share a row where they fit; on a phone one under another, with stores
+  // that have a single volume in pairs
+  stores:
+    "flex flex-wrap items-start gap-x-10 gap-y-7 upto-520:grid upto-520:grid-cols-2 upto-520:gap-x-4 upto-520:gap-y-6",
+  store:
+    "w-[calc(var(--n)*6.5rem+(var(--n)-1)*0.75rem)] max-w-full min-w-0 upto-520:w-auto",
+  storeHead: "mb-3 flex flex-col gap-1",
+  storeName:
+    "font-brand text-[1.3rem] leading-none font-normal tracking-[0.03em] wrap-anywhere uppercase",
+  storeSum:
+    "text-[0.88rem] text-ink-soft [&_b]:font-mono [&_b]:text-[1.05rem] [&_b]:font-semibold [&_b]:text-ink [&_b]:tabular-nums",
+  // --w: a phone's narrowest cover, wider where a price is long ("CA$11.24")
+  storeBooks:
+    "grid grid-cols-[repeat(auto-fill,6.5rem)] gap-x-3 gap-y-4 upto-520:grid-cols-[repeat(auto-fill,minmax(var(--w),1fr))] upto-520:gap-x-2",
+  storeBooksOne: "upto-520:grid-cols-[var(--w)]!",
+  // a store already opened has its price faded, by the browser's own memory
+  storeBook:
+    "group flex flex-col gap-1.5 text-ink visited:text-muted focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-accent focus-visible:outline-dashed",
+  storeCover:
+    "relative block aspect-2/3 overflow-hidden border-[1.5px] border-line bg-paper-2 shadow-ink transition-[translate,box-shadow] duration-200 ease-ink group-hover:-translate-y-1 group-hover:shadow-ink-lg motion-reduce:transition-none [&>img]:relative [&>img]:size-full [&>img]:object-cover",
+  storePrice:
+    "text-center font-mono text-[0.88rem] font-semibold whitespace-nowrap tabular-nums underline decoration-line-soft underline-offset-3 group-hover:decoration-accent upto-520:text-[0.8rem]",
+  storeOut: "-mt-1 text-center text-[0.72rem] leading-tight text-muted",
   // "Not on your shelf": the series page's filter, for one on their shelf
   toGet:
     "tap rounded-[2px] border-[1.5px] border-line-soft bg-paper px-2.5 py-1 text-[0.85rem] font-medium text-ink-soft hover:border-line hover:text-ink aria-pressed:border-line aria-pressed:bg-ink aria-pressed:text-paper",

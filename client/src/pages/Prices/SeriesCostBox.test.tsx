@@ -5,10 +5,13 @@ import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { createMemoryRouter, RouterProvider } from "react-router";
 import { afterEach, expect, test, vi } from "vitest";
 import SeriesCostBox from "./SeriesCostBox";
+import { booksToGet } from "./seriesPageRules";
 
 const books = [1, 2, 3].map((n) => ({
   isbn13: `978000000000${n}`,
   label: `Vol. ${n}`,
+  corner: String(n),
+  coverUrl: null,
   title: `Zz Run, Vol. ${n}`,
 }));
 const COPIES = {
@@ -29,7 +32,10 @@ const COPIES = {
   },
 };
 const server = vi.fn<typeof fetch>();
-const open = (isSignedIn: boolean) => {
+const open = (
+  isSignedIn: boolean,
+  used: { estimateCents: number; complete: boolean } | null = null,
+) => {
   vi.stubGlobal("fetch", server);
   return render(
     <RouterProvider
@@ -41,7 +47,7 @@ const open = (isSignedIn: boolean) => {
               cost={null}
               newTotal={{ cents: 3000, exact: true }}
               title="Collect all 3"
-              used={null}
+              used={used}
               isSignedIn={isSignedIn}
               comingSoon={false}
               books={books}
@@ -73,9 +79,13 @@ test("every volume's store, asked for once it's opened", async () => {
   // a link that pays us says so, to search engines and to the reader
   expect(first.getAttribute("rel")).toContain("sponsored");
   expect(screen.getByText(/affiliate links/)).toBeTruthy();
-  const second = screen.getByRole("link", { name: /Vol\. 2.*with shipping/ });
+  const second = screen.getByRole("link", { name: /^Vol\. 2/ });
   expect(second.getAttribute("rel")).not.toContain("sponsored");
-  expect(screen.getByText(/Shipping may be extra/)).toBeTruthy();
+  // each store says how many are cheapest there, and what they come to
+  const sum = (store: string) =>
+    screen.getByRole("region", { name: store }).querySelector("p")!.textContent;
+  expect(sum("Books-A-Million")).toBe("$11.24 + shipping");
+  expect(sum("eBay")).toBe("$13.71 shipping included");
   // no price: its own page looks one up
   const none = screen.getByRole("link", { name: "Check the price of Vol. 3" });
   expect(none.getAttribute("href")).toMatch(/^\/prices\/9780000000003/);
@@ -85,7 +95,7 @@ test("every volume's store, asked for once it's opened", async () => {
   expect(server).toHaveBeenCalledTimes(1);
 });
 
-test("a failure is said, and opening it again asks again", async () => {
+test("a failure is said, with another try", async () => {
   server.mockResolvedValueOnce(new Response("{}", { status: 500 }));
   open(true);
   press();
@@ -93,9 +103,8 @@ test("a failure is said, and opening it again asks again", async () => {
     "didn't load",
   );
   server.mockResolvedValueOnce(new Response(JSON.stringify(COPIES)));
-  fireEvent.click(screen.getByRole("button", { name: "Hide stores" }));
-  press();
-  expect(await screen.findByText(/Shipping may be extra/)).toBeTruthy();
+  fireEvent.click(screen.getByRole("button", { name: "Try again" }));
+  expect(await screen.findByRole("region", { name: "eBay" })).toBeTruthy();
 });
 
 test("signed out: sign-up, then the add form with the series in it", () => {
@@ -107,4 +116,27 @@ test("signed out: sign-up, then the add form with the series in it", () => {
   cleanup();
   open(true);
   expect(screen.queryByText("Track what you own")).toBeNull();
+});
+
+test("the used total only when it's cheaper than new", () => {
+  // $30 new: a few sellers asking $200 is no way to buy it
+  open(true, { estimateCents: 20_000, complete: false });
+  expect(screen.getByText("$30.00")).toBeTruthy();
+  expect(screen.queryByText("used")).toBeNull();
+  cleanup();
+  open(true, { estimateCents: 2_100, complete: true });
+  expect(screen.getByText("used")).toBeTruthy();
+  expect(screen.getByText("$21.00")).toBeTruthy();
+});
+
+test("a book holding two volumes is one to buy", () => {
+  const vol = (volume: number, isbn13: string) => ({
+    isbn13,
+    volume,
+    title: `Zz Run ${volume}`,
+    coverUrl: "/zz.jpg",
+  });
+  expect(
+    booksToGet([vol(1, "a"), vol(2, "a"), vol(3, "b")]).map((b) => b.label),
+  ).toEqual(["Vols. 1 & 2", "Vol. 3"]);
 });
