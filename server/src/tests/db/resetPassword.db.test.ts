@@ -210,7 +210,7 @@ test("an email given on signing up is where the reset link goes, once confirmed"
     .expect(201);
   // its confirm link is mailed without holding up the sign-up
   await new Promise((resolve) => setTimeout(resolve, 300));
-  const code = firstMail().html.match(/\/email\/confirm\/([\w-]+)"/)?.[1];
+  const code = firstMail().html.match(/\/email\/confirm\/([\w-]+)["?]/)?.[1];
   sent.length = 0;
   await ask(EMAIL).expect(200);
   expect(sent).toEqual([]);

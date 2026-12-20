@@ -4,15 +4,16 @@
 //
 // Both wait for one press here: a mail scanner opens every link in an inbox,
 // and mustn't start someone's weekly email or stop it.
-import { useState } from "react";
-import { NavLink, useParams } from "react-router";
+import { useEffect, useRef, useState } from "react";
+import { NavLink, useParams, useSearchParams } from "react-router";
 import Spread from "../../components/authArt/Spread";
 import { apiFetch } from "../../lib/api";
 import { usePrivatePage } from "../../lib/seo";
 import { authStyles as styles } from "../../styles/auth";
 
-// the server's answer for a code nobody has (an old link)
-const NO_SUCH_LINK = 404;
+// the server's answers for a code nobody has (an old link) and for one that
+// can't be a code (a link cut short): trying again won't help
+const NO_SUCH_LINK = [404, 400];
 
 // asking: about to ask, or asking now; done; gone: the link is no good;
 // unreachable: the server didn't answer
@@ -30,17 +31,34 @@ export default function EmailLink({
   // confirmed: whether their weekly email is on (the link may have been for
   // the address alone)
   const [weekly, setWeekly] = useState(false);
+  // their weekly email waits for this (?weekly): it's chosen here,
+  // or the address is confirmed alone
+  const asksWeekly = useSearchParams()[0].has("weekly");
+  // what they chose, sent again by "Try again". Undefined: not asked, and
+  // the server leaves their weekly email as it is
+  const [choice, setChoice] = useState<boolean>();
+  // a press disables its button, which drops the focus: what came of it
+  // takes it, so a screen reader says so
+  const title = useRef<HTMLHeadingElement>(null);
+  useEffect(() => {
+    if (stage !== "ready" && stage !== "asking") title.current?.focus();
+  }, [stage]);
 
-  const ask = async () => {
+  const ask = async (wantsWeekly = choice) => {
+    setChoice(wantsWeekly);
     setStage("asking");
     try {
       const result = await apiFetch(
         `/api/email/${action}/${encodeURIComponent(code)}`,
-        { method: "POST" },
+        {
+          method: "POST",
+          // (apiFetch turns it into JSON)
+          ...(wantsWeekly !== undefined && { body: { weekly: wantsWeekly } }),
+        },
       );
       if (!result.ok)
         return setStage(
-          result.status === NO_SUCH_LINK ? "gone" : "unreachable",
+          NO_SUCH_LINK.includes(result.status) ? "gone" : "unreachable",
         );
       if (confirming) {
         const said = (await result.json()) as { weekly?: boolean };
@@ -55,28 +73,31 @@ export default function EmailLink({
   if (stage === "gone")
     return (
       <Spread
+        titleRef={title}
         sfx="Too late!"
-        line="A new email address gets new links."
+        line="This one's old."
         title="Link ran out"
       >
-        <p className={styles.lead}>
-          This link doesn't work any more. The weekly email is switched on and
-          off in your settings.
-        </p>
-        <ToSettings primary />
+        <p className={styles.lead}>Manage your emails in Settings.</p>
+        {/* a new confirm link is sent from Account */}
+        <NavLink
+          to={confirming ? "/settings/account" : "/settings/new-releases"}
+          viewTransition
+          className="btn btn-primary btn-lg btn-block"
+        >
+          Open settings
+        </NavLink>
       </Spread>
     );
 
   if (stage === "unreachable")
     return (
       <Spread
+        titleRef={title}
         sfx="Hold on!"
-        line="Your link is fine. We just couldn't use it."
+        line="Give it another go."
         title="Couldn't reach us"
       >
-        <p className={styles.lead}>
-          We couldn't reach Manga Tracker. Nothing has changed yet.
-        </p>
         <button
           type="button"
           className="btn btn-primary btn-lg btn-block"
@@ -90,62 +111,63 @@ export default function EmailLink({
   if (confirming)
     return stage === "done" ? (
       <Spread
+        titleRef={title}
         sfx="You're in!"
-        line={
-          weekly ? "We only write when there's news." : "That's all we needed."
-        }
+        line="All set."
         title="Email confirmed"
       >
         <p className={styles.lead}>
-          {weekly
-            ? "Your weekly email is on. It comes when there's news for your shelf: volumes out and release days coming up."
-            : "You can sign in with this email now, and reset your password if you forget it. Your weekly email is off."}
+          Your weekly email is {weekly ? "on" : "off"}.
         </p>
         <ToTheShelf />
       </Spread>
     ) : (
       <Spread
+        titleRef={title}
         sfx="Almost!"
-        line="One press and you're done."
+        line={asksWeekly ? "Pick one." : "One press!"}
         title="Confirm your email"
       >
-        <p className={styles.lead}>
-          Press the button if this email is yours. If your weekly email is
-          switched on, this starts it too.
-        </p>
+        {/* (without ?weekly there's nothing to add: the weekly email is off,
+            or it's an older email that said the press starts it) */}
+        {asksWeekly && (
+          <>
+            <p className={styles.lead}>Want weekly news about your shelf?</p>
+            <p className="-mt-3 mb-5 text-[0.85rem] leading-[1.45] text-muted">
+              Unsubscribe anytime.
+            </p>
+          </>
+        )}
         <button
           type="button"
           className="btn btn-primary btn-lg btn-block"
           disabled={stage === "asking"}
-          onClick={() => void ask()}
+          onClick={() => void ask(asksWeekly || undefined)}
         >
-          {stage === "asking" ? "Confirming…" : "Confirm my email"}
+          {stage === "asking" && choice !== false
+            ? "One moment…"
+            : asksWeekly
+              ? "Confirm + weekly email"
+              : "Confirm my email"}
         </button>
+        {asksWeekly && (
+          <button
+            type="button"
+            className="btn btn-lg btn-block mt-3"
+            disabled={stage === "asking"}
+            onClick={() => void ask(false)}
+          >
+            {stage === "asking" && choice === false
+              ? "One moment…"
+              : "Just confirm"}
+          </button>
+        )}
       </Spread>
     );
 
   return stage === "done" ? (
     <Spread
-      sfx="You're in!"
-      line="We only write when there's news."
-      title="Email confirmed"
-    >
-      <p className={styles.lead}>
-        Your weekly email is on. It comes when there&apos;s news for your shelf:
-        volumes out and release days coming up.
-      </p>
-      <ToTheShelf />
-    </Spread>
-  ) : (
-    <Spread sfx="One sec!" line="Checking your link." title="Confirming…">
-      <p className={styles.lead} aria-busy>
-        Checking your link.
-      </p>
-    </Spread>
-  );
-
-  return stage === "done" ? (
-    <Spread
+      titleRef={title}
       sfx="Done!"
       line="Your shelf stays right where it is."
       title="Unsubscribed"
@@ -158,6 +180,7 @@ export default function EmailLink({
     </Spread>
   ) : (
     <Spread
+      titleRef={title}
       sfx="Leaving?"
       line="One press and the emails stop."
       title="Stop the weekly email?"
@@ -194,21 +217,12 @@ const ToTheShelf = () => (
   </NavLink>
 );
 
-// "Changed your mind?" after unsubscribing; the way on for a dead link
-const ToSettings = ({ primary = false }: { primary?: boolean }) =>
-  primary ? (
-    <NavLink
-      to="/settings/new-releases"
-      viewTransition
-      className="btn btn-primary btn-lg btn-block"
-    >
-      Open settings
+// "Changed your mind?" after unsubscribing
+const ToSettings = () => (
+  <p className={styles.switchRow}>
+    Changed your mind? Switch it back on in{" "}
+    <NavLink to="/settings/new-releases" viewTransition>
+      Settings
     </NavLink>
-  ) : (
-    <p className={styles.switchRow}>
-      Changed your mind? Switch it back on in{" "}
-      <NavLink to="/settings/new-releases" viewTransition>
-        Settings
-      </NavLink>
-    </p>
-  );
+  </p>
+);

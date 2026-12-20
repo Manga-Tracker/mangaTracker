@@ -293,34 +293,25 @@ test("the weekly email has one still picture, by the kind of week", () => {
   expect(art({ drops: [drop] })).toEqual(["/email/weekly-prices.png"]);
 });
 
-test("start-weekly says all its yes covers before the button, and how to say no", () => {
+test("the confirm email only confirms: nothing in it sells the weekly email", () => {
   for (const address of [null, "PO Box 1, Testville"]) {
     applySetting("MAILING_ADDRESS", address);
-    const { html, text } = confirmMail(reader);
-    const button = html.indexOf(">Start my weekly email</a>");
-    for (const said of [
-      "Volumes that are out, and release dates coming up.",
-      "No news, no weekly email.",
-      "a welcome, a tip, or a note when volumes pile up while you're away",
-      "Each of these emails has an Unsubscribe link.",
-      "It also confirms your email",
-    ]) {
-      expect(html.indexOf(said)).toBeGreaterThan(0);
-      expect(html.indexOf(said)).toBeLessThan(button);
-      expect(text).toContain(said);
-    }
-    expect(html).toContain("/settings/new-releases");
-    expect(text).toContain("/settings/new-releases");
-    // prices, and the address itself, only with a postal address
-    for (const half of [html, text]) {
-      expect(half.includes("Good prices")).toBe(Boolean(address));
-      expect(half.includes("Testville")).toBe(Boolean(address));
+    for (const weekly of [true, false]) {
+      const { subject, html, text } = confirmMail({ ...reader, weekly });
+      expect(subject).toBe("Confirm your email for Manga Tracker");
+      expect(html).toContain(">Confirm my email</a>");
+      for (const half of [html, text]) {
+        expect(half).toContain("was added to your Manga Tracker account");
+        expect(half).not.toMatch(/weekly email|next volume|Vol\. |price|tip/i);
+        // its page asks about the weekly email, when that waits for it
+        expect(half.includes(`${reader.code}?weekly`)).toBe(weekly);
+      }
     }
   }
   applySetting("MAILING_ADDRESS", null);
 });
 
-test("the emails an account needs are plain: no picture, whole name, whole link", () => {
+test("the emails an account needs: whole name, whole link, no picture but Kenji on the confirm one", () => {
   const username = "reader482913";
   const token = "a1".repeat(32);
   const address = confirmMail({ ...reader, username, weekly: false });
@@ -333,9 +324,13 @@ test("the emails an account needs are plain: no picture, whole name, whole link"
     }),
     text: resetText(token, username),
   };
-  for (const [mail, path] of [
-    [address, `/email/confirm/${reader.code}`],
-    [reset, `/reset-password/${token}`],
+  for (const [mail, path, pictures] of [
+    [
+      address,
+      `/email/confirm/${reader.code}`,
+      ["/email/name.png", "/email/weekly-soon.png"],
+    ],
+    [reset, `/reset-password/${token}`, ["/email/name.png"]],
   ] as const) {
     expect(mail.html).toContain(`Hi ${username}, `);
     expect(mail.text).toContain(`Hi ${username}, `);
@@ -343,9 +338,7 @@ test("the emails an account needs are plain: no picture, whole name, whole link"
     expect(mail.html.split(`${path}"`)).toHaveLength(3);
     expect(mail.html).toContain(`${path}</a>`);
     expect(mail.text).toContain(path);
-    expect(mail.html.match(/\/email\/[\w-]+\.(?:png|gif)/g)).toEqual([
-      "/email/name.png",
-    ]);
+    expect(mail.html.match(/\/email\/[\w-]+\.(?:png|gif)/g)).toEqual(pictures);
     expect(mail.html + mail.text).not.toMatch(/weekly email|\u2014/);
   }
   expect(reset.subject).toBe("Reset your Manga Tracker password");
@@ -439,8 +432,6 @@ test("every email the weekly yes covers can be stopped in one press", () => {
 test("what to do if it wasn't them, and how to say no, are in both halves", () => {
   const weekly = confirmMail(reader);
   for (const half of [weekly.html, weekly.text]) {
-    expect(half).toContain("Only want to confirm your email?");
-    expect(half).toMatch(/turn off the weekly email/);
     expect(half).toContain("Not you?");
   }
   const address = confirmMail({ ...reader, weekly: false });

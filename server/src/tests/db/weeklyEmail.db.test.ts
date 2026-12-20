@@ -94,7 +94,7 @@ const lastMail = () => {
 };
 // the code in the last email's link of this kind
 const codeIn = (kind: "confirm" | "unsubscribe") =>
-  lastMail().html.match(new RegExp(`/email/${kind}/([\\w-]+)"`))?.[1] ?? "";
+  lastMail().html.match(new RegExp(`/email/${kind}/([\\w-]+)["?]`))?.[1] ?? "";
 
 test("it needs an email saved first", async () => {
   const { agent } = await signedIn(null);
@@ -110,7 +110,7 @@ test("switching it on mails a confirm link, and nothing weekly until it's presse
   expect(res.status).toBe(200);
   expect(res.body).toMatchObject({ weeklyEmail: true, emailConfirmed: false });
   expect(sent.map((m) => [m.to, m.subject])).toEqual([
-    [EMAIL, "Start your weekly email from Manga Tracker"],
+    [EMAIL, "Confirm your email for Manga Tracker"],
   ]);
 
   // not confirmed: the weekly job passes them by
@@ -292,7 +292,7 @@ test("a confirm link that couldn't be sent is said so, and can be sent again", a
 });
 
 // On by default for an address, waiting for the press on its link
-const SUBJECT = "Start your weekly email from Manga Tracker";
+const SUBJECT = "Confirm your email for Manga Tracker";
 const settle = () => new Promise((resolve) => setTimeout(resolve, 300));
 
 test("signing up with an email: the weekly email is on, its link is mailed, and nothing weekly until it's pressed", async () => {
@@ -625,4 +625,43 @@ test("prices in it are said once to each reader, the first time", async () => {
   sent.length = 0;
   expect((await sendDueDigests(now)).sent).toBe(1);
   expect(sent[0]!.text).not.toContain("can show good prices");
+});
+
+test("the address alone confirmed, on the weekly email's own page: that email stays off", async () => {
+  const { agent, id } = await signedIn();
+  await switchOn(agent);
+  const alone = await request(app)
+    .post(`/api/email/confirm/${codeIn("confirm")}`)
+    .send({ weekly: false });
+  expect(alone.body).toEqual({ weekly: false });
+  expect(await prisma.user.findUnique({ where: { id } })).toMatchObject({
+    emailConfirmed: true,
+    weeklyEmail: false,
+  });
+  // their own choice: never switched on for them later
+  expect(
+    await prisma.digestItem.count({
+      where: { userId: id, item: "chose:weekly" },
+    }),
+  ).toBe(1);
+  expect(await sendDueDigests(now)).toMatchObject({ due: 0, sent: 0 });
+});
+
+test("the same link, the other choice: the last one pressed holds", async () => {
+  const { agent, id } = await signedIn();
+  await switchOn(agent);
+  const link = `/api/email/confirm/${codeIn("confirm")}`;
+  const press = async (body?: object) =>
+    (await request(app).post(link).send(body)).body;
+  expect(await press({ weekly: false })).toEqual({ weekly: false });
+  // not asked (an older page), or no real answer: left as it is
+  expect(await press()).toEqual({ weekly: false });
+  expect(await press({ weekly: "true" })).toEqual({ weekly: false });
+  expect(await press({ weekly: true })).toEqual({ weekly: true });
+  // only opening it changes nothing (a mail scanner does)
+  await request(app).get(link);
+  expect(await prisma.user.findUnique({ where: { id } })).toMatchObject({
+    emailConfirmed: true,
+    weeklyEmail: true,
+  });
 });

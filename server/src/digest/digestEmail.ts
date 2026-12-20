@@ -21,21 +21,16 @@ import {
   aside,
   esc,
   example,
-  facts,
   gap,
   headline,
   hello,
   howItWorks,
-  inLink,
   lastLine,
-  lastWords,
-  line,
   linkInFull,
   linkLine,
   note,
   page,
   plainLink,
-  softWords,
   strip,
   strong,
   tag,
@@ -750,111 +745,40 @@ function unsubscribeHeaders(code: string): Record<string, string> | undefined {
 
 const SENT_BY = "Sent by Manga Tracker, mangatracker.xyz.";
 const NOT_YOU = "Not you?";
-const BY_MISTAKE = "Someone may have typed your address by mistake.";
-// what's asked of them, as the plain-text email has it
-const asText = (says: string) =>
-  says.replace("press the button", "open the link");
 
-// The confirm link of an address. With the weekly email on: "Start your
-// weekly email", sent when an address is added (the weekly email is on from
-// then), when it's switched on, and again when the address changes. Nothing
-// weekly goes out until its button is pressed: that press is their yes, so it
-// says every kind of email that yes covers, and how to stop them, before the
-// button. With it off: "Confirm your email", for an address changed or sent
-// again, as an address only counts (signing in with it, reset links) once
-// confirmed. Both greet by the whole name, even one we made up: it says
-// which account this is
+// The confirm link of an address: sent when one is added or changed, when the
+// weekly email is switched on before it's confirmed, and when asked for
+// again. It only counts (signing in with it, reset links, the weekly email)
+// once confirmed. That's all this email is about: nothing in it sells the
+// weekly one. When that's waiting for it (`weekly`), the page its button
+// opens asks about it (client EmailLink.tsx); Settings says what else comes.
+// It greets by the whole name, even one we made up: it says which account
+// this is
 export function confirmMail(reader: {
   username: string;
   code: string;
   weekly?: boolean;
 }): Mail {
-  if (reader.weekly === false) return addressMail(reader);
-  const url = `${site()}/email/confirm/${reader.code}`;
-  const settingsUrl = `${site()}/settings/new-releases`;
-  const subject = "Start your weekly email from Manga Tracker";
-  const ask = `Hi ${reader.username}, do you want a weekly email about the series you collect?`;
-  const covers: [string, string][] = [
-    [
-      "Your weekly email",
-      `Volumes that are out, and release dates coming up.${mailingAddress() ? " Good prices on volumes you might want, too." : ""} No news, no weekly email.`,
-    ],
-    [
-      "A few others",
-      "We may also send a welcome, a tip, or a note when volumes pile up while you're away.",
-    ],
-    ["Stop any time", "Each of these emails has an Unsubscribe link."],
-  ];
-  const also =
-    "It also confirms your email, so you can sign in with it and reset your password.";
-  const only = "Only want to confirm your email?";
-  const switchOff = "First turn off the weekly email in";
-  const notYou = `${BY_MISTAKE} Don't press the button, and the weekly email won't start.`;
-  return {
-    subject,
-    html: page(
-      subject,
-      "Start your weekly email and confirm your address.",
-      [
-        headline("Know when the next", "volume is out"),
-        hello(ask),
-        facts(covers),
-        gap(18),
-        softWords(`${strong("Press the button to start.")} ${also}`),
-        wideButton("Start my weekly email", url),
-        note(
-          "note-confirm",
-          "start-weekly",
-          `${strong(only)} ${switchOff} ${inLink("Settings, New releases", settingsUrl)}. Then press the button.`,
-        ),
-        lastWords(`${strong(NOT_YOU)} ${notYou}`),
-        linkInFull(url),
-      ].join("\n"),
-      `              ${SENT_BY}${addressLine()}`,
-      line("start-weekly"),
-    ),
-    text: [
-      ask,
-      "",
-      ...covers.map(([name, says]) => `${name}: ${says}`),
-      "",
-      `Open this link to start. ${also}`,
-      url,
-      "",
-      `${only} ${switchOff} Settings, New releases: ${settingsUrl}`,
-      "Then open the link above.",
-      "",
-      `${NOT_YOU} ${asText(notYou)}`,
-      "",
-      SENT_BY,
-      ...addressText(),
-    ].join("\n"),
-  };
-}
-
-// "Confirm your email": the confirm link of an address with the weekly email
-// off. Pressed, they can sign in with it and get reset links at it
-function addressMail(reader: { username: string; code: string }): Mail {
-  const url = `${site()}/email/confirm/${reader.code}`;
+  const url = `${site()}/email/confirm/${reader.code}${reader.weekly === false ? "" : "?weekly"}`;
   const subject = "Confirm your email for Manga Tracker";
   const added = `Hi ${reader.username}, this email address was added to your Manga Tracker account.`;
   const then =
     "Then you can sign in with it, and reset your password if you forget it.";
-  const notYou = `${BY_MISTAKE} Don't press the button, and it won't be confirmed.`;
+  const notYou =
+    "Someone may have typed your address by mistake. Ignore this email and it won't be confirmed.";
   return {
     subject,
     html: page(
       subject,
       "Press the button to confirm this address is yours.",
       [
-        headline("Confirm", "your email", { straight: true }),
         words(added, `Press the button to confirm it's yours. ${then}`),
-        wideButton("Confirm my email", url),
+        wideButton("Confirm my email", url, { centred: true }),
         aside(`${strong(NOT_YOU)} ${notYou}`),
         linkInFull(url),
       ].join("\n"),
       `              ${SENT_BY}`,
-      line("account"),
+      weekPanel("weekly-soon", "Confirm", "your email"),
     ),
     text: [
       added,
@@ -862,7 +786,7 @@ function addressMail(reader: { username: string; code: string }): Mail {
       `Open this link to confirm it's yours. ${then}`,
       url,
       "",
-      `${NOT_YOU} ${asText(notYou)}`,
+      `${NOT_YOU} ${notYou}`,
       "",
       SENT_BY,
     ].join("\n"),

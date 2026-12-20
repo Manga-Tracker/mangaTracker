@@ -169,7 +169,7 @@ test("the confirm link can be mailed again, without holding the address longer",
   expect(Date.now() - user.emailAddedAt!.getTime()).toBeGreaterThan(39 * HOUR);
 
   // the link in it confirms the address
-  const code = sent[0]!.html.match(/\/email\/confirm\/([\w-]+)"/)?.[1];
+  const code = sent[0]!.html.match(/\/email\/confirm\/([\w-]+)["?]/)?.[1];
   expect((await request(app).post(`/api/email/confirm/${code}`)).status).toBe(
     200,
   );

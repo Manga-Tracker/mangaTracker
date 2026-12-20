@@ -186,8 +186,13 @@ export const strong = (text: string) =>
 
 // the one thing to do: the site's red button, ink edge, offset shadow.
 // `side`: less of it, for a long label on a narrow phone
-export const wideButton = (label: string, url: string, side = 20) =>
-  `              <table ${TABLE} width="100%" style="max-width:340px;">
+// `centred`: in the middle of a wide screen, where it's narrower than the text
+export const wideButton = (
+  label: string,
+  url: string,
+  { side = 20, centred = false } = {},
+) =>
+  `              <table ${TABLE} width="100%"${centred ? ' align="center"' : ""} style="max-width:340px;${centred ? " margin:0 auto;" : ""}">
                 <tr>
                   <td align="center" bgcolor="${STAMP}" style="mso-padding-alt:14px ${side}px; background-color:${STAMP}; border:2px solid ${INK}; border-right-width:6px; border-bottom-width:6px;">
                     <a href="${esc(url)}" target="_blank" style="display:block; padding:14px ${side}px; ${FONT} font-size:18px; line-height:22px; font-weight:bold; color:${CARD}; text-decoration:none;">${esc(label)}</a>
@@ -258,18 +263,6 @@ export const example = (text: string) =>
 // the name of what's under it, out of a black tag as the site's stamps are
 export const tag = (title: string) =>
   `              <table ${TABLE}><tr><td style="padding-top:20px;"><h2 style="margin:0; padding:7px 13px 6px 10px; background-color:${INK}; ${DISPLAY} font-size:16px; line-height:1; font-style:italic; letter-spacing:1.2px; text-transform:uppercase; color:${CARD};">${esc(title)}</h2></td></tr></table>`;
-// facts worth reading one by one, each under its own name
-export const facts = (rows: [string, string][]) =>
-  `              <table ${TABLE} width="100%" style="border-top:3px solid ${INK};">${rows
-    .map(
-      ([name, said], i) => `
-                <tr>
-                  <td style="padding:11px 0 12px 0; border-bottom:${i === rows.length - 1 ? `3px solid ${INK}` : "2px dashed #d6ccb7"}; ${FONT} font-size:15px; line-height:1.45; color:${SOFT};">${strong(name)}<br>${esc(said)}</td>
-                </tr>`,
-    )
-    .join("")}
-              </table>`;
-
 // the steps, each numbered by a volume standing on its own shelf (three are
 // drawn)
 export const howItWorks = (steps: [string, string, string]) =>
