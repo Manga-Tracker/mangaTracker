@@ -10,6 +10,7 @@
 // (lib/finishCost.ts)
 import { NavLink } from "react-router";
 import { signUpPath } from "../../lib/api";
+import type { CopyKind } from "../../lib/copies";
 import { formatCents, wholeMoney } from "../../lib/prices";
 import { runTotal, toNearestTen, type SeriesCost } from "../../lib/finishCost";
 import type { CheaperWords } from "../../lib/finishWays";
@@ -32,29 +33,63 @@ const Kind = ({ kind }: { kind: "new" | "used" }) => (
   </span>
 );
 
-// the box's own totals, side by side and alike, each under its label
-function Totals({ run, used }: { run: Total | null; used: Total | null }) {
-  const shown = [
-    ["new", run],
-    ["used", used],
-  ] as const;
+// the box's own totals, side by side and alike, each under its label. With
+// both, they're the switch for the stores below: pressing one shows those
+// copies
+function Totals({
+  run,
+  used,
+  shown,
+  onShow,
+}: {
+  run: Total | null;
+  used: Total | null;
+  // the copies on show below; null while they're shut
+  shown: CopyKind | null;
+  onShow: ((kind: CopyKind) => void) | null;
+}) {
+  const amount = (total: Total) => (
+    <span className={styles.costAmount}>
+      {!total.exact && <small>about </small>}
+      {money(total)}
+    </span>
+  );
+  if (run && used && onShow)
+    return (
+      <div
+        className={styles.costSwitch}
+        role="group"
+        aria-label="New or used copies"
+      >
+        <button
+          type="button"
+          aria-pressed={shown === "new"}
+          onClick={() => onShow("new")}
+        >
+          <Kind kind="new" /> {amount(run)}
+        </button>
+        <button
+          type="button"
+          aria-pressed={shown === "used"}
+          onClick={() => onShow("used")}
+        >
+          <Kind kind="used" /> {amount(used)}
+        </button>
+      </div>
+    );
   return (
-    <dl className={styles.costTotals}>
-      {shown.map(
-        ([kind, total]) =>
-          total && (
-            <div key={kind}>
-              <dt>
-                <Kind kind={kind} />
-              </dt>
-              <dd>
-                {!total.exact && <small>about </small>}
-                {money(total)}
-              </dd>
-            </div>
-          ),
+    <div className={styles.costTotals}>
+      {run && (
+        <p>
+          <Kind kind="new" /> {amount(run)}
+        </p>
       )}
-    </dl>
+      {used && (
+        <p>
+          <Kind kind="used" /> {amount(used)}
+        </p>
+      )}
+    </div>
   );
 }
 
@@ -181,12 +216,19 @@ export default function SeriesCostBox({
   // the add form with this series in it
   addPath: string;
 }) {
-  const stores = useWhereToBuy(books, unlisted);
   const run = newTotal !== undefined ? newTotal : runTotal(cost);
   const usedRun: Total | null = used && {
     cents: used.estimateCents,
     exact: used.complete,
   };
+  // used only when it saves something: a few sellers asking a lot can put a
+  // run's used total far over its new one
+  const usedSaves =
+    usedRun && run && usedRun.cents >= run.cents ? null : usedRun;
+  const kinds: CopyKind[] = [];
+  if (run) kinds.push("new");
+  if (usedSaves) kinds.push("used");
+  const stores = useWhereToBuy(books, unlisted, kinds, Boolean(cheaper));
   if (!run && !usedRun) return null;
   const editionNew: Total | null =
     cheaper?.newCents != null
@@ -236,11 +278,11 @@ export default function SeriesCostBox({
             edition={{ new: editionNew, used: editionUsed }}
           />
         ) : (
-          // used only when it saves something: a few sellers asking a lot can
-          // put a run's used total far over its new one
           <Totals
             run={run}
-            used={usedRun && run && usedRun.cents >= run.cents ? null : usedRun}
+            used={usedSaves}
+            shown={stores.shown}
+            onShow={stores.show}
           />
         )}
         {also && <p className="mt-1 text-ink-soft">{also}</p>}

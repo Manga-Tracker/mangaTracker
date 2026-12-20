@@ -1041,29 +1041,50 @@ const known = [
 // GET /copies?isbns=a,b,c  the copy behind each of those prices: what a
 // reader pays, its store, and the way to it there (ours, where we have a
 // tag). The same pick (getKnownOffers), so it always agrees with the price
-// beside it. For "See stores" on a series page. Saved prices only
+// beside it. &used=1: the used copy behind each volume's used price instead
+// (getCheapestCopies, as the series answer's usedCents). For "See stores" on
+// a series page. Saved prices only
 const copies = [
   ...whichVolumes,
   async (req: Request, res: Response) => {
     const { isbns } = matchedData(req) as { isbns: string[] };
     const country = countryOf(req.query.country);
-    const offers = await priceQueries.getKnownOffers(isbns, country);
-    res.json(
-      Object.fromEntries(
-        [...offers].map(([isbn, offer]) => [
-          isbn,
-          {
-            cents: deliveredCents(offer),
-            ...(isEbayStore(offer.store) && {
-              shippingCents: offer.shippingCents ?? 0,
+    const answer: Record<string, object> = {};
+    if (req.query.used === "1") {
+      const cheapest = await priceQueries.getCheapestCopies(
+        isbns,
+        undefined,
+        country,
+      );
+      for (const [isbn, { used }] of cheapest)
+        if (used)
+          answer[isbn] = {
+            cents: used.cents,
+            ...(used.shippingCents !== undefined && {
+              shippingCents: used.shippingCents,
             }),
-            store: shopName(offer.store),
-            inStock: offer.inStock,
-            ...linkFor(country, offer, isbn),
-          },
-        ]),
-      ),
-    );
+            store: shopName(used.store),
+            inStock: true,
+            ...linkFor(
+              country,
+              { ...used, format: "print", condition: "used" },
+              isbn,
+            ),
+          };
+    } else {
+      const offers = await priceQueries.getKnownOffers(isbns, country);
+      for (const [isbn, offer] of offers)
+        answer[isbn] = {
+          cents: deliveredCents(offer),
+          ...(isEbayStore(offer.store) && {
+            shippingCents: offer.shippingCents ?? 0,
+          }),
+          store: shopName(offer.store),
+          inStock: offer.inStock,
+          ...linkFor(country, offer, isbn),
+        };
+    }
+    res.json(answer);
   },
 ];
 
