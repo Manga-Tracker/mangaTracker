@@ -80,7 +80,7 @@ export function useWhereToBuy(
             unlisted={unlisted}
             copies={answer}
             kind={kind}
-            checking={stores.checking}
+            check={stores.check}
             onTap={stores.onTap}
           />
         ) : (

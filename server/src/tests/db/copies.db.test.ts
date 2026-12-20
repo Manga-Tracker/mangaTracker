@@ -152,17 +152,46 @@ test("eBay's day nearly spent: no extra looks", async () => {
     await checkCopies([isbn(1)], "new", async () => [
       store("ebay", [offer()], asked),
     ]),
-  ).toBe(0);
+  ).toBeNull();
   expect(asked).toEqual([]);
 });
 
 test("the route: a crawler, and Canada, keep the saved prices", async () => {
   const path = `/api/prices/copies/check?isbns=${isbn(1)}`;
   const bot = await request(app).get(path).set("User-Agent", "Googlebot/2.1");
-  expect(bot.body).toEqual({ copies: null });
+  expect(bot.body).toEqual({ looked: false, copies: null });
   const ca = await request(app).get(`${path}&country=ca`);
-  expect(ca.body).toEqual({ copies: null });
+  expect(ca.body).toEqual({ looked: false, copies: null });
   expect(
     (await request(app).get("/api/prices/copies/check?isbns=1")).status,
   ).toBe(400);
+});
+
+test("a store's price over a week old is looked at too, after the others; its link stays", async () => {
+  const bam = offer({
+    store: "Books-A-Million",
+    shippingCents: undefined,
+    url: "https://www.booksamillion.com/p/9781999999001",
+  });
+  const keep = (isbn13: string) =>
+    priceQueries.saveCheck(
+      isbn13,
+      ["books-a-million"],
+      new Map([["books-a-million", [bam]]]),
+    );
+  await keep(isbn(1));
+  expect((await copiesOf([isbn(1)], "new"))[isbn(1)]).not.toHaveProperty("old");
+  await age(isbn(1), 8);
+  const aged = (await copiesOf([isbn(1)], "new"))[isbn(1)]!;
+  expect(aged.old).toBe(true);
+  expect(aged.url).toContain("booksamillion.com");
+  await saved(isbn(2), offer());
+  await age(isbn(2), 4);
+  const order: string[] = [];
+  // due is asked in the order they're wanted
+  await checkCopies([isbn(1), isbn(3), isbn(2)], "new", async (i) => {
+    order.push(i);
+    return [];
+  });
+  expect(order).toEqual([isbn(2), isbn(3), isbn(1)]);
 });

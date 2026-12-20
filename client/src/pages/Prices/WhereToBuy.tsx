@@ -17,7 +17,13 @@ import { formatCents, volumePath } from "../../lib/prices";
 import { isEbayStore } from "../../lib/shipping";
 import { noteStoreClick } from "../../lib/support";
 import { volumesStyles } from "../Home/volumesStyles";
-import { byStore, type Priced, type ToGet } from "./costBoxRules";
+import {
+  byStore,
+  CHECK_SAYS,
+  type CheckState,
+  type Priced,
+  type ToGet,
+} from "./costBoxRules";
 import { linkRel } from "./offerLabels";
 import { pricesStyles as styles } from "./styles";
 import { CoverFallback } from "./VolumeCard";
@@ -30,7 +36,7 @@ export default function WhereToBuy({
   unlisted,
   copies,
   kind,
-  checking,
+  check,
   onTap,
 }: {
   books: ToGet[];
@@ -38,8 +44,8 @@ export default function WhereToBuy({
   unlisted: string[];
   copies: Record<string, Copy>;
   kind: CopyKind;
-  // the stores are being asked again, under these prices
-  checking: boolean;
+  // the stores being asked again under these prices, and what came of it
+  check: CheckState | null;
   // a copy was followed to its store
   onTap: () => void;
 }) {
@@ -79,9 +85,9 @@ export default function WhereToBuy({
           />
         )}
       </div>
-      {/* at the foot, so the covers don't move as it comes and goes */}
+      {/* at the foot, so the covers don't move as its words change */}
       <p role="status" className={`${styles.whereHint} empty:hidden`}>
-        {checking && "Checking for newer prices…"}
+        {check && CHECK_SAYS[check]}
       </p>
       {unlisted.length > 0 && (
         <p className={styles.whereHint}>

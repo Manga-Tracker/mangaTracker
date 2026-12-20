@@ -431,7 +431,7 @@ const withCheck = (fresh: unknown) => {
     asked.push(path);
     if (!path.endsWith("/check")) return new Response(JSON.stringify(COPIES));
     await held;
-    return new Response(JSON.stringify({ copies: fresh }));
+    return new Response(JSON.stringify(fresh));
   });
   return { asked, finish };
 };
@@ -467,7 +467,7 @@ const FRESH = {
 };
 
 test("the stores are asked once more under the saved prices, and all changes together", async () => {
-  const { asked, finish } = withCheck(FRESH);
+  const { asked, finish } = withCheck({ looked: true, copies: FRESH });
   const onChecked = vi.fn();
   checkedBox(onChecked);
   // the saved ones are up while it runs
@@ -476,7 +476,7 @@ test("the stores are asked once more under the saved prices, and all changes tog
   expect(screen.getByRole("region", { name: "No price yet" })).toBeTruthy();
   finish();
   await screen.findByRole("link", { name: /^Vol\. 3: \$9\.99/ });
-  expect(screen.queryByText(/Checking for newer prices/)).toBeNull();
+  expect(await screen.findByText("Prices updated just now.")).toBeTruthy();
   // the page's own prices are told, for its totals
   expect(onChecked).toHaveBeenCalledWith({
     "9780000000001": { new: 1124 },
@@ -490,7 +490,7 @@ test("the stores are asked once more under the saved prices, and all changes tog
 });
 
 test("once a copy is tapped, nothing moves under their finger", async () => {
-  const { finish } = withCheck(FRESH);
+  const { finish } = withCheck({ looked: true, copies: FRESH });
   const onChecked = vi.fn();
   checkedBox(onChecked);
   const link = await screen.findByRole("link", { name: /^Vol\. 1/ });
@@ -528,4 +528,40 @@ test("the page's prices follow a check, and a copy that sold has none", () => {
   expect(a).toMatchObject({ knownPriceCents: 800, usedCents: 500 });
   expect(b).toMatchObject({ knownPriceCents: 900, usedCents: null });
   expect(c).toEqual(book("c"));
+});
+
+test.each([
+  [
+    "nothing was due",
+    { looked: true, copies: null },
+    "No newer prices right now.",
+  ],
+  [
+    "nothing changed",
+    { looked: true, copies: COPIES },
+    "No newer prices right now.",
+  ],
+  [
+    "they couldn't be asked",
+    { looked: false, copies: null },
+    "Couldn't check for newer prices.",
+  ],
+])("the line says what came of it: %s", async (_, answer, words) => {
+  const { finish } = withCheck(answer);
+  checkedBox(() => {});
+  await screen.findByText(/Checking for newer prices/);
+  finish();
+  expect(await screen.findByText(words)).toBeTruthy();
+  // and the saved prices are still there
+  expect(screen.getByRole("link", { name: /^Vol\. 1/ })).toBeTruthy();
+});
+
+test("in Canada no check is started, or said to be", async () => {
+  localStorage.setItem("country", "ca");
+  const { asked } = withCheck({ looked: true, copies: FRESH });
+  checkedBox(() => {});
+  await screen.findByRole("link", { name: /^Vol\. 1/ });
+  expect(screen.queryByText(/Checking for newer prices/)).toBeNull();
+  expect(asked).toEqual(["/api/prices/copies"]);
+  localStorage.removeItem("country");
 });

@@ -9,8 +9,9 @@ import {
   type Copy,
   type CopyKind,
 } from "../../lib/copies";
+import { inCanada } from "../../lib/country";
 import { isDemo } from "../../lib/demo";
-import type { Way, WayKey } from "./costBoxRules";
+import type { CheckState, Way, WayKey } from "./costBoxRules";
 import type { Checked } from "./seriesPageRules";
 
 export function useStores(
@@ -60,42 +61,48 @@ export function useStores(
   }, []);
   const started = useRef(new Set<string>());
   const tapped = useRef<string | null>(null);
-  const [finished, setFinished] = useState<string[]>([]);
+  // what came of each list's; null: held back, a copy had been tapped
+  const [outcomes, setOutcomes] = useState<Record<string, CheckState | null>>(
+    {},
+  );
   const due =
     open &&
     offered &&
-    !finished.includes(asked) &&
+    // (Canadian prices are the background's to look at)
+    !inCanada() &&
+    outcomes[asked] === undefined &&
     typeof answer === "object" &&
     books.some(({ isbn13 }) => !answer[isbn13] || answer[isbn13].old);
   useEffect(() => {
     if (!due || started.current.has(asked)) return;
     started.current.add(asked);
+    const before = typeof answer === "object" ? answer : {};
+    const came = (outcome: CheckState | null) =>
+      setOutcomes((all) => ({ ...all, [asked]: outcome }));
     checkCopies(isbns.split(","), kind, life.current?.signal)
-      .then((found) => {
-        if (!found || tapped.current === asked) return;
-        const gone = new Set(found.asked);
-        setAnswers((all) => {
-          const before = all[asked];
-          if (typeof before !== "object") return all;
-          const kept = Object.entries(before).filter(([i]) => !gone.has(i));
-          return {
-            ...all,
-            [asked]: { ...Object.fromEntries(kept), ...found.copies },
-          };
-        });
+      .then(({ asked: looked, copies }) => {
+        if (!copies) return came("same");
+        if (tapped.current === asked) return came(null);
+        const gone = new Set(looked);
+        const kept = Object.entries(before).filter(([i]) => !gone.has(i));
+        setAnswers((all) => ({
+          ...all,
+          [asked]: { ...Object.fromEntries(kept), ...copies },
+        }));
         onChecked?.(
           Object.fromEntries(
-            found.asked.map((i) => [
-              i,
-              { [kind]: found.copies[i]?.cents ?? null },
-            ]),
+            looked.map((i) => [i, { [kind]: copies[i]?.cents ?? null }]),
           ),
+        );
+        came(
+          looked.some((i) => before[i]?.cents !== copies[i]?.cents)
+            ? "updated"
+            : "same",
         );
       })
       // the saved prices stay
-      .catch(() => {})
-      .finally(() => setFinished((all) => [...all, asked]));
-  }, [due, asked, isbns, kind, onChecked]);
+      .catch(() => came("failed"));
+  }, [due, asked, isbns, kind, answer, onChecked]);
 
   return {
     // there's something to open
@@ -116,8 +123,8 @@ export function useStores(
     // they're in
     asked,
     answer,
-    // the stores are being asked again
-    checking: due,
+    // the stores being asked again, and what came of it
+    check: due ? ("checking" as const) : (outcomes[asked] ?? null),
     // a copy was followed to its store
     onTap: () => {
       tapped.current = asked;

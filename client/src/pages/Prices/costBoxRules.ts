@@ -100,6 +100,16 @@ export function waysToBuy(
   return ways;
 }
 
+// the line under the stores, as they're asked again and after: what came of
+// it is always said, so it never just goes away
+export type CheckState = "checking" | "updated" | "same" | "failed";
+export const CHECK_SAYS: Record<CheckState, string> = {
+  checking: "Checking for newer prices…",
+  updated: "Prices updated just now.",
+  same: "No newer prices right now.",
+  failed: "Couldn't check for newer prices.",
+};
+
 export type Priced = { book: ToGet; copy?: Copy };
 
 // the books by the store each is cheapest at, the store with the most first,

@@ -10,8 +10,8 @@ export type Copy = {
   shippingCents?: number;
   store: string;
   inStock: boolean;
-  // an eBay listing that may have sold since it was looked at: its link is a
-  // search for the book, until a check finds it again
+  // worth another look: an eBay listing that may have sold (its link is a
+  // search for the book until then), or a price over a week old
   old?: true;
   url: string | null;
   affiliate: boolean;
@@ -40,8 +40,9 @@ export async function getCopies(
 }
 
 // the same after the free stores have been asked about the ones that need it
-// (an old eBay listing, no price), which takes some seconds. Null when none
-// was: the page keeps what it has. The first AT_ONCE of a longer run
+// (an old price, or none), which takes some seconds. `copies` null when none
+// was due: the page keeps what it has. Throws when they couldn't be asked.
+// The first AT_ONCE of a longer run
 export async function checkCopies(
   isbns: string[],
   kind: CopyKind,
@@ -49,13 +50,16 @@ export async function checkCopies(
 ) {
   const asked = isbns.slice(0, AT_ONCE);
   const human = await humanQuery("&", signal);
-  if (signal?.aborted) return null;
-  const { copies } = await getJson<{ copies: Record<string, Copy> | null }>(
+  const { looked, copies } = await getJson<{
+    looked: boolean;
+    copies: Record<string, Copy> | null;
+  }>(
     `/api/prices/copies/check?${new URLSearchParams({
       isbns: asked.join(","),
       ...(kind === "used" && { used: "1" }),
     })}${human}`,
     signal,
   );
-  return copies && { asked, copies };
+  if (!looked) throw new Error("The stores couldn't be asked");
+  return { asked, copies };
 }
