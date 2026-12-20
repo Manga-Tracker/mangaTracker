@@ -1,15 +1,54 @@
-// The weekly email and the one that confirms an address, as they're sent:
-// a subject, the HTML, and the same in plain words. The look is the reset
-// email's (util/email/emailTemplate.ts): paper, an ink border, one red
-// button.
+// The weekly email, the one that confirms an address, and the ones beside
+// them (lifeRules.ts), as they're sent: a subject, the HTML, and the same in
+// plain words. How they look is util/email/emailLook.ts.
 //
 // Every link goes to the site, never to a store: stores' affiliate rules
 // (Amazon's above all) don't allow their links in email. The price page a
 // link opens has the store buttons.
 import config from "../config/config.js";
-import { site } from "../util/email/emailTemplate.js";
+import { site } from "../util/email/site.js";
+import {
+  CARD,
+  DISPLAY,
+  FAINT,
+  FONT,
+  INK,
+  PAPER,
+  RED,
+  SOFT,
+  STAMP,
+  TABLE,
+  aside,
+  esc,
+  example,
+  facts,
+  gap,
+  headline,
+  hello,
+  howItWorks,
+  inLink,
+  lastLine,
+  lastWords,
+  line,
+  linkInFull,
+  linkLine,
+  note,
+  page,
+  plainLink,
+  softWords,
+  strip,
+  strong,
+  tag,
+  twoButtons,
+  weekPanel,
+  wideButton,
+  words,
+  type Strip,
+  type Week,
+} from "../util/email/emailLook.js";
+import { baseName } from "../prices/lightNovel.js";
 import { mailingAddress } from "../owner/siteSettings.js";
-import { drawnCover, LINE_HEIGHT } from "./drawnCover.js";
+import { drawnCover, LINE_HEIGHT, shortTitle } from "./drawnCover.js";
 import { emailCover } from "./emailCovers.js";
 import { MOST_PER_KIND, type Digest, type ReleaseItem } from "./digestRules.js";
 import {
@@ -17,6 +56,7 @@ import {
   upToOf,
   volumesText,
   type BacklogLine,
+  type WelcomeShelf,
 } from "./lifeRules.js";
 
 export type Mail = {
@@ -25,14 +65,6 @@ export type Mail = {
   text: string;
   headers?: Record<string, string>;
 };
-
-// a reader's own words (a series' name is theirs to type) never as HTML
-const esc = (text: string) =>
-  text
-    .replace(/&/g, "&amp;")
-    .replace(/</g, "&lt;")
-    .replace(/>/g, "&gt;")
-    .replace(/"/g, "&quot;");
 
 // where a visit came from: every link in an email says so (counted on
 // arrival: stats/messageVisits.ts), "email" or "email-welcome"
@@ -43,6 +75,10 @@ export const from = (url: string, via = "email") =>
 export const addressLine = () => {
   const address = mailingAddress();
   return address ? `<br>Manga Tracker · ${esc(address)}` : "";
+};
+const addressText = () => {
+  const address = mailingAddress();
+  return address ? [`Manga Tracker · ${address}`] : [];
 };
 
 // "Nov 24"
@@ -56,103 +92,16 @@ const dayText = (day: string) =>
 const moneyIn = (country: "us" | "ca") => (cents: number) =>
   `${country === "ca" ? "CA$" : "$"}${(cents / 100).toFixed(2)}`;
 
-const FONT = "font-family:Arial, Helvetica, sans-serif;";
-// the site's brand face is Bangers, which inboxes can't load: Impact is the
-// poster face every inbox has, and the nearest in spirit
-const DISPLAY =
-  "font-family:Impact, 'Arial Narrow Bold', 'Arial Black', sans-serif;";
-const INK = "#1d1a16";
-const SOFT = "#4a443b";
-const FAINT = "#6f6758";
-const RED = "#963d31";
-// the site's button and stamp red, and its paper and card
-const STAMP = "#b14a3c";
-const PAPER = "#f3eee2";
-const CARD = "#fbf8f0";
-
-// blank room after the preview words, so an inbox doesn't fill the line
-// with the top of the email
-const PREVIEW_END = "&#847;&zwnj;&nbsp;".repeat(80);
-
-// The page every email of ours is drawn on: an ink band with the name, then
-// one panel, ink-bordered with the site's offset ink shadow (a thicker right
-// and bottom edge: every inbox draws borders, few draw box-shadow). Light
-// only: it says so, and Gmail's apps and Apple Mail leave the paper alone in
-// the dark (Outlook and Yahoo may still recolour it)
-const page = (title: string, preview: string, card: string, footer: string) =>
-  `<!doctype html>
-<html lang="en">
-<head>
-  <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="color-scheme" content="light only">
-  <meta name="supported-color-schemes" content="light only">
-  <style>:root { color-scheme: light only; }</style>
-  <title>${esc(title)}</title>
-</head>
-<body style="margin:0; padding:0; background-color:${PAPER};">
-  <!-- shown beside the subject in the inbox, hidden in the email itself -->
-  <div style="display:none; max-height:0; overflow:hidden; opacity:0; mso-hide:all; color:${PAPER};">${esc(preview)}${PREVIEW_END}</div>
-  <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" bgcolor="${PAPER}" style="background-color:${PAPER};">
-    <tr>
-      <td align="center" style="padding:24px 12px 32px 12px;">
-        <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="max-width:540px;">
-          <tr>
-            <td bgcolor="${INK}" style="background-color:${INK}; padding:12px 18px; border:3px solid ${INK};">
-              <table role="presentation" cellpadding="0" cellspacing="0" border="0"><tr>
-                <td valign="middle" style="padding-right:10px;"><img src="${esc(site())}/icon-192.png" width="28" height="28" alt="" style="display:block; width:28px; height:28px; border:0;"></td>
-                <td valign="middle"><span style="${DISPLAY} font-size:22px; line-height:1; letter-spacing:1px; text-transform:uppercase; color:${CARD};">Manga Tracker</span></td>
-              </tr></table>
-            </td>
-          </tr>
-          <tr>
-            <td bgcolor="${CARD}" style="background-color:${CARD}; border-left:3px solid ${INK}; border-right:7px solid ${INK}; border-bottom:7px solid ${INK}; padding:26px 22px 28px 22px;">
-${card}
-            </td>
-          </tr>
-          <tr>
-            <td style="padding:18px 4px 0 4px; ${FONT} font-size:12px; line-height:1.6; color:${FAINT};">
-${footer}
-            </td>
-          </tr>
-        </table>
-      </td>
-    </tr>
-  </table>
-</body>
-</html>
-`;
-
-// the panel's headline: the site's poster type, big, with a short red bar
-// under it, as the site's titles carry
-const heading = (text: string) =>
-  `              <h1 style="margin:0; word-break:break-word; overflow-wrap:anywhere; ${DISPLAY} font-size:34px; line-height:1.05; font-weight:normal; letter-spacing:0.5px; text-transform:uppercase; color:${INK};">${esc(text)}</h1>
-              <table role="presentation" cellpadding="0" cellspacing="0" border="0" style="margin:10px 0 16px 0;"><tr><td bgcolor="${STAMP}" style="background-color:${STAMP}; width:56px; height:6px; font-size:0; line-height:0;">&nbsp;</td></tr></table>`;
-const paragraph = (html: string) =>
-  `              <p style="margin:0 0 18px 0; word-break:break-word; overflow-wrap:anywhere; ${FONT} font-size:16px; line-height:1.55; color:${SOFT};">${html}</p>`;
-// the one thing to do: the site's red button, ink edge, offset shadow, in
-// the site's button type (its body face, not the poster one)
-const button = (label: string, url: string) =>
-  `              <table role="presentation" cellpadding="0" cellspacing="0" border="0" style="margin:6px 0 4px 0;">
-                <tr>
-                  <td align="center" bgcolor="${STAMP}" style="mso-padding-alt:13px 24px; background-color:${STAMP}; border:2px solid ${INK}; border-right-width:5px; border-bottom-width:5px;">
-                    <a href="${esc(url)}" target="_blank" style="display:inline-block; padding:13px 24px; ${FONT} font-size:16px; font-weight:bold; color:${CARD}; text-decoration:none;">${esc(label)}</a>
-                  </td>
-                </tr>
-              </table>`;
-
 // a list's last line has no rule under it
 const RULE = "border-bottom:2px dashed #d6ccb7;";
 const lastRow = (row: string) => row.replaceAll(RULE, "");
-// one kind of news: a black tag for its name, as the site's stamps, then
-// its lines
-const section = (title: string, rows: string[]) =>
-  rows.length
-    ? `              <table role="presentation" cellpadding="0" cellspacing="0" border="0" style="margin:22px 0 4px 0;"><tr><td bgcolor="${INK}" style="background-color:${INK}; padding:5px 10px 4px 10px; ${DISPLAY} font-size:15px; line-height:1; letter-spacing:1.5px; text-transform:uppercase; color:${CARD};"><h2 style="margin:0; ${DISPLAY} font-size:15px; line-height:1; font-weight:normal; letter-spacing:1.5px; text-transform:uppercase; color:${CARD};">${esc(title)}</h2></td></tr></table>
-              <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0">
+const table = (rows: string[]) =>
+  `              <table ${TABLE} width="100%">
 ${[...rows.slice(0, -1), lastRow(rows.at(-1)!)].join("\n")}
-              </table>`
-    : "";
+              </table>`;
+// one kind of news: its name, its lines, and where the rest of them are
+const section = (title: string, rows: string[], more = "") =>
+  rows.length ? `${tag(title)}\n${table(rows)}${more}` : "";
 // the number a book goes by, for the stand-in when it has no cover, as the
 // site's stand-in carries it: "Vol. 15" 15, "Vols. 13-15" 13-15, "VIZBIG 3" 3
 const numberOf = (book: string) => book.match(/(\d+(?:-\d+)?)\s*$/)?.[1] ?? "";
@@ -185,181 +134,359 @@ type Book = {
 };
 const COVER_W = 80;
 const COVER_H = 120;
+// the first book's cover is half as big again, and everything on it
+type Scale = 1 | 1.5;
+const at = (scale: Scale) => (px: number) => Math.round(px * scale);
 // a label and number longer than this ("Collector's Edition 3") leave the tab
 // its number: a phone's plain bold face is wider than Impact
 const TAB_MAX = 8;
-const tab = (book: string) => {
+const tab = (book: string, scale: Scale) => {
+  const px = at(scale);
   const number = numberOf(book);
   const label = book.slice(0, book.length - number.length).trim();
   if (!number) return "";
   const small =
     label && label.length + number.length <= TAB_MAX
-      ? `<span style="font-size:10px; letter-spacing:0.5px;">${esc(label)}</span> `
+      ? `<span style="font-size:${px(10)}px; letter-spacing:0.5px;">${esc(label)}</span> `
       : "";
-  return `<span style="display:inline-block; padding:4px 7px 3px 6px; background-color:${INK}; ${DISPLAY} font-size:${number.length > 3 ? 13 : 17}px; line-height:1; text-transform:uppercase; white-space:nowrap; color:${CARD};">${small}${esc(number)}</span>`;
+  return `<span style="display:inline-block; padding:${px(4)}px ${px(7)}px ${px(3)}px ${px(6)}px; background-color:${INK}; ${DISPLAY} font-size:${px(number.length > 3 ? 13 : 17)}px; line-height:1; text-transform:uppercase; white-space:nowrap; color:${CARD};">${small}${esc(number)}</span>`;
 };
 // tilted, where the mail app allows it; straight where it doesn't
-const OUT_STAMP = `<span style="display:inline-block; margin:0 5px 7px 0; padding:3px 6px 2px 6px; border:2px solid ${STAMP}; background-color:${CARD}; ${DISPLAY} font-size:13px; line-height:1; letter-spacing:0.5px; text-transform:uppercase; white-space:nowrap; color:${STAMP}; transform:rotate(-4deg);">Out!</span>`;
+const outStamp = (scale: Scale, foot: number) =>
+  `<span style="display:inline-block; margin:0 ${at(scale)(5)}px ${at(scale)(foot)}px 0; padding:${at(scale)(3)}px ${at(scale)(6)}px ${at(scale)(2)}px ${at(scale)(6)}px; border:2px solid ${STAMP}; background-color:${CARD}; ${DISPLAY} font-size:${at(scale)(13)}px; line-height:1; letter-spacing:0.5px; text-transform:uppercase; white-space:nowrap; color:${STAMP}; transform:rotate(-4deg);">Out!</span>`;
 // the drawn cover's middle: its band, the series' name, and the rule at its
 // foot
-const lettering = (drawn: ReturnType<typeof drawnCover>, tight: boolean) =>
-  `<tr><td align="left" valign="top" height="11" style="height:11px; padding:7px 6px 0 6px; font-size:0; line-height:0;"><div style="width:${drawn.bandWide ? "100%" : "45%"}; height:4px; background-color:${drawn.red ? STAMP : INK};"></div></td></tr><tr><td align="left" valign="${drawn.low ? "bottom" : "top"}" style="padding:${tight ? 2 : 5}px 6px; ${DISPLAY} font-size:${drawn.size}px; line-height:${LINE_HEIGHT}; letter-spacing:0.2px; text-transform:uppercase; word-break:break-word; overflow-wrap:anywhere; color:${INK};"><span style="background-color:${drawn.tint};">${esc(drawn.title)}</span></td></tr>`;
+const lettering = (
+  drawn: ReturnType<typeof drawnCover>,
+  tight: boolean,
+  scale: Scale,
+) =>
+  `<tr><td align="left" valign="top" height="${at(scale)(11)}" style="height:${at(scale)(11)}px; padding:${at(scale)(7)}px ${at(scale)(6)}px 0 ${at(scale)(6)}px; font-size:0; line-height:0;"><div style="width:${drawn.bandWide ? "100%" : "45%"}; height:4px; background-color:${drawn.red ? STAMP : INK};"></div></td></tr><tr><td align="left" valign="${drawn.low ? "bottom" : "top"}" style="padding:${at(scale)(tight ? 2 : 5)}px ${at(scale)(6)}px; ${DISPLAY} font-size:${at(scale)(drawn.size)}px; line-height:${LINE_HEIGHT}; letter-spacing:0.2px; text-transform:uppercase; word-break:break-word; overflow-wrap:anywhere; color:${INK};"><span style="background-color:${drawn.tint};">${esc(drawn.title)}</span></td></tr>`;
 // "Novel" across the foot of a light novel's cover, as the site has it
 // (client components/cover/LightNovelBand.tsx), so it's never taken for the
 // manga of the same name
 const BAND_H = 16;
 const NOVEL_BAND = `<tr><td align="center" valign="middle" height="${BAND_H}" bgcolor="${INK}" style="height:${BAND_H}px; background-color:${INK}; font-family:'Courier New', Courier, monospace; font-size:10px; line-height:1; font-weight:bold; letter-spacing:0.5px; text-transform:uppercase; color:${CARD};">Novel</td></tr>`;
-const pictureBox = (item: Book, isOut: boolean, picture: string | null) => {
+const pictureBox = (
+  item: Book,
+  isOut: boolean,
+  picture: string | null,
+  scale: Scale,
+) => {
+  const px = at(scale);
+  const w = px(COVER_W);
+  const h = px(COVER_H);
   const drawn = picture
     ? null
     : drawnCover(item.series, { stamped: isOut, novel: item.novel });
   const paper = drawn?.tint ?? PAPER;
   const foot = isOut
-    ? `<tr><td align="right" valign="bottom" height="28" style="height:28px; line-height:1;">${item.novel ? OUT_STAMP.replace("0 5px 7px 0", "0 5px 4px 0") : OUT_STAMP}</td></tr>`
+    ? `<tr><td align="right" valign="bottom" height="${px(28)}" style="height:${px(28)}px; line-height:1;">${outStamp(scale, item.novel ? 4 : 7)}</td></tr>`
     : drawn && !item.novel
       ? `<tr><td valign="bottom" height="8" style="height:8px; padding:0 6px 6px 6px; font-size:0; line-height:0;"><div style="height:2px; background-color:${INK};"></div></td></tr>`
       : "";
   const inside = [
-    `<tr><td align="left" valign="top" height="24" style="height:24px; line-height:1;">${tab(item.book)}</td></tr>`,
+    `<tr><td align="left" valign="top" height="${px(24)}" style="height:${px(24)}px; line-height:1;">${tab(item.book, scale)}</td></tr>`,
     drawn
-      ? lettering(drawn, Boolean(isOut && item.novel))
+      ? lettering(drawn, Boolean(isOut && item.novel), scale)
       : `<tr><td style="font-size:0; line-height:0;">&nbsp;</td></tr>`,
     foot,
     item.novel ? NOVEL_BAND : "",
   ].join("");
   // (the pattern is on the table inside: a mail app that won't have it
   // drops that alone, and the tint and frame stay)
-  return `<table role="presentation" cellpadding="0" cellspacing="0" border="0"><tr><td${picture ? ` background="${esc(picture)}"` : ""} width="${COVER_W}" height="${COVER_H}" valign="top" bgcolor="${paper}" style="width:${COVER_W}px; height:${COVER_H}px; background-color:${paper}; background-size:cover; background-position:center; background-repeat:no-repeat; border:2px solid ${INK};"><table role="presentation" width="${COVER_W}" height="${COVER_H}" cellpadding="0" cellspacing="0" border="0" style="width:${COVER_W}px; height:${COVER_H}px; table-layout:fixed; ${drawn?.pattern ?? ""}">${inside}</table></td></tr></table>`;
+  return `<table ${TABLE}><tr><td${picture ? ` background="${esc(picture)}"` : ""} width="${w}" height="${h}" valign="top" bgcolor="${paper}" style="width:${w}px; height:${h}px; background-color:${paper}; background-size:cover; background-position:center; background-repeat:no-repeat; border:2px solid ${INK};"><table ${TABLE} width="${w}" height="${h}" style="width:${w}px; height:${h}px; table-layout:fixed; ${drawn?.pattern ?? ""}">${inside}</table></td></tr></table>`;
 };
 // the drawn cover in its plainest form, for Outlook in place of a series'
 // cover: short, since it's sent beside the real one (Gmail cuts an email
 // short at 102 KB)
-const plainCover = (item: Book) => {
+const plainCover = (item: Book, scale: Scale) => {
   const drawn = drawnCover(item.series);
-  return `<table role="presentation" cellpadding="0" cellspacing="0" border="0"><tr><td width="${COVER_W}" height="${COVER_H}" align="center" bgcolor="${drawn.tint}" style="border:2px solid ${INK}; ${DISPLAY} font-size:${drawn.size}px; color:${INK};">${esc(drawn.title)}</td></tr>${item.novel ? NOVEL_BAND : ""}</table>`;
+  return `<table ${TABLE}><tr><td width="${at(scale)(COVER_W)}" height="${at(scale)(COVER_H)}" align="center" bgcolor="${drawn.tint}" style="border:2px solid ${INK}; ${DISPLAY} font-size:${at(scale)(drawn.size)}px; color:${INK};">${esc(drawn.title)}</td></tr>${item.novel ? NOVEL_BAND : ""}</table>`;
 };
 const forOutlook = (there: string, elsewhere: string) =>
   `<!--[if mso]>${there}<![endif]--><!--[if !mso]><!-->${elsewhere}<!--<![endif]-->`;
-const coverBox = (item: Book, isOut: boolean) => {
+const coverBox = (item: Book, isOut: boolean, scale: Scale = 1) => {
   const own = emailCover(item.coverUrl);
   if (own)
     return forOutlook(
-      `<img src="${esc(own)}" width="${COVER_W}" height="${COVER_H}" alt="${esc(`${saidName(item)} ${item.book}`)}" style="border:2px solid ${INK};">${item.novel ? `<table role="presentation" width="${COVER_W + 4}" cellpadding="0" cellspacing="0" border="0">${NOVEL_BAND}</table>` : ""}`,
-      pictureBox(item, isOut, own),
+      `<img src="${esc(own)}" width="${at(scale)(COVER_W)}" height="${at(scale)(COVER_H)}" alt="${esc(`${saidName(item)} ${item.book}`)}" style="border:2px solid ${INK};">${item.novel ? `<table ${TABLE} width="${at(scale)(COVER_W) + 4}">${NOVEL_BAND}</table>` : ""}`,
+      pictureBox(item, isOut, own, scale),
     );
   const series = emailCover(item.seriesCoverUrl);
   return series
-    ? forOutlook(plainCover(item), pictureBox(item, isOut, series))
-    : pictureBox(item, isOut, null);
+    ? forOutlook(
+        plainCover(item, scale),
+        pictureBox(item, isOut, series, scale),
+      )
+    : pictureBox(item, isOut, null, scale);
 };
 
-// A volume's line: its cover and stamps (coverBox), the series in bold, the
-// volume in poster type with a red stamp, and its day. The whole line goes to its page
-const releaseRow = (
+// A small cover for a book still to come: its picture with the number on it,
+// or the drawn cover's paper with the number alone (its lettering would be
+// too small to read)
+const SMALL_W = 52;
+const SMALL_H = 78;
+const smallCover = (item: Book) => {
+  const picture = emailCover(item.coverUrl) ?? emailCover(item.seriesCoverUrl);
+  const number = numberOf(item.book);
+  const drawn = picture ? null : drawnCover(item.series);
+  const box = (inside: string, src: string | null) =>
+    `<table ${TABLE}><tr><td${src ? ` background="${esc(src)}"` : ""} width="${SMALL_W}" height="${SMALL_H}" align="${src ? "left" : "center"}" valign="${src ? "top" : "middle"}" bgcolor="${drawn?.tint ?? PAPER}" style="width:${SMALL_W}px; height:${SMALL_H}px; background-color:${drawn?.tint ?? PAPER}; background-size:cover; background-position:center; background-repeat:no-repeat; border:2px solid ${INK}; line-height:1;">${inside}</td></tr></table>`;
+  const onIt = number
+    ? `<span style="display:inline-block; padding:3px 5px 2px 5px; background-color:${INK}; ${DISPLAY} font-size:13px; line-height:1; white-space:nowrap; color:${CARD};">${esc(number)}</span>`
+    : "&nbsp;";
+  const alone = `<span style="${DISPLAY} font-size:${number.length > 2 ? 20 : 28}px; line-height:1; color:${INK};">${esc(number) || "&nbsp;"}</span>`;
+  if (!picture) return box(alone, null);
+  const own = emailCover(item.coverUrl);
+  return forOutlook(
+    own
+      ? `<img src="${esc(own)}" width="${SMALL_W}" height="${SMALL_H}" alt="" style="border:2px solid ${INK};">`
+      : box(alone, null),
+    box(onIt, picture),
+  );
+};
+
+// the series and the book, in words: the name, "Light Novel" when the name
+// doesn't say so, the volume in poster type, then a line or two under it
+// (a long word, "Collector's", is set smaller: a narrow phone has no room)
+const typeFor = (book: string, size: number) =>
+  Math.max(...book.split(" ").map((w) => w.length)) > 8
+    ? Math.min(size, 16)
+    : size;
+// "13-15" stays on one line
+const NOWRAP = '<span style="white-space:nowrap;">$&</span>';
+const bookWords = (
   item: Book,
-  isOut: boolean,
-  url: string,
-  // its day, or where they are in the series: "You're up to Vol. 12"
-  when: string,
-  // the line opens the volume's page with its prices: said, so it's seen
-  toPrices = false,
+  // `size`: the volume's type
+  { size, under, toPrices }: { size: number; under: string; toPrices: boolean },
 ) =>
-  `                <tr>
-                  <td width="98" valign="top" style="padding:14px 14px 14px 0; border-bottom:2px dashed #d6ccb7;">
-                    <a href="${esc(url)}" target="_blank"${item.novel ? "" : ` aria-hidden="true" tabindex="-1"`} style="text-decoration:none;">${coverBox(item, isOut)}</a>
-                  </td>
-                  <td valign="middle" style="padding:14px 0; border-bottom:2px dashed #d6ccb7; ${FONT} color:${INK};">
-                    <a href="${esc(url)}" target="_blank" style="color:${INK}; text-decoration:none;">
-                      <span style="display:block; font-size:15px; line-height:1.3; font-weight:bold; word-break:break-word; overflow-wrap:anywhere;">${esc(item.series)}</span>${
-                        // (not for a name that says it already)
-                        item.novel && !saysNovel(item.series)
+  `<span style="display:block; font-size:15px; line-height:1.3; font-weight:bold; word-break:break-word; overflow-wrap:anywhere;">${esc(item.series)}</span>${
+    item.novel && !saysNovel(item.series)
+      ? `
+                      <span style="display:block; margin-top:2px; font-size:14px; line-height:1.3; color:${SOFT};">Light Novel</span>`
+      : ""
+  }
+                      <span style="display:block; margin-top:5px; ${DISPLAY} font-size:${typeFor(item.book, size)}px; line-height:1.12; letter-spacing:0.3px; word-break:break-word; overflow-wrap:anywhere; text-transform:uppercase; color:${INK};">${esc(
+                        item.book,
+                      ).replace(/\d+-\d+$/, NOWRAP)}</span>${
+                        under
                           ? `
-                      <span style="display:block; margin-top:2px; font-size:13px; line-height:1.3; color:${SOFT};">Light Novel</span>`
+                      <span style="display:block; margin-top:5px; font-size:14px; line-height:1.4; color:${SOFT};">${esc(
+                        under,
+                      )
+                        .replace(/([a-z]\.?) (\d)/g, "$1&nbsp;$2")
+                        .replace("\n", "<br>")}</span>`
                           : ""
-                      }
-                      <span style="display:inline-block; margin-top:6px; padding:3px 8px 2px 8px; background-color:${STAMP}; border:2px solid ${INK}; ${DISPLAY} font-size:17px; line-height:1; letter-spacing:0.5px; text-transform:uppercase; color:${CARD};">${esc(item.book)}</span>
-                      <span style="display:block; margin-top:7px; font-size:13px; line-height:1.3; color:${SOFT}; text-transform:uppercase; letter-spacing:0.5px;">${when}</span>${
+                      }${
                         toPrices
                           ? `
-                      <span style="display:block; margin-top:6px; font-size:14px; line-height:1.3; font-weight:bold; color:${RED}; text-decoration:underline;">See prices &rarr;</span>`
+                      <span style="display:inline-block; padding:8px 0 6px 0; font-size:15px; line-height:1.3; font-weight:bold; color:${RED}; text-decoration:underline;">See prices</span>`
                           : ""
-                      }
+                      }`;
+
+// A book that's out: its cover and stamps (coverBox), then its words. The
+// whole line goes to its page. The first in an email is `first`: bigger
+const releaseRow = (
+  item: Book,
+  url: string,
+  under: string,
+  { first = false, toPrices = false } = {},
+) =>
+  `                <tr>
+                  <td width="${first ? 124 : 84}" valign="top" style="padding:${first ? "0 14px 4px 0" : "14px 14px 14px 0"}; ${first ? "" : RULE}">
+                    <a href="${esc(url)}" target="_blank"${item.novel ? "" : ` aria-hidden="true" tabindex="-1"`} style="text-decoration:none;">${coverBox(item, true, first ? 1.5 : 1)}</a>
+                  </td>
+                  <td valign="middle" style="padding:${first ? "0 0 4px 0" : "14px 0"}; ${first ? "" : RULE} ${FONT} color:${INK};">
+                    <a href="${esc(url)}" target="_blank" style="display:block; color:${INK}; text-decoration:none;">
+                      ${bookWords(item, { size: first ? 28 : 22, under, toPrices })}
                     </a>
                   </td>
                 </tr>`;
-// a line of news whose detail is too long to sit beside it (a price, its
-// store and the usual price): the detail goes underneath, so a phone never
-// has to scroll sideways
-const rowWithDetail = (name: string, url: string, detail: string) =>
+
+// a day as a page of a wall calendar, for a book still to come
+const dayPage = (day: string) => {
+  const [month, date] = dayText(day).split(" ");
+  return `<table ${TABLE} width="50" style="width:50px; border:2px solid ${INK};"><tr><td align="center" bgcolor="${INK}" style="background-color:${INK}; padding:4px 0 3px 0; ${DISPLAY} font-size:13px; line-height:1; letter-spacing:1px; text-transform:uppercase; color:${CARD};">${month}</td></tr><tr><td align="center" bgcolor="#ffffff" style="background-color:#ffffff; padding:6px 0 5px 0; ${DISPLAY} font-size:24px; line-height:1; color:${INK};">${date}</td></tr></table>`;
+};
+// A book still to come: smaller, its day at the end of the line. Alone in
+// the email it has the big cover, as a book that's out
+const soonRow = (
+  item: ReleaseItem,
+  url: string,
+  { first = false, toPrices = false } = {},
+) =>
   `                <tr>
-                  <td colspan="2" style="padding:12px 0; border-bottom:2px dashed #d6ccb7; ${FONT} font-size:16px; line-height:1.4; color:${INK};">
-                    <a href="${esc(url)}" target="_blank" style="color:${INK}; font-weight:bold; text-decoration:underline; text-decoration-color:${STAMP};">${name}</a>
-                    <div style="padding-top:3px; font-size:14px; color:${SOFT};">${detail}</div>
+                  <td width="${first ? 124 : 56}" valign="${first ? "top" : "middle"}" style="padding:${first ? "0 14px 4px 0" : "12px 12px 12px 0"}; ${first ? "" : RULE}">
+                    <a href="${esc(url)}" target="_blank" aria-hidden="true" tabindex="-1" style="text-decoration:none;">${first ? coverBox(item, false, 1.5) : smallCover(item)}</a>
+                  </td>
+                  <td valign="middle" style="padding:${first ? "0 0 4px 0" : "12px 0"}; ${first ? "" : RULE} ${FONT} color:${INK};">
+                    <a href="${esc(url)}" target="_blank" style="display:block; color:${INK}; text-decoration:none;">
+                      ${bookWords(item, { size: first ? 28 : 18, under: "", toPrices })}
+                    </a>${first ? `<div style="padding-top:10px;">${dayPage(item.day)}</div>` : ""}
+                  </td>${
+                    first
+                      ? ""
+                      : `
+                  <td width="54" align="right" valign="middle" style="padding:12px 0 12px 10px; ${RULE}">${dayPage(item.day)}</td>`
+                  }
+                </tr>`;
+// a price, on a tag
+const priceTag = (price: string, used: boolean) =>
+  `<table ${TABLE} width="92" style="width:92px;"><tr><td align="center" bgcolor="${TAG}" style="background-color:${TAG}; border:2px solid ${INK}; border-right-width:4px; border-bottom-width:4px; padding:10px 2px 8px 2px; ${DISPLAY} font-size:${price.length > 7 ? 17 : 21}px; line-height:1; white-space:nowrap; color:${INK};">${price}${used ? `<span style="display:block; padding-top:4px; ${FONT} font-size:13px; font-weight:bold;">used</span>` : ""}</td></tr></table>`;
+// A price: the number on a yellow tag, then the book and where it is
+const TAG = "#f2b630";
+const priceRow = (
+  title: string,
+  url: string,
+  price: string,
+  used: boolean,
+  lines: string[],
+) =>
+  `                <tr>
+                  <td width="92" valign="top" style="padding:14px 14px 14px 0; ${RULE}">
+                    <a href="${esc(url)}" target="_blank" aria-hidden="true" tabindex="-1" style="text-decoration:none;">${priceTag(price, used)}</a>
+                  </td>
+                  <td valign="middle" style="padding:14px 0; ${RULE} ${FONT} font-size:14px; line-height:1.45; color:${SOFT};">
+                    <a href="${esc(url)}" target="_blank" style="display:block; color:${SOFT}; text-decoration:none;"><span style="display:block; padding-bottom:3px; font-size:15px; line-height:1.3; font-weight:bold; word-break:break-word; overflow-wrap:anywhere; color:${INK}; text-decoration:underline; text-decoration-color:${STAMP};">${esc(title)}</span>${lines.map((l) => `<span style="display:block;">${esc(l)}</span>`).join("")}</a>
+                  </td>
+                </tr>`;
+// a book at the price they named, leading its email: the big cover, and the
+// price on its tag
+const pricedRow = (item: Book, url: string, tag: string, under: string) =>
+  `                <tr>
+                  <td width="124" valign="top" style="padding:0 14px 4px 0;">
+                    <a href="${esc(url)}" target="_blank" aria-hidden="true" tabindex="-1" style="text-decoration:none;">${coverBox(item, false, 1.5)}</a>
+                  </td>
+                  <td valign="middle" style="padding:0 0 4px 0; ${FONT} color:${INK};">
+                    <a href="${esc(url)}" target="_blank" style="display:block; color:${INK}; text-decoration:none;">
+                      ${bookWords(item, { size: 28, under, toPrices: false })}
+                    </a>
+                    <div style="padding-top:10px;">${tag}</div>
                   </td>
                 </tr>`;
 // "and 4 more for your shelf", to where they are (a kind with no page that
 // lists them has no link)
-const moreRow = (count: number, url: string | null, what: string) =>
-  `                <tr>
-                  <td colspan="2" style="padding:12px 0 0 0; ${FONT} font-size:14px; font-weight:bold; color:${RED};">
-                    ${url ? `<a href="${esc(url)}" target="_blank" style="color:${RED};">and ${count} more ${what} &rarr;</a>` : `and ${count} more ${what}`}
-                  </td>
-                </tr>`;
+const moreLine = (count: number, url: string | null, what: string) => {
+  const says = `and ${count} more ${what}`;
+  return url ? `\n${plainLink(says, url)}` : `\n${lastLine(says)}`;
+};
 
 const bookOf = (item: ReleaseItem) => `${saidName(item)} ${item.book}`;
+
+// A phone's inbox shows about the first 40 letters of a subject: a long name
+// is cut at a word, so the volume and its news still show. "(novel)" is kept
+const SUBJECT_NAME = 26;
+const shortName = (item: { series: string; novel?: boolean }) => {
+  const said = saidName(item);
+  if ([...said].length <= SUBJECT_NAME) return said;
+  const plain = baseName(item.series).replace(/\s*\((?:light )?novel\)$/i, "");
+  const short = shortTitle(plain, SUBJECT_NAME).replace(/[\s:,-]+…$/, "…");
+  return said === item.series && !saysNovel(said) ? short : `${short} (novel)`;
+};
+const shortBook = (item: ReleaseItem) => `${shortName(item)} ${item.book}`;
+// A price's book, "Blue Box, Vol. 12", in its parts: catalogs also write
+// "Frieren Volume 10", "Slime, Vol. 4 (light novel)", "Vagabond, VIZBIG 12"
+// and "Monster 3". Null when it says no volume
+const partsOf = (title: string): Book | null => {
+  const [, series, book, format] =
+    title.match(
+      /^(.+?),? (Vol(?:ume|\.)? ?\d[\d.-]*)(?: \((light novel|novel|manga|comic)\))?(?::.*)?$/i,
+    ) ??
+    title.match(/^(.+), ([^,]*\d)$/) ??
+    title.match(/^(.+) (\d+)$/) ??
+    [];
+  return series
+    ? { series, book: book!, novel: /novel/i.test(format ?? "") }
+    : null;
+};
+// the same, as the subject says it
+const shortBookTitle = (title: string) => {
+  const parts = partsOf(title);
+  return parts
+    ? `${shortName(parts)} ${parts.book}`
+    : shortTitle(title, SUBJECT_NAME + 12);
+};
 
 // "Vols. 15-16 are out", "Vol. 15 is out"
 const isRun = (item: ReleaseItem) => item.book.startsWith("Vols.");
 const isAre = (item: ReleaseItem) => (isRun(item) ? "are" : "is");
 const andMore = (items: unknown[]) =>
   items.length > 1 ? `, and ${items.length - 1} more` : "";
+// a run's day is its last volume's: "Vol. 16 came out Dec 15"
+const outSays = (item: ReleaseItem) =>
+  isRun(item)
+    ? `Vol. ${numberOf(item.book).split("-").at(-1)} came out ${dayText(item.day)}`
+    : `Out ${dayText(item.day)}`;
 
 // the subject names the first thing in it, and how many more of its kind
 // there are: "Vagabond VIZBIG 13 is out, and 2 more"
 export function digestSubject(digest: Digest, country: "us" | "ca" = "us") {
   const money = moneyIn(country);
   const [out] = digest.out;
-  if (out) return `${bookOf(out)} ${isAre(out)} out${andMore(digest.out)}`;
+  if (out) return `${shortBook(out)} ${isAre(out)} out${andMore(digest.out)}`;
   const [soon] = digest.soon;
   if (soon)
-    return `${bookOf(soon)} comes out ${dayText(soon.day)}${andMore(digest.soon)}`;
-  const [drop] = digest.drops;
-  if (drop)
-    return `Price drop: ${drop.title}, ${money(drop.cents)} (usually ${money(drop.usualCents)})${andMore(digest.drops)}`;
-  const targets = digest.targets!;
-  const target = targets[0]!;
-  return `${target.title} is ${money(target.cents)}, at your price${andMore(targets)}`;
+    return `${shortBook(soon)} comes out ${dayText(soon.day)}${andMore(digest.soon)}`;
+  // the price they named first, as in the email
+  const targets = digest.targets ?? [];
+  const [target] = targets;
+  if (target)
+    return `${shortBookTitle(target.title)} is ${money(target.cents)}, at your price${andMore(targets)}`;
+  const drop = digest.drops[0]!;
+  return `Price drop: ${shortBookTitle(drop.title)}, ${money(drop.cents)}${andMore(digest.drops)}`;
 }
 
-// the weekly email for one reader. `code` is the code in their links;
-// `country` is where their prices are from
-// the first words: the book by name when there's one, else what's listed
-function weekSays(digest: Digest) {
-  const { out, soon } = digest;
-  const prices = digest.drops.length + (digest.targets?.length ?? 0);
-  if (!out.length && !soon.length)
-    return prices === 1
-      ? "we found a good price on a volume you might want."
-      : "we found good prices on volumes you might want.";
-  const says =
-    out.length + soon.length === 1
-      ? out[0]
-        ? `${bookOf(out[0])} ${isAre(out[0])} out and next for your shelf.`
-        : `${bookOf(soon[0]!)} is next for your shelf. It comes out ${dayText(soon[0]!.day)}.`
-      : `here's ${[out.length && "what's out", soon.length && "what's coming up"].filter(Boolean).join(" and ")} for the series you collect.`;
-  return prices ? `${says} There are some prices worth a look, too.` : says;
+// the first words. A book alone is named by its own line just below
+function weekSays({ out, soon, drops, targets = [] }: Digest) {
+  if (out.length + soon.length === 1)
+    return out[0]
+      ? `your next ${isRun(out[0]) ? "volumes are" : "volume is"} out.`
+      : "your next volume has a release date.";
+  if (out.length || soon.length)
+    return `here's ${[out.length && "what's out", soon.length && "what's coming up"].filter(Boolean).join(" and ")} for the series you collect.`;
+  if (targets.length + drops.length > 1)
+    return "here are good prices on volumes you might want.";
+  return targets.length
+    ? "a volume you want is at your price."
+    : "a volume you might want is cheaper than usual.";
 }
 
-// under the weekly email's button, when it says nothing that sells: how to
-// keep it to what they still need
+// what the weekly email's head says, and who's in its picture
+function weekHead(digest: Digest): [Week, string, string] {
+  if (digest.out.length) return ["weekly-out", "New for", "your shelf"];
+  if (digest.soon.length) return ["weekly-soon", "Next for", "your shelf"];
+  return digest.drops.length + (digest.targets?.length ?? 0) === 1
+    ? ["weekly-prices", "A good price", "for you"]
+    : ["weekly-prices", "Good prices", "for you"];
+}
+
+// the email's last line, when it says nothing that sells
 const SHELF_TIP =
-  "Got one already? Mark it owned on your shelf and we won't bring it up again.";
-const shelfTip = () =>
-  `              <p style="margin:18px 0 0 0; ${FONT} font-size:14px; line-height:1.5; color:${SOFT};">${SHELF_TIP}</p>`;
+  "Got one already? Mark it on your shelf, so we know which one is next.";
+// and when it has prices (none at a price they've named: they know)
+// said once to each reader, in their first weekly email with prices in it
+const PRICES_NOTE =
+  "Good to know: your weekly email can show good prices on volumes you might want, too. Not for you? You can unsubscribe below.";
+const APP_TIP =
+  "Waiting for a better price? Name your price in the app. With alerts on, we'll tell you when a store we check gets there.";
+const appTip = () =>
+  [
+    lastLine(APP_TIP),
+    plainLink("iPhone app", APP_STORE),
+    plainLink("Android app", GOOGLE_PLAY),
+  ].join("\n");
 
+// the foot of an email they can stop: why it came, and how to
+const footerOf = (why: string, unsubscribeUrl: string) =>
+  `              ${why}<br>
+              <a href="${esc(unsubscribeUrl)}" target="_blank" style="display:inline-block; padding:13px 16px 13px 0; color:${FAINT}; text-decoration:underline;">Unsubscribe</a>${addressLine()}`;
 const WEEKLY_WHY =
   "You get this because the weekly email is on for your Manga Tracker account. It only comes when there's news.";
 
+// The weekly email for one reader: the first news big, the one button, then
+// the rest. `code` is the code in their links; `country` is where their
+// prices are from
 export function digestMail(
   reader: { username: string; code: string; country?: "us" | "ca" },
   digest: Digest,
@@ -372,163 +499,230 @@ export function digestMail(
   // With one (mailingAddress), it goes to the book's prices and says "See
   // prices", the email carries prices, and the app is pointed to
   const withPrices = Boolean(mailingAddress());
-  const seriesUrl = (item: ReleaseItem) =>
-    from(
-      withPrices && item.isbn13
-        ? `${home}/prices/${encodeURIComponent(item.isbn13)}`
-        : `${home}/details/${item.mangaId}`,
-    );
   const pricesOf = (isbn13: string) =>
     from(`${home}/prices/${encodeURIComponent(isbn13)}`);
+  const hasPrices = (item: ReleaseItem) => withPrices && Boolean(item.isbn13);
+  const urlOf = (item: ReleaseItem) =>
+    hasPrices(item)
+      ? pricesOf(item.isbn13!)
+      : from(`${home}/details/${item.mangaId}`);
   const unsubscribeUrl = `${home}/email/unsubscribe/${reader.code}`;
   const shown = <T>(items: T[]) => items.slice(0, MOST_PER_KIND);
   const extra = (items: unknown[]) => Math.max(0, items.length - MOST_PER_KIND);
 
   // where the rest of each kind are
-  const moreOut = from(`${home}/shelf?tab=new`);
-  const moreSoon = from(`${home}/calendar`);
+  const newUrl = from(`${home}/shelf?tab=new`);
+  const calendarUrl = from(`${home}/calendar`);
+  const toBuyUrl = from(`${home}/to-buy`);
 
-  const outRows = shown(digest.out).map((item) =>
-    releaseRow(
-      item,
-      true,
-      seriesUrl(item),
-      `${isRun(item) ? "Newest out" : "Out"} ${dayText(item.day)}`,
-      withPrices && Boolean(item.isbn13),
-    ),
-  );
-  if (extra(digest.out))
-    outRows.push(moreRow(extra(digest.out), moreOut, "for your shelf"));
-  const soonRows = shown(digest.soon).map((item) =>
-    releaseRow(
-      item,
-      false,
-      seriesUrl(item),
-      `Coming ${dayText(item.day)}`,
-      withPrices && Boolean(item.isbn13),
-    ),
-  );
-  if (extra(digest.soon))
-    soonRows.push(moreRow(extra(digest.soon), moreSoon, "coming"));
-  const dropRows = shown(digest.drops).map((item) =>
-    rowWithDetail(
-      esc(item.title),
-      pricesOf(item.isbn13),
-      `<strong style="color:${RED};">${money(item.cents)}</strong> at ${esc(item.store)}, usually ${money(item.usualCents)}`,
-    ),
-  );
+  const { out, soon, drops } = digest;
   const targets = digest.targets ?? [];
-  const targetRows = shown(targets).map((item) =>
-    rowWithDetail(
-      esc(item.title),
-      pricesOf(item.isbn13),
-      `<strong style="color:${RED};">${money(item.cents)}</strong>${item.used ? " used" : ""} at ${esc(item.store)}, your price ${money(item.targetCents)}`,
-    ),
+  const prices = targets.length + drops.length;
+  const alone = out.length + soon.length === 1;
+
+  // "See prices" isn't said beside a button that says it
+  const outRows = shown(out).map((item, i) =>
+    releaseRow(item, urlOf(item), outSays(item), {
+      first: i === 0,
+      toPrices: hasPrices(item) && !alone,
+    }),
+  );
+  const soonFirst = !out.length;
+  const soonRows = shown(soon).map((item, i) =>
+    soonRow(item, urlOf(item), {
+      first: soonFirst && i === 0,
+      toPrices: hasPrices(item) && !alone,
+    }),
+  );
+  // the price they named is all the news: its book leads, with its cover
+  const [named] = out.length + soon.length ? [] : targets;
+  const book = named && partsOf(named.title);
+  const leadPrice =
+    named && book
+      ? pricedRow(
+          {
+            ...book,
+            coverUrl: named.coverUrl,
+            seriesCoverUrl: named.seriesCoverUrl,
+          },
+          pricesOf(named.isbn13),
+          priceTag(money(named.cents), Boolean(named.used)),
+          `${named.store}\nYour price: ${money(named.targetCents)}`,
+        )
+      : "";
+  const targetRows = shown(targets)
+    .slice(leadPrice ? 1 : 0)
+    .map((item) =>
+      priceRow(
+        item.title,
+        pricesOf(item.isbn13),
+        money(item.cents),
+        Boolean(item.used),
+        [item.store, `Your price: ${money(item.targetCents)}`],
+      ),
+    );
+  const dropRows = shown(drops).map((item) =>
+    priceRow(item.title, pricesOf(item.isbn13), money(item.cents), false, [
+      item.store,
+      `Usually ${money(item.usualCents)}`,
+    ]),
   );
   // (no link: a drop can be a shelf's next volume, on no list of theirs)
-  const moreDrops = extra(digest.drops) === 1 ? "price drop" : "price drops";
-  if (extra(digest.drops))
-    dropRows.push(moreRow(extra(digest.drops), null, moreDrops));
-  if (extra(targets))
-    targetRows.push(
-      moreRow(extra(targets), from(`${home}/to-buy`), "at your price"),
-    );
+  const moreDrops = extra(drops) === 1 ? "price drop" : "price drops";
+  const more = (items: unknown[], url: string | null, what: string) =>
+    extra(items) ? moreLine(extra(items), url, what) : "";
+  const moreOut = more(out, newUrl, "for your shelf");
+  const moreSoon = more(soon, calendarUrl, "coming");
 
-  const subject = digestSubject(digest, country);
-  const firstOut = withPrices ? digest.out.find((i) => i.isbn13) : undefined;
-  const firstPrice = targets[0] ?? digest.drops[0];
-  const topBuy = firstOut
-    ? { name: bookOf(firstOut), isbn13: firstOut.isbn13! }
-    : firstPrice
-      ? { name: firstPrice.title, isbn13: firstPrice.isbn13 }
-      : null;
+  // the one button, under the first news
+  const only = alone ? (out[0] ?? soon[0]!) : null;
+  const [label, url] =
+    only && hasPrices(only)
+      ? ["See prices", pricesOf(only.isbn13!)]
+      : out.length
+        ? ["See what's new", newUrl]
+        : soon.length
+          ? ["See release dates", calendarUrl]
+          : prices === 1
+            ? ["See prices", pricesOf((targets[0] ?? drops[0]!).isbn13)]
+            : targets.length
+              ? ["Open my To buy list", toBuyUrl]
+              : ["Open my shelf", from(`${home}/shelf`)];
+  const press = wideButton(label!, url!);
+  const lead = out.length ? outRows : soonRows;
+  const atYours = section(
+    leadPrice ? "Also at your price" : "At your price",
+    targetRows,
+    more(targets, toBuyUrl, "at your price"),
+  );
+  const cheaper = section(
+    "Cheaper than usual",
+    dropRows,
+    more(drops, null, moreDrops),
+  );
   const card = [
-    // nothing out yet: not "new"
-    heading(
-      digest.out.length || digest.drops.length || targets.length
-        ? "New for your shelf"
-        : "Next for your shelf",
-    ),
-    `              <p style="margin:0; word-break:break-word; overflow-wrap:anywhere; ${FONT} font-size:16px; line-height:1.55; color:${SOFT};">Hi ${esc(reader.username)}, ${esc(weekSays(digest))}</p>`,
-    section("Out now", outRows),
-    section("Coming up", soonRows),
-    section("At your price", targetRows),
-    section("Cheaper than usual", dropRows),
-    `              <div style="height:24px; line-height:24px; font-size:0;">&nbsp;</div>`,
-    // the first thing to buy, when there's one with prices: the button
-    // goes to them; else the shelf
-    topBuy
-      ? button(
-          `See prices for ${topBuy.name}`,
-          from(`${home}/prices/${encodeURIComponent(topBuy.isbn13)}`),
-        )
-      : button("Open my shelf", from(`${home}/shelf`)),
-    // with prices, where price drops are; without, a tip for their shelf
-    withPrices ? appNote() : digest.out.length ? shelfTip() : "",
+    hello(greet(reader.username, weekSays(digest))),
+    ...(lead.length
+      ? [
+          table(lead.slice(0, 1)),
+          gap(18),
+          press,
+          section(
+            out.length ? "Also out" : "Also coming up",
+            lead.slice(1),
+            out.length ? moreOut : moreSoon,
+          ),
+          out.length ? section("Coming up", soonRows, moreSoon) : "",
+          atYours,
+          cheaper,
+        ]
+      : targets.length
+        ? leadPrice
+          ? [table([leadPrice]), gap(18), press, atYours, cheaper]
+          : [atYours, gap(14), press, cheaper]
+        : [cheaper, gap(14), press]),
+    withPrices
+      ? digest.tellPrices
+        ? lastLine(PRICES_NOTE)
+        : targets.length
+          ? ""
+          : appTip()
+      : out.length
+        ? lastLine(SHELF_TIP)
+        : "",
   ]
     .filter(Boolean)
     .join("\n");
-  const pricesNote =
-    digest.drops.length + targets.length
-      ? " · Prices were checked in the last few days and can change."
-      : "";
-  const footer = `              ${WEEKLY_WHY}<br>
-              <a href="${esc(unsubscribeUrl)}" target="_blank" style="color:${FAINT}; text-decoration:underline;">Unsubscribe</a>${pricesNote}${addressLine()}`;
+  const pricesNote = prices
+    ? "Prices were checked in the last few days and can change."
+    : "";
+  const footer = footerOf(
+    `${pricesNote ? `${pricesNote}<br>` : ""}${WEEKLY_WHY}`,
+    unsubscribeUrl,
+  );
 
   const lines = [
-    `Hi ${reader.username}, ${weekSays(digest)}`,
+    greet(reader.username, weekSays(digest)),
     ...textSection(
       "OUT NOW",
-      digest.out.map(
-        (i) =>
-          `${bookOf(i)}, ${isRun(i) ? "newest out" : "out"} ${dayText(i.day)}\n  ${seriesUrl(i)}`,
-      ),
-      `for your shelf: ${moreOut}`,
+      out.map((i) => `${bookOf(i)}. ${outSays(i)}\n  ${urlOf(i)}`),
+      `for your shelf: ${newUrl}`,
     ),
     ...textSection(
       "COMING UP",
-      digest.soon.map(
-        (i) => `${bookOf(i)}, ${dayText(i.day)}\n  ${seriesUrl(i)}`,
-      ),
-      `coming: ${moreSoon}`,
+      soon.map((i) => `${bookOf(i)}, ${dayText(i.day)}\n  ${urlOf(i)}`),
+      `coming: ${calendarUrl}`,
     ),
     ...textSection(
       "AT YOUR PRICE",
       targets.map(
         (i) =>
-          `${i.title}: ${money(i.cents)}${i.used ? " used" : ""} at ${i.store}, your price ${money(i.targetCents)}\n  ${pricesOf(i.isbn13)}`,
+          `${i.title}: ${money(i.cents)}${i.used ? " used" : ""} at ${i.store}. Your price: ${money(i.targetCents)}\n  ${pricesOf(i.isbn13)}`,
       ),
-      `at your price: ${from(`${home}/to-buy`)}`,
+      `at your price: ${toBuyUrl}`,
     ),
     ...textSection(
       "CHEAPER THAN USUAL",
-      digest.drops.map(
+      drops.map(
         (i) =>
-          `${i.title}: ${money(i.cents)} at ${i.store}, usually ${money(i.usualCents)}\n  ${pricesOf(i.isbn13)}`,
+          `${i.title}: ${money(i.cents)} at ${i.store}. Usually ${money(i.usualCents)}\n  ${pricesOf(i.isbn13)}`,
       ),
       moreDrops,
     ),
     "",
+    `${label}: ${url}`,
     ...(withPrices
-      ? digest.drops.length + targets.length
-        ? ["Prices were checked in the last few days and can change."]
-        : []
-      : digest.out.length
+      ? digest.tellPrices
+        ? [PRICES_NOTE]
+        : targets.length
+          ? []
+          : [APP_TIP, `iPhone app: ${APP_STORE}`, `Android app: ${GOOGLE_PLAY}`]
+      : out.length
         ? [SHELF_TIP]
         : []),
-    `Your shelf: ${from(`${home}/shelf`)}`,
     "",
+    ...(pricesNote ? [pricesNote] : []),
     WEEKLY_WHY,
     `Unsubscribe: ${unsubscribeUrl}`,
-    ...(mailingAddress() ? [`Manga Tracker · ${mailingAddress()}`] : []),
+    ...addressText(),
   ];
 
+  const subject = digestSubject(digest, country);
   return {
     subject,
-    html: page(subject, previewOf(digest, money), card, footer),
+    html: page(
+      subject,
+      previewOf(digest, money),
+      card,
+      footer,
+      weekPanel(...weekHead(digest)),
+    ),
     text: lines.join("\n"),
     headers: unsubscribeHeaders(reader.code),
   };
+}
+
+// the words an inbox shows beside the subject: the next things in it, or a
+// little more about the only one
+function previewOf(digest: Digest, money: (cents: number) => string) {
+  const { out, soon, drops, targets = [] } = digest;
+  const names = [
+    ...out.map((i) => `${shortBook(i)} ${isAre(i)} out`),
+    ...soon.map((i) => `${shortBook(i)} on ${dayText(i.day)}`),
+    ...targets.map(
+      (i) => `${shortBookTitle(i.title)} at ${money(i.cents)}, your price`,
+    ),
+    ...drops.map((i) => `${shortBookTitle(i.title)} at ${money(i.cents)}`),
+  ];
+  if (names.length > 1) return names.slice(1, 4).join(" · ");
+  if (out[0])
+    return isRun(out[0])
+      ? `${outSays(out[0])}.`
+      : `It came out ${dayText(out[0].day)}.`;
+  if (soon[0]) return "It's the next one for your shelf.";
+  return targets[0]
+    ? `${targets[0].used ? "Used at" : "At"} ${targets[0].store}. Your price: ${money(targets[0].targetCents)}.`
+    : `At ${drops[0]!.store}. Usually ${money(drops[0]!.usualCents)}.`;
 }
 
 const textSection = (title: string, rows: string[], more: string) =>
@@ -543,24 +737,6 @@ const textSection = (title: string, rows: string[], more: string) =>
       ]
     : [];
 
-// the words an inbox shows beside the subject: the second thing in it
-function previewOf(digest: Digest, money: (cents: number) => string) {
-  const names = [
-    ...digest.out.map((i) => `${bookOf(i)} ${isAre(i)} out`),
-    ...digest.soon.map((i) => `${bookOf(i)} on ${dayText(i.day)}`),
-    ...digest.drops.map((i) => `${i.title} at ${money(i.cents)}`),
-    ...(digest.targets ?? []).map(
-      (i) => `${i.title} at ${money(i.cents)}, your price`,
-    ),
-  ];
-  return (
-    names.slice(1, 4).join(" · ") ||
-    (digest.out.length || digest.soon.length
-      ? "Next up for a series you collect."
-      : "A good price on a volume you might want.")
-  );
-}
-
 // Gmail's and Yahoo's one-click unsubscribe: a POST to our own server.
 // Only when the server knows its public address (API_URL)
 function unsubscribeHeaders(code: string): Record<string, string> | undefined {
@@ -572,25 +748,22 @@ function unsubscribeHeaders(code: string): Record<string, string> | undefined {
   };
 }
 
-// a confirm email's link written out (for a button that won't press), and a
-// quiet note under a dashed line
-const linkAndNote = (url: string, note: string) =>
-  `              <p style="margin:18px 0 6px 0; ${FONT} font-size:13px; line-height:1.5; color:${FAINT};">Button not working? Copy this into your browser:</p>
-              <p style="margin:0 0 20px 0; font-family:'Courier New', Courier, monospace; font-size:13px; line-height:1.5; word-break:break-all;"><a href="${esc(url)}" target="_blank" style="color:${RED}; text-decoration:underline;">${url}</a></p>
-              <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0">
-                <tr>
-                  <td style="border-top:1px dashed #d6ccb7; padding-top:16px; ${FONT} font-size:14px; line-height:1.55; color:${SOFT};">
-                    ${note}
-                  </td>
-                </tr>
-              </table>`;
+const SENT_BY = "Sent by Manga Tracker, mangatracker.xyz.";
+const NOT_YOU = "Not you?";
+const BY_MISTAKE = "Someone may have typed your address by mistake.";
+// what's asked of them, as the plain-text email has it
+const asText = (says: string) =>
+  says.replace("press the button", "open the link");
 
 // The confirm link of an address. With the weekly email on: "Start your
 // weekly email", sent when an address is added (the weekly email is on from
 // then), when it's switched on, and again when the address changes. Nothing
-// weekly goes out until its button is pressed: that press is their yes.
-// With it off: "Confirm your email", for an address changed or sent again,
-// as an address only counts (signing in with it, reset links) once confirmed
+// weekly goes out until its button is pressed: that press is their yes, so it
+// says every kind of email that yes covers, and how to stop them, before the
+// button. With it off: "Confirm your email", for an address changed or sent
+// again, as an address only counts (signing in with it, reset links) once
+// confirmed. Both greet by the whole name, even one we made up: it says
+// which account this is
 export function confirmMail(reader: {
   username: string;
   code: string;
@@ -598,35 +771,63 @@ export function confirmMail(reader: {
 }): Mail {
   if (reader.weekly === false) return addressMail(reader);
   const url = `${site()}/email/confirm/${reader.code}`;
+  const settingsUrl = `${site()}/settings/new-releases`;
   const subject = "Start your weekly email from Manga Tracker";
-  const what = `when the next volume of a series you collect is out or has a release date coming up, we'll put it in your weekly email.${mailingAddress() ? " Good prices on volumes you might want go in it too." : ""} No news, no weekly email. We may also send a welcome, a tip, or a note when volumes pile up while you're away.`;
-  const note = (act: string) =>
-    `Don't want the weekly email? Switch it off in Settings first, then ${act} to confirm just your email. Didn't add this email? Ignore this and nothing more will come.`;
-  const card = [
-    heading("Know when the next volume is out"),
-    paragraph(`Hi ${esc(reader.username)}, ${what}`),
-    paragraph(
-      "Press the button to start it. It also confirms your email, so you can sign in with it and reset your password.",
-    ),
-    button("Start my weekly email", url),
-    linkAndNote(url, note("press the button")),
-  ].join("\n");
-  const footer = `              Sent by Manga Tracker, mangatracker.xyz.`;
+  const ask = `Hi ${reader.username}, do you want a weekly email about the series you collect?`;
+  const covers: [string, string][] = [
+    [
+      "Your weekly email",
+      `Volumes that are out, and release dates coming up.${mailingAddress() ? " Good prices on volumes you might want, too." : ""} No news, no weekly email.`,
+    ],
+    [
+      "A few others",
+      "We may also send a welcome, a tip, or a note when volumes pile up while you're away.",
+    ],
+    ["Stop any time", "Each of these emails has an Unsubscribe link."],
+  ];
+  const also =
+    "It also confirms your email, so you can sign in with it and reset your password.";
+  const only = "Only want to confirm your email?";
+  const switchOff = "First turn off the weekly email in";
+  const notYou = `${BY_MISTAKE} Don't press the button, and the weekly email won't start.`;
   return {
     subject,
     html: page(
       subject,
-      "One press starts your weekly email and confirms your address.",
-      card,
-      footer,
+      "Start your weekly email and confirm your address.",
+      [
+        headline("Know when the next", "volume is out"),
+        hello(ask),
+        facts(covers),
+        gap(18),
+        softWords(`${strong("Press the button to start.")} ${also}`),
+        wideButton("Start my weekly email", url),
+        note(
+          "note-confirm",
+          "start-weekly",
+          `${strong(only)} ${switchOff} ${inLink("Settings, New releases", settingsUrl)}. Then press the button.`,
+        ),
+        lastWords(`${strong(NOT_YOU)} ${notYou}`),
+        linkInFull(url),
+      ].join("\n"),
+      `              ${SENT_BY}${addressLine()}`,
+      line("start-weekly"),
     ),
     text: [
-      `Hi ${reader.username}, ${what}`,
+      ask,
       "",
-      "Open this link to start it. It also confirms your email, so you can sign in with it and reset your password:",
+      ...covers.map(([name, says]) => `${name}: ${says}`),
+      "",
+      `Open this link to start. ${also}`,
       url,
       "",
-      note("open the link"),
+      `${only} ${switchOff} Settings, New releases: ${settingsUrl}`,
+      "Then open the link above.",
+      "",
+      `${NOT_YOU} ${asText(notYou)}`,
+      "",
+      SENT_BY,
+      ...addressText(),
     ].join("\n"),
   };
 }
@@ -636,25 +837,34 @@ export function confirmMail(reader: {
 function addressMail(reader: { username: string; code: string }): Mail {
   const url = `${site()}/email/confirm/${reader.code}`;
   const subject = "Confirm your email for Manga Tracker";
-  const note = "Didn't add this email? Ignore this and nothing more will come.";
-  const card = [
-    heading("Is this your email?"),
-    paragraph(
-      `Hi ${esc(reader.username)}, press the button to confirm this email is yours. Then you can sign in with it, and get a link here if you forget your password.`,
-    ),
-    button("Confirm my email", url),
-    linkAndNote(url, note),
-  ].join("\n");
-  const footer = `              Sent by Manga Tracker, mangatracker.xyz.`;
+  const added = `Hi ${reader.username}, this email address was added to your Manga Tracker account.`;
+  const then =
+    "Then you can sign in with it, and reset your password if you forget it.";
+  const notYou = `${BY_MISTAKE} Don't press the button, and it won't be confirmed.`;
   return {
     subject,
-    html: page(subject, "One press confirms it.", card, footer),
+    html: page(
+      subject,
+      "Press the button to confirm this address is yours.",
+      [
+        headline("Confirm", "your email", { straight: true }),
+        words(added, `Press the button to confirm it's yours. ${then}`),
+        wideButton("Confirm my email", url),
+        aside(`${strong(NOT_YOU)} ${notYou}`),
+        linkInFull(url),
+      ].join("\n"),
+      `              ${SENT_BY}`,
+      line("account"),
+    ),
     text: [
-      `Hi ${reader.username}, confirm this email is yours. Then you can sign in with it, and get a link here if you forget your password.`,
-      "Open this link to confirm it:",
+      added,
+      "",
+      `Open this link to confirm it's yours. ${then}`,
       url,
       "",
-      note,
+      `${NOT_YOU} ${asText(notYou)}`,
+      "",
+      SENT_BY,
     ].join("\n"),
   };
 }
@@ -665,13 +875,12 @@ function addressMail(reader: { username: string; code: string }): Mail {
 const LIFE_WHY =
   "You get this because the weekly email is on for your Manga Tracker account. Unsubscribing stops the weekly email and ones like this.";
 const lifeFooter = (unsubscribeUrl: string) =>
-  `              ${LIFE_WHY}<br>
-              <a href="${esc(unsubscribeUrl)}" target="_blank" style="color:${FAINT}; text-decoration:underline;">Unsubscribe</a>${addressLine()}`;
+  footerOf(LIFE_WHY, unsubscribeUrl);
 const lifeFooterText = (unsubscribeUrl: string) => [
   "",
   LIFE_WHY,
   `Unsubscribe: ${unsubscribeUrl}`,
-  ...(mailingAddress() ? [`Manga Tracker · ${mailingAddress()}`] : []),
+  ...addressText(),
 ];
 
 type LifeReaderMail = { username: string; code: string };
@@ -682,209 +891,281 @@ const APP_STORE =
 const GOOGLE_PLAY =
   "https://play.google.com/store/apps/details?id=xyz.mangatracker.app";
 
-// a list of short steps: what to do (a link to do it, or plain when the
-// links are underneath), and a line on why
-// a numbered step: the number big and red, as the site's chapter stamps
-const numberedRow = (n: number, step: Step) =>
-  `                <tr>
-                  <td width="52" valign="top" style="padding:14px 14px 14px 0; border-bottom:2px dashed #d6ccb7;">
-                    <table role="presentation" cellpadding="0" cellspacing="0" border="0"><tr><td width="40" height="40" align="center" valign="middle" bgcolor="${STAMP}" style="width:40px; height:40px; background-color:${STAMP}; border:2px solid ${INK}; border-right-width:4px; border-bottom-width:4px; ${DISPLAY} font-size:22px; line-height:1; color:${CARD};">${n}</td></tr></table>
-                  </td>
-                  <td valign="top" style="padding:14px 0; border-bottom:2px dashed #d6ccb7; ${FONT} font-size:16px; line-height:1.4; color:${INK};">
-                    ${
-                      step.url
-                        ? `<a href="${esc(step.url)}" target="_blank" style="color:${INK}; font-weight:bold; text-decoration:underline; text-decoration-color:${STAMP};">${esc(step.title)}</a>`
-                        : `<strong>${esc(step.title)}</strong>`
-                    }
-                    <div style="padding-top:4px; font-size:14px; line-height:1.45; color:${SOFT};">${esc(step.detail)}</div>${
-                      step.links
-                        ? `
-                    <div style="padding-top:10px; font-size:0;">${step.links}</div>`
-                        : ""
-                    }
-                  </td>
-                </tr>`;
-const numberedSection = (title: string, steps: Step[]) =>
-  section(
-    title,
-    steps.map((step, i) => numberedRow(i + 1, step)),
-  );
+// the name to greet them by: none when it's one we made up (reader482913)
+// or too long for a subject line
+const greetName = (username: string) =>
+  /^reader\d{6}$/.test(username) || username.length > 15 ? null : username;
 
-type Step = {
-  title: string;
-  detail: string;
-  url?: string;
-  // more links under it, and the same in the plain-text email
-  links?: string;
-  also?: string;
+// "Hi stephanie, welcome to Manga Tracker", or without a name to say
+const greet = (username: string, rest: string) => {
+  const name = greetName(username);
+  return name
+    ? `Hi ${name}, ${rest}`
+    : `${rest[0]!.toUpperCase()}${rest.slice(1)}`;
 };
-// the weekly email's one line for the app, when it carries no prices: where
-// price drops are
-const appNote = () =>
-  `              <p style="margin:18px 0 0 0; ${FONT} font-size:14px; line-height:1.5; color:${SOFT};">Waiting for a better price? In the app, put it on your To buy list and name your price. With alerts on, we'll tell you when a store we check gets there. <span style="white-space:nowrap;"><a href="${APP_STORE}" target="_blank" style="color:${RED};">iPhone</a> · <a href="${GOOGLE_PLAY}" target="_blank" style="color:${RED};">Android</a></span></p>`;
 
-// a store button for the app: the main button's shape, quieter (paper with
-// an ink border), so the email's own red button stays the first thing to
-// do. Inline, so on a narrow phone the second wraps under the first
-// (`main`: in the red button's colours, for an email whose one thing to do
-// is getting the app)
-const appButton = (label: string, url: string, main: boolean) =>
-  `<table role="presentation" cellpadding="0" cellspacing="0" border="0" style="display:inline-table; margin:0 8px 8px 0; vertical-align:top;">
-                      <tr>
-                        <td bgcolor="${main ? STAMP : CARD}" style="mso-padding-alt:10px 16px; background-color:${main ? STAMP : CARD}; border:2px solid ${INK}; border-right-width:4px; border-bottom-width:4px;">
-                          <a href="${esc(url)}" target="_blank" style="display:inline-block; padding:10px 16px; ${FONT} font-size:15px; font-weight:bold; color:${main ? CARD : INK}; text-decoration:none; white-space:nowrap;">${label}</a>
-                        </td>
-                      </tr>
-                    </table>`;
-const appButtons = (main = false) =>
-  `${appButton("iPhone app", APP_STORE, main)}${appButton("Android app", GOOGLE_PLAY, main)}`;
-
-// Welcome: what the site does for them, and the three things that make it
-// work (their series, a price to watch, the app)
-export function welcomeMail(reader: LifeReaderMail, series = 0): Mail {
+// The welcome: the one thing to do next, by what's on their shelf
+// (lifeRules.ts welcomeShelf). Nothing in it sells, so it's the same with or
+// without a postal address
+export function welcomeMail(
+  reader: LifeReaderMail,
+  shelf: WelcomeShelf = { kind: "empty" },
+): Mail {
   const home = site();
-  const via = "email-welcome";
+  const to = (path: string) => from(`${home}${path}`, "email-welcome");
   const unsubscribeUrl = `${home}/email/unsubscribe/${reader.code}`;
-  // the app pointed to only with a postal address in Settings: without
-  // one the welcome is the account alone, nothing that sells
-  const withApp = Boolean(mailingAddress());
-  const addUrl = from(`${home}/add`, via);
-  const importUrl = from(`${home}/import`, via);
-  const steps: Step[] = [
-    {
-      title: series ? "Add the rest of your series" : "Add your series",
-      detail:
-        "Search by name, or bring your list over from MyAnimeList, AniList or Goodreads in one go.",
-      url: addUrl,
-      links: `<a href="${esc(importUrl)}" target="_blank" style="${FONT} font-size:14px; font-weight:bold; color:${RED};">Import my list</a>`,
-      also: `Import my list: ${importUrl}`,
-    },
-    {
-      title: "Mark the volumes you own",
-      detail:
-        "Tap them on your shelf. Then we know which one comes next for you.",
-      url: from(`${home}/shelf`, via),
-    },
-    {
-      title: "We'll keep watch",
-      detail:
-        "When your next volume is out or has a release date coming up, it's in your weekly email. No news, no email.",
-    },
-    ...(withApp
-      ? [
-          {
-            title: "Get price drops on your phone",
-            detail:
-              "In the app, put a volume on your To buy list and name your price. With alerts on, we'll tell you when a store we check gets there.",
-            links: appButtons(),
-          },
-        ]
-      : []),
+  const importUrl = to("/import");
+  const addUrl = to("/add");
+  const steps: [string, string, string] = [
+    "Add a series by name.",
+    "Tap the volumes you own.",
+    "When the next one is out, we'll tell you in your weekly email.",
   ];
-  const subject = `Welcome to Manga Tracker, ${reader.username}`;
-  const intro = withApp
-    ? "Tell us which volumes you own, and we'll email you when the next one is out. You can also compare prices across the stores we check."
-    : "Tell us which volumes you own, and we'll email you when the next one is out.";
-  const card = [
-    heading(`Welcome, ${reader.username}!`),
-    paragraph(esc(intro)),
-    numberedSection("How it works", steps),
-    `              <div style="height:24px; line-height:24px; font-size:0;">&nbsp;</div>`,
-    series
-      ? button("Open my shelf", from(`${home}/shelf`, via))
-      : button("Add my first series", addUrl),
-  ]
-    .filter(Boolean)
-    .join("\n");
+  const sample = "Blue Box Vol. 15 is out";
+  // `hello` and `then`: the two paragraphs. `after`: what's under the button
+  const said: {
+    art: Strip;
+    subject: string;
+    preview: string;
+    heading: [string, string];
+    hello: string;
+    then: string;
+    button: string;
+    url: string;
+    after: string[];
+    afterText: string[];
+  } = {
+    empty: {
+      art: "welcome-first" as const,
+      subject: "Welcome! What are you reading?",
+      preview: "One series is enough to begin.",
+      heading: ["Let's start", "your shelf"] as [string, string],
+      hello: "welcome to Manga Tracker, the place to keep track of your manga.",
+      then: "Start with one series you're reading now.",
+      button: "Add my first series",
+      url: addUrl,
+      after: [
+        linkLine(
+          "Or ",
+          "import your list",
+          " from MyAnimeList, AniList or Goodreads.",
+          importUrl,
+        ),
+        howItWorks(steps),
+        note("note-fifteen", "welcome-first", example(sample)),
+      ],
+      afterText: [
+        `Or import your list from MyAnimeList, AniList or Goodreads: ${importUrl}`,
+        "",
+        "HOW IT WORKS",
+        ...steps.map((s, i) => `${i + 1}. ${s}`),
+        "",
+        `For example: "${sample}"`,
+      ],
+    },
+    "no-volumes": {
+      art: "welcome-marks" as const,
+      subject: "Welcome! Which volume is next?",
+      preview: "Tap the ones you own, and we'll watch for the next.",
+      heading: ["Let's find your", "next volume"] as [string, string],
+      hello: `welcome to Manga Tracker! ${shelf.onlyId ? "Your first series is" : "Your series are"} on your shelf.`,
+      then: `${shelf.onlyId ? "Now" : "Open one and"} tap the volumes you own. When the next one is out, we'll tell you in your weekly email.`,
+      button: "Mark my volumes",
+      url: to(shelf.onlyId ? `/details/${shelf.onlyId}` : "/shelf"),
+      after: shelf.onlyId
+        ? []
+        : [
+            note(
+              "note-reading",
+              "welcome-marks",
+              `${strong("Start with the one you're reading now.")} The others can wait.`,
+            ),
+          ],
+      afterText: shelf.onlyId
+        ? []
+        : ["Start with the one you're reading now. The others can wait."],
+    },
+    ready: {
+      art: "welcome-ready" as const,
+      subject: "Welcome! Here's what happens next",
+      preview: "What we'll send you, and when.",
+      heading: ["Now go read", "something good"] as [string, string],
+      hello: "welcome to Manga Tracker!",
+      then: "When your next volume is out, or has a release date coming up, we'll tell you in your weekly email.",
+      button: "See what's new",
+      // the shelf's New tab: not the shelf they've just filled
+      url: to("/shelf?tab=new"),
+      after: [
+        note(
+          "note-mail",
+          "welcome-ready",
+          `The weekly email comes on ${strong("Saturday or Sunday")}, only when there's news.`,
+        ),
+        lastLine(
+          "Got a new volume? Mark it on your shelf, so we know which one is next.",
+        ),
+        plainLink("Add another series", addUrl),
+      ],
+      afterText: [
+        "The weekly email comes on Saturday or Sunday, only when there's news.",
+        "Got a new volume? Mark it on your shelf, so we know which one is next.",
+        `Add another series: ${addUrl}`,
+      ],
+    },
+  }[shelf.kind];
+  const hello = greet(reader.username, said.hello);
   return {
-    subject,
+    subject: said.subject,
     html: page(
-      subject,
-      series
-        ? "Mark the volumes you own, and we'll watch for the next one."
-        : "Add a series, mark what you own, and we'll watch for the next volume.",
-      card,
+      said.subject,
+      said.preview,
+      [
+        headline(...said.heading),
+        words(hello, esc(said.then)),
+        wideButton(said.button, said.url),
+        ...said.after,
+      ].join("\n"),
       lifeFooter(unsubscribeUrl),
+      strip(said.art),
     ),
     text: [
-      `Welcome, ${reader.username}!`,
-      intro,
+      said.heading.join(" "),
       "",
-      "HOW IT WORKS",
-      ...steps.map((s, n) =>
-        s.url
-          ? `${n + 1}. ${s.title}: ${s.detail}\n   ${s.url}${s.also ? `\n   ${s.also}` : ""}`
-          : `${n + 1}. ${s.title}: ${s.detail}`,
-      ),
-      ...(withApp
-        ? [`   iPhone: ${APP_STORE}`, `   Android: ${GOOGLE_PLAY}`]
-        : []),
+      `${hello} ${said.then}`,
+      "",
+      `${said.button}: ${said.url}`,
+      ...said.afterText,
       ...lifeFooterText(unsubscribeUrl),
     ].join("\n"),
     headers: unsubscribeHeaders(reader.code),
   };
 }
 
-// Three days on: the one step still missing. An empty shelf: add a series;
-// a shelf but no prices watched: watch one
+// Three days on, the shelf still empty: bring a list over (the welcome asked
+// for one series), or add one
+function listMail(reader: LifeReaderMail): Mail {
+  const home = site();
+  const unsubscribeUrl = `${home}/email/unsubscribe/${reader.code}`;
+  const addUrl = from(`${home}/add`, "email-start");
+  const importUrl = from(`${home}/import`, "email-start");
+  const subject = "Already keep a manga list?";
+  const hello = greet(
+    reader.username,
+    "it's Manga Tracker. We help you keep track of the manga you own.",
+  );
+  return {
+    subject,
+    html: page(
+      subject,
+      "Import it, or start with one series.",
+      [
+        headline("No need to start", "from zero"),
+        words(
+          hello,
+          `Is your list on ${strong("MyAnimeList")}, ${strong("AniList")} or ${strong("Goodreads")}? You can import it here.`,
+        ),
+        wideButton("Import my list", importUrl),
+        note(
+          "note-one",
+          "reminder-list",
+          linkLine(
+            "No list? ",
+            "Add one series",
+            " and tap the volumes you own.",
+            addUrl,
+          ),
+        ),
+      ].join("\n"),
+      lifeFooter(unsubscribeUrl),
+      strip("reminder-list"),
+    ),
+    text: [
+      "No need to start from zero",
+      "",
+      `${hello} Is your list on MyAnimeList, AniList or Goodreads? You can import it here.`,
+      "",
+      `Import my list: ${importUrl}`,
+      `No list? Add one series and tap the volumes you own: ${addUrl}`,
+      ...lifeFooterText(unsubscribeUrl),
+    ].join("\n"),
+    headers: unsubscribeHeaders(reader.code),
+  };
+}
+
+// Three days on: the one step still missing. An empty shelf: the above; a
+// shelf but no prices watched: watch one
 export function startMail(
   reader: LifeReaderMail,
   missing: "shelf" | "prices",
   // their next volume to buy, when there's one out: the button goes to it
   next: { name: string; isbn13: string } | null = null,
 ): Mail {
-  const home = site();
-  const via = "email-start";
-  const unsubscribeUrl = `${home}/email/unsubscribe/${reader.code}`;
   // the price nudge points to the app: it sells, so never without a postal
   // address in Settings, whoever asks for it (lifeEmails.ts doesn't)
-  const shelf = missing === "shelf" || !mailingAddress();
-  const subject = shelf
-    ? "Which series are you collecting right now?"
-    : next
-      ? `Name your price on ${next.name}`
-      : "Name your price, we'll watch it";
-  const says = shelf
-    ? "Start with one you're buying now. Add it and mark the volumes you own. When the next one is out, it'll be in your weekly email."
-    : `${next ? `${next.name} is next for your shelf. Waiting for a better price? In the app, put it` : "Waiting for a better price on a volume? In the app, put it"} on your To buy list and name your price. With alerts on, we'll tell you when a store we check gets there.`;
-  const url = from(`${home}/add`, via);
-  const card = [
-    heading(shelf ? "Add your first series" : "Get price drops on your phone"),
-    paragraph(`Hi ${esc(reader.username)}. ${esc(says)}`),
-    shelf
-      ? button("Add my first series", url)
-      : `              <div style="font-size:0;">${appButtons(true)}</div>`,
-  ]
-    .filter(Boolean)
-    .join("\n");
+  if (missing === "shelf" || !mailingAddress()) return listMail(reader);
+  const unsubscribeUrl = `${site()}/email/unsubscribe/${reader.code}`;
+  const name = next?.name;
+  // (a long name is cut for the subject, its volume kept)
+  const [, series, volume] = name?.match(/^(.+) (Vol\. \d+)$/) ?? [];
+  const subject = name
+    ? `Name your price on ${series ? `${shortName({ series })} ${volume}` : name}`
+    : "Name your price, we'll watch it";
+  // (not through greet: a series' name keeps the letters they typed)
+  const who = greetName(reader.username);
+  const isNext = name
+    ? `${who ? `Hi ${who}, ` : ""}${name} is next for your shelf.`
+    : "";
+  const inApp = "waiting for a better price? You can name yours in the app.";
+  const hi = name
+    ? `${inApp[0]!.toUpperCase()}${inApp.slice(1)}`
+    : greet(reader.username, inApp);
+  const steps: [string, string, string] = [
+    `Put ${name ? "it" : "a volume"} on your To buy list.`,
+    "Name your price.",
+    "With alerts on, we'll tell you when a store we check gets there.",
+  ];
   return {
     subject,
     html: page(
       subject,
-      shelf
-        ? "Add it, mark what you own, and we'll watch for the next volume."
-        : says,
-      card,
+      "We'll tell you when a store we check gets there.",
+      [
+        headline("Name", "your price"),
+        name ? words(isNext, esc(hi)) : hello(hi),
+        twoButtons([
+          ["iPhone app", APP_STORE],
+          ["Android app", GOOGLE_PLAY],
+        ]),
+        howItWorks(steps),
+      ].join("\n"),
       lifeFooter(unsubscribeUrl),
+      strip("price-name"),
     ),
     text: [
-      `Hi ${reader.username}. ${says}`,
-      ...(shelf
-        ? [`Add my first series: ${url}`]
-        : [`iPhone: ${APP_STORE}`, `Android: ${GOOGLE_PLAY}`]),
+      ...(name ? [isNext] : []),
+      hi,
+      "",
+      ...steps.map((s, i) => `${i + 1}. ${s}`),
+      "",
+      `iPhone app: ${APP_STORE}`,
+      `Android app: ${GOOGLE_PLAY}`,
       ...lifeFooterText(unsubscribeUrl),
     ].join("\n"),
     headers: unsubscribeHeaders(reader.code),
   };
 }
 
-// Away a month: the volumes out for their shelf since
-export function backMail(reader: LifeReaderMail, lines: BacklogLine[]): Mail {
+// Away a month: the volumes out for their shelf past where they are. The
+// next one to read leads, never how many are waiting: the shortest wait
+// first, and each line by its next volume
+export function backMail(reader: LifeReaderMail, backlog: BacklogLine[]): Mail {
   const home = site();
   const via = "email-back";
   const unsubscribeUrl = `${home}/email/unsubscribe/${reader.code}`;
+  const lines = [...backlog].sort((a, b) => a.to - a.from - (b.to - b.from));
   const first = lines[0]!;
-  const areOut = `${volumesText(first)} ${first.from === first.to ? "is" : "are"} out`;
+  const areOut = (l: BacklogLine) =>
+    `${volumesText(l)} ${l.from === l.to ? "is" : "are"} out`;
   // (the list stops at so many series: at the most, no number is claimed)
   const others =
     lines.length === 1
@@ -892,8 +1173,9 @@ export function backMail(reader: LifeReaderMail, lines: BacklogLine[]): Mail {
       : lines.length < BACK_MOST_LINES
         ? `, and ${lines.length - 1} more series`
         : ", and more";
-  const subject = `${saidName(first)} ${areOut}${others}`;
-  const says = `you're up to Vol. ${upToOf(first)} of ${saidName(first)}, and ${areOut}.${lines.length > 1 ? " There's more out for your shelf below." : ""}`;
+  const subject = `${shortName(first)} ${areOut(first)}${others}`;
+  const many = lines.length > 1 || first.from !== first.to;
+  const says = `there's more to read in ${lines.length > 1 ? "the series" : "a series"} you collect.`;
   const shelfUrl = from(`${home}/shelf`, via);
   // each to its series; to the prices of the first one they lack only with
   // a postal address (as the weekly email: nothing that sells without one)
@@ -905,47 +1187,51 @@ export function backMail(reader: LifeReaderMail, lines: BacklogLine[]): Mail {
         : `${home}/details/${l.mangaId}`,
       via,
     );
-  const rows = lines.map((l) =>
-    releaseRow(
-      { ...l, book: volumesText(l) },
-      true,
-      urlOf(l),
-      `You're up to Vol. ${upToOf(l)}`,
-      withPrices && Boolean(l.isbn13),
-    ),
+  const where = (l: BacklogLine) =>
+    `You're up to Vol. ${upToOf(l)}.${l.from === l.to ? "" : `\n${areOut(l)}.`}`;
+  const rows = lines.map((l, i) =>
+    releaseRow({ ...l, book: `Vol. ${l.from}` }, urlOf(l), where(l), {
+      first: i === 0,
+      toPrices: withPrices && Boolean(l.isbn13),
+    }),
   );
-  const card = [
-    heading("Where you left off"),
-    paragraph(`Hi ${esc(reader.username)}, ${esc(says)}`),
-    section("Out now", rows),
-    `              <div style="height:24px; line-height:24px; font-size:0;">&nbsp;</div>`,
-    button("Open my shelf", shelfUrl),
-    shelfTip(),
-  ].join("\n");
+  const hi = greet(reader.username, says);
   return {
     subject,
     html: page(
       subject,
       lines.length === 1
-        ? `You're up to Vol. ${upToOf(first)}. Here's what's next.`
+        ? `${many ? "They're" : "It's"} next for your shelf.`
         : `Also out: ${lines
             .slice(1, 4)
-            .map((l) => `${saidName(l)} ${volumesText(l)}`)
+            .map((l) => `${shortName(l)} ${volumesText(l)}`)
             .join(" · ")}`,
-      card,
+      [
+        headline(
+          many ? "Your next volumes" : "Your next volume",
+          many ? "are out" : "is out",
+        ),
+        hello(hi),
+        table(rows.slice(0, 1)),
+        gap(18),
+        wideButton("Open my shelf", shelfUrl),
+        section("Also out", rows.slice(1)),
+        lastLine(SHELF_TIP),
+      ].join("\n"),
       lifeFooter(unsubscribeUrl),
+      strip("back-reading"),
     ),
     text: [
-      `Hi ${reader.username}, ${says}`,
+      hi,
       "",
       "OUT NOW",
       ...lines.map(
         (l) =>
-          `${saidName(l)}: ${volumesText(l)} (you're up to Vol. ${upToOf(l)})\n  ${urlOf(l)}`,
+          `${saidName(l)} Vol. ${l.from}. ${where(l).replace("\n", " ")}\n  ${urlOf(l)}`,
       ),
       "",
-      SHELF_TIP,
       `Open my shelf: ${shelfUrl}`,
+      SHELF_TIP,
       ...lifeFooterText(unsubscribeUrl),
     ].join("\n"),
     headers: unsubscribeHeaders(reader.code),

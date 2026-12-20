@@ -215,7 +215,7 @@ test("an email given on signing up is where the reset link goes, once confirmed"
   await ask(EMAIL).expect(200);
   expect(sent).toEqual([]);
 
-  await request(app).post(`/api/email/confirm/${code}`).expect(204);
+  await request(app).post(`/api/email/confirm/${code}`).expect(200);
   await ask(EMAIL).expect(200);
   expect(sent.map((mail) => mail.to)).toEqual([EMAIL]);
 });

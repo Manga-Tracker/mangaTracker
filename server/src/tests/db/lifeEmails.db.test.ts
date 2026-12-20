@@ -52,7 +52,7 @@ test("a new reader is welcomed once; one with the weekly email off isn't", async
   const first = await sendDueLifeEmails(now, 10, keep);
   expect(first.sent).toBe(1);
   expect(outbox.map((o) => o.to)).toEqual(["newreader@example.com"]);
-  expect(outbox[0]!.mail.subject).toBe("Welcome to Manga Tracker, newreader");
+  expect(outbox[0]!.mail.subject).toBe("Welcome! What are you reading?");
   expect(await prisma.digestItem.findMany({ where: { userId: id } })).toEqual([
     expect.objectContaining({ item: "life:welcome" }),
   ]);
@@ -87,7 +87,7 @@ test("three days on with an empty shelf: the nudge to add a series", async () =>
   });
   await sendDueLifeEmails(now, 10, keep);
   expect(outbox.map((o) => o.mail.subject)).toEqual([
-    "Which series are you collecting right now?",
+    "Already keep a manga list?",
   ]);
 });
 
@@ -256,7 +256,7 @@ test("two readers in one run: each mail to its own reader, with their own name",
   expect(outbox).toHaveLength(2);
   for (const { to, mail } of outbox) {
     const name = to.split("@")[0]!;
-    expect(mail.text).toContain(`Welcome, ${name}!`);
+    expect(mail.text).toContain(`Hi ${name}, welcome`);
     expect(mail.html).toContain(`/email/unsubscribe/${name}-code-`);
     const other = name === "firstone" ? "secondone" : "firstone";
     expect(mail.html).not.toContain(other);
@@ -265,11 +265,20 @@ test("two readers in one run: each mail to its own reader, with their own name",
 
 test("not within a day of their weekly email, and the day's mail is counted with it", async () => {
   const id = await reader("justmailed", {
+    createdAt: new Date(now.getTime() - 4 * DAY),
     digestSentAt: new Date(now.getTime() - 10 * 60 * 60 * 1000),
+  });
+  // welcomed, with the day-3 nudge due
+  await prisma.digestItem.create({
+    data: {
+      userId: id,
+      item: "life:welcome",
+      sentAt: new Date(now.getTime() - 3 * DAY),
+    },
   });
   await sendDueLifeEmails(now, 10, keep);
   expect(outbox).toEqual([]);
-  // a day on: welcomed, and counted in the weekly email's share of the day
+  // a day on: it goes, and counted in the weekly email's share of the day
   forgetLifeLooked();
   await prisma.user.update({
     where: { id },
@@ -322,7 +331,7 @@ test("just signed up: the welcome goes now, whatever their hour", async () => {
   // on the site this minute (welcomeNow): sent
   await sendDueLifeEmails(now, 1, keep, id);
   expect(outbox.map((o) => o.mail.subject)).toEqual([
-    "Welcome to Manga Tracker, nightowl",
+    "Welcome! What are you reading?",
   ]);
   // and only once
   await sendDueLifeEmails(now, 1, keep, id);
@@ -344,4 +353,53 @@ test("sent at once, only a welcome: a day-3 nudge waits for the hourly run", asy
   });
   await sendDueLifeEmails(now, 1, keep, id, "welcome");
   expect(outbox).toEqual([]);
+});
+
+const MINUTE = 60_000;
+const at = (minutes: number) => new Date(now.getTime() + minutes * MINUTE);
+
+test("half an hour to add their series: a run that comes too early costs nothing", async () => {
+  const id = await reader("justjoined", { createdAt: now });
+  // confirmed at five minutes: not yet
+  await sendDueLifeEmails(at(5), 1, keep, id, "welcome");
+  await sendDueLifeEmails(at(20), 10, keep);
+  expect(outbox).toEqual([]);
+  // the next hourly run, with what they added by then
+  await prisma.manga.create({ data: { userId: id, name: "Zz Welcome" } });
+  await sendDueLifeEmails(at(80), 10, keep);
+  expect(outbox.map((o) => o.mail.subject)).toEqual([
+    "Welcome! Which volume is next?",
+  ]);
+});
+
+test("the welcome is for the shelf they have", async () => {
+  const one = await reader("oneseries");
+  const { id: manga } = await prisma.manga.create({
+    data: { userId: one, name: "Zz Welcome" },
+  });
+  const set = await reader("allset");
+  await prisma.manga.create({
+    data: { userId: set, name: "Zz Welcome", volumesOwned: 2 },
+  });
+  await sendDueLifeEmails(now, 10, keep);
+  const mailTo = (name: string) =>
+    outbox.find((o) => o.to === `${name}@example.com`)!.mail;
+  expect(mailTo("oneseries").html).toContain(`/details/${manga}?via=`);
+  expect(mailTo("allset").subject).toBe("Welcome! Here's what happens next");
+});
+
+test("release checks off: no welcome until they're on", async () => {
+  const id = await reader("nochecks", {
+    prefs: { timeZone: "America/New_York", releaseChecks: "off" },
+  });
+  await sendDueLifeEmails(now, 10, keep);
+  expect(outbox).toEqual([]);
+  expect(await prisma.digestItem.count({ where: { userId: id } })).toBe(0);
+  await prisma.user.update({
+    where: { id },
+    data: { prefs: { timeZone: "America/New_York" } },
+  });
+  forgetLifeLooked();
+  await sendDueLifeEmails(now, 10, keep);
+  expect(outbox).toHaveLength(1);
 });

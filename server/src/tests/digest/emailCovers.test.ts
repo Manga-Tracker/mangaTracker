@@ -13,7 +13,7 @@ import {
   type DigestSeries,
   type ReleaseItem,
 } from "../../digest/digestRules.js";
-import { site } from "../../util/email/emailTemplate.js";
+import { site } from "../../util/email/site.js";
 
 const OWN = "/api/prices/cover/9798888779453";
 const SERIES = "https://example.com/myther.jpg";
@@ -150,7 +150,9 @@ test("Outlook, which shows no background picture, gets the drawn cover", () => {
     soon: [{ ...myther, seriesCoverUrl: ENGLISH }],
     drops: [],
   });
-  const outlook = html.match(/<!--\[if mso\]>(.*?)<!\[endif\]-->/s)![1]!;
+  // (the first of them is the page's own width)
+  const [, cover] = html.matchAll(/<!--\[if mso\]>(.*?)<!\[endif\]-->/gs);
+  const outlook = cover![1]!;
   expect(outlook).toContain(">Myther</td>");
   expect(outlook).not.toContain("background=");
 });
@@ -237,8 +239,8 @@ test("a light novel says so on its cover's foot, in the subject and in the text"
   expect(mail.html.match(/>Novel<\/td>/g)).toHaveLength(1);
   expect(mail.html.match(/>Light Novel<\/span>/g)).toHaveLength(1);
   expect(mail.subject).toBe("Overlord (novel) Vol. 2 is out, and 1 more");
-  expect(mail.text).toContain("Overlord (novel) Vol. 2, out");
-  expect(mail.text).toContain("\nOverlord Vol. 2, out");
+  expect(mail.text).toContain("Overlord (novel) Vol. 2. Out");
+  expect(mail.text).toContain("\nOverlord Vol. 2. Out");
   // a name that says it already isn't told twice
   const named = { ...novel, series: "Overlord Light Novel" };
   expect(

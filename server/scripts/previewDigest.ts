@@ -15,7 +15,7 @@ import { digestFor } from "../src/digest/digestData.js";
 import { digestMail } from "../src/digest/digestEmail.js";
 import { coverLoads, withWorkingCovers } from "../src/digest/emailCovers.js";
 import { isEmpty } from "../src/digest/digestRules.js";
-import { site } from "../src/util/email/emailTemplate.js";
+import { site } from "../src/util/email/site.js";
 import type { Prefs } from "../src/models/userQueries.js";
 
 const [username, flag] = process.argv.slice(2);
@@ -42,6 +42,7 @@ if (isEmpty(digest)) {
         ...digest,
         out: await withWorkingCovers(digest.out, coverIsThere),
         soon: await withWorkingCovers(digest.soon, coverIsThere),
+        targets: await withWorkingCovers(digest.targets ?? [], coverIsThere),
       }
     : digest;
   const mail = digestMail(

@@ -5,7 +5,8 @@
 import { prisma } from "../config/prisma.js";
 import { ownedSet } from "../collector/shelfMath.js";
 import { shelfEditions, shelfSeries } from "../collector/shelfSeries.js";
-import { getCheapestCopies, newMedians } from "../models/priceHistory.js";
+import { getCheapestCopies } from "../models/priceHistory.js";
+import { getUsualPrices, usualAt } from "../models/priceLists.js";
 import { getSavedVolume } from "../models/savedVolumes.js";
 import type { Prefs } from "../models/userQueries.js";
 import { placeFor } from "../util/releases/releaseStatus.js";
@@ -26,6 +27,7 @@ import {
 import {
   EMAIL_BEHIND_UP_TO,
   EMAIL_SOON_DAYS,
+  PRICES_TOLD,
   priceDrops,
   releaseNews,
   surelyOut,
@@ -161,7 +163,7 @@ async function pricedVolumes(
 ): Promise<PricedVolume[]> {
   const priced = books.filter((book) => book.new);
   if (!priced.length) return [];
-  const usual = await newMedians(
+  const usual = await getUsualPrices(
     priced.map((book) => book.isbn13),
     country,
   );
@@ -171,7 +173,7 @@ async function pricedVolumes(
     cents: book.new!.cents,
     store: book.new!.store,
     checkedAt: book.new!.checkedAt,
-    usualCents: usual.get(book.isbn13) ?? null,
+    usualCents: usualAt(book.new!.store, usual.get(book.isbn13)),
   }));
 }
 
@@ -205,7 +207,7 @@ async function nextVolumesPriced(
   const isbns = next.map((n) => n.isbn13);
   const [copies, usual] = await Promise.all([
     getCheapestCopies(isbns, undefined, country),
-    newMedians(isbns, country),
+    getUsualPrices(isbns, country),
   ]);
   return next.flatMap(({ isbn13, title }) => {
     const copy = copies.get(isbn13)?.new;
@@ -217,7 +219,7 @@ async function nextVolumesPriced(
         cents: copy.cents,
         store: shopName(copy.store),
         checkedAt: copy.checkedAt,
-        usualCents: usual.get(isbn13) ?? null,
+        usualCents: usualAt(copy.store, usual.get(isbn13)),
       },
     ];
   });
@@ -319,6 +321,10 @@ export async function digestFor(
   return {
     ...digest,
     drops: digest.drops.filter((d) => !saidOnce.has(d.isbn13)),
+    // said once to everyone: a yes given before there were prices in it
+    // didn't cover them
+    ...(mailingAddress() &&
+      !told.some((t) => t.item === PRICES_TOLD) && { tellPrices: true }),
   };
 }
 

@@ -830,7 +830,7 @@ test("an alert waits for a phone that's off only until 8pm their time", async ()
 // what was told apart from the drop and the day's markers (the batch, and
 // the first look at preorders): today's volume, if it was used up
 // a plain price drop on their To buy book (no price named that it meets):
-// the usual price is the median of what's been seen, $20, and now it's $10
+// a bookstore asks $20, and now eBay has it at $10
 async function plainDropFor(id: number) {
   // (other tests' prices for it aren't cleared between tests)
   await prisma.priceSample.deleteMany({ where: { isbn13: NAMED } });
@@ -841,7 +841,7 @@ async function plainDropFor(id: number) {
     create: { isbn13: NAMED, title: "Zzpush Other, Vol. 9" },
   });
   await prisma.toBuy.create({ data: { userId: id, isbn13: NAMED } });
-  for (const cents of [2000, 2000, 2000]) await storeHas(cents);
+  await usuallyTwenty();
   await storeHas(1000);
 }
 
@@ -948,14 +948,14 @@ test("a named price that reached nobody is tried again at the next look", async 
   expect(await named()).toBe(1);
 });
 
-// eBay's usual price for the named book: $20.00, three weeks back
+// what a bookstore asks for the named book: $20.00, three weeks back
 async function usuallyTwenty() {
   const old = new Date(now.getTime() - 20 * DAY);
   await prisma.priceSample.createMany({
     data: [0, 1, 2].map((i) => ({
       isbn13: NAMED,
-      store: "eBay",
-      source: "ebay",
+      store: "Books-A-Million",
+      source: "books-a-million",
       priceCents: 2000,
       fetchedAt: new Date(old.getTime() + i * DAY),
     })),

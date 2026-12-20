@@ -1,8 +1,10 @@
 // The emails beside the weekly one, each to a reader with the weekly email
 // on (it's their yes to email; switching it off stops these too), and each
 // at most once:
-//   welcome  in their first two weeks, once their address is confirmed:
-//            what the site does for them, and the three things to do
+//   welcome  half an hour after they join (time to add their series), in
+//            their first two weeks, once their address is confirmed: the one
+//            thing to do next, by what's on their shelf (welcomeShelf). Not
+//            after a weekly email: real news was the better hello
 //   start    three days on, only if their shelf or their prices are still
 //            unwatched: the one step that makes the email say anything
 //   back     away a month, with volumes out for their shelf they don't
@@ -10,9 +12,13 @@
 //            what came out while they were away: the copy says so). Again
 //            after 90 days at most, never the week their weekly email went
 // Nothing here asks the database: lifeEmails.ts gathers, this decides.
+import { ownedSet } from "../collector/shelfMath.js";
+import { placeFor } from "../util/releases/releaseStatus.js";
 import { dismissed, surelyOut, type DigestSeries } from "./digestRules.js";
 
 const DAY_MS = 24 * 60 * 60 * 1000;
+// the hourly run sends it, so about an hour after they join
+export const WELCOME_AFTER_MS = 30 * 60_000;
 export const WELCOME_WITHIN_DAYS = 14;
 export const START_AFTER_DAYS = 3;
 export const START_WITHIN_DAYS = 21;
@@ -39,6 +45,36 @@ export const MAILS_APART_MS = 20 * 60 * 60_000;
 // one count, so together they keep to DIGEST_PER_DAY and leave Resend's
 // daily room for confirm and reset emails
 export const readerMailShare = (day: string) => `weekly-email:${day}`;
+
+// What a new reader's shelf has, for their welcome:
+//   empty       no series yet
+//   no-volumes  series, but we don't know where they are in any of them, so
+//               the weekly email has no release news for them
+//   ready       a volume owned (or read, by a reader who tracks volumes)
+// `onlyId`: their one series, when it's all they have
+export type WelcomeShelf = {
+  kind: "empty" | "no-volumes" | "ready";
+  onlyId?: number;
+};
+type WelcomeRow = Parameters<typeof ownedSet>[0] &
+  Parameters<typeof placeFor>[0] & { id: number };
+export function welcomeShelf(
+  rows: WelcomeRow[],
+  trackBy: unknown,
+): WelcomeShelf {
+  if (!rows.length) return { kind: "empty" };
+  // where they are, as the weekly email reads it (digestData.ts shelfOf)
+  const placed = rows.some(
+    (m) =>
+      (placeFor(m, trackBy).readVolume ?? 0) >= 1 ||
+      [...ownedSet(m)].some((v) => Number.isInteger(v) && v >= 1),
+  );
+  if (placed) return { kind: "ready" };
+  return {
+    kind: "no-volumes",
+    ...(rows.length === 1 && { onlyId: rows[0]!.id }),
+  };
+}
 
 // a series with volumes out past where they are: "Blue Box, vols. 15-17"
 export type BacklogLine = {
@@ -90,7 +126,13 @@ export function lifeEmailFor(r: LifeReader, now: Date): LifeKind | null {
   const age = daysSince(r.createdAt, now);
   const welcomed = r.sent.get(lifeKey("welcome"));
   const newSinceLaunch = r.createdAt >= (r.since ?? LIFE_EMAILS_SINCE);
-  if (!welcomed && newSinceLaunch && age <= WELCOME_WITHIN_DAYS)
+  if (
+    !welcomed &&
+    newSinceLaunch &&
+    !r.digestSentAt &&
+    now.getTime() - r.createdAt.getTime() >= WELCOME_AFTER_MS &&
+    age <= WELCOME_WITHIN_DAYS
+  )
     return "welcome";
   if (
     welcomed &&

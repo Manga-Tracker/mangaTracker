@@ -1,10 +1,19 @@
 // The weekly email as it's sent (src/digest/digestEmail.ts)
+import config from "../../config/config.js";
 import { applySetting } from "../../owner/siteSettings.js";
 import {
+  backMail,
   confirmMail,
   digestMail,
   digestSubject,
+  startMail,
+  welcomeMail,
 } from "../../digest/digestEmail.js";
+import {
+  emailTemplate,
+  RESET_SUBJECT,
+  resetText,
+} from "../../util/email/emailTemplate.js";
 import type { Digest, ReleaseItem } from "../../digest/digestRules.js";
 
 const release = (over: Partial<ReleaseItem>): ReleaseItem => ({
@@ -37,7 +46,7 @@ test("the subject names the first thing in it", () => {
     "Vagabond Vol. 9 comes out Dec 8",
   );
   expect(digestSubject({ ...empty, drops: [drop] })).toBe(
-    "Price drop: Vagabond, Vol. 12, $10.99 (usually $14.99)",
+    "Price drop: Vagabond Vol. 12, $10.99",
   );
   expect(
     digestSubject({ out: [release({})], soon: [soon], drops: [drop] }),
@@ -67,7 +76,7 @@ test("every link is to the site, and each email can be unsubscribed from", () =>
   ).toHaveLength(1);
   expect(mail.html).toContain(`/email/unsubscribe/${reader.code}`);
   expect(mail.text).toContain(`/email/unsubscribe/${reader.code}`);
-  expect(mail.text).toContain("$10.99 at Books-A-Million, usually $14.99");
+  expect(mail.text).toContain("$10.99 at Books-A-Million. Usually $14.99");
 });
 
 test("a series name is never read as HTML", () => {
@@ -102,12 +111,10 @@ test("a reader in Canada sees CA$, and prices are only mentioned with prices", (
     { ...reader, country: "ca" },
     { ...empty, drops: [drop] },
   );
-  expect(canada.subject).toBe(
-    "Price drop: Vagabond, Vol. 12, CA$10.99 (usually CA$14.99)",
-  );
+  expect(canada.subject).toBe("Price drop: Vagabond Vol. 12, CA$10.99");
   expect(canada.html).toContain("CA$10.99");
   expect(canada.text).toContain(
-    "CA$10.99 at Books-A-Million, usually CA$14.99",
+    "CA$10.99 at Books-A-Million. Usually CA$14.99",
   );
   expect(canada.html).toContain("Prices were checked");
   const noPrices = digestMail(reader, { ...empty, out: [release({})] });
@@ -173,7 +180,7 @@ test("the subject names a price target when it's the only news", () => {
         },
       ],
     }),
-  ).toBe("Vagabond, Vol. 13 is $9.50, at your price");
+  ).toBe("Vagabond Vol. 13 is $9.50, at your price");
 });
 
 test("a used copy says so in both versions, and no price target is dropped unsaid", () => {
@@ -188,9 +195,319 @@ test("a used copy says so in both versions, and no price target is dropped unsai
     used: true,
   }));
   const mail = digestMail(reader, { ...empty, targets });
-  expect(mail.html).toContain("used at Amazon");
+  expect(mail.html).toContain(">used</span>");
   expect(mail.text).toContain("$9.50 used at Amazon");
   expect(mail.html).toContain("and 1 more at your price");
   expect(mail.text).toContain("and 1 more at your price");
   applySetting("MAILING_ADDRESS", null);
+});
+
+const target = {
+  key: "target:9781421520551:1000",
+  isbn13: "9781421520551",
+  title: "Vagabond, Vol. 13",
+  cents: 950,
+  targetCents: 1000,
+  store: "Amazon",
+  used: false,
+};
+// where the main button goes, and what it says
+const buttonOf = (html: string) =>
+  html.match(/href="([^"]+)"[^>]*font-size:18px[^>]*>([^<]+)<\/a>/)?.slice(1);
+
+test("a long series name is cut in the subject, and its volume and news kept", () => {
+  const series =
+    "That Time I Got Reincarnated as a Slime: Trinity in Tempest (Light Novel)";
+  const long = release({ series, novel: true, book: "Vols. 13-15" });
+  const mail = digestMail(reader, { ...empty, out: [long] });
+  expect(mail.subject).toBe("That Time I Got… (novel) Vols. 13-15 are out");
+  // in full inside, in both its halves
+  expect(mail.html).toContain(`>${series}</span>`);
+  expect(mail.text).toContain(series);
+  // the day is the last one's
+  expect(mail.html).toContain("Vol.&nbsp;15 came out Nov&nbsp;17");
+  expect(
+    digestSubject({
+      ...empty,
+      drops: [{ ...drop, title: `${series}, Vol. 4` }],
+    }),
+  ).toBe("Price drop: That Time I Got… (novel) Vol. 4, $10.99");
+});
+
+test("a price they named comes before one we noticed", () => {
+  applySetting("MAILING_ADDRESS", "PO Box 1, Testville");
+  const mail = digestMail(reader, {
+    ...empty,
+    targets: [target],
+    drops: [drop],
+  });
+  expect(mail.subject).toBe("Vagabond Vol. 13 is $9.50, at your price");
+  expect(mail.html.indexOf("At your price")).toBeLessThan(
+    mail.html.indexOf("Cheaper than usual"),
+  );
+  // and they know how to name one
+  expect(mail.html).not.toContain("apps.apple.com");
+  applySetting("MAILING_ADDRESS", null);
+});
+
+test("one main button, with a short name, by what the news is", () => {
+  const soon = release({ kind: "soon", book: "Vol. 9", day: "2026-12-08" });
+  const isbn13 = "9781421520544";
+  const buttons = (digest: Partial<Digest>) =>
+    buttonOf(digestMail(reader, { ...empty, ...digest }).html);
+  expect(buttons({ out: [release({})], soon: [soon] })).toEqual([
+    expect.stringContaining("/shelf?tab=new&amp;via=email"),
+    "See what's new",
+  ]);
+  expect(buttons({ soon: [soon] })).toEqual([
+    expect.stringContaining("/calendar?via=email"),
+    "See release dates",
+  ]);
+  // without a postal address a book alone isn't sold either
+  expect(buttons({ out: [release({ isbn13 })] })![1]).toBe("See what's new");
+  applySetting("MAILING_ADDRESS", "PO Box 1, Testville");
+  expect(buttons({ out: [release({ isbn13 })] })).toEqual([
+    expect.stringContaining(`/prices/${isbn13}`),
+    "See prices",
+  ]);
+  expect(buttons({ drops: [drop] })![1]).toBe("See prices");
+  expect(buttons({ targets: [target, { ...target, key: "b" }] })![1]).toBe(
+    "Open my To buy list",
+  );
+  expect(buttons({ drops: [drop, { ...drop, key: "b" }] })![1]).toBe(
+    "Open my shelf",
+  );
+  applySetting("MAILING_ADDRESS", null);
+});
+
+test("the weekly email has one still picture, by the kind of week", () => {
+  const soon = release({ kind: "soon" });
+  const art = (digest: Partial<Digest>) =>
+    digestMail(reader, { ...empty, ...digest }).html.match(
+      /\/email\/(?!name)[\w-]+\.(?:png|gif)/g,
+    );
+  expect(art({ out: [release({})], soon: [soon], drops: [drop] })).toEqual([
+    "/email/weekly-out.png",
+  ]);
+  expect(art({ soon: [soon] })).toEqual(["/email/weekly-soon.png"]);
+  expect(art({ drops: [drop] })).toEqual(["/email/weekly-prices.png"]);
+});
+
+test("start-weekly says all its yes covers before the button, and how to say no", () => {
+  for (const address of [null, "PO Box 1, Testville"]) {
+    applySetting("MAILING_ADDRESS", address);
+    const { html, text } = confirmMail(reader);
+    const button = html.indexOf(">Start my weekly email</a>");
+    for (const said of [
+      "Volumes that are out, and release dates coming up.",
+      "No news, no weekly email.",
+      "a welcome, a tip, or a note when volumes pile up while you're away",
+      "Each of these emails has an Unsubscribe link.",
+      "It also confirms your email",
+    ]) {
+      expect(html.indexOf(said)).toBeGreaterThan(0);
+      expect(html.indexOf(said)).toBeLessThan(button);
+      expect(text).toContain(said);
+    }
+    expect(html).toContain("/settings/new-releases");
+    expect(text).toContain("/settings/new-releases");
+    // prices, and the address itself, only with a postal address
+    for (const half of [html, text]) {
+      expect(half.includes("Good prices")).toBe(Boolean(address));
+      expect(half.includes("Testville")).toBe(Boolean(address));
+    }
+  }
+  applySetting("MAILING_ADDRESS", null);
+});
+
+test("the emails an account needs are plain: no picture, whole name, whole link", () => {
+  const username = "reader482913";
+  const token = "a1".repeat(32);
+  const address = confirmMail({ ...reader, username, weekly: false });
+  const reset = {
+    subject: RESET_SUBJECT,
+    html: emailTemplate({
+      emailType: "resetPassword",
+      resetToken: token,
+      username,
+    }),
+    text: resetText(token, username),
+  };
+  for (const [mail, path] of [
+    [address, `/email/confirm/${reader.code}`],
+    [reset, `/reset-password/${token}`],
+  ] as const) {
+    expect(mail.html).toContain(`Hi ${username}, `);
+    expect(mail.text).toContain(`Hi ${username}, `);
+    // the button, and the same link written out
+    expect(mail.html.split(`${path}"`)).toHaveLength(3);
+    expect(mail.html).toContain(`${path}</a>`);
+    expect(mail.text).toContain(path);
+    expect(mail.html.match(/\/email\/[\w-]+\.(?:png|gif)/g)).toEqual([
+      "/email/name.png",
+    ]);
+    expect(mail.html + mail.text).not.toMatch(/weekly email|\u2014/);
+  }
+  expect(reset.subject).toBe("Reset your Manga Tracker password");
+  for (const half of [reset.html, reset.text]) {
+    expect(half).toContain("15 minutes");
+    expect(half).toContain("Your password stays the same.");
+  }
+});
+
+test("a price's subject keeps its volume, however the catalog writes it", () => {
+  const said = (title: string) =>
+    digestSubject({ ...empty, drops: [{ ...drop, title }] });
+  expect(
+    said("That Time I Got Reincarnated as a Slime, Vol. 4 (light novel)"),
+  ).toMatch(/^Price drop: That Time I Got.*… \(novel\) Vol\. 4, \$10\.99$/);
+  expect(said("Frieren: Beyond Journey's End Volume 10")).toMatch(
+    /^Price drop: Frieren.* Volume 10, \$10\.99$/,
+  );
+  expect(said("I See You, Aizawa-San! Vol. 1")).toBe(
+    "Price drop: I See You, Aizawa-San! Vol. 1, $10.99",
+  );
+  expect(said("Vagabond, VIZBIG 12")).toBe(
+    "Price drop: Vagabond VIZBIG 12, $10.99",
+  );
+  expect(said("Monster 3")).toBe("Price drop: Monster 3, $10.99");
+});
+
+test("nothing a reader or a store typed is read as HTML, in any email", () => {
+  applySetting("MAILING_ADDRESS", "PO Box 1, Testville");
+  const bad = "<img src=x>";
+  const who = { ...reader, username: bad };
+  const line = { mangaId: 1, series: bad, from: 2, to: 3, isbn13: null };
+  const prices = {
+    ...empty,
+    out: [release({ series: bad })],
+    soon: [release({ series: bad, kind: "soon", day: "2026-12-08" })],
+    drops: [{ ...drop, title: bad, store: bad }],
+    targets: [
+      { ...drop, kind: "target", title: bad, store: bad, targetCents: 1200 },
+    ],
+  } as unknown as Digest;
+  const html = [
+    digestMail(who, prices).html,
+    backMail(who, [line]).html,
+    confirmMail(who).html,
+    confirmMail({ ...who, weekly: false }).html,
+    startMail(who, "prices", { name: bad, isbn13: drop.isbn13 }).html,
+    startMail(who, "shelf").html,
+    welcomeMail(who).html,
+    emailTemplate({
+      emailType: "resetPassword",
+      resetToken: "token",
+      username: bad,
+    }),
+  ];
+  applySetting("MAILING_ADDRESS", null);
+  for (const each of html) expect(each).not.toContain(bad);
+});
+
+test("away, no postal address: no way to prices", () => {
+  applySetting("MAILING_ADDRESS", null);
+  const line = { mangaId: 1, series: "Blue Box", from: 2, to: 3 };
+  const mail = backMail(reader, [{ ...line, isbn13: drop.isbn13 }]);
+  expect(mail.html + mail.text).not.toMatch(/\/prices\/|See prices/);
+});
+
+test("every email the weekly yes covers can be stopped in one press", () => {
+  const was = config.API_URL;
+  config.API_URL = "https://api.example.com";
+  applySetting("MAILING_ADDRESS", "PO Box 1, Testville");
+  const line = { mangaId: 1, series: "Blue Box", from: 2, to: 3 };
+  const mails = [
+    digestMail(reader, { ...empty, out: [release({})] }),
+    backMail(reader, [line]),
+    startMail(reader, "prices"),
+    startMail(reader, "shelf"),
+    welcomeMail(reader),
+  ];
+  config.API_URL = was;
+  applySetting("MAILING_ADDRESS", null);
+  for (const mail of mails) {
+    expect(mail.headers?.["List-Unsubscribe"]).toContain(reader.code);
+    expect(mail.headers?.["List-Unsubscribe-Post"]).toBe(
+      "List-Unsubscribe=One-Click",
+    );
+    for (const half of [mail.html, mail.text])
+      expect(half).toContain(`/email/unsubscribe/${reader.code}`);
+  }
+});
+
+test("what to do if it wasn't them, and how to say no, are in both halves", () => {
+  const weekly = confirmMail(reader);
+  for (const half of [weekly.html, weekly.text]) {
+    expect(half).toContain("Only want to confirm your email?");
+    expect(half).toMatch(/turn off the weekly email/);
+    expect(half).toContain("Not you?");
+  }
+  const address = confirmMail({ ...reader, weekly: false });
+  for (const half of [address.html, address.text])
+    expect(half).toContain("Not you?");
+  const reset = emailTemplate({
+    emailType: "resetPassword",
+    resetToken: "token",
+    username: "collector",
+  });
+  for (const half of [reset, resetText("token", "collector")]) {
+    expect(half).toContain("/reset-password/token");
+    expect(half).toContain("Didn't ask for this?");
+    expect(half).toContain("15 minutes");
+  }
+});
+
+test("a price they named, alone: its book leads, with its cover", () => {
+  applySetting("MAILING_ADDRESS", "PO Box 1, Testville");
+  const target = {
+    key: "target:1:800",
+    isbn13: "9781421598673",
+    title: "Blue Box, Vol. 14 (light novel)",
+    cents: 799,
+    targetCents: 800,
+    store: "Better World Books",
+    used: true,
+    coverUrl: "/api/prices/cover/9781421598673",
+  };
+  const mail = digestMail(reader, { ...empty, targets: [target] });
+  const two = digestMail(reader, {
+    ...empty,
+    targets: [target, { ...target, title: "No volume here" }],
+  });
+  // a title that says no volume: its line, as it was
+  const odd = digestMail(reader, {
+    ...empty,
+    targets: [{ ...target, title: "No volume here" }],
+  });
+  const beside = digestMail(reader, {
+    ...empty,
+    out: [release({})],
+    targets: [target],
+  });
+  applySetting("MAILING_ADDRESS", null);
+  const cover = "/api/prices/cover/9781421598673";
+  expect(mail.html).toContain(cover);
+  expect(mail.html).toContain(">Vol. 14</span>");
+  expect(mail.html).toContain("$7.99");
+  expect(mail.html).toContain("Your price:");
+  expect(mail.html).toContain(">See prices</a>");
+  expect(mail.html).not.toContain("t your price</h2>");
+  expect(two.html).toContain("Also at your price</h2>");
+  expect(odd.html).toContain(">At your price</h2>");
+  expect(odd.html).toContain("No volume here");
+  expect(beside.html).not.toContain(cover);
+});
+
+test("the email says once that prices are in it, and only when they are", () => {
+  const news = { ...empty, out: [release({})], tellPrices: true };
+  applySetting("MAILING_ADDRESS", "PO Box 1, Testville");
+  const told = digestMail(reader, news);
+  const later = digestMail(reader, { ...news, tellPrices: false });
+  applySetting("MAILING_ADDRESS", null);
+  const without = digestMail(reader, news);
+  for (const half of [told.html, told.text])
+    expect(half).toContain("can show good prices on volumes you might want");
+  for (const mail of [later, without])
+    expect(mail.html + mail.text).not.toContain("can show good prices");
 });

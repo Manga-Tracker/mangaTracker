@@ -318,7 +318,8 @@ const weeklyEmail = [
       ...withNames(now),
       ...(mailed ? {} : { confirmNotSent: true }),
     });
-    // on, to a confirmed address: their welcome now, if it's due (an
+    // on, to a confirmed address: their welcome now, if it's due (over
+    // half an hour after they joined; an
     // unconfirmed one gets it when the link is pressed)
     if (on && now?.weeklyEmail && now.emailConfirmed) void welcomeNow(userId);
   },
@@ -354,7 +355,8 @@ const confirmEmail = [
     const { code } = matchedData(req);
     const done = await userQueries.confirmEmailByCode(code);
     if (!done) return sendError(res, 404, "This link doesn't work any more.");
-    res.sendStatus(204);
+    // which the page says: their weekly email on, or the address alone
+    res.json(done);
     // their address confirmed: the welcome now, if it's due (it says so)
     void welcomeByCode(code);
   },

@@ -223,9 +223,13 @@ export async function sendDueDigests(
         continue;
       }
       // the covers it will show, looked at before anything is marked
-      const [outShown, soonShown] = await Promise.all([
+      const onlyPrices = digest.out.length + digest.soon.length === 0;
+      const targets = digest.targets ?? [];
+      const [outShown, soonShown, firstTarget] = await Promise.all([
         withWorkingCovers(digest.out.slice(0, MOST_PER_KIND)),
         withWorkingCovers(digest.soon.slice(0, MOST_PER_KIND)),
+        // (shown with its cover only when it leads the email)
+        withWorkingCovers(targets.slice(0, onlyPrices ? 1 : 0)),
       ]);
       // the share used up: the rest wait for tomorrow (Sunday's catch-up,
       // or next weekend first in line)
@@ -276,6 +280,7 @@ export async function sendDueDigests(
             ...digest,
             out: [...outShown, ...digest.out.slice(MOST_PER_KIND)],
             soon: [...soonShown, ...digest.soon.slice(MOST_PER_KIND)],
+            targets: [...firstTarget, ...targets.slice(firstTarget.length)],
           },
         ),
       );

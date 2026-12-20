@@ -119,7 +119,9 @@ test("switching it on mails a confirm link, and nothing weekly until it's presse
   const confirmed = await request(app).post(
     `/api/email/confirm/${codeIn("confirm")}`,
   );
-  expect(confirmed.status).toBe(204);
+  expect(confirmed.status).toBe(200);
+  // what its page says is on
+  expect(confirmed.body).toEqual({ weekly: true });
   const account = await agent.get("/api/account");
   expect(account.body).toMatchObject({
     weeklyEmail: true,
@@ -149,7 +151,11 @@ test("a confirmed reader is mailed their news once, and not again", async () => 
   const told = await prisma.digestItem.findMany({
     where: { userId: id, NOT: { item: { startsWith: "chose:" } } },
   });
-  expect(told.map((t) => t.item)).toEqual([`out:${series.id}:3`]);
+  // (and that prices are in it, said the first time)
+  expect(told.map((t) => t.item).sort()).toEqual([
+    "note:prices",
+    `out:${series.id}:3`,
+  ]);
 
   // the same hour, the next day, and a week on: nothing new to say
   expect(await sendDueDigests(now)).toMatchObject({ sent: 0 });
@@ -351,7 +357,10 @@ test("switched off, a changed address keeps it off, and is only asked to confirm
     ["moved@example.com", "Confirm your email for Manga Tracker"],
   ]);
   // pressed: the address counts, and the weekly email stays off
-  await request(app).post(`/api/email/confirm/${codeIn("confirm")}`);
+  const alone = await request(app).post(
+    `/api/email/confirm/${codeIn("confirm")}`,
+  );
+  expect(alone.body).toEqual({ weekly: false });
   expect((await agent.get("/api/account")).body).toMatchObject({
     weeklyEmail: false,
     emailConfirmed: true,
@@ -593,4 +602,27 @@ test("a shelf's series carry the covers the site would look for", async () => {
       where: { slug: { in: ["cover-test", "cover-test-light-novel"] } },
     });
   }
+});
+
+test("prices in it are said once to each reader, the first time", async () => {
+  const { agent, id } = await signedIn();
+  await switchOn(agent);
+  await request(app).post(`/api/email/confirm/${codeIn("confirm")}`);
+  sent.length = 0;
+  expect((await sendDueDigests(now)).sent).toBe(1);
+  expect(sent[0]!.text).toContain("can show good prices");
+  expect(
+    await prisma.digestItem.count({
+      where: { userId: id, item: "note:prices" },
+    }),
+  ).toBe(1);
+  // more news another week: not said again
+  await prisma.digestItem.deleteMany({
+    where: { userId: id, item: { not: "note:prices" } },
+  });
+  await prisma.user.update({ where: { id }, data: { digestSentAt: null } });
+  forgetLooked();
+  sent.length = 0;
+  expect((await sendDueDigests(now)).sent).toBe(1);
+  expect(sent[0]!.text).not.toContain("can show good prices");
 });

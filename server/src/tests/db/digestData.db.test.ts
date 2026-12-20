@@ -144,7 +144,8 @@ test("a reader's news: a volume out, an edition's book out, a price drop", async
     expect.objectContaining({
       isbn13: DROP_ISBN,
       cents: 1150,
-      usualCents: 1499,
+      // what shops asked at each look, this one's too
+      usualCents: 1412,
       store: "Books-A-Million",
     }),
   ]);
@@ -213,7 +214,7 @@ test("the next volume of a series on their shelf is watched for a drop too", asy
     const { news } = await newsFor(await user(), now);
     expect(news.drops).toEqual(
       expect.arrayContaining([
-        expect.objectContaining({ isbn13: next, cents: 899, usualCents: 1299 }),
+        expect.objectContaining({ isbn13: next, cents: 899, usualCents: 1199 }),
         expect.objectContaining({ isbn13: DROP_ISBN }),
       ]),
     );
@@ -239,4 +240,62 @@ test("no postal address: the email has the shelf's news, no prices", async () =>
   expect(digest.out.length).toBeGreaterThan(0);
   expect(digest.drops).toEqual([]);
   expect(digest.targets ?? []).toEqual([]);
+});
+
+// the To buy book's prices, all looked at lately
+const pricesAre = async (
+  rows: { store: string; source: string; cents: number; daysAgo: number }[],
+) => {
+  await prisma.priceSample.deleteMany({ where: { isbn13: DROP_ISBN } });
+  await prisma.priceSourceCheck.deleteMany({ where: { isbn13: DROP_ISBN } });
+  for (const { store, source, cents, daysAgo } of rows) {
+    const at = new Date(now.getTime() - daysAgo * DAY);
+    await prisma.priceSample.create({
+      data: {
+        isbn13: DROP_ISBN,
+        store,
+        source,
+        priceCents: cents,
+        fetchedAt: at,
+        ...(store === "eBay" && { shippingCents: 0 }),
+      },
+    });
+    await prisma.priceSourceCheck.upsert({
+      where: { isbn13_source: { isbn13: DROP_ISBN, source } },
+      create: { isbn13: DROP_ISBN, source, checkedAt: at },
+      update: { checkedAt: at },
+    });
+  }
+};
+const bam = { store: "Books-A-Million", source: "books-a-million" };
+const ebay = { store: "eBay", source: "ebay" };
+
+test("a dear reseller, or dear eBay copies, don't make an everyday price a drop", async () => {
+  const dropsNow = async () => [
+    (await digestFor(await user(), now)).drops,
+    // the phone's alerts start from the same news
+    (await newsFor(await user(), now, true)).alertNews.drops,
+  ];
+  // out of print: eBay's usual $24.30, and one reseller on Amazon
+  await pricesAre([
+    { ...ebay, cents: 2430, daysAgo: 1 },
+    { store: "Amazon", source: "amazon", cents: 6959, daysAgo: 1 },
+  ]);
+  expect(await dropsNow()).toEqual([[], []]);
+  // a bookstore's everyday $10, beside two dear eBay copies
+  await pricesAre([
+    { ...ebay, cents: 1800, daysAgo: 3 },
+    { ...ebay, cents: 1800, daysAgo: 2 },
+    { ...bam, cents: 1000, daysAgo: 1 },
+  ]);
+  expect(await dropsNow()).toEqual([[], []]);
+  // an eBay copy well under what the bookstore asks is one
+  await pricesAre([
+    { ...bam, cents: 1200, daysAgo: 1 },
+    { ...ebay, cents: 800, daysAgo: 1 },
+  ]);
+  expect(await dropsNow()).toEqual([
+    [expect.objectContaining({ cents: 800, usualCents: 1200 })],
+    [expect.objectContaining({ cents: 800, usualCents: 1200 })],
+  ]);
 });
