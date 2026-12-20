@@ -1,4 +1,4 @@
-// A pick-one switch over a series' stores: singles or an edition, new or used
+// A pick-one switch over a series' stores: new or used
 // (useWhereToBuy.tsx)
 import { pricesStyles as styles } from "./styles";
 
@@ -14,7 +14,11 @@ export default function StoreSwitch<T extends string>({
   onChoose: (value: T) => void;
 }) {
   return (
-    <div className={styles.segmented} role="group" aria-label={label}>
+    <div
+      className={`${styles.segmented} self-start`}
+      role="group"
+      aria-label={label}
+    >
       {choices.map(([value, words]) => (
         <button
           key={value}

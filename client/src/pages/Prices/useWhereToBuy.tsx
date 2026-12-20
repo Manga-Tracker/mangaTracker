@@ -12,8 +12,6 @@ import { pricesStyles as styles } from "./styles";
 // one way to buy it: the singles, or an edition's books in their place
 export type Way = {
   key: string;
-  // on the switch, where there are two: "Singles", "VIZBIG"
-  label: string;
   books: ToGet[];
   // an edition's books no catalog lists
   unlisted: string[];
@@ -25,8 +23,8 @@ export function useWhereToBuy(
   ways: Way[],
   // the way to start on
   startOn: string,
-  // the box's own totals can't be pressed (singles against an edition): the
-  // list carries the switches
+  // new or used isn't picked by the box's own totals (they pick singles or
+  // the edition): the list carries that switch
   ownSwitch: boolean,
 ) {
   const id = useId();
@@ -54,7 +52,15 @@ export function useWhereToBuy(
       .then(keep)
       .catch(() => keep("failed"));
   }, [wanted, asked, isbns, kind]);
-  if (!offered) return { button: null, list: null, shown: null, show: null };
+  if (!offered)
+    return {
+      button: null,
+      list: null,
+      shown: null,
+      show: null,
+      way: null,
+      showWay: null,
+    };
 
   const show = (next: CopyKind) => {
     setPicked(next);
@@ -68,15 +74,17 @@ export function useWhereToBuy(
     // which copies are on show, null while the list is shut
     shown: open ? kind : null,
     show,
+    // and whose: the singles' or the edition's
+    way: open ? way.key : null,
+    showWay: (key: string) => {
+      setPickedWay(key);
+      setOpen(true);
+    },
     button: (
       <button
         type="button"
         // once it's open the covers are the thing to press, not this
-        className={
-          open
-            ? `${styles.textBtn} min-h-11 px-2 upto-520:w-full`
-            : "btn btn-primary"
-        }
+        className={open ? `${styles.textBtn} min-h-11 px-2` : "btn btn-primary"}
         aria-expanded={open}
         aria-controls={id}
         onClick={() => setOpen(!open)}
@@ -86,25 +94,13 @@ export function useWhereToBuy(
     ),
     list: (
       <div id={id} className={styles.whereToBuy} hidden={!open}>
-        {ownSwitch && (ways.length > 1 || kinds.length > 1) && (
-          <div className={styles.storeSwitches}>
-            {ways.length > 1 && (
-              <StoreSwitch
-                label="Singles or edition"
-                choices={ways.map((w) => [w.key, w.label])}
-                chosen={way.key}
-                onChoose={setPickedWay}
-              />
-            )}
-            {kinds.length > 1 && (
-              <StoreSwitch
-                label="New or used copies"
-                choices={kinds.map((k) => [k, k === "new" ? "New" : "Used"])}
-                chosen={kind}
-                onChoose={show}
-              />
-            )}
-          </div>
+        {ownSwitch && kinds.length > 1 && (
+          <StoreSwitch
+            label="New or used copies"
+            choices={kinds.map((k) => [k, k === "new" ? "New" : "Used"])}
+            chosen={kind}
+            onChoose={show}
+          />
         )}
         {answer === "failed" ? (
           <p role="alert">

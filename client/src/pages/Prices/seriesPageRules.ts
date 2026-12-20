@@ -164,7 +164,6 @@ export function editionWay(
 ) {
   const rest = new Set(way.rest);
   return {
-    label: way.line.label,
     books: [
       ...editionToGet(way.books).map((b) => ({
         ...b,

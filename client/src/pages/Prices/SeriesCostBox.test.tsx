@@ -259,11 +259,12 @@ test("singles against an edition: both can be bought from the box", async () => 
                   plus: null,
                   newCents: 4000,
                   usedCents: null,
+                  newExact: true,
+                  usedExact: false,
                   clearlyNew: true,
                   clearlyUsed: false,
                 }}
                 edition={{
-                  label: "VIZBIG",
                   books: [
                     {
                       isbn13: "9780000000009",
@@ -287,7 +288,12 @@ test("singles against an edition: both can be bought from the box", async () => 
   box(true);
   press();
   expect(await screen.findByRole("link", its)).toBeTruthy();
-  fireEvent.click(screen.getByRole("button", { name: "Singles" }));
+  const half = (name: RegExp) => screen.getByRole("button", { name });
+  expect(half(/^VIZBIG/).getAttribute("aria-pressed")).toBe("true");
+  // to the cent, and no saving claimed on singles that are mostly guesses
+  expect(half(/^VIZBIG/).textContent).toContain("$40.00");
+  expect(screen.queryByText(/Saves/)).toBeNull();
+  fireEvent.click(half(/^Singles/));
   expect(
     await screen.findByRole("region", { name: "No price yet" }),
   ).toBeTruthy();
@@ -295,9 +301,10 @@ test("singles against an edition: both can be bought from the box", async () => 
   cleanup();
   // else on the singles, the edition a press away
   box(false);
+  expect(screen.getByText("Saves $60 new")).toBeTruthy();
   press();
   await screen.findByRole("region", { name: "No price yet" });
-  fireEvent.click(screen.getByRole("button", { name: "VIZBIG" }));
+  fireEvent.click(half(/^VIZBIG/));
   expect(await screen.findByRole("link", its)).toBeTruthy();
 });
 
@@ -328,6 +335,8 @@ test("an edition's way to buy: its books, then the volumes it lacks", () => {
     rest: [4],
     newCents: 4000,
     usedCents: null,
+    newExact: true,
+    usedExact: false,
     clearlyNew: true,
     clearlyUsed: false,
   };

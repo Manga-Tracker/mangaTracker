@@ -101,7 +101,7 @@ export default function PriceSeries() {
   const { slug: routeSlug, edition: pathEdition } = useParams();
   const slug = routeSlug!;
   const [params] = useSearchParams();
-  const { search, pathname } = useLocation();
+  const { search } = useLocation();
   const navigate = useNavigate();
   // the link carries the real name; a bare slug still works as a search
   const name = params.get("name") ?? slug.replace(/-/g, " ");
@@ -306,24 +306,6 @@ export default function PriceSeries() {
   const cheaperBooks = cheaper
     ? editionWay(cheaper, owner ? toGetWhole : run)
     : undefined;
-  // opens that edition on the Editions tab, as an ?edition= link does
-  // and goes there itself every time: the address may ask for that edition
-  // already (a second click, a search), when the effect above won't run again
-  const openCheaper = () => {
-    if (!cheaper) return;
-    const next = new URLSearchParams(search);
-    next.set("edition", cheaper.line.key);
-    navigate(`${pathname}?${next}`, {
-      replace: true,
-      preventScrollReset: true,
-    });
-    setSeriesTab({ name, tab: "editions" });
-    requestAnimationFrame(() =>
-      document
-        .getElementById("series-tabs")
-        ?.scrollIntoView({ behavior: "smooth", block: "start" }),
-    );
-  };
   // "Not on your shelf" pages through just those, 30 at a time, in place of
   // the volume ranges, so the controls keep their shape
   // the catalog was slow, but is the list missing anything? Only a gap in
@@ -538,7 +520,6 @@ export default function PriceSeries() {
           addPath={addPath}
           cheaper={cheaperShown}
           edition={cheaperBooks}
-          onCheaper={openCheaper}
         />
       )}
       {(cost || (editionPage && used)) && (
@@ -547,7 +528,6 @@ export default function PriceSeries() {
           used={used}
           cheaper={cheaperShown}
           edition={cheaperBooks}
-          onCheaper={openCheaper}
           isSignedIn={isSignedIn}
           // another edition's page is another list to buy
           key={editionPage?.key ?? "series"}
