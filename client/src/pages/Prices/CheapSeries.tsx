@@ -107,7 +107,7 @@ export default function CheapSeries() {
       ) : series === null ? (
         <div aria-busy="true" aria-label="Loading">
           <SlowLoadQuote />
-          <div className={styles.grid}>
+          <div className={`${styles.grid} ${styles.budgetGrid}`}>
             {Array.from({ length: 12 }, (_, i) => (
               <div key={i} className={`skeleton ${styles.cardSkeleton}`} />
             ))}
@@ -115,7 +115,7 @@ export default function CheapSeries() {
         </div>
       ) : (
         <>
-          <ul className={styles.grid}>
+          <ul className={`${styles.grid} ${styles.budgetGrid}`}>
             {series.map((s) => (
               <li key={s.name}>
                 <CheapSeriesCard series={s} />
