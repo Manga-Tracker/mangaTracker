@@ -255,7 +255,13 @@ export const pricesStyles = {
   costLabel:
     "font-brand text-[1.05rem] leading-none font-normal tracking-[0.04em] text-accent uppercase",
   costTotals:
-    "mt-1 flex flex-wrap gap-x-6 gap-y-3 [&>div]:flex [&>div]:flex-col [&>div]:items-start [&>div]:gap-1.5 [&>div+div]:border-l [&>div+div]:border-dashed [&>div+div]:border-line-soft [&>div+div]:pl-6 [&_dd]:font-display [&_dd]:text-[1.6rem] [&_dd]:leading-none [&_dd]:font-semibold [&_dd]:whitespace-nowrap [&_dd]:tabular-nums [&_small]:font-body [&_small]:text-[0.8rem] [&_small]:font-normal [&_small]:text-ink-soft",
+    "mt-1 flex flex-wrap gap-x-6 gap-y-3 [&>p]:flex [&>p]:flex-col [&>p]:items-start [&>p]:gap-1.5",
+  costAmount:
+    "font-display text-[1.6rem] leading-none font-semibold whitespace-nowrap tabular-nums [&_small]:font-body [&_small]:text-[0.8rem] [&_small]:font-normal",
+  // new against used: the two totals as one switch, inked like the budgets,
+  // for the stores under them
+  costSwitch:
+    "mt-1 inline-flex self-start overflow-hidden rounded-ink border-2 border-line upto-520:grid upto-520:grid-cols-2 upto-520:self-stretch [&>button]:flex [&>button]:min-w-[8.5rem] [&>button]:flex-col [&>button]:items-start [&>button]:gap-1.5 [&>button]:bg-card [&>button]:px-4 [&>button]:py-2.5 [&>button]:text-ink [&>button]:transition-[background-color,color] [&>button]:duration-120 [&>button]:ease-[ease] [&>button]:hover:bg-accent-wash [&>button]:focus-visible:-outline-offset-4 upto-520:[&>button]:min-w-0 upto-520:[&>button]:px-3 [&>button+button]:border-l-2 [&>button+button]:border-line [&>button[aria-pressed=true]]:bg-ink [&>button[aria-pressed=true]]:text-paper",
   costNote: "max-w-[60ch] text-[0.85rem] text-ink-soft",
   // the box's buttons, and under them every volume's store, the box's width
   costActions:

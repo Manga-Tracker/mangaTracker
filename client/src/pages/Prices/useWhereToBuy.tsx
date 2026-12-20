@@ -1,31 +1,58 @@
 // "See stores", in a series' cost box: its button, and the list it
 // opens, so a whole run can be bought from one page. The stores are asked for
-// only once it's opened
-import { useId, useState } from "react";
-import { getCopies, type Copy } from "../../lib/copies";
+// only once it's opened, new copies and used ones apart
+import { useEffect, useId, useState } from "react";
+import { getCopies, type Copy, type CopyKind } from "../../lib/copies";
 import { isDemo } from "../../lib/demo";
+import { useSeeStores } from "../../lib/seeStores";
 import WhereToBuy, { type ToGet } from "./WhereToBuy";
 import { pricesStyles as styles } from "./styles";
 
-export function useWhereToBuy(books: ToGet[], unlisted: string[]) {
+export function useWhereToBuy(
+  books: ToGet[],
+  unlisted: string[],
+  // which copies the box has a total for, the one to start with first
+  kinds: CopyKind[],
+  // the box's own totals can't be pressed (singles against an edition): the
+  // list carries the switch
+  ownSwitch: boolean,
+) {
   const id = useId();
-  const [open, setOpen] = useState(false);
-  const [copies, setCopies] = useState<Record<string, Copy> | null>(null);
-  const [failed, setFailed] = useState(false);
+  const [open, setOpen] = useState(useSeeStores());
+  const [picked, setPicked] = useState<CopyKind>("new");
+  const kind = kinds.includes(picked) ? picked : (kinds[0] ?? "new");
+  // by what was asked, so another kind or another run is its own answer
+  const [answers, setAnswers] = useState<
+    Record<string, Record<string, Copy> | "failed">
+  >({});
+  const isbns = books.map((b) => b.isbn13).join(",");
   // the demo's made-up shelf has no stores to send anyone to
-  if (!books.length || isDemo()) return { button: null, list: null };
+  const offered = books.length > 0 && !isDemo();
+  const asked = `${kind}:${isbns}`;
+  const answer = answers[asked];
+  const wanted = open && offered && !answer;
+  useEffect(() => {
+    if (!wanted) return;
+    const keep = (got: Record<string, Copy> | "failed") =>
+      setAnswers((all) => ({ ...all, [asked]: got }));
+    getCopies(isbns.split(","), kind)
+      .then(keep)
+      .catch(() => keep("failed"));
+  }, [wanted, asked, isbns, kind]);
+  if (!offered) return { button: null, list: null, shown: null, show: null };
 
-  const ask = () => {
-    setFailed(false);
-    getCopies(books.map((b) => b.isbn13))
-      .then(setCopies)
-      .catch(() => setFailed(true));
+  const show = (next: CopyKind) => {
+    setPicked(next);
+    setOpen(true);
   };
-  const toggle = () => {
-    setOpen(!open);
-    if (!open && !copies) ask();
-  };
+  const retry = () =>
+    setAnswers((all) =>
+      Object.fromEntries(Object.entries(all).filter(([key]) => key !== asked)),
+    );
   return {
+    // which copies are on show, null while the list is shut
+    shown: open ? kind : null,
+    show,
     button: (
       <button
         type="button"
@@ -37,25 +64,49 @@ export function useWhereToBuy(books: ToGet[], unlisted: string[]) {
         }
         aria-expanded={open}
         aria-controls={id}
-        onClick={toggle}
+        onClick={() => setOpen(!open)}
       >
         {open ? "Hide stores" : "See stores"}
       </button>
     ),
     list: (
       <div id={id} className={styles.whereToBuy} hidden={!open}>
-        {failed ? (
+        {ownSwitch && kinds.length > 1 && (
+          <div
+            className={`${styles.segmented} self-start`}
+            role="group"
+            aria-label="New or used copies"
+          >
+            {kinds.map((k) => (
+              <button
+                key={k}
+                type="button"
+                aria-pressed={k === kind}
+                onClick={() => show(k)}
+              >
+                {k === "new" ? "New" : "Used"}
+              </button>
+            ))}
+          </div>
+        )}
+        {answer === "failed" ? (
           <p role="alert">
             The stores didn't load.{" "}
-            <button type="button" className={styles.textBtn} onClick={ask}>
+            <button type="button" className={styles.textBtn} onClick={retry}>
               Try again
             </button>
           </p>
-        ) : copies ? (
-          <WhereToBuy books={books} unlisted={unlisted} copies={copies} />
+        ) : answer ? (
+          <WhereToBuy
+            key={asked}
+            books={books}
+            unlisted={unlisted}
+            copies={answer}
+            kind={kind}
+          />
         ) : (
           <div
-            className="skeleton h-40"
+            className="skeleton h-64"
             aria-busy="true"
             aria-label="Loading"
           />

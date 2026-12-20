@@ -11,6 +11,7 @@ import {
 } from "../../lib/content/cheapSeries";
 import { formatUsd, seriesCanonicalPath } from "../../lib/prices";
 import { pricesStyles as styles } from "./styles";
+import { SEE_STORES } from "../../lib/seeStores";
 
 // on a budget's page, as the other lists' filters: the page stays where it
 // is, and Back leaves it
@@ -45,6 +46,7 @@ export function CheapSeriesCard({ series: s }: { series: CheapSeries }) {
   return (
     <NavLink
       to={seriesCanonicalPath(s.name)}
+      state={SEE_STORES}
       className={`${styles.card} h-full`}
       viewTransition
     >

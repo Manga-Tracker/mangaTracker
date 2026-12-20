@@ -5,6 +5,7 @@ import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { createMemoryRouter, RouterProvider } from "react-router";
 import { afterEach, expect, test, vi } from "vitest";
 import { getCopies } from "../../lib/copies";
+import { SEE_STORES } from "../../lib/seeStores";
 import SeriesCostBox from "./SeriesCostBox";
 import { booksToGet } from "./seriesPageRules";
 
@@ -36,27 +37,31 @@ const server = vi.fn<typeof fetch>();
 const open = (
   isSignedIn: boolean,
   used: { estimateCents: number; complete: boolean } | null = null,
+  state: object | null = null,
 ) => {
   vi.stubGlobal("fetch", server);
   return render(
     <RouterProvider
-      router={createMemoryRouter([
-        {
-          path: "/",
-          element: (
-            <SeriesCostBox
-              cost={null}
-              newTotal={{ cents: 3000, exact: true }}
-              title="Collect all 3"
-              used={used}
-              isSignedIn={isSignedIn}
-              comingSoon={false}
-              books={books}
-              addPath="/add?title=Zz+Run"
-            />
-          ),
-        },
-      ])}
+      router={createMemoryRouter(
+        [
+          {
+            path: "/",
+            element: (
+              <SeriesCostBox
+                cost={null}
+                newTotal={{ cents: 3000, exact: true }}
+                title="Collect all 3"
+                used={used}
+                isSignedIn={isSignedIn}
+                comingSoon={false}
+                books={books}
+                addPath="/add?title=Zz+Run"
+              />
+            ),
+          },
+        ],
+        { initialEntries: [{ pathname: "/", state }] },
+      )}
     />,
   );
 };
@@ -125,6 +130,10 @@ test("the used total only when it's cheaper than new", () => {
   expect(screen.getByText("$30.00")).toBeTruthy();
   expect(screen.queryByText("used")).toBeNull();
   cleanup();
+  // "about $30" beside $30.00 saves nothing to look at
+  open(true, { estimateCents: 2_900, complete: false });
+  expect(screen.queryByText("used")).toBeNull();
+  cleanup();
   open(true, { estimateCents: 2_100, complete: true });
   expect(screen.getByText("used")).toBeTruthy();
   expect(screen.getByText("$21.00")).toBeTruthy();
@@ -154,4 +163,49 @@ test("a run longer than one ask is asked for in parts", async () => {
   const isbns = Array.from({ length: 250 }, (_, i) => String(i));
   expect(Object.keys(await getCopies(isbns))).toHaveLength(250);
   expect(server).toHaveBeenCalledTimes(2);
+});
+
+test("pressing the used total shows the used copies", async () => {
+  server.mockImplementation(
+    async (url) =>
+      new Response(
+        JSON.stringify(
+          String(url).includes("used=1")
+            ? {
+                "9780000000001": {
+                  ...COPIES["9780000000002"],
+                  cents: 700,
+                  url: "https://www.example.com/used",
+                },
+              }
+            : COPIES,
+        ),
+      ),
+  );
+  open(true, { estimateCents: 2_100, complete: true });
+  const total = (name: RegExp) => screen.getByRole("button", { name });
+  // shut: neither is on show
+  expect(total(/used/).getAttribute("aria-pressed")).toBe("false");
+  fireEvent.click(total(/used/));
+  const copy = await screen.findByRole("link", { name: /^Vol\. 1: \$7\.00/ });
+  expect(copy.getAttribute("href")).toBe("https://www.example.com/used");
+  expect(total(/used/).getAttribute("aria-pressed")).toBe("true");
+  // never a new copy in its place
+  expect(screen.getByRole("region", { name: "No used copy" })).toBeTruthy();
+  fireEvent.click(total(/new/));
+  await screen.findByRole("link", { name: /^Vol\. 1: \$11\.24/ });
+  // back to used: already here
+  fireEvent.click(total(/used/));
+  await screen.findByRole("link", { name: /^Vol\. 1: \$7\.00/ });
+  expect(server).toHaveBeenCalledTimes(2);
+});
+
+test("open on arrival from Buy a whole series, and only from there", async () => {
+  server.mockImplementation(async () => new Response(JSON.stringify(COPIES)));
+  open(false, null, SEE_STORES);
+  expect(screen.getByRole("button", { name: "Hide stores" })).toBeTruthy();
+  expect(await screen.findByRole("region", { name: "eBay" })).toBeTruthy();
+  cleanup();
+  open(false);
+  expect(screen.getByRole("button", { name: "See stores" })).toBeTruthy();
 });

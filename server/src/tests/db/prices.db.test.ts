@@ -189,6 +189,29 @@ test("the copies route gives the store behind that price, and the way to it", as
   expect(bad.status).toBe(400);
 });
 
+test("the copies route gives the used copy when it's asked for", async () => {
+  await priceQueries.saveCheck(
+    ISBN,
+    ["ebay"],
+    new Map([
+      [
+        "ebay",
+        [
+          offer({ store: "eBay", priceCents: 1250 }),
+          offer({ store: "eBay", priceCents: 700, condition: "used" }),
+        ],
+      ],
+    ]),
+  );
+  const used = (await priceQueries.getCheapestCopies([ISBN])).get(ISBN)!.used!;
+  const res = await request(app).get(`/api/prices/copies?isbns=${ISBN}&used=1`);
+  expect(res.status).toBe(200);
+  expect(res.body[ISBN]).toMatchObject({ cents: used.cents, store: "eBay" });
+  // left out, the new one, as before
+  const fresh = await request(app).get(`/api/prices/copies?isbns=${ISBN}`);
+  expect(fresh.body[ISBN].cents).toBeGreaterThan(used.cents);
+});
+
 test("the known-price route gives Buy next's price, by ISBN", async () => {
   await priceQueries.saveCheck(
     ISBN,

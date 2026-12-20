@@ -16,8 +16,11 @@ export type Copy = {
 // as many as the server takes at once: a longer run is asked for in parts
 const AT_ONCE = 200;
 
+export type CopyKind = "new" | "used";
+
 export async function getCopies(
   isbns: string[],
+  kind: CopyKind = "new",
 ): Promise<Record<string, Copy>> {
   const asks = [];
   for (let i = 0; i < isbns.length; i += AT_ONCE)
@@ -26,6 +29,7 @@ export async function getCopies(
         withCountry(
           `/api/prices/copies?${new URLSearchParams({
             isbns: isbns.slice(i, i + AT_ONCE).join(","),
+            ...(kind === "used" && { used: "1" }),
           })}`,
         ),
       ),

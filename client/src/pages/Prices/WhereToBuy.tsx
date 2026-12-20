@@ -8,7 +8,7 @@ import { useState, type CSSProperties, type ReactNode } from "react";
 import { NavLink } from "react-router";
 import AffiliateNote from "../../components/affiliateNote/AffiliateNote";
 import Cover from "../../components/cover/Cover";
-import type { Copy } from "../../lib/copies";
+import type { Copy, CopyKind } from "../../lib/copies";
 import { formatCents, volumePath } from "../../lib/prices";
 import { isEbayStore } from "../../lib/shipping";
 import { noteStoreClick } from "../../lib/support";
@@ -39,11 +39,13 @@ export default function WhereToBuy({
   books,
   unlisted,
   copies,
+  kind,
 }: {
   books: ToGet[];
   // an edition's books no catalog lists: said, so none goes missing unseen
   unlisted: string[];
   copies: Record<string, Copy>;
+  kind: CopyKind;
 }) {
   const stores = new Map<string, Priced[]>();
   const unpriced: Priced[] = [];
@@ -63,7 +65,11 @@ export default function WhereToBuy({
   return (
     <>
       {groups.length > 0 && (
-        <p className={styles.whereHint}>Each cover opens its store.</p>
+        <p className={styles.whereHint}>
+          Each cover opens its store.
+          {/* one "eBay" can be a seller a volume, each posting their own */}
+          {kind === "used" && " Used copies can come from different sellers."}
+        </p>
       )}
       <div className={styles.stores}>
         {groups.map(([store, group]) => (
@@ -82,7 +88,12 @@ export default function WhereToBuy({
             }
           />
         ))}
-        {unpriced.length > 0 && <Store name="No price yet" group={unpriced} />}
+        {unpriced.length > 0 && (
+          <Store
+            name={kind === "used" ? "No used copy" : "No price yet"}
+            group={unpriced}
+          />
+        )}
       </div>
       {unlisted.length > 0 && (
         <p className={styles.whereHint}>
