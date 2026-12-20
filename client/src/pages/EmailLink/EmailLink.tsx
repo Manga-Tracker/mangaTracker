@@ -31,8 +31,8 @@ export default function EmailLink({
   // confirmed: whether their weekly email is on (the link may have been for
   // the address alone)
   const [weekly, setWeekly] = useState(false);
-  // their weekly email waits for this (?weekly): it's chosen here, with what
-  // that yes covers above the buttons, or the address is confirmed alone
+  // their weekly email waits for this (?weekly): it's chosen here,
+  // or the address is confirmed alone
   const asksWeekly = useSearchParams()[0].has("weekly");
   // what they chose, sent again by "Try again". Undefined: not asked, and
   // the server leaves their weekly email as it is
@@ -133,10 +133,7 @@ export default function EmailLink({
             ? "Want weekly news about your shelf?"
             : "If your weekly email is on, it starts too."}
         </p>
-        {/* what a yes to the weekly email covers (server digest/lifeRules.ts) */}
         <p className="-mt-3 mb-5 text-[0.85rem] leading-[1.45] text-muted">
-          With it, welcome, tip or{" "}
-          <span className="whitespace-nowrap">catch-up</span> emails may follow.
           Unsubscribe anytime.
         </p>
         <button

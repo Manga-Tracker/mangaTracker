@@ -751,7 +751,7 @@ const NOT_YOU = "Not you?";
 // again. It only counts (signing in with it, reset links, the weekly email)
 // once confirmed. That's all this email is about: nothing in it sells the
 // weekly one. When that's waiting for it (`weekly`), the page its button
-// opens asks about it and says what the yes covers (client EmailLink.tsx).
+// opens asks about it (client EmailLink.tsx); Settings says what else comes.
 // It greets by the whole name, even one we made up: it says which account
 // this is
 export function confirmMail(reader: {
