@@ -2,10 +2,9 @@
 // /email/unsubscribe/:code). Nobody has to be signed in: the code in the
 // link says whose it is.
 //
-// Confirming happens as the page opens: pressing the link was the yes.
-// Unsubscribing waits for one press here, so a mail scanner that opens
-// every link in an inbox can't switch someone's email off.
-import { useEffect, useState } from "react";
+// Both wait for one press here: a mail scanner opens every link in an inbox,
+// and mustn't start someone's weekly email or stop it.
+import { useState } from "react";
 import { NavLink, useParams } from "react-router";
 import Spread from "../../components/authArt/Spread";
 import { apiFetch } from "../../lib/api";
@@ -27,31 +26,31 @@ export default function EmailLink({
   const { code = "" } = useParams();
   const confirming = action === "confirm";
   usePrivatePage(confirming ? "Confirm your email" : "Unsubscribe");
-  const [stage, setStage] = useState<Stage>(confirming ? "asking" : "ready");
-  // counts the tries, so "Try again" asks once more
-  const [tries, setTries] = useState(0);
+  const [stage, setStage] = useState<Stage>("ready");
+  // confirmed: whether their weekly email is on (the link may have been for
+  // the address alone)
+  const [weekly, setWeekly] = useState(false);
 
-  const ask = (signal?: AbortSignal) =>
-    apiFetch(`/api/email/${action}/${encodeURIComponent(code)}`, {
-      method: "POST",
-      signal,
-    })
-      .then((result) => {
-        if (result.ok) setStage("done");
-        else setStage(result.status === NO_SUCH_LINK ? "gone" : "unreachable");
-      })
-      .catch(() => {
-        if (!signal?.aborted) setStage("unreachable");
-      });
-
-  // a confirm link is answered as the page opens
-  useEffect(() => {
-    if (!confirming) return;
-    const stop = new AbortController();
-    void ask(stop.signal);
-    return () => stop.abort();
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [confirming, code, tries]);
+  const ask = async () => {
+    setStage("asking");
+    try {
+      const result = await apiFetch(
+        `/api/email/${action}/${encodeURIComponent(code)}`,
+        { method: "POST" },
+      );
+      if (!result.ok)
+        return setStage(
+          result.status === NO_SUCH_LINK ? "gone" : "unreachable",
+        );
+      if (confirming) {
+        const said = (await result.json()) as { weekly?: boolean };
+        setWeekly(Boolean(said.weekly));
+      }
+      setStage("done");
+    } catch {
+      setStage("unreachable");
+    }
+  };
 
   if (stage === "gone")
     return (
@@ -81,11 +80,7 @@ export default function EmailLink({
         <button
           type="button"
           className="btn btn-primary btn-lg btn-block"
-          onClick={() => {
-            setStage("asking");
-            if (confirming) setTries((n) => n + 1);
-            else void ask();
-          }}
+          onClick={() => void ask()}
         >
           Try again
         </button>
@@ -96,22 +91,58 @@ export default function EmailLink({
     return stage === "done" ? (
       <Spread
         sfx="You're in!"
-        line="We only write when there's news."
+        line={
+          weekly ? "We only write when there's news." : "That's all we needed."
+        }
         title="Email confirmed"
       >
         <p className={styles.lead}>
-          Your weekly email is on. It comes when there&apos;s news for your
-          shelf: volumes out and release days coming up.
+          {weekly
+            ? "Your weekly email is on. It comes when there's news for your shelf: volumes out and release days coming up."
+            : "You can sign in with this email now, and reset your password if you forget it. Your weekly email is off."}
         </p>
         <ToTheShelf />
       </Spread>
     ) : (
-      <Spread sfx="One sec!" line="Checking your link." title="Confirming…">
-        <p className={styles.lead} aria-busy>
-          Checking your link.
+      <Spread
+        sfx="Almost!"
+        line="One press and you're done."
+        title="Confirm your email"
+      >
+        <p className={styles.lead}>
+          Press the button if this email is yours. If your weekly email is
+          switched on, this starts it too.
         </p>
+        <button
+          type="button"
+          className="btn btn-primary btn-lg btn-block"
+          disabled={stage === "asking"}
+          onClick={() => void ask()}
+        >
+          {stage === "asking" ? "Confirming…" : "Confirm my email"}
+        </button>
       </Spread>
     );
+
+  return stage === "done" ? (
+    <Spread
+      sfx="You're in!"
+      line="We only write when there's news."
+      title="Email confirmed"
+    >
+      <p className={styles.lead}>
+        Your weekly email is on. It comes when there&apos;s news for your shelf:
+        volumes out and release days coming up.
+      </p>
+      <ToTheShelf />
+    </Spread>
+  ) : (
+    <Spread sfx="One sec!" line="Checking your link." title="Confirming…">
+      <p className={styles.lead} aria-busy>
+        Checking your link.
+      </p>
+    </Spread>
+  );
 
   return stage === "done" ? (
     <Spread
@@ -139,10 +170,7 @@ export default function EmailLink({
         type="button"
         className="btn btn-primary btn-lg btn-block"
         disabled={stage === "asking"}
-        onClick={() => {
-          setStage("asking");
-          void ask();
-        }}
+        onClick={() => void ask()}
       >
         {stage === "asking" ? "Unsubscribing…" : "Unsubscribe"}
       </button>

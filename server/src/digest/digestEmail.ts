@@ -331,6 +331,9 @@ const soonRow = (
                   <td width="54" align="right" valign="middle" style="padding:12px 0 12px 10px; ${RULE}">${dayPage(item.day)}</td>`
                   }
                 </tr>`;
+// a price, on a tag
+const priceTag = (price: string, used: boolean) =>
+  `<table ${TABLE} width="92" style="width:92px;"><tr><td align="center" bgcolor="${TAG}" style="background-color:${TAG}; border:2px solid ${INK}; border-right-width:4px; border-bottom-width:4px; padding:10px 2px 8px 2px; ${DISPLAY} font-size:${price.length > 7 ? 17 : 21}px; line-height:1; white-space:nowrap; color:${INK};">${price}${used ? `<span style="display:block; padding-top:4px; ${FONT} font-size:13px; font-weight:bold;">used</span>` : ""}</td></tr></table>`;
 // A price: the number on a yellow tag, then the book and where it is
 const TAG = "#f2b630";
 const priceRow = (
@@ -342,10 +345,24 @@ const priceRow = (
 ) =>
   `                <tr>
                   <td width="92" valign="top" style="padding:14px 14px 14px 0; ${RULE}">
-                    <a href="${esc(url)}" target="_blank" aria-hidden="true" tabindex="-1" style="text-decoration:none;"><table ${TABLE} width="92" style="width:92px;"><tr><td align="center" bgcolor="${TAG}" style="background-color:${TAG}; border:2px solid ${INK}; border-right-width:4px; border-bottom-width:4px; padding:10px 2px 8px 2px; ${DISPLAY} font-size:${price.length > 7 ? 17 : 21}px; line-height:1; white-space:nowrap; color:${INK};">${price}${used ? `<span style="display:block; padding-top:4px; ${FONT} font-size:13px; font-weight:bold;">used</span>` : ""}</td></tr></table></a>
+                    <a href="${esc(url)}" target="_blank" aria-hidden="true" tabindex="-1" style="text-decoration:none;">${priceTag(price, used)}</a>
                   </td>
                   <td valign="middle" style="padding:14px 0; ${RULE} ${FONT} font-size:14px; line-height:1.45; color:${SOFT};">
                     <a href="${esc(url)}" target="_blank" style="display:block; color:${SOFT}; text-decoration:none;"><span style="display:block; padding-bottom:3px; font-size:15px; line-height:1.3; font-weight:bold; word-break:break-word; overflow-wrap:anywhere; color:${INK}; text-decoration:underline; text-decoration-color:${STAMP};">${esc(title)}</span>${lines.map((l) => `<span style="display:block;">${esc(l)}</span>`).join("")}</a>
+                  </td>
+                </tr>`;
+// a book at the price they named, leading its email: the big cover, and the
+// price on its tag
+const pricedRow = (item: Book, url: string, tag: string, under: string) =>
+  `                <tr>
+                  <td width="124" valign="top" style="padding:0 14px 4px 0;">
+                    <a href="${esc(url)}" target="_blank" aria-hidden="true" tabindex="-1" style="text-decoration:none;">${coverBox(item, false, 1.5)}</a>
+                  </td>
+                  <td valign="middle" style="padding:0 0 4px 0; ${FONT} color:${INK};">
+                    <a href="${esc(url)}" target="_blank" style="display:block; color:${INK}; text-decoration:none;">
+                      ${bookWords(item, { size: 28, under, toPrices: false })}
+                    </a>
+                    <div style="padding-top:10px;">${tag}</div>
                   </td>
                 </tr>`;
 // "and 4 more for your shelf", to where they are (a kind with no page that
@@ -368,10 +385,10 @@ const shortName = (item: { series: string; novel?: boolean }) => {
   return said === item.series && !saysNovel(said) ? short : `${short} (novel)`;
 };
 const shortBook = (item: ReleaseItem) => `${shortName(item)} ${item.book}`;
-// A price's book, "Blue Box, Vol. 12", as the subject says it: catalogs also
-// write "Frieren Volume 10", "Slime, Vol. 4 (light novel)", "Vagabond, VIZBIG
-// 12" and "Monster 3"
-const shortBookTitle = (title: string) => {
+// A price's book, "Blue Box, Vol. 12", in its parts: catalogs also write
+// "Frieren Volume 10", "Slime, Vol. 4 (light novel)", "Vagabond, VIZBIG 12"
+// and "Monster 3". Null when it says no volume
+const partsOf = (title: string): Book | null => {
   const [, series, book, format] =
     title.match(
       /^(.+?),? (Vol(?:ume|\.)? ?\d[\d.-]*)(?: \((light novel|novel|manga|comic)\))?(?::.*)?$/i,
@@ -380,7 +397,14 @@ const shortBookTitle = (title: string) => {
     title.match(/^(.+) (\d+)$/) ??
     [];
   return series
-    ? `${shortName({ series, novel: /novel/i.test(format ?? "") })} ${book}`
+    ? { series, book: book!, novel: /novel/i.test(format ?? "") }
+    : null;
+};
+// the same, as the subject says it
+const shortBookTitle = (title: string) => {
+  const parts = partsOf(title);
+  return parts
+    ? `${shortName(parts)} ${parts.book}`
     : shortTitle(title, SUBJECT_NAME + 12);
 };
 
@@ -441,6 +465,9 @@ function weekHead(digest: Digest): [Week, string, string] {
 const SHELF_TIP =
   "Got one already? Mark it on your shelf, so we know which one is next.";
 // and when it has prices (none at a price they've named: they know)
+// said once to each reader, in their first weekly email with prices in it
+const PRICES_NOTE =
+  "Good to know: your weekly email can show good prices on volumes you might want, too. Not for you? You can unsubscribe below.";
 const APP_TIP =
   "Waiting for a better price? Name your price in the app. With alerts on, we'll tell you when a store we check gets there.";
 const appTip = () =>
@@ -507,15 +534,33 @@ export function digestMail(
       toPrices: hasPrices(item) && !alone,
     }),
   );
-  const targetRows = shown(targets).map((item) =>
-    priceRow(
-      item.title,
-      pricesOf(item.isbn13),
-      money(item.cents),
-      Boolean(item.used),
-      [item.store, `Your price: ${money(item.targetCents)}`],
-    ),
-  );
+  // the price they named is all the news: its book leads, with its cover
+  const [named] = out.length + soon.length ? [] : targets;
+  const book = named && partsOf(named.title);
+  const leadPrice =
+    named && book
+      ? pricedRow(
+          {
+            ...book,
+            coverUrl: named.coverUrl,
+            seriesCoverUrl: named.seriesCoverUrl,
+          },
+          pricesOf(named.isbn13),
+          priceTag(money(named.cents), Boolean(named.used)),
+          `${named.store}\nYour price: ${money(named.targetCents)}`,
+        )
+      : "";
+  const targetRows = shown(targets)
+    .slice(leadPrice ? 1 : 0)
+    .map((item) =>
+      priceRow(
+        item.title,
+        pricesOf(item.isbn13),
+        money(item.cents),
+        Boolean(item.used),
+        [item.store, `Your price: ${money(item.targetCents)}`],
+      ),
+    );
   const dropRows = shown(drops).map((item) =>
     priceRow(item.title, pricesOf(item.isbn13), money(item.cents), false, [
       item.store,
@@ -546,7 +591,7 @@ export function digestMail(
   const press = wideButton(label!, url!);
   const lead = out.length ? outRows : soonRows;
   const atYours = section(
-    "At your price",
+    leadPrice ? "Also at your price" : "At your price",
     targetRows,
     more(targets, toBuyUrl, "at your price"),
   );
@@ -572,12 +617,16 @@ export function digestMail(
           cheaper,
         ]
       : targets.length
-        ? [atYours, gap(14), press, cheaper]
+        ? leadPrice
+          ? [table([leadPrice]), gap(18), press, atYours, cheaper]
+          : [atYours, gap(14), press, cheaper]
         : [cheaper, gap(14), press]),
     withPrices
-      ? targets.length
-        ? ""
-        : appTip()
+      ? digest.tellPrices
+        ? lastLine(PRICES_NOTE)
+        : targets.length
+          ? ""
+          : appTip()
       : out.length
         ? lastLine(SHELF_TIP)
         : "",
@@ -623,9 +672,11 @@ export function digestMail(
     "",
     `${label}: ${url}`,
     ...(withPrices
-      ? targets.length
-        ? []
-        : [APP_TIP, `iPhone app: ${APP_STORE}`, `Android app: ${GOOGLE_PLAY}`]
+      ? digest.tellPrices
+        ? [PRICES_NOTE]
+        : targets.length
+          ? []
+          : [APP_TIP, `iPhone app: ${APP_STORE}`, `Android app: ${GOOGLE_PLAY}`]
       : out.length
         ? [SHELF_TIP]
         : []),
@@ -743,7 +794,7 @@ export function confirmMail(reader: {
     subject,
     html: page(
       subject,
-      "One press starts your weekly email and confirms your address.",
+      "Start your weekly email and confirm your address.",
       [
         headline("Know when the next", "volume is out"),
         hello(ask),

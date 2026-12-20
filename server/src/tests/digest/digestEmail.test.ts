@@ -457,3 +457,57 @@ test("what to do if it wasn't them, and how to say no, are in both halves", () =
     expect(half).toContain("15 minutes");
   }
 });
+
+test("a price they named, alone: its book leads, with its cover", () => {
+  applySetting("MAILING_ADDRESS", "PO Box 1, Testville");
+  const target = {
+    key: "target:1:800",
+    isbn13: "9781421598673",
+    title: "Blue Box, Vol. 14 (light novel)",
+    cents: 799,
+    targetCents: 800,
+    store: "Better World Books",
+    used: true,
+    coverUrl: "/api/prices/cover/9781421598673",
+  };
+  const mail = digestMail(reader, { ...empty, targets: [target] });
+  const two = digestMail(reader, {
+    ...empty,
+    targets: [target, { ...target, title: "No volume here" }],
+  });
+  // a title that says no volume: its line, as it was
+  const odd = digestMail(reader, {
+    ...empty,
+    targets: [{ ...target, title: "No volume here" }],
+  });
+  const beside = digestMail(reader, {
+    ...empty,
+    out: [release({})],
+    targets: [target],
+  });
+  applySetting("MAILING_ADDRESS", null);
+  const cover = "/api/prices/cover/9781421598673";
+  expect(mail.html).toContain(cover);
+  expect(mail.html).toContain(">Vol. 14</span>");
+  expect(mail.html).toContain("$7.99");
+  expect(mail.html).toContain("Your price:");
+  expect(mail.html).toContain(">See prices</a>");
+  expect(mail.html).not.toContain("t your price</h2>");
+  expect(two.html).toContain("Also at your price</h2>");
+  expect(odd.html).toContain(">At your price</h2>");
+  expect(odd.html).toContain("No volume here");
+  expect(beside.html).not.toContain(cover);
+});
+
+test("the email says once that prices are in it, and only when they are", () => {
+  const news = { ...empty, out: [release({})], tellPrices: true };
+  applySetting("MAILING_ADDRESS", "PO Box 1, Testville");
+  const told = digestMail(reader, news);
+  const later = digestMail(reader, { ...news, tellPrices: false });
+  applySetting("MAILING_ADDRESS", null);
+  const without = digestMail(reader, news);
+  for (const half of [told.html, told.text])
+    expect(half).toContain("can show good prices on volumes you might want");
+  for (const mail of [later, without])
+    expect(mail.html + mail.text).not.toContain("can show good prices");
+});

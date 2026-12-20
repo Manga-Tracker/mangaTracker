@@ -139,7 +139,11 @@ export type Digest = {
   // a To buy volume at or under the price they named (the email's; the
   // phone alerts have their own)
   targets?: TargetItem[];
+  // prices are in the email, and this reader hasn't been told so yet
+  tellPrices?: boolean;
 };
+// in digest_items once they have been
+export const PRICES_TOLD = "note:prices";
 
 const fullDay = (published?: string | null) =>
   FULL_DAY.test(published ?? "") ? published! : null;
@@ -389,8 +393,8 @@ export type PricedVolume = {
   store: string;
   // when that store was last asked
   checkedAt: Date;
-  // the volume's usual new price: the middle of every one saved. Null with
-  // no history to compare against
+  // its usual new price at that kind of store (models/priceLists.ts
+  // usualPrices). Null with nothing to compare against
   usualCents: number | null;
 };
 
@@ -439,14 +443,17 @@ export function withoutSent(
   };
 }
 
+// Nothing worth an email. Price drops alone aren't: they wait for a week
+// with news (a big shelf has one most weeks, and they never asked for that
+// price). One at the price they named is
 export const isEmpty = (d: Digest) =>
-  d.out.length + d.soon.length + d.drops.length + (d.targets?.length ?? 0) ===
-  0;
+  d.out.length + d.soon.length + (d.targets?.length ?? 0) === 0;
 // (a price target told stands for that volume's plain drop too, as the
 // alerts do: push/pushRules.ts targetAlert)
 export const keysOf = (d: Digest) => [
   ...[...d.out, ...d.soon, ...d.drops, ...(d.targets ?? [])].map((i) => i.key),
   ...(d.targets ?? []).map((t) => `drop:${t.isbn13}`),
+  ...(d.tellPrices ? [PRICES_TOLD] : []),
 ];
 
 // the most lines of each kind one email carries: the rest wait for the site
@@ -459,4 +466,5 @@ export const shownOf = (d: Digest): Digest => ({
   soon: d.soon.slice(0, MOST_PER_KIND),
   drops: d.drops.slice(0, MOST_PER_KIND),
   targets: (d.targets ?? []).slice(0, MOST_PER_KIND),
+  ...(d.tellPrices && { tellPrices: true }),
 });

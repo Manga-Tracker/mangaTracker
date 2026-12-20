@@ -435,3 +435,20 @@ test("the email's run names none they've hidden, and still tells the rest", () =
   expect(run({ seenVolume: 16 })).toEqual([["Vol. 17", "2026-12-15"]]);
   expect(run({ seenVolume: 17 })).toEqual([]);
 });
+
+test("a price drop alone isn't worth an email; one at their own price is", () => {
+  const quiet = { out: [], soon: [] };
+  const drops = priceDrops([priced()], now);
+  expect(drops).toHaveLength(1);
+  expect(isEmpty({ ...quiet, drops })).toBe(true);
+  const target = {
+    key: "target:9781421520544:1200",
+    isbn13: "9781421520544",
+    title: "Vagabond, Vol. 12",
+    cents: 1100,
+    targetCents: 1200,
+    store: "Books-A-Million",
+    used: false,
+  };
+  expect(isEmpty({ ...quiet, drops: [], targets: [target] })).toBe(false);
+});

@@ -80,6 +80,9 @@ export type TargetItem = {
   targetCents: number;
   store: string;
   used: boolean;
+  // found to be there just before the email goes (digest/emailCovers.ts)
+  coverUrl?: string | null;
+  seriesCoverUrl?: string | null;
 };
 // what a reader's alerts start from: the email's news, and the three kinds
 // that are only alerts

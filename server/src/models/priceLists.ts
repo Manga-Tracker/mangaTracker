@@ -2,12 +2,16 @@
 // volumes and the ones well under their usual price. Part of the price
 // queries (priceQueries.ts lists the parts).
 import { prisma } from "../config/prisma.js";
+import { Prisma } from "../../generated/prisma/client.js";
+import { isEbayStore } from "../prices/shipping.js";
 import { type RecentPrice } from "./priceHistory.js";
 import {
   deliveredSql,
   shownSamples,
   knownShopSql,
+  tablesOf,
   withoutEbayShipping,
+  type Country,
 } from "./priceTables.js";
 
 // recently checked volumes with their latest best price and their average,
@@ -124,35 +128,23 @@ export function getDeals(limit = 60): Promise<DealPrice[]> {
   return rows;
 }
 
-async function queryDeals(limit: number): Promise<DealPrice[]> {
-  return prisma.$queryRaw<DealPrice[]>`
+// What a volume usually costs new, in SQL: the one rule for every place that
+// says "usually $X" (the Deals page, the weekly email, the phone's price
+// drops). `usual` ends with a price for an eBay copy and one for a shop's
+// `isbns`: these alone, or every volume
+const usualPrices = (country: Country, isbns?: string[]) => Prisma.sql`
     -- by what a reader pays: eBay's shipping counted, an eBay copy whose
     -- shipping isn't known passed over (prices/shipping.ts)
-    WITH best AS (
+    best AS (
       SELECT isbn13, fetched_at, MIN(${deliveredSql()}) AS p,
              MIN(price_cents) FILTER (WHERE in_stock AND store !~* '^ebay([^a-z]|$)') AS shop_p,
-             MIN(price_cents) FILTER (WHERE in_stock AND store !~* '^ebay([^a-z]|$)' AND ${knownShopSql("us")}) AS known_p,
+             MIN(price_cents) FILTER (WHERE in_stock AND store !~* '^ebay([^a-z]|$)' AND ${knownShopSql(country)}) AS known_p,
              bool_or(source IS NULL OR source NOT IN ('ebay', 'books-a-million', 'better-world-books')) AS full_check
-      FROM price_samples
+      FROM ${tablesOf(country).samples}
       WHERE condition = 'new' AND format = 'print' AND ${withoutEbayShipping}
-        AND ${shownSamples("us")}
+        AND ${shownSamples(country)}
+        ${isbns ? Prisma.sql`AND isbn13 = ANY(${isbns}::text[])` : Prisma.empty}
       GROUP BY isbn13, fetched_at
-    ),
-    -- each volume's cheapest copy now, with its own store and check: how
-    -- old a deal is goes by the price it shows, not by another store's
-    latest AS (
-      SELECT DISTINCT ON (ps.isbn13) ps.isbn13, ps.fetched_at, ps.source,
-             ${deliveredSql("ps")} AS p,
-             ps.store ~* '^ebay([^a-z]|$)' AS on_ebay
-      FROM price_source_checks sc
-      JOIN price_samples ps
-        ON ps.isbn13 = sc.isbn13 AND ps.source = sc.source
-       AND ps.fetched_at = sc.checked_at
-      WHERE ps.condition = 'new' AND ps.format = 'print' AND ps.in_stock
-        AND ${deliveredSql("ps")} IS NOT NULL
-        AND ${shownSamples("us", "ps")}
-      -- (at the same price a shop before eBay, as getKnownOffers picks)
-      ORDER BY ps.isbn13, ${deliveredSql("ps")}, on_ebay, ps.fetched_at DESC
     ),
     averages AS (
       SELECT isbn13, AVG(known_p) AS known_avg,
@@ -179,8 +171,56 @@ async function queryDeals(limit: number): Promise<DealPrice[]> {
     -- never more than the cover price, where a trusted book says it
     usual AS (
       SELECT s.isbn13, s.on_ebay, s.n, LEAST(s.avg_p, t.list_cents) AS avg_p
-      FROM settled s LEFT JOIN trusted_books t USING (isbn13)
+      FROM settled s LEFT JOIN trusted_books t
+        ON t.isbn13 = s.isbn13 AND ${country === "us"}
       WHERE s.avg_p IS NOT NULL
+    )
+`;
+
+// The usual price of each volume, for an eBay copy and for a shop's: which
+// one counts goes by the store selling it (usualAt)
+export type UsualPrices = { ebay: number | null; shop: number | null };
+export async function getUsualPrices(
+  isbns: string[],
+  country: Country,
+): Promise<Map<string, UsualPrices>> {
+  if (!isbns.length) return new Map();
+  const rows = await prisma.$queryRaw<
+    { isbn13: string; onEbay: boolean; cents: number }[]
+  >`
+    WITH ${usualPrices(country, isbns)}
+    SELECT isbn13, on_ebay AS "onEbay", ROUND(avg_p)::int AS cents FROM usual`;
+  const usual = new Map<string, UsualPrices>();
+  for (const { isbn13, onEbay, cents } of rows) {
+    const isbn = isbn13.trim();
+    const both = usual.get(isbn) ?? { ebay: null, shop: null };
+    usual.set(isbn, { ...both, [onEbay ? "ebay" : "shop"]: cents });
+  }
+  return usual;
+}
+export const usualAt = (
+  store: string,
+  usual: UsualPrices | undefined,
+): number | null => usual?.[isEbayStore(store) ? "ebay" : "shop"] ?? null;
+
+async function queryDeals(limit: number): Promise<DealPrice[]> {
+  return prisma.$queryRaw<DealPrice[]>`
+    WITH ${usualPrices("us")},
+    -- each volume's cheapest copy now, with its own store and check: how
+    -- old a deal is goes by the price it shows, not by another store's
+    latest AS (
+      SELECT DISTINCT ON (ps.isbn13) ps.isbn13, ps.fetched_at, ps.source,
+             ${deliveredSql("ps")} AS p,
+             ps.store ~* '^ebay([^a-z]|$)' AS on_ebay
+      FROM price_source_checks sc
+      JOIN price_samples ps
+        ON ps.isbn13 = sc.isbn13 AND ps.source = sc.source
+       AND ps.fetched_at = sc.checked_at
+      WHERE ps.condition = 'new' AND ps.format = 'print' AND ps.in_stock
+        AND ${deliveredSql("ps")} IS NOT NULL
+        AND ${shownSamples("us", "ps")}
+      -- (at the same price a shop before eBay, as getKnownOffers picks)
+      ORDER BY ps.isbn13, ${deliveredSql("ps")}, on_ebay, ps.fetched_at DESC
     )
     SELECT b.isbn13, b.title, b.cover_url AS "coverUrl", l.p::int AS "priceCents",
            l.fetched_at AS "fetchedAt", ROUND(a.avg_p)::int AS "avgCents",

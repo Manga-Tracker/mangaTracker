@@ -42,6 +42,7 @@ if (isEmpty(digest)) {
         ...digest,
         out: await withWorkingCovers(digest.out, coverIsThere),
         soon: await withWorkingCovers(digest.soon, coverIsThere),
+        targets: await withWorkingCovers(digest.targets ?? [], coverIsThere),
       }
     : digest;
   const mail = digestMail(

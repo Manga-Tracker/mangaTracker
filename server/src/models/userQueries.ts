@@ -587,14 +587,19 @@ export const confirmLinkFor = (id: number) =>
     },
   });
 
-// the link in a confirm email was pressed. False for a code nobody has (an
-// old link, after the address changed)
+// the link in a confirm email was pressed: whether their weekly email is on
+// now. Null for a code nobody has (an old link, after the address changed)
 export async function confirmEmailByCode(code: string) {
   const { count } = await prisma.user.updateMany({
     where: { emailCode: code, recoveryEmail: { not: null } },
     data: { emailConfirmed: true },
   });
-  return count > 0;
+  if (!count) return null;
+  const user = await prisma.user.findUnique({
+    where: { emailCode: code },
+    select: { weeklyEmail: true },
+  });
+  return { weekly: Boolean(user?.weeklyEmail) };
 }
 
 // the unsubscribe link in a weekly email: no sign-in needed. False for a
