@@ -79,9 +79,12 @@ export default function App() {
   useEffect(() => {
     if (shownPath.current === pathname) return;
     shownPath.current = pathname;
-    if (document.activeElement?.tagName !== "INPUT") {
-      main.current?.focus({ preventScroll: true });
-    }
+    const active = document.activeElement;
+    // a choice that has its own address and is still there (the budgets on
+    // "Complete manga series") keeps its place for the next press
+    if (active?.tagName === "INPUT" || active?.closest("[data-keeps-focus]"))
+      return;
+    main.current?.focus({ preventScroll: true });
   }, [pathname]);
 
   return (

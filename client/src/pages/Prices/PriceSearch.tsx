@@ -1,5 +1,6 @@
 import { isbnFromTyped } from "../../lib/barcode";
 import { askedEdition } from "../../lib/editions";
+import { offersBudgets } from "../../lib/cheapSeries";
 import { inCanada } from "../../lib/country";
 import CountrySwitch from "./canada/CountrySwitch";
 import { useCountry } from "../../lib/prefs";
@@ -24,6 +25,7 @@ import {
 } from "../../lib/prices";
 import SeriesSearchBox from "./SeriesSearchBox";
 import VolumeCard from "./VolumeCard";
+import BudgetRow from "./BudgetRow";
 import SeriesCard from "./SeriesCard";
 import { pricesStyles as styles } from "./styles";
 import Mascot from "../../components/mascot/Mascot";
@@ -435,6 +437,9 @@ function Highlights() {
           </ul>
         </section>
       )}
+
+      {/* worked out from US prices, like the deals; the website's only */}
+      {!canada && offersBudgets() && <BudgetRow />}
 
       {canada && deals.length > 0 && (
         <section aria-labelledby="deals-title">

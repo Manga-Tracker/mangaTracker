@@ -7,6 +7,7 @@ import config from "../config/config.js";
 import priceQueries from "../models/priceQueries.js";
 import { slugify } from "../prices/stores/match.js";
 import { sendError } from "../middlewares/errorHandler.js";
+import { CHEAP_SERIES_BUDGETS } from "../prices/cheapSeries.js";
 import { knownVolumesBySeries } from "../prices/service.js";
 import { getAfterAnimeIndex } from "../prices/afterAnime/afterAnime.js";
 import { getEditionsIndex } from "../prices/pagesService.js";
@@ -139,6 +140,7 @@ async function buildSitemap() {
     entry("/series"),
     entry("/editions"),
     entry("/deals"),
+    ...CHEAP_SERIES_BUDGETS.map((b) => entry(`/complete-series-under-${b}`)),
     entry("/after-the-anime"),
     ...animeShows
       .filter((show) => show.seasons > 0)
