@@ -120,7 +120,8 @@ export const getPricedCount = (signal?: AbortSignal) =>
 export const getDeals = (signal?: AbortSignal) =>
   getJson<{ deals: DealCard[] }>("/api/prices/deals", signal);
 
-// the "Complete series under $60" page (server prices/cheapSeries.ts)
+// the "Complete series under $60" pages, every budget's in one list (server
+// prices/cheapSeries.ts)
 export const getCheapSeries = (signal?: AbortSignal) =>
   getJson<{ series: CheapSeries[] }>("/api/prices/cheap-series", signal);
 

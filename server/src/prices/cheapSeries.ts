@@ -1,6 +1,7 @@
-// The "Complete series under $60" page: finished manga whose every volume is
-// in stock new, at a total of $60 or less. Saved prices only, so it never
-// sets off a check.
+// The "Complete series under $60" pages (and $120, $200): finished
+// manga whose every volume is in stock new, at a total of the highest budget
+// or less. One list for them all: the site keeps what's within the budget
+// picked. Saved prices only, so it never sets off a check.
 //
 // A total is only said when it's whole: every volume out in English, every
 // one priced in the last 30 days (models/priceAge.ts) at a store readers
@@ -19,9 +20,13 @@ import { AMAZON, isKnownShop } from "./stores/storeLinks.js";
 import type { SeriesInfo } from "./types.js";
 import { titleVolume } from "./volumeNames.js";
 
-export const CHEAP_SERIES_CENTS = 6000;
-// more books than this never come to $60 new: not worth reading their prices
-const MOST_VOLUMES = 15;
+// in dollars, each with its own address on the site (client
+// src/lib/content/cheapSeries.ts BUDGETS), lowest first
+export const CHEAP_SERIES_BUDGETS = [60, 120, 200];
+export const CHEAP_SERIES_CENTS = Math.max(...CHEAP_SERIES_BUDGETS) * 100;
+// more books than this hardly ever come to $200 new: not worth reading their
+// prices (the longest that did in December 2026 had 23)
+const MOST_VOLUMES = 25;
 
 export type CheapSeries = {
   name: string;

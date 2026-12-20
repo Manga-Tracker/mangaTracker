@@ -1,6 +1,7 @@
 // The pages that aren't one volume or one series: the series index, link
 // previews and crawler summaries, the deals page and the price home. Reads
 // only what's stored. Part of the price service (service.ts lists the parts).
+import { getCheapSeries } from "./cheapSeries.js";
 import { dealHidden } from "../owner/ownerPrices.js";
 import { shownCopies, type CurrentRow } from "../models/priceBooks.js";
 import { pickedPopular } from "./popularPicks.js";
@@ -733,7 +734,14 @@ export function startPageWarmer() {
     if (warming) return;
     warming = true;
     void asBackground(
-      () => rewarmDeals().catch(failed).then(warmHighlights).catch(failed),
+      () =>
+        rewarmDeals()
+          .catch(failed)
+          .then(warmHighlights)
+          .catch(failed)
+          // kept an hour: after a restart nobody waits for it
+          .then(() => getCheapSeries())
+          .catch(failed),
       "page warmer",
     ).finally(() => {
       warming = false;

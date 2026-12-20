@@ -1,6 +1,15 @@
 // "Complete series under $60" (prices/cheapSeries.ts): a total is said only
 // when every volume is out, priced and in the money
-import { underThePrice, wholeRun } from "../../prices/cheapSeries.js";
+import {
+  CHEAP_SERIES_BUDGETS,
+  underThePrice,
+  wholeRun,
+} from "../../prices/cheapSeries.js";
+import { isAppPage } from "../../../../client/pagePaths.js";
+import {
+  BUDGETS,
+  cheapSeriesPath,
+} from "../../../../client/src/lib/content/cheapSeries.js";
 
 const now = new Date("2026-12-20T12:00:00Z");
 const info = (over = {}) => ({
@@ -60,13 +69,13 @@ test("the total is every volume's, with its oldest price's day", () => {
 });
 
 test("over the money, or one volume with no price: not listed", () => {
-  const first = ["9780000000001", copy(3000)] as const;
+  const first = ["9780000000001", copy(10000)] as const;
   const second = (found: { new: ReturnType<typeof copy>["new"] | null }) =>
     underThePrice(runs(), new Map([first, ["9780000000002", found]]));
-  expect(second(copy(3001))).toEqual([]);
+  expect(second(copy(10001))).toEqual([]);
   expect(second({ new: null })).toEqual([]);
   expect(underThePrice(runs(), new Map([first]))).toEqual([]);
-  expect(second(copy(2000))[0]?.shippingExtra).toBe(false);
+  expect(second(copy(10000))[0]?.shippingExtra).toBe(false);
 });
 
 test("the best known come first", () => {
@@ -83,4 +92,21 @@ test("the best known come first", () => {
     copies,
   );
   expect(list.map((s) => s.name)).toEqual(["Known", "High", "Low"]);
+});
+
+test("a run longer than any that comes in under the money is not read", () => {
+  const books = (count: number) =>
+    Array.from({ length: count }, (_, i) =>
+      vol(i + 1, `97800000000${String(i + 1).padStart(2, "0")}`),
+    );
+  expect(wholeRun(info({ volumes: 23 }), books(23), now)?.books).toHaveLength(
+    23,
+  );
+  expect(wholeRun(info({ volumes: 26 }), books(26), now)).toBe(null);
+});
+
+test("the site has a page for each budget in the sitemap, and no other", () => {
+  expect(CHEAP_SERIES_BUDGETS).toEqual([...BUDGETS]);
+  for (const b of BUDGETS) expect(isAppPage(cheapSeriesPath(b))).toBe(true);
+  expect(isAppPage("/complete-series-under-75")).toBe(false);
 });

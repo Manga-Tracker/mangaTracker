@@ -139,12 +139,18 @@ const routes = [
         ),
       },
       { path: "/deals", element: <Deals /> },
+      // one page for every budget (lib/content/cheapSeries.ts BUDGETS): on the
+      // parent, so changing budget keeps the list it has
       {
-        path: "/complete-series-under-60",
         lazy: page(
           () => import("./Prices/CheapSeries"),
           (m) => m.default,
         ),
+        children: [
+          { path: "/complete-series-under-60" },
+          { path: "/complete-series-under-120" },
+          { path: "/complete-series-under-200" },
+        ],
       },
       {
         path: "/blocked",

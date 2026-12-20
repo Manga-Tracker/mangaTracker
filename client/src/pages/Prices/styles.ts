@@ -596,6 +596,12 @@ export const pricesStyles = {
   // two inked tabs, the pressed one filled
   segmented:
     "inline-flex overflow-hidden rounded-ink border-2 border-line upto-520:flex upto-520:w-full upto-520:[&_button]:flex-1 upto-520:[&_button]:px-1.5 upto-520:[&_button]:text-[0.82rem] upto-520:[&_button]:whitespace-nowrap [&_button]:min-h-11 [&_button]:bg-card [&_button]:px-4 [&_button]:text-[0.92rem] [&_button]:font-medium [&_button]:text-ink-soft [&_button]:transition-[background-color,color] [&_button]:duration-120 [&_button]:ease-[ease] [&_button]:hover:text-ink [&_button+button]:border-l-2 [&_button+button]:border-line [&_button[aria-pressed=true]]:bg-ink [&_button[aria-pressed=true]]:text-paper",
+  // the budgets on "Complete series under $60": the same inked tabs as links,
+  // each with how many series it holds. A phone's width shares them evenly
+  budgets:
+    "mt-2 grid w-full max-w-[30rem] grid-cols-3 overflow-hidden rounded-ink border-2 border-line [&_a]:flex [&_a]:min-h-14 [&_a]:flex-col [&_a]:items-center [&_a]:justify-center [&_a]:gap-0.5 [&_a]:bg-card [&_a]:px-1 [&_a]:py-2 [&_a]:whitespace-nowrap [&_a]:text-ink-soft [&_a]:transition-[background-color,color] [&_a]:duration-120 [&_a]:ease-[ease] [&_a]:hover:text-ink [&_a+a]:border-l-2 [&_a+a]:border-line [&_a[aria-current]]:bg-ink [&_a[aria-current]]:text-paper [&_a]:focus-visible:-outline-offset-4 [&_b]:text-[1.05rem] [&_b]:leading-tight [&_b]:font-semibold upto-520:[&_b]:text-[0.92rem] [&_span]:text-[0.8rem] [&_span]:leading-tight [&_span]:tabular-nums",
+  // at the list's foot: the next budget up
+  budgetMore: "self-start upto-720:self-center",
   genrePick: `${PICK} [&>div]:w-48`,
   // a pick whose choices are a word or two (Deals' Books and Series):
   // narrower, so all of Deals' controls fit on one line on a laptop

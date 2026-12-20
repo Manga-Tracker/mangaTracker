@@ -465,7 +465,7 @@ const dealsMine = async (req: Request, res: Response) => {
   res.set("Cache-Control", "private, no-store").json({ isbns, owned, first });
 };
 
-// GET /cheap-series  finished series that cost $60 or less new, whole
+// GET /cheap-series  finished series that cost $200 or less new, whole
 const cheapSeries = async (_req: Request, res: Response) => {
   res.set("Cache-Control", CACHE_10_MIN).json({
     series: await upstream(

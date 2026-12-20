@@ -8,7 +8,14 @@ import { closeDb, prisma } from "./testDb.js";
 
 const ONE = "9781999997005";
 const TWO = "9781999997012";
-const BOOKS = [ONE, TWO];
+// vols. 3 to 6, for a longer run
+const MORE = [
+  "9781999997029",
+  "9781999997036",
+  "9781999997043",
+  "9781999997050",
+];
+const BOOKS = [ONE, TWO, ...MORE];
 const SLUG = "zz-cheap-run";
 const DAY_MS = 86_400_000;
 const clear = async () => {
@@ -99,4 +106,36 @@ test("a volume only Amazon has, or only an old price: no total", async () => {
   expect(await listed()).toEqual([
     expect.objectContaining({ totalCents: 2100 }),
   ]);
+});
+
+test("a run for a bigger budget is sent too, up to the highest", async () => {
+  await prisma.seriesInfo.update({
+    where: { slug: SLUG },
+    data: {
+      info: {
+        name: "Zz Cheap Run",
+        altNames: [],
+        anilistId: 999_000_777,
+        coverUrl: null,
+        status: "FINISHED",
+        volumes: 6,
+      },
+    },
+  });
+  await prisma.book.createMany({
+    data: MORE.map((isbn13, i) => ({
+      isbn13,
+      title: `Zz Cheap Run, Vol. ${i + 3}`,
+    })),
+  });
+  for (const isbn13 of BOOKS) await priced(isbn13, { ...ebay, cents: 2_500 });
+  expect(await listed()).toEqual([
+    expect.objectContaining({ totalCents: 15_000, shippingExtra: false }),
+  ]);
+  // $204 in all
+  await prisma.priceSample.updateMany({
+    where: { isbn13: { in: BOOKS } },
+    data: { priceCents: 3_400 },
+  });
+  expect(await listed()).toEqual([]);
 });

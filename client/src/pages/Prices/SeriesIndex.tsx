@@ -1,6 +1,6 @@
 import {
+  CHEAP_SERIES_LINK,
   CHEAP_SERIES_PATH,
-  CHEAP_SERIES_TITLE,
 } from "../../lib/content/cheapSeries";
 import { SortMenu } from "../Home/ShelfBar";
 import type { SeriesIndexEntry } from "../../lib/types";
@@ -219,7 +219,7 @@ export default function SeriesIndex() {
           className={styles.editionsMore}
           viewTransition
         >
-          {CHEAP_SERIES_TITLE} →
+          {CHEAP_SERIES_LINK} →
         </NavLink>
 
         <div className={styles.indexControls}>

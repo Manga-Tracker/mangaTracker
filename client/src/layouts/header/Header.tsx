@@ -1,7 +1,7 @@
 // The masthead: logo, the two halves of the app (My shelf, Prices; a bar along
 // the bottom on phones, with New between them so what's out is a thumb away),
 // and the settings menu. Sits on a newspaper-style double rule.
-import { CHEAP_SERIES_PATH } from "../../lib/content/cheapSeries";
+import { budgetOf } from "../../lib/content/cheapSeries";
 import { useEffect } from "react";
 import { Link, NavLink, useLocation, useNavigate } from "react-router";
 import clsx from "clsx";
@@ -130,7 +130,7 @@ export default function Header() {
       pathname.startsWith("/prices") ||
       pathname.startsWith("/series") ||
       pathname.startsWith("/deals") ||
-      pathname.startsWith(CHEAP_SERIES_PATH));
+      budgetOf(pathname) !== null);
 
   // the page each tab is on, as they move around. A guest's shelf pages only
   // lead to signing in, so those aren't worth going back to

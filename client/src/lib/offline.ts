@@ -60,7 +60,7 @@ const ONLINE_PAGES = [
   "/friends",
   "/prices",
   "/deals",
-  "/complete-series-under-60",
+  "/complete-series-under-",
   "/u/",
   "/calendar",
   "/new-releases",
