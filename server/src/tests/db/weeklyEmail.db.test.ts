@@ -110,7 +110,7 @@ test("switching it on mails a confirm link, and nothing weekly until it's presse
   expect(res.status).toBe(200);
   expect(res.body).toMatchObject({ weeklyEmail: true, emailConfirmed: false });
   expect(sent.map((m) => [m.to, m.subject])).toEqual([
-    [EMAIL, "Start your weekly email from Manga Tracker"],
+    [EMAIL, "Want to know when your next volume is out?"],
   ]);
 
   // not confirmed: the weekly job passes them by
@@ -292,7 +292,7 @@ test("a confirm link that couldn't be sent is said so, and can be sent again", a
 });
 
 // On by default for an address, waiting for the press on its link
-const SUBJECT = "Start your weekly email from Manga Tracker";
+const SUBJECT = "Want to know when your next volume is out?";
 const settle = () => new Promise((resolve) => setTimeout(resolve, 300));
 
 test("signing up with an email: the weekly email is on, its link is mailed, and nothing weekly until it's pressed", async () => {

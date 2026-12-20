@@ -21,21 +21,19 @@ import {
   aside,
   esc,
   example,
-  facts,
   gap,
   headline,
   hello,
   howItWorks,
   inLink,
   lastLine,
-  lastWords,
   line,
   linkInFull,
   linkLine,
   note,
   page,
   plainLink,
-  softWords,
+  smallPrint,
   strip,
   strong,
   tag,
@@ -758,9 +756,9 @@ const asText = (says: string) =>
 // The confirm link of an address. With the weekly email on: "Start your
 // weekly email", sent when an address is added (the weekly email is on from
 // then), when it's switched on, and again when the address changes. Nothing
-// weekly goes out until its button is pressed: that press is their yes, so it
-// says every kind of email that yes covers, and how to stop them, before the
-// button. With it off: "Confirm your email", for an address changed or sent
+// weekly goes out until its button is pressed, so it leads with what they get.
+// That press is their yes: what comes, and that it can be stopped, is said
+// before the button, and every kind of email it covers right under it. With it off: "Confirm your email", for an address changed or sent
 // again, as an address only counts (signing in with it, reset links) once
 // confirmed. Both greet by the whole name, even one we made up: it says
 // which account this is
@@ -772,59 +770,48 @@ export function confirmMail(reader: {
   if (reader.weekly === false) return addressMail(reader);
   const url = `${site()}/email/confirm/${reader.code}`;
   const settingsUrl = `${site()}/settings/new-releases`;
-  const subject = "Start your weekly email from Manga Tracker";
-  const ask = `Hi ${reader.username}, do you want a weekly email about the series you collect?`;
-  const covers: [string, string][] = [
-    [
-      "Your weekly email",
-      `Volumes that are out, and release dates coming up.${mailingAddress() ? " Good prices on volumes you might want, too." : ""} No news, no weekly email.`,
-    ],
-    [
-      "A few others",
-      "We may also send a welcome, a tip, or a note when volumes pile up while you're away.",
-    ],
-    ["Stop any time", "Each of these emails has an Unsubscribe link."],
+  const subject = "Want to know when your next volume is out?";
+  const why = `Hi ${reader.username}, tell us what you collect, and we'll tell you when the next volume comes out.`;
+  const deal = `One weekly email, only when there's news${mailingAddress() ? " or a good price" : ""}, and a tip now and then. Stop any time.`;
+  const sample = "Blue Box Vol. 15 is out";
+  const small = [
+    "This also confirms your email, so you can sign in with it and reset your password.",
+    "We may also send a welcome, or a note when volumes pile up while you're away. Every one has an Unsubscribe link.",
   ];
-  const also =
-    "It also confirms your email, so you can sign in with it and reset your password.";
   const only = "Only want to confirm your email?";
   const switchOff = "First turn off the weekly email in";
-  const notYou = `${BY_MISTAKE} Don't press the button, and the weekly email won't start.`;
+  const ignore = "Ignore this email, and the weekly one won't start.";
   return {
     subject,
     html: page(
       subject,
-      "Start your weekly email and confirm your address.",
+      "Start your weekly email, and we'll tell you.",
       [
-        headline("Know when the next", "volume is out"),
-        hello(ask),
-        facts(covers),
-        gap(18),
-        softWords(`${strong("Press the button to start.")} ${also}`),
+        words(why, esc(deal)),
         wideButton("Start my weekly email", url),
-        note(
-          "note-confirm",
-          "start-weekly",
-          `${strong(only)} ${switchOff} ${inLink("Settings, New releases", settingsUrl)}. Then press the button.`,
+        note("note-fifteen", "welcome-first", example(sample)),
+        smallPrint(esc(small.join(" "))),
+        smallPrint(
+          `${strong(only)} ${switchOff} ${inLink("Settings, New releases", settingsUrl)}. ${strong(NOT_YOU)} ${ignore}`,
         ),
-        lastWords(`${strong(NOT_YOU)} ${notYou}`),
         linkInFull(url),
       ].join("\n"),
       `              ${SENT_BY}${addressLine()}`,
-      line("start-weekly"),
+      weekPanel("weekly-soon", "Don't miss", "your next volume"),
     ),
     text: [
-      ask,
+      why,
       "",
-      ...covers.map(([name, says]) => `${name}: ${says}`),
+      deal,
       "",
-      `Open this link to start. ${also}`,
-      url,
+      `Start my weekly email: ${url}`,
+      "",
+      `For example: "${sample}"`,
+      "",
+      ...small,
       "",
       `${only} ${switchOff} Settings, New releases: ${settingsUrl}`,
-      "Then open the link above.",
-      "",
-      `${NOT_YOU} ${asText(notYou)}`,
+      `${NOT_YOU} ${ignore}`,
       "",
       SENT_BY,
       ...addressText(),

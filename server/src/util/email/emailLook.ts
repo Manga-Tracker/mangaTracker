@@ -221,6 +221,9 @@ export const lastLine = (text: string) => lastWords(esc(text));
 // the same, of HTML
 export const lastWords = (html: string) =>
   `              <p style="margin:18px 0 0 0; ${FONT} font-size:15px; line-height:1.5; color:${SOFT};">${html}</p>`;
+// what has to be said, but isn't why they'd press. `html` is HTML
+export const smallPrint = (html: string) =>
+  `              <p style="margin:16px 0 0 0; ${FONT} font-size:13px; line-height:1.55; color:${FAINT};">${html}</p>`;
 // words to press inside a line
 export const inLink = (label: string, url: string) =>
   `<a href="${esc(url)}" style="padding:13px 0; color:${RED}; font-weight:bold; text-decoration:underline;">${esc(label)}</a>`;
@@ -258,18 +261,6 @@ export const example = (text: string) =>
 // the name of what's under it, out of a black tag as the site's stamps are
 export const tag = (title: string) =>
   `              <table ${TABLE}><tr><td style="padding-top:20px;"><h2 style="margin:0; padding:7px 13px 6px 10px; background-color:${INK}; ${DISPLAY} font-size:16px; line-height:1; font-style:italic; letter-spacing:1.2px; text-transform:uppercase; color:${CARD};">${esc(title)}</h2></td></tr></table>`;
-// facts worth reading one by one, each under its own name
-export const facts = (rows: [string, string][]) =>
-  `              <table ${TABLE} width="100%" style="border-top:3px solid ${INK};">${rows
-    .map(
-      ([name, said], i) => `
-                <tr>
-                  <td style="padding:11px 0 12px 0; border-bottom:${i === rows.length - 1 ? `3px solid ${INK}` : "2px dashed #d6ccb7"}; ${FONT} font-size:15px; line-height:1.45; color:${SOFT};">${strong(name)}<br>${esc(said)}</td>
-                </tr>`,
-    )
-    .join("")}
-              </table>`;
-
 // the steps, each numbered by a volume standing on its own shelf (three are
 // drawn)
 export const howItWorks = (steps: [string, string, string]) =>
