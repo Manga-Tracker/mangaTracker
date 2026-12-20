@@ -1,4 +1,4 @@
-// A run to buy, store by store: what "Where to buy them" opens in a series'
+// A run to buy, store by store: what "See stores" opens in a series'
 // cost box (useWhereToBuy.tsx). Each store with how many of the volumes are
 // cheapest there and what they come to, so it's plain how many orders it
 // takes; under it their covers, each a link straight to that copy. The store

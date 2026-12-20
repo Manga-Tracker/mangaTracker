@@ -66,7 +66,7 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 const press = () =>
-  fireEvent.click(screen.getByRole("button", { name: "Where to buy them" }));
+  fireEvent.click(screen.getByRole("button", { name: "See stores" }));
 
 test("every volume's store, asked for once it's opened", async () => {
   server.mockResolvedValue(new Response(JSON.stringify(COPIES)));
