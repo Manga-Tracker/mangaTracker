@@ -87,7 +87,7 @@ test("three days on with an empty shelf: the nudge to add a series", async () =>
   });
   await sendDueLifeEmails(now, 10, keep);
   expect(outbox.map((o) => o.mail.subject)).toEqual([
-    "Add one series and we'll watch it for you",
+    "Which series are you collecting right now?",
   ]);
 });
 
@@ -148,7 +148,7 @@ test("away a month with no visit on record: what's waiting for their shelf", asy
     });
     await sendDueLifeEmails(now, 10, keep);
     expect(outbox.map((o) => o.mail.subject)).toEqual([
-      `${NAME}: Vols. 2-3 out, waiting for your shelf`,
+      `${NAME} Vols. 2-3 are out`,
     ]);
     expect(outbox[0]!.mail.html).toContain(
       "/prices/9799999980002?via=email-back",
@@ -214,7 +214,7 @@ test("away by their visits: told once, and not if the weekly email just went", a
     });
     await sendDueLifeEmails(now, 10, keep);
     expect(outbox.map((o) => o.mail.subject)).toEqual([
-      `${NAME}: Vol. 2 out, waiting for your shelf`,
+      `${NAME} Vol. 2 is out`,
     ]);
     // told: not again
     forgetLifeLooked();

@@ -41,7 +41,15 @@ test("the subject names the first thing in it", () => {
   );
   expect(
     digestSubject({ out: [release({})], soon: [soon], drops: [drop] }),
-  ).toBe("Vagabond VIZBIG 3 is out, and 2 more for your shelf");
+  ).toBe("Vagabond VIZBIG 3 is out");
+  // the count is of its own kind: two out, whatever else is coming
+  expect(
+    digestSubject({
+      ...empty,
+      out: [release({ book: "Vols. 3-4" }), release({})],
+      soon: [soon],
+    }),
+  ).toBe("Vagabond Vols. 3-4 are out, and 1 more");
 });
 
 test("every link is to the site, and each email can be unsubscribed from", () => {
@@ -77,7 +85,10 @@ test("only so many lines of a kind: the rest are a link to the site", () => {
   const mail = digestMail(reader, { ...empty, out: many });
   expect(mail.html).toContain(">Series 7<");
   expect(mail.html).not.toContain(">Series 8<");
-  expect(mail.html).toContain("and 4 more on your shelf");
+  expect(mail.html).toContain("and 4 more for your shelf");
+  // to the tab that lists them, in the plain-text email too
+  expect(mail.html).toContain("/shelf?tab=new&amp;via=email");
+  expect(mail.text).toContain("and 4 more for your shelf: http");
 });
 
 test("the confirm email carries its link", () => {
@@ -163,4 +174,23 @@ test("the subject names a price target when it's the only news", () => {
       ],
     }),
   ).toBe("Vagabond, Vol. 13 is $9.50, at your price");
+});
+
+test("a used copy says so in both versions, and no price target is dropped unsaid", () => {
+  applySetting("MAILING_ADDRESS", "PO Box 1, Testville");
+  const targets = Array.from({ length: 9 }, (_, i) => ({
+    key: `target:${i}`,
+    isbn13: `978142152055${i}`,
+    title: `Vagabond, Vol. ${i + 1}`,
+    cents: 950,
+    targetCents: 1000,
+    store: "Amazon",
+    used: true,
+  }));
+  const mail = digestMail(reader, { ...empty, targets });
+  expect(mail.html).toContain("used at Amazon");
+  expect(mail.text).toContain("$9.50 used at Amazon");
+  expect(mail.html).toContain("and 1 more at your price");
+  expect(mail.text).toContain("and 1 more at your price");
+  applySetting("MAILING_ADDRESS", null);
 });

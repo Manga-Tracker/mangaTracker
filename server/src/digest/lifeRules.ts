@@ -10,7 +10,7 @@
 //            what came out while they were away: the copy says so). Again
 //            after 90 days at most, never the week their weekly email went
 // Nothing here asks the database: lifeEmails.ts gathers, this decides.
-import type { DigestSeries } from "./digestRules.js";
+import { dismissed, surelyOut, type DigestSeries } from "./digestRules.js";
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 export const WELCOME_WITHIN_DAYS = 14;
@@ -44,12 +44,20 @@ export const readerMailShare = (day: string) => `weekly-email:${day}`;
 export type BacklogLine = {
   mangaId: number;
   series: string;
+  // the light novel, not the manga of the same name
+  novel?: boolean;
   from: number;
   to: number;
+  // where they are, when it isn't the one before `from` (they hid some)
+  upTo?: number;
   // the first of them, when its ISBN is known: its prices are next to buy
   isbn13?: string | null;
-  // its cover (else the series'), for the email
+  // the series' covers, best first, for when the book has none of its own
+  seriesCovers?: string[];
+  // the ones found to be there, just before the email goes (emailCovers.ts
+  // withWorkingCovers): the book's own, or the series' in its place
   coverUrl?: string | null;
+  seriesCoverUrl?: string | null;
 };
 
 export type LifeReader = {
@@ -107,8 +115,8 @@ export function lifeEmailFor(r: LifeReader, now: Date): LifeKind | null {
 }
 
 // The volumes out for their shelf past where they are, by series: single
-// volumes only (an edition's books are their own question), each out by its
-// day, or its month from the 1st. Most first; so many series at most
+// volumes only (an edition's books are their own question), each out for
+// certain (surelyOut), and none they've hidden or seen on the site. Most first; so many series at most
 export function backlogOf(shelf: DigestSeries[], today: string) {
   const lines = shelf.flatMap((series): BacklogLine[] => {
     if (series.line) return [];
@@ -123,28 +131,29 @@ export function backlogOf(shelf: DigestSeries[], today: string) {
           Number.isInteger(v.volume) &&
           v.volume > furthest &&
           !mine.has(v.volume) &&
-          v.published != null &&
-          /^\d{4}-\d{2}(-\d{2})?$/.test(v.published) &&
-          (v.published.length === 7 ? `${v.published}-01` : v.published) <=
-            today,
+          surelyOut(v.published, today),
       )
       .map((v) => v.volume!);
     if (!out.length) return [];
     // from the one after theirs, as far as it runs unbroken
     const has = new Set(out);
-    let to = furthest + 1;
-    if (!has.has(to)) return [];
-    while (has.has(to + 1)) to++;
-    const first = series.volumes.find((v) => v.volume === furthest + 1);
+    let from = furthest + 1;
+    while (has.has(from) && dismissed(series, from)) from++;
+    if (!has.has(from)) return [];
+    let to = from;
+    while (has.has(to + 1) && !dismissed(series, to + 1)) to++;
+    const first = series.volumes.find((v) => v.volume === from);
     return [
       {
         mangaId: series.mangaId,
         series: series.name,
-        from: furthest + 1,
+        ...(series.novel && { novel: true }),
+        from,
         to,
+        ...(from > furthest + 1 && { upTo: furthest }),
         isbn13: first?.isbn13?.trim() || null,
-        ...((first?.coverUrl || series.image) && {
-          coverUrl: first?.coverUrl || series.image,
+        ...(series.seriesCovers?.length && {
+          seriesCovers: series.seriesCovers,
         }),
       },
     ];
@@ -155,5 +164,6 @@ export function backlogOf(shelf: DigestSeries[], today: string) {
 }
 
 // "Vol. 15", "Vols. 15-17"
+export const upToOf = (line: BacklogLine) => line.upTo ?? line.from - 1;
 export const volumesText = (line: BacklogLine) =>
   line.from === line.to ? `Vol. ${line.from}` : `Vols. ${line.from}-${line.to}`;

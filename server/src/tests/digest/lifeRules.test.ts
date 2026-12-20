@@ -8,7 +8,7 @@ import {
 } from "../../digest/lifeRules.js";
 import { backMail, startMail, welcomeMail } from "../../digest/digestEmail.js";
 import { applySetting } from "../../owner/siteSettings.js";
-import type { DigestSeries } from "../../digest/digestRules.js";
+import { surelyOut, type DigestSeries } from "../../digest/digestRules.js";
 
 const DAY = 24 * 60 * 60 * 1000;
 // after the welcome and nudge shipped (lifeRules.ts LIFE_EMAILS_SINCE)
@@ -118,6 +118,42 @@ test("the backlog: volumes out past where they are, unbroken, most first", () =>
   ]);
 });
 
+test("the backlog says only what's certain, and nothing they've hidden", () => {
+  const series = (over: Partial<DigestSeries>): DigestSeries => ({
+    mangaId: 1,
+    name: "Blue Box",
+    readVolume: null,
+    owned: [1],
+    line: null,
+    seenVolume: null,
+    hiddenVolumes: [],
+    volumes: ["2020-01-01", "2026-10-01", "2026-12"].map((published, i) => ({
+      volume: i + 1,
+      isbn13: `97800000000${i}`,
+      title: `Blue Box ${i + 1}`,
+      published,
+    })),
+    ...over,
+  });
+  const told = (over: Partial<DigestSeries>, today = "2026-12-16") =>
+    backlogOf([series(over)], today)[0];
+  // a month alone: out once the month is over, not from its 1st
+  expect(told({})).toMatchObject({ from: 2, to: 2 });
+  expect(told({}, "2027-01-02")).toMatchObject({ from: 2, to: 3 });
+  // a date that can't be one says nothing
+  for (const published of ["2026-00", "2026-13", "2099-00-01", "TBA", ""])
+    expect(surelyOut(published, "2026-12-16")).toBe(false);
+  expect(surelyOut("2025", "2026-12-16")).toBe(true);
+  expect(surelyOut("2026", "2026-12-16")).toBe(false);
+  // hidden, or seen on the site: never named, and they're still where they are
+  expect(told({ hiddenVolumes: [2] })).toBeUndefined();
+  expect(told({ seenVolume: 2 }, "2027-01-02")).toMatchObject({
+    from: 3,
+    to: 3,
+    upTo: 1,
+  });
+});
+
 const who = { username: "collector", code: "abcdefghijklmnopqrstuvwxyz" };
 
 test("each email says where its links came from, and how to stop it", () => {
@@ -135,12 +171,10 @@ test("each email says where its links came from, and how to stop it", () => {
         /^(https?:\/\/[^/]*(mangatracker|localhost)|https:\/\/apps\.apple\.com|https:\/\/play\.google\.com)/,
       );
   }
-  expect(backMail(who, [line]).subject).toBe(
-    "Blue Box: Vols. 15-17 out, waiting for your shelf",
-  );
+  expect(backMail(who, [line]).subject).toBe("Blue Box Vols. 15-17 are out");
   expect(
     backMail(who, [line, { ...line, mangaId: 8, from: 3, to: 3 }]).subject,
-  ).toBe("4 volumes out for your shelf that you don't have yet");
+  ).toBe("Blue Box Vols. 15-17 are out, and 1 more series");
   expect(startMail(who, "shelf").subject).toMatch(/series/);
   // the price nudge only with a postal address; without, never the app
   applySetting("MAILING_ADDRESS", null);
@@ -161,7 +195,7 @@ test("the day-3 nudge names their next volume and points to the app", () => {
     name: "Blue Box Vol. 15",
     isbn13: "9781974700015",
   });
-  expect(mail.html).toContain("Blue Box Vol. 15 on your To buy list");
+  expect(mail.html).toContain("Blue Box Vol. 15 is next for your shelf");
   expect(mail.subject).toBe("Name your price on Blue Box Vol. 15");
   expect(mail.html).toContain("apps.apple.com");
   expect(mail.html).toContain("play.google.com");

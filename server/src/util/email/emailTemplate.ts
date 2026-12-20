@@ -29,7 +29,7 @@ export const emailTemplate = (props: Props) => {
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="color-scheme" content="light">
+  <meta name="color-scheme" content="light only">
   <title>Reset your Manga Tracker password</title>
 </head>
 <body style="margin:0; padding:0; background-color:#f3eee2;">

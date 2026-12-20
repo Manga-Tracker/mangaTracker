@@ -13,6 +13,7 @@ import {
   forgetLooked,
   sendDueDigests,
 } from "../../digest/digestSender.js";
+import { shelfOf } from "../../digest/digestData.js";
 import userQueries from "../../models/userQueries.js";
 import { volumesKey } from "../../prices/volumesKey.js";
 import { closeDb, emptyDb, prisma } from "./testDb.js";
@@ -546,4 +547,50 @@ test("another server marking the same reader first: this one sends nothing", asy
   }
   expect(sent).toEqual([]);
   expect(await dailyShareUsed()).toBe(0);
+});
+
+test("a shelf's series carry the covers the site would look for", async () => {
+  const { id } = await signedIn();
+  const cover = (n: number) =>
+    `https://s4.anilist.co/file/anilistcdn/media/manga/cover/medium/bx${n}.jpg`;
+  const asked = (key: "name" | "u", value: string) =>
+    `/api/prices/cover/series?${key}=${encodeURIComponent(value)}&w=220`;
+  await prisma.manga.create({
+    data: { userId: id, name: "Cover Test", image: cover(1) },
+  });
+  await prisma.manga.create({
+    data: { userId: id, name: "Cover Test", lightNovel: true },
+  });
+  const saved = {
+    info: { name: "Cover Test Official", coverUrl: cover(2), altNames: [] },
+  };
+  await prisma.seriesInfo.upsert({
+    where: { slug: "cover-test" },
+    update: saved,
+    create: { slug: "cover-test", ...saved },
+  });
+  await prisma.seriesInfo.upsert({
+    where: { slug: "cover-test-light-novel" },
+    update: saved,
+    create: { slug: "cover-test-light-novel", ...saved },
+  });
+  try {
+    const shelf = await shelfOf(id);
+    const [manga, novel] = shelf.filter((s) => s.name === "Cover Test");
+    expect(manga!.seriesCovers).toEqual([
+      asked("name", "Cover Test"),
+      asked("name", "Cover Test Official"),
+      asked("u", cover(1)),
+      asked("u", cover(2)),
+    ]);
+    // a light novel asks for the novel's cover, never the manga's, even when
+    // its saved row still holds the manga's answer
+    expect([manga!.novel, novel!.novel]).toEqual([false, true]);
+    expect(novel!.seriesCovers).toHaveLength(1);
+    expect(novel!.seriesCovers![0]).not.toBe(asked("name", "Cover Test"));
+  } finally {
+    await prisma.seriesInfo.deleteMany({
+      where: { slug: { in: ["cover-test", "cover-test-light-novel"] } },
+    });
+  }
 });

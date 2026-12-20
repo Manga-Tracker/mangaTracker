@@ -25,7 +25,15 @@ import { mailErrorCode } from "../util/email/mailError.js";
 import { mailingAddress } from "../owner/siteSettings.js";
 import { launchedAt } from "./launch.js";
 import { shelfOf } from "./digestData.js";
-import { backMail, startMail, welcomeMail, type Mail } from "./digestEmail.js";
+import { dismissed, surelyOut } from "./digestRules.js";
+import { withWorkingCovers } from "./emailCovers.js";
+import {
+  backMail,
+  saidName,
+  startMail,
+  welcomeMail,
+  type Mail,
+} from "./digestEmail.js";
 import { digestSwitchOn } from "./digestSender.js";
 import {
   AWAY_DAYS,
@@ -185,6 +193,8 @@ export async function sendDueLifeEmails(
     const key = String(user.id);
     if (only === undefined && !looked.isDue(key, now.getTime())) continue;
     let unspent = false;
+    // takes back the note that it went, until it has
+    let undo: (() => Promise<void>) | null = null;
     try {
       const [told, series, toBuy] = await Promise.all([
         prisma.digestItem.findMany({
@@ -223,9 +233,11 @@ export async function sendDueLifeEmails(
       // (decided before their shelf is read for it)
       if (kind === "start" && series > 0 && !mailingAddress()) kind = null;
       let shelf: Awaited<ReturnType<typeof shelfOf>> = [];
-      const couldComeBack =
+      const isAway =
         !kind &&
         lifeEmailFor({ ...facts, backlog: [PLACEHOLDER_LINE] }, now) === "back";
+      // (release checks switched off in settings: no release news here either)
+      const couldComeBack = isAway && prefs.releaseChecks !== "off";
       if (couldComeBack || (kind === "start" && series > 0))
         shelf = await shelfOf(user.id, prefs.trackBy);
       if (couldComeBack) {
@@ -234,7 +246,8 @@ export async function sendDueLifeEmails(
       }
       if (!kind) {
         looked.mark(key, now.getTime());
-        if (couldComeBack)
+        // (noted with release checks off too, so they leave the list)
+        if (isAway)
           await prisma.digestItem.upsert({
             where: { userId_item: { userId: user.id, item: BACK_CHECKED } },
             create: { userId: user.id, item: BACK_CHECKED, sentAt: now },
@@ -283,13 +296,28 @@ export async function sendDueLifeEmails(
         unspent = false;
         continue;
       }
+      undo = async () => {
+        await unNote(user.id, item, now, before).catch(() => {});
+        if (kind === "back")
+          await releaseApiCall(backShare, month).catch(() => {});
+      };
+      // the covers it will show, looked at only now its place is claimed (a
+      // look can spend the day's cover lookups; it never throws)
+      if (kind === "back")
+        facts.backlog = await withWorkingCovers(facts.backlog);
       // Their weekly email may have gone since this run's list was read (its
       // own job runs beside this one). Checked after the note: the weekly
       // job won't go once it sees the note, and if it went first, it shows
-      // here and the note is taken back
+      // here and the note is taken back. So it is if they've unsubscribed or
+      // changed their address since
       const weeklyApart = await prisma.user.count({
         where: {
           id: user.id,
+          weeklyEmail: true,
+          emailConfirmed: true,
+          deletingAt: null,
+          recoveryEmail: user.recoveryEmail,
+          emailCode: user.emailCode,
           OR: [
             { digestSentAt: null },
             { digestSentAt: { lt: new Date(now.getTime() - MAILS_APART_MS) } },
@@ -297,31 +325,26 @@ export async function sendDueLifeEmails(
         },
       });
       if (!weeklyApart) {
-        await unNote(user.id, item, now, before);
+        await undo();
+        undo = null;
         await releaseApiCall(share, month);
-        if (kind === "back") await releaseApiCall(backShare, month);
         unspent = false;
         quiet++;
         continue;
       }
       if (sent > 0) await pause(PAUSE_MS);
       const reader = { username: user.username, code: user.emailCode! };
-      try {
-        await send(
-          user.recoveryEmail!,
-          mailOf(kind, reader, series, facts.backlog, nextToBuy(shelf, day)),
-        );
-      } catch (e) {
-        // not sent: as it was, so it's tried again tomorrow
-        await unNote(user.id, item, now, before).catch(() => {});
-        if (kind === "back")
-          await releaseApiCall(backShare, month).catch(() => {});
-        throw e;
-      }
+      await send(
+        user.recoveryEmail!,
+        mailOf(kind, reader, series, facts.backlog, nextToBuy(shelf, day)),
+      );
+      undo = null;
       unspent = false;
       sent++;
       looked.mark(key, now.getTime());
     } catch (e) {
+      // not sent: as it was, so it's tried again tomorrow
+      if (undo) await undo();
       if (unspent) await releaseApiCall(share, month).catch(() => {});
       looked.mark(key, now.getTime());
       failed++;
@@ -424,8 +447,15 @@ function nextToBuy(shelf: Awaited<ReturnType<typeof shelfOf>>, today: string) {
     if (furthest < 1) continue;
     const next = series.volumes.find((v) => v.volume === furthest + 1);
     const isbn13 = next?.isbn13?.trim();
-    if (isbn13 && next?.published && next.published.slice(0, 10) <= today)
-      return { name: `${series.name} Vol. ${furthest + 1}`, isbn13 };
+    if (
+      isbn13 &&
+      surelyOut(next?.published, today) &&
+      !dismissed(series, furthest + 1)
+    )
+      return {
+        name: `${saidName({ series: series.name, novel: series.novel })} Vol. ${furthest + 1}`,
+        isbn13,
+      };
   }
   return null;
 }
