@@ -263,6 +263,7 @@ test("singles against an edition: both can be bought from the box", async () => 
                   usedExact: false,
                   clearlyNew: true,
                   clearlyUsed: false,
+                  newUnderUsed: false,
                 }}
                 edition={{
                   books: [
@@ -339,6 +340,7 @@ test("an edition's way to buy: its books, then the volumes it lacks", () => {
     usedExact: false,
     clearlyNew: true,
     clearlyUsed: false,
+    newUnderUsed: false,
   };
   const all = (cents: number | null) =>
     [1, 2, 3, 4].map((v) => single(v, cents));
