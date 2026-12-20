@@ -12,27 +12,13 @@ import { formatCents, volumePath } from "../../lib/prices";
 import { isEbayStore } from "../../lib/shipping";
 import { noteStoreClick } from "../../lib/support";
 import { volumesStyles } from "../Home/volumesStyles";
+import { byStore, type Priced, type ToGet } from "./costBoxRules";
 import { linkRel } from "./offerLabels";
 import { pricesStyles as styles } from "./styles";
 import { CoverFallback } from "./VolumeCard";
 
-// a book to get: a volume, or an edition's book
-export type ToGet = {
-  isbn13: string;
-  // "Vol. 3", "Book 1"; one holding two volumes, "Vols. 1 & 2"
-  label: string;
-  // on its cover's corner: "3", "1 & 2"
-  corner: string;
-  title: string;
-  coverUrl: string | null;
-};
-
 // a store with a long run starts with this many covers
 const FIRST_SHOWN = 12;
-
-type Priced = { book: ToGet; copy?: Copy };
-const sumOf = (group: Priced[]) =>
-  group.reduce((cents, { copy }) => cents + (copy?.cents ?? 0), 0);
 
 export default function WhereToBuy({
   books,
@@ -46,32 +32,19 @@ export default function WhereToBuy({
   copies: Record<string, Copy>;
   kind: CopyKind;
 }) {
-  const stores = new Map<string, Priced[]>();
-  const unpriced: Priced[] = [];
-  for (const book of books) {
-    const copy = copies[book.isbn13];
-    if (!copy) unpriced.push({ book });
-    else
-      stores.set(copy.store, [
-        ...(stores.get(copy.store) ?? []),
-        { book, copy },
-      ]);
-  }
-  const groups = [...stores].sort(
-    ([, a], [, b]) => b.length - a.length || sumOf(b) - sumOf(a),
-  );
+  const { stores, unpriced } = byStore(books, copies);
   const paid = Object.values(copies).filter((c) => c.url && c.affiliate);
   return (
     <>
       <div className={styles.stores}>
-        {groups.map(([store, group]) => (
+        {stores.map(({ name: store, group, cents }) => (
           <Store
             key={store}
             name={store}
             group={group}
             sum={
               <>
-                <b>{formatCents(sumOf(group))}</b>{" "}
+                <b>{formatCents(cents)}</b>{" "}
                 {/* eBay's is in its prices (lib/shipping.ts) */}
                 <span className="whitespace-nowrap">
                   {isEbayStore(store) ? "shipping included" : "+ shipping"}

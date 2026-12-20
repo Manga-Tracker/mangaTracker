@@ -13,21 +13,20 @@ import type { ReactNode } from "react";
 import { NavLink } from "react-router";
 import { signUpPath } from "../../lib/api";
 import type { CopyKind } from "../../lib/copies";
-import { formatCents, wholeMoney } from "../../lib/prices";
-import { runTotal, toNearestTen, type SeriesCost } from "../../lib/finishCost";
+import { runTotal, type SeriesCost } from "../../lib/finishCost";
 import type { CheaperWords } from "../../lib/finishWays";
+import {
+  editionTotals,
+  money,
+  savesText,
+  usedIfCheaper,
+  waysToBuy,
+  type ToGet,
+  type Total,
+  type WayKey,
+} from "./costBoxRules";
 import { pricesStyles as styles } from "./styles";
-import { useWhereToBuy, type Way } from "./useWhereToBuy";
-import type { ToGet } from "./WhereToBuy";
-
-type Total = { cents: number; exact: boolean };
-type WayKey = "singles" | "edition";
-
-// a total as it's said: to the cent when exact, else to the nearest $10
-const shownCents = ({ cents, exact }: Total) =>
-  exact ? cents : toNearestTen(cents);
-const money = (total: Total) =>
-  total.exact ? formatCents(total.cents) : wholeMoney(shownCents(total));
+import { useWhereToBuy } from "./useWhereToBuy";
 
 // new or used, in the labels the store lists give their copies
 const Kind = ({ kind }: { kind: "new" | "used" }) => (
@@ -198,27 +197,6 @@ function Versus({
   );
 }
 
-// what the edition saves, on the totals as shown so the sum on the screen
-// adds up: new when it clearly wins new, else used, saying which ("Saves
-// $366 new"). Null when it doesn't
-function savesText(
-  cheaper: CheaperWords,
-  singles: { new: Total | null; used: Total | null },
-  edition: { new: Total | null; used: Total | null },
-  guessed: boolean,
-) {
-  const by = (a: Total | null, b: Total | null) =>
-    a && b ? shownCents(a) - shownCents(b) : 0;
-  const onNew =
-    cheaper.clearlyNew && !guessed ? by(singles.new, edition.new) : 0;
-  if (onNew > 0) return `Saves ${wholeMoney(onNew)} new`;
-  // new for less than the singles used: no one condition to name
-  const onEither = cheaper.newUnderUsed ? by(singles.used, edition.new) : 0;
-  if (onEither > 0) return `Saves ${wholeMoney(onEither)}`;
-  const onUsed = cheaper.clearlyUsed ? by(singles.used, edition.used) : 0;
-  return onUsed > 0 ? `Saves ${wholeMoney(onUsed)} used` : null;
-}
-
 export default function SeriesCostBox({
   cost,
   used,
@@ -272,38 +250,14 @@ export default function SeriesCostBox({
     cents: used.estimateCents,
     exact: used.complete,
   };
-  // used only when it saves something, on the totals as shown: a few sellers
-  // asking a lot can put a run's used total far over its new one, and two
-  // estimates can round to the same "about $90"
-  const usedSaves =
-    usedRun && run && shownCents(usedRun) >= shownCents(run) ? null : usedRun;
-  const kinds: CopyKind[] = [];
-  if (run) kinds.push("new");
-  if (usedSaves) kinds.push("used");
-  const ways: Way[] = [{ key: "singles", books, unlisted, kinds }];
-  // the edition beside them, its books to buy just as the singles are
-  if (cheaper && edition?.books.length) {
-    const { newCents, usedCents } = cheaper;
-    const its: CopyKind[] = [];
-    if (newCents != null) its.push("new");
-    if (usedCents != null && (newCents == null || usedCents < newCents))
-      its.push("used");
-    ways.push({ key: "edition", ...edition, kinds: its });
-  }
+  const usedSaves = usedIfCheaper(run, usedRun);
+  const ways = waysToBuy({ books, unlisted }, run, usedRun, cheaper, edition);
   const stores = useWhereToBuy(
     ways,
     edition?.first ? "edition" : "singles",
     Boolean(cheaper),
   );
   if (!run && !usedRun) return null;
-  const editionNew: Total | null =
-    cheaper?.newCents != null
-      ? { cents: cheaper.newCents, exact: cheaper.newExact }
-      : null;
-  const editionUsed: Total | null =
-    cheaper?.usedCents != null
-      ? { cents: cheaper.usedCents, exact: cheaper.usedExact }
-      : null;
   return (
     <aside
       className={styles.costBox}
@@ -343,7 +297,7 @@ export default function SeriesCostBox({
             shown={stores.way}
             onShow={ways.length > 1 ? stores.showWay : null}
             singles={{ new: run, used: usedRun }}
-            edition={{ new: editionNew, used: editionUsed }}
+            edition={editionTotals(cheaper)}
           />
         ) : (
           <Totals

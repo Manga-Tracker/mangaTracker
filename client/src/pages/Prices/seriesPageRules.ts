@@ -2,7 +2,7 @@
 // grouped into cards, what each card says, and which numbers are missing from
 // the catalog. Pure: no requests and no state.
 import type { EditionBook } from "../../lib/editions";
-import type { ToGet } from "./WhereToBuy";
+import type { ToGet } from "./costBoxRules";
 import { enoughPriced } from "../../lib/enoughPriced";
 import { usedCopies } from "../../lib/finishCost";
 import type { CheaperWay } from "../../lib/finishWays";

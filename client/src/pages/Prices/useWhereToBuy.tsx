@@ -1,58 +1,27 @@
 // "See stores", in a series' cost box: its button, and the list it
 // opens, so a whole run can be bought from one page. The stores are asked for
 // only once it's opened, new copies and used ones apart
-import { useEffect, useId, useState } from "react";
-import { getCopies, type Copy, type CopyKind } from "../../lib/copies";
-import { isDemo } from "../../lib/demo";
+import { useId } from "react";
 import { useSeeStores } from "../../lib/seeStores";
 import StoreSwitch from "./StoreSwitch";
-import WhereToBuy, { type ToGet } from "./WhereToBuy";
+import type { Way, WayKey } from "./costBoxRules";
+import { useStores } from "./useStores";
+import WhereToBuy from "./WhereToBuy";
 import { pricesStyles as styles } from "./styles";
-
-// one way to buy it: the singles, or an edition's books in their place
-export type Way = {
-  key: string;
-  books: ToGet[];
-  // an edition's books no catalog lists
-  unlisted: string[];
-  // which copies it has a total for, the one to start with first
-  kinds: CopyKind[];
-};
 
 export function useWhereToBuy(
   ways: Way[],
   // the way to start on
-  startOn: string,
+  startOn: WayKey,
   // new or used isn't picked by the box's own totals (they pick singles or
   // the edition): the list carries that switch
   ownSwitch: boolean,
 ) {
   const id = useId();
-  const [open, setOpen] = useState(useSeeStores());
-  const [pickedWay, setPickedWay] = useState<string | null>(null);
-  const way = ways.find((w) => w.key === (pickedWay ?? startOn)) ?? ways[0]!;
+  const stores = useStores(ways, startOn, useSeeStores());
+  const { open, way, kind, asked, answer } = stores;
   const { books, unlisted, kinds } = way;
-  const [picked, setPicked] = useState<CopyKind>("new");
-  const kind = kinds.includes(picked) ? picked : (kinds[0] ?? "new");
-  // by what was asked, so another kind or another run is its own answer
-  const [answers, setAnswers] = useState<
-    Record<string, Record<string, Copy> | "failed">
-  >({});
-  const isbns = books.map((b) => b.isbn13).join(",");
-  // the demo's made-up shelf has no stores to send anyone to
-  const offered = books.length > 0 && !isDemo();
-  const asked = `${kind}:${isbns}`;
-  const answer = answers[asked];
-  const wanted = open && offered && !answer;
-  useEffect(() => {
-    if (!wanted) return;
-    const keep = (got: Record<string, Copy> | "failed") =>
-      setAnswers((all) => ({ ...all, [asked]: got }));
-    getCopies(isbns.split(","), kind)
-      .then(keep)
-      .catch(() => keep("failed"));
-  }, [wanted, asked, isbns, kind]);
-  if (!offered)
+  if (!stores.offered)
     return {
       button: null,
       list: null,
@@ -62,24 +31,13 @@ export function useWhereToBuy(
       showWay: null,
     };
 
-  const show = (next: CopyKind) => {
-    setPicked(next);
-    setOpen(true);
-  };
-  const retry = () =>
-    setAnswers((all) =>
-      Object.fromEntries(Object.entries(all).filter(([key]) => key !== asked)),
-    );
   return {
     // which copies are on show, null while the list is shut
     shown: open ? kind : null,
-    show,
+    show: stores.showKind,
     // and whose: the singles' or the edition's
     way: open ? way.key : null,
-    showWay: (key: string) => {
-      setPickedWay(key);
-      setOpen(true);
-    },
+    showWay: stores.showWay,
     button: (
       <button
         type="button"
@@ -87,7 +45,7 @@ export function useWhereToBuy(
         className={open ? `${styles.textBtn} min-h-11 px-2` : "btn btn-primary"}
         aria-expanded={open}
         aria-controls={id}
-        onClick={() => setOpen(!open)}
+        onClick={stores.toggle}
       >
         {open ? "Hide stores" : "See stores"}
       </button>
@@ -99,13 +57,17 @@ export function useWhereToBuy(
             label="New or used copies"
             choices={kinds.map((k) => [k, k === "new" ? "New" : "Used"])}
             chosen={kind}
-            onChoose={show}
+            onChoose={stores.showKind}
           />
         )}
         {answer === "failed" ? (
           <p role="alert">
             The stores didn't load.{" "}
-            <button type="button" className={styles.textBtn} onClick={retry}>
+            <button
+              type="button"
+              className={styles.textBtn}
+              onClick={stores.retry}
+            >
               Try again
             </button>
           </p>

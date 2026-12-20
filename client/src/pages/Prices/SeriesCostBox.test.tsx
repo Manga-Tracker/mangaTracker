@@ -391,3 +391,14 @@ test("a new edition under what used singles cost says what it saves", () => {
   // $780 as shown, less $157.46
   expect(screen.getByText("Saves $623")).toBeTruthy();
 });
+
+test("in Canada the stores are asked for in Canada, said once", async () => {
+  localStorage.setItem("country", "ca");
+  server.mockImplementation(async () => new Response("{}"));
+  vi.stubGlobal("fetch", server);
+  await getCopies(["9780000000001"]);
+  const asked = new URL(String(server.mock.calls[0]![0]), "http://site.test");
+  // twice, and the server hears neither: it answered with US stores
+  expect(asked.searchParams.getAll("country")).toEqual(["ca"]);
+  localStorage.removeItem("country");
+});
