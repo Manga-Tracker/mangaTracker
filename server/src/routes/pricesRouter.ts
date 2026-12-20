@@ -32,6 +32,7 @@ pricesRouter.get(
   perMinute(30),
   prices.dealsMine,
 );
+pricesRouter.get("/cheap-series", perMinute(60), prices.cheapSeries);
 pricesRouter.get("/series-index", perMinute(60), prices.seriesIndex);
 pricesRouter.get("/editions-index", perMinute(60), prices.editionsIndex);
 pricesRouter.get("/series", perMinute(40), prices.series);

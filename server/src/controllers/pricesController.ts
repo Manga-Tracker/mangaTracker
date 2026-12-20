@@ -1,6 +1,7 @@
 // Public price checker endpoints: no account needed. Upstream failures
 // (Open Library, AniList, stores) become 502s with a friendly message, so
 // pages can show "try again" instead of a blank error.
+import { getCheapSeries } from "../prices/cheapSeries.js";
 import { ownerCover } from "../owner/catalog.js";
 import { carriesAppPass } from "../appPass/passes.js";
 import { countScan, roomFor } from "../plan/plan.js";
@@ -462,6 +463,17 @@ const dealsMine = async (req: Request, res: Response) => {
     () => dealsOnShelf(shelf),
   );
   res.set("Cache-Control", "private, no-store").json({ isbns, owned, first });
+};
+
+// GET /cheap-series  finished series that cost $60 or less new, whole
+const cheapSeries = async (_req: Request, res: Response) => {
+  res.set("Cache-Control", CACHE_10_MIN).json({
+    series: await upstream(
+      "cheap series",
+      "Couldn't load the list.",
+      getCheapSeries,
+    ),
+  });
 };
 
 // GET /series-index  the /series page
@@ -1037,6 +1049,7 @@ export default {
   highlights,
   deals,
   dealsMine,
+  cheapSeries,
   seriesIndex,
   editionsIndex,
   cover,

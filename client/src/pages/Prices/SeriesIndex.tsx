@@ -1,3 +1,7 @@
+import {
+  CHEAP_SERIES_PATH,
+  CHEAP_SERIES_TITLE,
+} from "../../lib/content/cheapSeries";
 import { SortMenu } from "../Home/ShelfBar";
 import type { SeriesIndexEntry } from "../../lib/types";
 import { useEffect, useMemo, useRef, useState } from "react";
@@ -209,6 +213,13 @@ export default function SeriesIndex() {
         {/* the omnibus and deluxe lines, which volumes each book holds */}
         <NavLink to="/editions" className={styles.editionsMore} viewTransition>
           Omnibus and deluxe editions →
+        </NavLink>
+        <NavLink
+          to={CHEAP_SERIES_PATH}
+          className={styles.editionsMore}
+          viewTransition
+        >
+          {CHEAP_SERIES_TITLE} →
         </NavLink>
 
         <div className={styles.indexControls}>

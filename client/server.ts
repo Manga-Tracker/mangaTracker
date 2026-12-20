@@ -32,6 +32,15 @@ import { WHY_COLLECTORS } from "./src/lib/whyCollectors.ts";
 import { enoughPriced } from "./src/lib/enoughPriced.ts";
 import { nextInEnglish, originalRun } from "./src/lib/seriesFacts.ts";
 import { releaseDayText } from "./src/lib/releaseDate.ts";
+import {
+  CHEAP_SERIES_DESCRIPTION,
+  CHEAP_SERIES_INTRO,
+  CHEAP_SERIES_NOTE,
+  CHEAP_SERIES_PATH,
+  CHEAP_SERIES_TITLE,
+  cheapSeriesFacts,
+  type CheapSeries,
+} from "./src/lib/content/cheapSeries.ts";
 import { DEALS_DESCRIPTION, dealsTitle } from "./src/lib/content/deals.ts";
 import { topDeals } from "./src/lib/topDeals.ts";
 import { openedFromPlayApp } from "./src/lib/playAppReferrer.ts";
@@ -688,6 +697,7 @@ const SITE_LINKS: [string, string][] = [
   ["/series", "All manga series"],
   ["/editions", "Omnibus and deluxe editions"],
   ["/deals", "Manga deals"],
+  [CHEAP_SERIES_PATH, CHEAP_SERIES_TITLE],
   ["/after-the-anime", "Where does the anime leave off?"],
   ["/faq", "Questions and answers"],
   ["/new-releases", NEW_RELEASES_TITLE],
@@ -815,6 +825,32 @@ function dealsTags(deals: Deal[]): Tags {
           : "<p>No deals right now.</p>"
       }
       ${linkList(SITE_LINKS.filter(([href]) => href !== "/deals"))}
+    </main>`,
+  };
+}
+
+// /complete-series-under-60: the same list, as text with links
+function cheapSeriesTags(series: CheapSeries[]): Tags {
+  return {
+    title: CHEAP_SERIES_TITLE,
+    description: CHEAP_SERIES_DESCRIPTION,
+    path: CHEAP_SERIES_PATH,
+    image: null,
+    body: `<main class="crawl-page">
+      ${crumbs([["/", SITE_NAME]])}
+      <h1>${escapeHtml(CHEAP_SERIES_TITLE)}</h1>
+      <p>${escapeHtml(CHEAP_SERIES_INTRO)}</p>
+      ${
+        series.length
+          ? `<ul>${series
+              .map(
+                (s) =>
+                  `<li><a href="${escapeHtml(seriesPath(s.name))}">${escapeHtml(s.name)}</a>: ${usd(s.totalCents)}${s.shippingExtra ? " plus shipping" : ""} (${escapeHtml(cheapSeriesFacts(s))})</li>`,
+              )
+              .join("")}</ul><p>${escapeHtml(CHEAP_SERIES_NOTE)}</p>`
+          : "<p>No series under $60 right now.</p>"
+      }
+      ${linkList(SITE_LINKS.filter(([href]) => href !== CHEAP_SERIES_PATH))}
     </main>`,
   };
 }
@@ -1403,7 +1439,7 @@ async function fetchSitemap() {
 const basicSitemap = (origin: string) =>
   `<?xml version="1.0" encoding="UTF-8"?>
 <urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
-${["/", "/series", "/editions", "/deals", "/faq", "/new-releases", "/about", "/updates"].map((path) => `  <url><loc>${origin}${path}</loc></url>`).join("\n")}
+${["/", "/series", "/editions", "/deals", CHEAP_SERIES_PATH, "/faq", "/new-releases", "/about", "/updates"].map((path) => `  <url><loc>${origin}${path}</loc></url>`).join("\n")}
 </urlset>
 `;
 
@@ -1786,6 +1822,17 @@ app.get(
       ipOf(req),
     );
     return dealsTags(topDeals(data?.deals ?? []));
+  }),
+);
+
+app.get(
+  CHEAP_SERIES_PATH,
+  withTags(async (req) => {
+    const { data } = await summary<{ series: CheapSeries[] }>(
+      "/api/prices/cheap-series",
+      ipOf(req),
+    );
+    return cheapSeriesTags(data?.series ?? []);
   }),
 );
 

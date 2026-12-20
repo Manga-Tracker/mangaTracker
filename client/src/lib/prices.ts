@@ -1,5 +1,6 @@
 // The price checker's API calls, plus the small formatting and URL helpers
 // its pages share.
+import type { CheapSeries } from "./content/cheapSeries";
 import { inCanada } from "./country";
 import { humanQuery } from "./turnstile";
 import { isbnFromTyped } from "./barcode";
@@ -118,6 +119,10 @@ export const getPricedCount = (signal?: AbortSignal) =>
 // the /deals page: volumes now well under their usual price
 export const getDeals = (signal?: AbortSignal) =>
   getJson<{ deals: DealCard[] }>("/api/prices/deals", signal);
+
+// the "Complete series under $60" page (server prices/cheapSeries.ts)
+export const getCheapSeries = (signal?: AbortSignal) =>
+  getJson<{ series: CheapSeries[] }>("/api/prices/cheap-series", signal);
 
 // which deals are of series on the signed-in reader's shelf, by ISBN, and
 // which of those volumes are theirs already, and the ones the home page's

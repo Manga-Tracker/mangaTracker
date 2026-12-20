@@ -140,6 +140,13 @@ const routes = [
       },
       { path: "/deals", element: <Deals /> },
       {
+        path: "/complete-series-under-60",
+        lazy: page(
+          () => import("./Prices/CheapSeries"),
+          (m) => m.default,
+        ),
+      },
+      {
         path: "/blocked",
         lazy: page(
           () => import("./Blocked/Blocked"),

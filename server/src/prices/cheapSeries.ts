@@ -1,0 +1,148 @@
+// The "Complete series under $60" page: finished manga whose every volume is
+// in stock new, at a total of $60 or less. Saved prices only, so it never
+// sets off a check.
+//
+// A total is only said when it's whole: every volume out in English, every
+// one priced in the last 30 days (models/priceAge.ts) at a store readers
+// know. Amazon is left out of it.
+import {
+  getCheapestCopies,
+  type CheapestCopy,
+} from "../models/priceHistory.js";
+import { isNovelName } from "./lightNovel.js";
+import { isRebind } from "./rebinds.js";
+import { isEbayStore } from "./shipping.js";
+import { knownVolumesBySeries, type KnownVolume } from "./shelfService.js";
+import { listKnownSeries } from "./sources/anilist.js";
+import { slugify } from "./stores/match.js";
+import { AMAZON, isKnownShop } from "./stores/storeLinks.js";
+import type { SeriesInfo } from "./types.js";
+import { titleVolume } from "./volumeNames.js";
+
+export const CHEAP_SERIES_CENTS = 6000;
+// more books than this never come to $60 new: not worth reading their prices
+const MOST_VOLUMES = 15;
+
+export type CheapSeries = {
+  name: string;
+  coverUrl: string | null;
+  volumes: number;
+  totalCents: number;
+  // some of it is from a store whose shipping isn't in the total (eBay's is)
+  shippingExtra: boolean;
+  // the day its oldest price was checked
+  checkedAt: Date;
+};
+
+type Finished = Pick<
+  SeriesInfo,
+  "name" | "coverUrl" | "volumes" | "status" | "popularityRank" | "score"
+>;
+type Run = { info: Finished; books: string[][] };
+
+// a finished manga's books by volume, each with every ISBN it's known by
+// (the publisher's first). Null unless every volume is out in English
+export function wholeRun(
+  info: Finished,
+  known: KnownVolume[],
+  now = new Date(),
+): Run | null {
+  const count = info.volumes ?? 0;
+  if (info.status !== "FINISHED" || count < 2 || count > MOST_VOLUMES)
+    return null;
+  if (isNovelName(info.name)) return null;
+  const today = now.toISOString().slice(0, 10);
+  const books: string[][] = [];
+  for (let n = 1; n <= count; n++) {
+    const isbns = known
+      .filter((v) => titleVolume(v.title) === n && !isRebind(v.isbn13))
+      .filter((v) => !v.published || v.published.slice(0, 10) <= today)
+      .map((v) => v.isbn13.trim());
+    if (!isbns.length) return null;
+    books.push(isbns);
+  }
+  return { info, books };
+}
+
+// the runs that can be bought whole for the money, best known first
+export function underThePrice(
+  runs: Run[],
+  copies: Map<string, { new: CheapestCopy | null }>,
+  most = CHEAP_SERIES_CENTS,
+): CheapSeries[] {
+  const found = runs.flatMap(({ info, books }) => {
+    const bought = books.map(
+      (isbns) =>
+        isbns
+          .flatMap((isbn) => copies.get(isbn)?.new ?? [])
+          .sort((a, b) => a.cents - b.cents)[0],
+    );
+    // one volume with no price: no total to say
+    if (!bought.every((copy) => copy !== undefined)) return [];
+    const totalCents = bought.reduce((sum, copy) => sum + copy.cents, 0);
+    if (totalCents > most) return [];
+    return [
+      {
+        info,
+        series: {
+          name: info.name,
+          coverUrl: info.coverUrl,
+          volumes: books.length,
+          totalCents,
+          shippingExtra: bought.some((copy) => !isEbayStore(copy.store)),
+          checkedAt: new Date(
+            Math.min(...bought.map((copy) => copy.checkedAt.getTime())),
+          ),
+        },
+      },
+    ];
+  });
+  return found
+    .sort(
+      (a, b) =>
+        (a.info.popularityRank ?? Infinity) -
+          (b.info.popularityRank ?? Infinity) ||
+        (b.info.score ?? 0) - (a.info.score ?? 0) ||
+        a.series.totalCents - b.series.totalCents,
+    )
+    .map(({ series }) => series);
+}
+
+const KEPT_MS = 60 * 60_000;
+let kept: { at: number; series: Promise<CheapSeries[]> } | null = null;
+let working: Promise<CheapSeries[]> | null = null;
+export const forgetCheapSeries = () => {
+  kept = null;
+};
+
+// worked out at most once an hour. An old answer is given while the new one
+// is worked out, so only the first reader after a restart waits
+export function getCheapSeries(now = Date.now()): Promise<CheapSeries[]> {
+  if (kept && now - kept.at < KEPT_MS) return kept.series;
+  if (!working) {
+    const series = workOut();
+    working = series;
+    series
+      .then(() => (kept = { at: now, series }))
+      .catch((e: Error) => console.error(`cheap series: ${e.message}`))
+      .finally(() => (working = null));
+  }
+  return kept?.series ?? working;
+}
+
+async function workOut() {
+  const [series, bySeries] = await Promise.all([
+    listKnownSeries(),
+    knownVolumesBySeries(),
+  ]);
+  const runs = series.flatMap(
+    (info) =>
+      wholeRun(info, [...(bySeries.get(slugify(info.name))?.values() ?? [])]) ??
+      [],
+  );
+  const copies = await getCheapestCopies(
+    [...new Set(runs.flatMap((run) => run.books.flat()))],
+    (store) => isKnownShop(store) && !AMAZON.test(store.trim()),
+  );
+  return underThePrice(runs, copies);
+}

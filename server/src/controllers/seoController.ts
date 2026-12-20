@@ -139,6 +139,7 @@ async function buildSitemap() {
     entry("/series"),
     entry("/editions"),
     entry("/deals"),
+    entry("/complete-series-under-60"),
     entry("/after-the-anime"),
     ...animeShows
       .filter((show) => show.seasons > 0)
