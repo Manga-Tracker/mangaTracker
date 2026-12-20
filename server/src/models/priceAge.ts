@@ -21,6 +21,10 @@ export const ON_ITS_OWN_PAGE_FOR_MS = 90 * DAY_MS;
 // shows only this long after eBay last had it. A series' page looks again
 // once it's older (boxSetScan.ts)
 export const EBAY_SET_SHOWN_FOR_MS = 3 * DAY_MS;
+// The same of a volume's eBay copy: its price still shows for 30 days, but
+// past this its link goes to a search for the book, not to the one listing
+// (prices/copies.ts)
+export const EBAY_LISTING_SURE_FOR_MS = 3 * DAY_MS;
 
 // whether a price checked then can still be shown (`forMs`: on its own page,
 // ON_ITS_OWN_PAGE_FOR_MS)

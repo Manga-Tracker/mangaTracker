@@ -28,6 +28,8 @@ pricesRouter.get("/deals", perMinute(60), prices.deals);
 pricesRouter.get("/known", perMinute(60), prices.known);
 // and the store each one is at, for a series page's "See stores"
 pricesRouter.get("/copies", perMinute(60), prices.copies);
+// and with a free look at the ones that need it: a few openings a minute
+pricesRouter.get("/copies/check", perMinute(10), prices.copiesChecked);
 pricesRouter.get(
   "/deals/shelf",
   requireSignIn,

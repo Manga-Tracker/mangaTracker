@@ -25,6 +25,7 @@ import {
   type Total,
   type WayKey,
 } from "./costBoxRules";
+import type { Checked } from "./seriesPageRules";
 import { pricesStyles as styles } from "./styles";
 import { useWhereToBuy } from "./useWhereToBuy";
 
@@ -211,6 +212,7 @@ export default function SeriesCostBox({
   unlisted = [],
   edition,
   addPath,
+  onChecked,
 }: {
   // what all of it comes to new; null with someone's own total in newTotal
   cost: SeriesCost | null;
@@ -244,6 +246,8 @@ export default function SeriesCostBox({
   };
   // the add form with this series in it
   addPath: string;
+  // prices the opened stores were just asked for: the page's own follow
+  onChecked?: (found: Checked) => void;
 }) {
   const run = newTotal !== undefined ? newTotal : runTotal(cost);
   const usedRun: Total | null = used && {
@@ -256,6 +260,7 @@ export default function SeriesCostBox({
     ways,
     edition?.first ? "edition" : "singles",
     Boolean(cheaper),
+    onChecked,
   );
   if (!run && !usedRun) return null;
   return (

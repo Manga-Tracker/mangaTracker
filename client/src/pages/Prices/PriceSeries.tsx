@@ -18,7 +18,7 @@ import { useVisitState } from "../../lib/visitState";
 import Cover from "../../components/cover/Cover";
 import LightNovelBand from "../../components/cover/LightNovelBand";
 import { SeriesScoreBadge } from "./SeriesScore";
-import { useRef, useState, useEffect } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import {
   NavLink,
   useLocation,
@@ -74,6 +74,7 @@ import {
   SeriesVolumeCard,
 } from "./SeriesPageParts";
 import {
+  addChecked,
   booksToGet,
   cardsOf,
   editionToGet,
@@ -81,8 +82,10 @@ import {
   editionWay,
   markOf,
   PAGE_SIZE,
+  pricedNow,
   unlistedNumbers,
   volumesOnPage,
+  type Checked,
 } from "./seriesPageRules";
 import { pricesStyles as styles } from "./styles";
 import { useBoxSetScan, useSeriesLoad, useShelfMatch } from "./useSeriesData";
@@ -178,11 +181,22 @@ export default function PriceSeries() {
   const setToGetPageIndex = (index: number) =>
     setFilter({ name, on: toGetOnly, page: index });
   // the series' other editions, once OtherEditions has them
+  // prices the stores were asked for from the cost box (useStores.ts): the
+  // whole page goes by them, so its totals and the list agree
+  const [checked, setChecked] = useState<Checked>({});
+  const onChecked = useCallback(
+    (found: Checked) => setChecked((before) => addChecked(before, found)),
+    [],
+  );
   const [editions, setEditions] = useState<{
     name: string;
     lines: EditionLine[];
   }>({ name: "", lines: [] });
 
+  const linesNow = editions.lines.map((line) => ({
+    ...line,
+    books: pricedNow(line.books, checked),
+  }));
   // an edition's own page, once the series' lines are in: the line its
   // address names, by its key exactly, as the site server finds it. Any
   // other word leaves the plain series page
@@ -190,7 +204,7 @@ export default function PriceSeries() {
   const editionPage =
     (pathEdition &&
       linesKnown &&
-      editions.lines.find((line) => line.key === pathEdition)) ||
+      linesNow.find((line) => line.key === pathEdition)) ||
     null;
 
   // no such series: never indexed, as the site server already says. A
@@ -215,7 +229,8 @@ export default function PriceSeries() {
   const retry = series.retry;
 
   const data = series.data;
-  const { info, volumes, incomplete } = data;
+  const { info, incomplete } = data;
+  const volumes = pricedNow(data.volumes, checked);
   const unlisted = unlistedNumbers(volumes);
   // ranges go by volume number, so gaps in the catalog don't skew them
   const lastNumber = Math.max(
@@ -225,7 +240,7 @@ export default function PriceSeries() {
   const rangeStart = pageIndex * PAGE_SIZE + 1;
   const rangeEnd = rangeStart + PAGE_SIZE - 1;
   // what goes beside the title: box sets when one is priced, else an edition
-  const editionLines = editions.name === name ? editions.lines : [];
+  const editionLines = editions.name === name ? linesNow : [];
   const boxSets = scannedSets ?? data.boxSets ?? [];
   const hasSets = shownSets(boxSets, editionLines.length > 0).length > 0;
   // the one to buy next, by Buy next's own rule (buyNextOf). A preorder
@@ -518,6 +533,7 @@ export default function PriceSeries() {
           comingSoon={false}
           books={booksToGet(toGetWhole)}
           addPath={addPath}
+          onChecked={onChecked}
           cheaper={cheaperShown}
           edition={cheaperBooks}
         />
@@ -538,6 +554,7 @@ export default function PriceSeries() {
             .filter((b) => !b.isbn13)
             .map((b) => `Book ${b.number}`)}
           addPath={addPath}
+          onChecked={onChecked}
           comingSoon={!editionPage && onSale(volumes).length < volumes.length}
           {...(editionPage && {
             title: `Collect all ${editionPage.books.length} ${editionPage.label} books`,
@@ -730,6 +747,7 @@ export default function PriceSeries() {
           owned={mine ? ownedOf(mine) : []}
           recorded={recordedBooks}
           onLines={(lines) => setEditions({ name, lines })}
+          checked={checked}
           singles={singles}
           seriesCoverUrl={info?.coverUrl ?? null}
         />

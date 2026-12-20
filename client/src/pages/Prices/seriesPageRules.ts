@@ -183,3 +183,44 @@ export function editionWay(
     ),
   };
 }
+
+// prices just checked with the stores, by ISBN: new, used or both, null when
+// there's none any more (useStores.ts)
+export type Checked = Record<
+  string,
+  { new?: number | null; used?: number | null }
+>;
+export const addChecked = (before: Checked, found: Checked): Checked => ({
+  ...before,
+  ...Object.fromEntries(
+    Object.entries(found).map(([isbn, now]) => [
+      isbn,
+      { ...before[isbn], ...now },
+    ]),
+  ),
+});
+
+// the page's volumes, or an edition's books, at those prices
+export const pricedNow = <
+  T extends {
+    isbn13?: string | null;
+    knownPriceCents?: number | null;
+    usedCents?: number | null;
+  },
+>(
+  books: T[],
+  checked: Checked,
+  now = new Date().toISOString(),
+): T[] =>
+  books.map((book) => {
+    const found = book.isbn13 ? checked[book.isbn13] : undefined;
+    if (!found) return book;
+    return {
+      ...book,
+      ...(found.new !== undefined && {
+        knownPriceCents: found.new,
+        knownCheckedAt: now,
+      }),
+      ...(found.used !== undefined && { usedCents: found.used }),
+    };
+  });

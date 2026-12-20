@@ -5,6 +5,7 @@ import { useId } from "react";
 import { useSeeStores } from "../../lib/seeStores";
 import StoreSwitch from "./StoreSwitch";
 import type { Way, WayKey } from "./costBoxRules";
+import type { Checked } from "./seriesPageRules";
 import { useStores } from "./useStores";
 import WhereToBuy from "./WhereToBuy";
 import { pricesStyles as styles } from "./styles";
@@ -16,9 +17,10 @@ export function useWhereToBuy(
   // new or used isn't picked by the box's own totals (they pick singles or
   // the edition): the list carries that switch
   ownSwitch: boolean,
+  onChecked?: (found: Checked) => void,
 ) {
   const id = useId();
-  const stores = useStores(ways, startOn, useSeeStores());
+  const stores = useStores(ways, startOn, useSeeStores(), onChecked);
   const { open, way, kind, asked, answer } = stores;
   const { books, unlisted, kinds } = way;
   if (!stores.offered)
@@ -78,6 +80,8 @@ export function useWhereToBuy(
             unlisted={unlisted}
             copies={answer}
             kind={kind}
+            checking={stores.checking}
+            onTap={stores.onTap}
           />
         ) : (
           <div

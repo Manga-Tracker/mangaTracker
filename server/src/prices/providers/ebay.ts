@@ -89,6 +89,16 @@ export const ebayCallsLeft = () => {
     monthOf(day),
   );
 };
+// and more than the day's last fifth: an extra look (a series' stores, opened)
+// leaves that to people opening volumes
+export const ebayCallsToSpare = () => {
+  const day = today();
+  return priceQueries.anyCallsLeft(
+    [budgetLabel(day)],
+    titleLimit(),
+    monthOf(day),
+  );
+};
 const markDayUsed = (day: string, calls: number) =>
   priceQueries.markApiSpent(budgetLabel(day), calls, monthOf(day));
 

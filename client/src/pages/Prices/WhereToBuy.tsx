@@ -4,7 +4,12 @@
 // takes; under it their covers, each a link straight to that copy. The store
 // with the most comes first
 import clsx from "clsx";
-import { useState, type CSSProperties, type ReactNode } from "react";
+import {
+  useState,
+  type CSSProperties,
+  type MouseEvent,
+  type ReactNode,
+} from "react";
 import { NavLink } from "react-router";
 import Cover from "../../components/cover/Cover";
 import type { Copy, CopyKind } from "../../lib/copies";
@@ -25,18 +30,32 @@ export default function WhereToBuy({
   unlisted,
   copies,
   kind,
+  checking,
+  onTap,
 }: {
   books: ToGet[];
   // an edition's books no catalog lists: said, so none goes missing unseen
   unlisted: string[];
   copies: Record<string, Copy>;
   kind: CopyKind;
+  // the stores are being asked again, under these prices
+  checking: boolean;
+  // a copy was followed to its store
+  onTap: () => void;
 }) {
   const { stores, unpriced } = byStore(books, copies);
+  // a link followed, by any button: the list holds still from then on
+  const noteTap = (e: MouseEvent) => {
+    if ((e.target as Element).closest("a")) onTap();
+  };
   const paid = Object.values(copies).filter((c) => c.url && c.affiliate);
   return (
     <>
-      <div className={styles.stores}>
+      <div
+        className={styles.stores}
+        onClickCapture={noteTap}
+        onAuxClickCapture={noteTap}
+      >
         {stores.map(({ name: store, group, cents }) => (
           <Store
             key={store}
@@ -60,6 +79,10 @@ export default function WhereToBuy({
           />
         )}
       </div>
+      {/* at the foot, so the covers don't move as it comes and goes */}
+      <p role="status" className={`${styles.whereHint} empty:hidden`}>
+        {checking && "Checking for newer prices…"}
+      </p>
       {unlisted.length > 0 && (
         <p className={styles.whereHint}>
           {unlisted.join(", ")} {unlisted.length === 1 ? "isn't" : "aren't"}{" "}
