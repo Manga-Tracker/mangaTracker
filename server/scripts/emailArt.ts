@@ -1,9 +1,10 @@
-// Draws the manga strips at the top of the welcome emails and the day-3
-// reminder (src/digest/digestEmail.ts `strip`): Kenji on the left, what the
-// email asks for on the right. Writes client/public/email/*.gif, which the
-// site serves.
+// Draws the emails' pictures (src/util/email/emailLook.ts): the moving manga
+// strips, with Kenji on the left and what the email is about on the right,
+// and the small stills. Writes them to client/public/email, which the site
+// serves.
 //
-//   npx tsx scripts/emailArt.ts
+//   npx tsx scripts/emailArt.ts                  all of them
+//   ONLY=back-reading,weekly-out npx tsx ...     those alone
 //
 // Kenji is read from the site's own drawing (client Mascot.tsx). Needs Chrome
 // (CHROME, else the Mac's) and ffmpeg. Each plays twice, under five seconds
@@ -40,6 +41,9 @@ const ROSE = "#d79a8f";
 const SKY = "#9cc0c4";
 const PINK = "#e9ada1";
 const LEAF = "#b3c99b";
+const LILAC = "#b9add0";
+const TAN = "#d9c09a";
+const ORANGE = "#e79a5c";
 
 // ---------- Kenji, from the site's drawing ----------
 
@@ -144,6 +148,15 @@ const volume = ({ x, w, i, fill }: Book, dx = 0, dy = 0, turn = 0) => {
     <text x="${w / 2}" y="${h / 2 + 1 + w * 0.2}" text-anchor="middle" font-family="Bangers" font-size="${w * 0.56}" fill="${INK}">${i + 1}</text>
   </g>`;
 };
+// one with no number on it, and its empty place
+const plain = ({ x, w, i }: Book, dy = 0, turn = 0) => {
+  const h = TALL[i % 5]!;
+  return `<g transform="translate(${x} ${(FLOOR - h + dy).toFixed(1)}) rotate(${turn.toFixed(1)} ${w / 2} ${h / 2})"><rect width="${w}" height="${h}" rx="3" fill="${COLOURS[i % 5]}" stroke="${INK}" stroke-width="4"/><path d="M8 24V${h - 24}" stroke="#fff" stroke-opacity=".45" stroke-width="4" stroke-linecap="round"/><path d="M2 15h${w - 4}M2 ${h - 14}h${w - 4}" stroke="${INK}" stroke-width="3"/><rect x="${w * 0.3}" y="28" width="${w * 0.4}" height="${h - 56}" fill="${CARD}" stroke="${INK}" stroke-width="3"/></g>`;
+};
+const blank = ({ x, w, i }: Book) =>
+  `<rect x="${x}" y="${FLOOR - TALL[i % 5]!}" width="${w}" height="${TALL[i % 5]}" rx="3" fill="${CARD}" stroke="${INK}" stroke-opacity=".6" stroke-width="3" stroke-dasharray="8 6"/>`;
+const ribbon = ({ x, w, i }: Book) =>
+  `<path d="M${x + w - 18} ${FLOOR - TALL[i % 5]! - 12}v36l7-7 7 7v-36Z" fill="${YELLOW}" stroke="${INK}" stroke-width="3.5" stroke-linejoin="round"/>`;
 // where one is missing; `wanted`: the next one
 const gap = ({ x, w, i }: Book, wanted = false) => {
   const h = TALL[i % 5]!;
@@ -390,6 +403,74 @@ const STRIPS: Record<string, (t: number, id: string) => string> = {
       ${star(296, 76, pop(t, 0.72))}${star(514, 84, pop(t, 0.78))}
       ${bubble("Bring them all!", 182, 240, [150, 112])}`;
   },
+  // away a month (digestEmail.ts backMail): lost in a book while the next
+  // ones land on the shelf. No numbers: which ones is for the email to say
+  "back-reading": (t, id) => {
+    const books = row(5, 226, 59, 51);
+    const at = [-1, -1, 0.14, 0.34, 0.54];
+    const up = t >= 0.74;
+    return two(
+      id,
+      LILAC,
+      214,
+      186,
+      placed(body + faceOf(up ? "happy" : "reading"), {
+        x: 8,
+        size: 1.2,
+        turn: up ? 0 : 2 * Math.sin(t * Math.PI * 4),
+        y: hop(t, 0.74, 0.92, 12),
+      }),
+      `${books
+        .map((b, i) => {
+          const a = at[i]!;
+          if (a < 0) return plain(b) + (i === 1 ? ribbon(b) : "");
+          if (t < a) return blank(b);
+          const k = part(t, a, a + 0.1) ** 2;
+          return (
+            (k < 1 ? blank(b) : "") +
+            plain(b, -34 * (1 - k) + hop(t, a + 0.1, a + 0.22, 7), 9 * (1 - k))
+          );
+        })
+        .join("")}
+      ${star(508, 82, pop(t, 0.76))}
+      ${bubble("One more chapter...", 190, 280, [176, 112])}`,
+    );
+  },
+  // name your price (startMail): he writes it on the tag, and the phone
+  // rings. No number on it: that would look like an offer
+  "price-name": (t, id) => {
+    const write = part(t, 0.12, 0.46);
+    const rung = t >= 0.62;
+    const shake = t > 0.62 && t < 0.84 ? 5 * Math.sin(t * 75) : 0;
+    return two(
+      id,
+      TAN,
+      206,
+      178,
+      rung
+        ? placed(free + faceOf("happy") + cheer, {
+            x: 6,
+            size: 1.1,
+            y: hop(t, 0.62, 0.8, 14),
+          })
+        : placed(free + faceOf("curious") + pointing, {
+            x: 4,
+            size: 1.1,
+            turn: 1.5 * Math.sin(t * Math.PI * 5),
+          }),
+      `${plain({ x: 220, w: 66, i: 0 })}
+      <path d="M268 122Q286 112 300 134" fill="none" stroke="${INK}" stroke-width="3.5"/>
+      <g transform="rotate(-4 350 152)"><path d="M290 152L310 124H420V180H310Z" fill="${YELLOW}" stroke="${INK}" stroke-width="4" stroke-linejoin="round"/><circle cx="308" cy="152" r="5.5" fill="${CARD}" stroke="${INK}" stroke-width="3"/>
+        <clipPath id="w${id}"><rect x="316" y="120" width="${(100 * write).toFixed(1)}" height="64"/></clipPath>
+        ${write === 0 ? `<path d="M324 168H408" stroke="${INK}" stroke-width="3" stroke-dasharray="7 6"/>` : ""}
+        <text x="366" y="163" text-anchor="middle" font-family="Bangers" font-size="29" fill="${INK}" clip-path="url(#w${id})">My price</text></g>
+      ${t < 0.54 ? marker(322 + 92 * write, 162 - 6 * write + (write > 0 && write < 1 ? 6 * Math.sin(t * 90) : 0)) : ""}
+      <g transform="rotate(${shake.toFixed(1)} 478 160)"><rect x="444" y="100" width="66" height="114" rx="10" fill="${INK}"/><rect x="450" y="110" width="54" height="92" rx="3" fill="${rung ? YELLOW : SKY}"/>
+        ${rung ? `<path d="M463 168q5-5 5-16q0-13 9-13t9 13q0 11 5 16Z" fill="${CARD}" stroke="${INK}" stroke-width="3.5" stroke-linejoin="round"/><path d="M472 174q5 5 10 0" fill="none" stroke="${INK}" stroke-width="3.5" stroke-linecap="round"/>` : ""}</g>
+      ${burst("Ding!", 462, 92, 0.92 * pop(t, 0.63), RED)}
+      ${bubble("What would you pay?", 192, 296, [166, 112])}`,
+    );
+  },
 };
 
 const frame = (
@@ -419,7 +500,34 @@ const step = (n: number, fill: string) =>
 // picture, and no edge shows
 const faded = (id: string) =>
   `${dots(id)}<linearGradient id="f${id}" x2="0" y2="1"><stop offset=".1" stop-color="#fff" stop-opacity="0"/><stop offset=".8" stop-color="#fff"/></linearGradient><mask id="k${id}"><rect width="84" height="92" fill="url(#f${id})"/></mask><rect width="84" height="92" fill="url(#d${id})" mask="url(#k${id})"/>`;
+// the weekly email's panel: Kenji by what kind of week it is
+const PW = 104;
+const PH = 108;
+const panel = (id: string, inner: string) =>
+  still(
+    PW,
+    PH,
+    `${dots(id)}<linearGradient id="f${id}" x2="0" y2="1"><stop offset=".1" stop-color="#fff" stop-opacity="0"/><stop offset=".9" stop-color="#fff"/></linearGradient><mask id="k${id}"><rect width="${PW}" height="${PH}" fill="url(#f${id})"/></mask><rect width="${PW}" height="${PH}" fill="url(#d${id})" mask="url(#k${id})"/>${inner}`,
+    ORANGE,
+  );
+const me = (inner: string, x: number, y: number, size: number) =>
+  `<g transform="translate(${x} ${y}) scale(${size})">${inner}</g>`;
 const STILLS = {
+  // a book is out: he holds it up
+  "weekly-out": panel(
+    "a",
+    `${me(free + faceOf("happy") + arm("M42 150Q18 147 12 126", 9, 114), -3, 16, 0.585)}<g transform="translate(70 8) rotate(10 14 22)"><rect width="28" height="44" rx="2" fill="${RED}" stroke="${INK}" stroke-width="3"/><path d="M1 7h26M1 37h26" stroke="${INK}" stroke-width="2"/><rect x="8" y="13" width="12" height="18" fill="${CARD}" stroke="${INK}" stroke-width="2"/></g>${me(arm("M98 150Q136 146 139 70", 139, 64), -3, 16, 0.585)}`,
+  ),
+  // one has a day: he's on watch
+  "weekly-soon": panel(
+    "b",
+    me(free + faceOf("happy") + binoculars(3), 10, 15, 0.6),
+  ),
+  // prices: he has the tag
+  "weekly-prices": panel(
+    "c",
+    `${me(free + faceOf("curious"), -4, 16, 0.585)}<g transform="translate(60 58) rotate(-8)"><path d="M0 15L10 1H41V29H10Z" fill="${YELLOW}" stroke="${INK}" stroke-width="3" stroke-linejoin="round"/><circle cx="11" cy="15" r="3" fill="${CARD}" stroke="${INK}" stroke-width="2"/><path d="M19 11h15M19 19h10" stroke="${INK}" stroke-width="3" stroke-linecap="round"/></g>${me(arm("M98 150Q118 152 122 132", 122, 127), -4, 16, 0.585)}`,
+  ),
   "step-1": step(1, RED),
   "step-2": step(2, TEAL),
   "step-3": step(3, YELLOW),
@@ -451,6 +559,13 @@ const STILLS = {
     `${faded("e")}<g transform="rotate(-7 42 50)" stroke="${INK}" stroke-width="3.500" stroke-linejoin="round"><rect x="9" y="30" width="66" height="46" fill="${CARD}"/><path d="M9 76L34 52M75 76L50 52" fill="none"/><path d="M9 30L42 58L75 30Z" fill="${CARD}"/><circle cx="42" cy="55" r="11" fill="${RED}"/></g><path d="M37.500 49.500q3 0 4.500 1.700q1.500-1.700 4.500-1.700v9q-3 0-4.500 1.700q-1.500-1.700-4.500-1.700Z" fill="${CARD}" transform="rotate(-7 42 50)"/><path d="M14 18l5 7M30 10l2 8M48 8l0 8" stroke="${INK}" stroke-width="3.500" stroke-linecap="round"/>`,
     PINK,
   ),
+  // the address, confirmed
+  "note-confirm": still(
+    84,
+    92,
+    `${faded("m")}<g stroke="${INK}" stroke-width="3.500" stroke-linejoin="round" fill="none"><rect x="10" y="25" width="60" height="43" fill="${CARD}"/><path d="M10 68L33 46M70 68L47 46"/><path d="M10 25L40 51L70 25Z" fill="${CARD}"/><circle cx="62" cy="65" r="14" fill="${RED}"/><path d="M55.500 65.500l4.500 5 8.500-10" stroke="${CARD}" stroke-width="4.500" stroke-linecap="round"/></g>`,
+    PINK,
+  ),
   // one volume is a start
   "note-one": still(
     84,
@@ -462,6 +577,9 @@ const STILLS = {
 
 // ---------- draw ----------
 
+const only = process.env.ONLY?.split(",");
+const wanted = <T>(pictures: Record<string, T>) =>
+  Object.entries(pictures).filter(([name]) => !only || only.includes(name));
 const out = process.env.OUT ?? join(CLIENT, "public/email/");
 mkdirSync(out, { recursive: true });
 const work = mkdtempSync(join(tmpdir(), "email-art-"));
@@ -492,7 +610,7 @@ const shoot = (name: string, svg: string, w: number, h: number) => {
   );
   return png;
 };
-for (const [name, draw] of Object.entries(STRIPS)) {
+for (const [name, draw] of wanted(STRIPS)) {
   // every frame in one tall page, so Chrome opens once a strip
   const frames = Array.from({ length: FRAMES }, (_, i) =>
     frame(draw, i / (FRAMES - 1), `${i}`),
@@ -508,12 +626,15 @@ for (const [name, draw] of Object.entries(STRIPS)) {
 }
 // (the stills in one page, cut apart)
 let top = 0;
-const spots = Object.entries(STILLS).map(([name, s]) => {
+const spots = wanted<ReturnType<typeof still>>(STILLS).map(([name, s]) => {
   const spot = { name, ...s, y: top };
   top += s.h;
   return spot;
 });
-const stills = shoot("stills", spots.map((s) => s.svg).join(""), 500, top);
+// (none wanted: nothing to draw)
+const stills = !spots.length
+  ? ""
+  : shoot("stills", spots.map((s) => s.svg).join(""), 500, top);
 for (const s of spots)
   execFileSync("ffmpeg", [
     ...["-y", "-loglevel", "error", "-i", stills],

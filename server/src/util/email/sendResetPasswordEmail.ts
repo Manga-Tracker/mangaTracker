@@ -1,4 +1,4 @@
-import { emailTemplate } from "./emailTemplate.js";
+import { emailTemplate, RESET_SUBJECT, resetText } from "./emailTemplate.js";
 import sendEmail from "./sendEmail.js";
 import { mailErrorCode } from "./mailError.js";
 
@@ -17,8 +17,9 @@ const sendResetPasswordEmail = async (
     await sendEmail({
       from: "account-security@mangatracker.xyz",
       to: email,
-      subject: "Manga Tracker Login Assistant",
+      subject: RESET_SUBJECT,
       html: html,
+      text: resetText(resetToken, username),
     });
     return true;
   } catch (err) {

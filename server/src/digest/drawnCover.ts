@@ -37,7 +37,7 @@ const hash = (text: string) => {
 };
 
 // cut at a word where there is one, never through a letter of two halves
-function shortTitle(title: string, most: number) {
+export function shortTitle(title: string, most: number) {
   const letters = [...title];
   if (letters.length <= most) return title;
   const cut = letters.slice(0, most - 1).join("");

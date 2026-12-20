@@ -180,9 +180,12 @@ test("each email says where its links came from, and how to stop it", () => {
       );
   }
   expect(backMail(who, [line]).subject).toBe("Blue Box Vols. 15-17 are out");
-  expect(
-    backMail(who, [line, { ...line, mangaId: 8, from: 3, to: 3 }]).subject,
-  ).toBe("Blue Box Vols. 15-17 are out, and 1 more series");
+  // the shortest wait leads, and each line by its next volume
+  const two = backMail(who, [line, { ...line, mangaId: 8, from: 3, to: 3 }]);
+  expect(two.subject).toBe("Blue Box Vol. 3 is out, and 1 more series");
+  expect(two.text).toContain(
+    "Blue Box Vol. 15. You're up to Vol. 14. Vols. 15-17 are out.",
+  );
   expect(startMail(who, "shelf").subject).toBe("Already keep a manga list?");
   expect(startMail(who, "shelf").html).toMatch(/\/import\?via=email-start/);
   expect(startMail(who, "shelf").html).toMatch(/\/add\?via=email-start/);
@@ -211,7 +214,7 @@ test("the day-3 nudge names their next volume and points to the app", () => {
   expect(mail.subject).toBe("Name your price on Blue Box Vol. 15");
   expect(mail.html).toContain("apps.apple.com");
   expect(mail.html).toContain("play.google.com");
-  expect(mail.text).toContain("Android: https://play.google.com");
+  expect(mail.text).toContain("Android app: https://play.google.com");
   // no store links, no prices
   expect(mail.html).not.toContain("/prices/");
 });
@@ -277,27 +280,37 @@ test("each welcome asks for its one thing, and never sells", () => {
 });
 
 test("a made-up or very long name isn't greeted", () => {
+  applySetting("MAILING_ADDRESS", "PO Box 1, Testville");
+  // (a series keeps the letters they typed)
+  const next = { name: "blue box Vol. 15", isbn13: "9781974700015" };
   const mails = (username: string) => [
     ...(["empty", "no-volumes", "ready"] as const).map((kind) =>
       welcomeMail({ ...who, username }, { kind }),
     ),
     startMail({ ...who, username }, "shelf"),
+    startMail({ ...who, username }, "prices", next),
+    backMail({ ...who, username }, [line]),
   ];
   for (const mail of mails("stephanie"))
     expect(mail.text).toContain("Hi stephanie, ");
   for (const username of ["reader482913", "x".repeat(40)])
     for (const mail of mails(username)) {
       expect(mail.html + mail.text).not.toContain(username);
-      expect(mail.text).toMatch(/Welcome to Manga Tracker|It's Manga Tracker/);
+      expect(mail.text).toMatch(
+        /Welcome to Manga Tracker|It's Manga Tracker|^blue box Vol\. 15 is next|^There's more to read/m,
+      );
     }
 });
 
 test("every picture in them is one the site has; Kenji's line is in words", () => {
+  applySetting("MAILING_ADDRESS", "PO Box 1, Testville");
   const mails = [
     ...(["empty", "no-volumes", "ready"] as const).map((kind) =>
       welcomeMail(who, { kind }),
     ),
     startMail(who, "shelf"),
+    startMail(who, "prices"),
+    backMail(who, [line]),
   ];
   const strips = mails.map((mail) => {
     const files = [...mail.html.matchAll(/\/email\/([\w-]+\.(?:gif|png))"/g)];
@@ -310,9 +323,15 @@ test("every picture in them is one the site has; Kenji's line is in words", () =
     expect(alt).toMatch(/^Kenji: ./);
     return strip;
   });
-  expect(new Set(strips).size).toBe(4);
-  // the other emails keep their own look
-  expect(backMail(who, [line]).html).not.toContain("/email/name.png");
+  expect(new Set(strips).size).toBe(6);
+  // the still ones (digestEmail.ts weekPanel, confirmMail)
+  for (const file of [
+    "weekly-out",
+    "weekly-soon",
+    "weekly-prices",
+    "note-confirm",
+  ])
+    expect(existsSync(`../client/public/email/${file}.png`)).toBe(true);
 });
 
 test("a welcome's headline and words are the same in both its halves", () => {

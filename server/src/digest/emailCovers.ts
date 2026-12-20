@@ -21,7 +21,7 @@ import config from "../config/config.js";
 import { isCoverShaped } from "../prices/sources/coverResizer.js";
 import { IMPORTABLE_COVER } from "../prices/coverHosts.js";
 import { catalogSources, coverPath } from "../prices/sources/covers.js";
-import { site } from "../util/email/emailTemplate.js";
+import { site } from "../util/email/site.js";
 
 // a series' cover is asked for at this width: sharp at the email's size
 const WIDTH = 220;
