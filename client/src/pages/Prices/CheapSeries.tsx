@@ -5,7 +5,6 @@
 // card opens the series' page, where every volume's prices are.
 import { useEffect, useState } from "react";
 import { Link, NavLink, useLocation } from "react-router";
-import SeriesPicture from "../../components/cover/SeriesPicture";
 import Mascot from "../../components/mascot/Mascot";
 import SlowLoadQuote from "../../components/slowLoadQuote/SlowLoadQuote";
 import {
@@ -21,12 +20,9 @@ import {
   type CheapSeries as Series,
 } from "../../lib/content/cheapSeries";
 import { inCanada } from "../../lib/country";
-import {
-  formatUsd,
-  getCheapSeries,
-  seriesCanonicalPath,
-} from "../../lib/prices";
+import { getCheapSeries } from "../../lib/prices";
 import { usePageMeta } from "../../lib/seo";
+import { BudgetLinks, CheapSeriesCard } from "./CheapSeriesParts";
 import { pricesStyles as styles } from "./styles";
 
 export default function CheapSeries() {
@@ -78,30 +74,7 @@ export default function CheapSeries() {
       <header className={styles.indexHead}>
         <h1 className={styles.title}>{cheapSeriesTitle(budget)}</h1>
         {/* nothing to pick between with no list at all */}
-        {!canada && !failed && (
-          <nav
-            className={styles.budgets}
-            aria-label="Your budget"
-            data-keeps-focus
-          >
-            {BUDGETS.map((b) => (
-              <Link
-                key={b}
-                to={cheapSeriesPath(b)}
-                aria-current={b === budget ? "page" : undefined}
-                // as the other lists' filters: the page stays where it is,
-                // and Back leaves it
-                replace
-                preventScrollReset
-              >
-                <b>Under ${b}</b>
-                <span>
-                  {all ? `${withinBudget(all, b).length} series` : "\u00a0"}
-                </span>
-              </Link>
-            ))}
-          </nav>
-        )}
+        {!canada && !failed && <BudgetLinks all={all} current={budget} />}
       </header>
 
       {says ? (
@@ -145,26 +118,7 @@ export default function CheapSeries() {
           <ul className={styles.grid}>
             {series.map((s) => (
               <li key={s.name}>
-                <NavLink
-                  to={seriesCanonicalPath(s.name)}
-                  className={styles.card}
-                  viewTransition
-                >
-                  <span className={styles.cover}>
-                    <SeriesPicture
-                      name={s.name}
-                      url={s.coverUrl}
-                      sizes="(max-width: 720px) 110px, 156px"
-                    />
-                  </span>
-                  <span className={styles.cardTitle}>{s.name}</span>
-                  <span className={`${styles.cardPrice} flex-wrap`}>
-                    {formatUsd(s.totalCents)}
-                    {s.shippingExtra && (
-                      <span className={styles.cardPriceKind}>+ shipping</span>
-                    )}
-                  </span>
-                </NavLink>
+                <CheapSeriesCard series={s} />
               </li>
             ))}
           </ul>
