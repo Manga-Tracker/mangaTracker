@@ -186,8 +186,13 @@ export const strong = (text: string) =>
 
 // the one thing to do: the site's red button, ink edge, offset shadow.
 // `side`: less of it, for a long label on a narrow phone
-export const wideButton = (label: string, url: string, side = 20) =>
-  `              <table ${TABLE} width="100%" style="max-width:340px;">
+// `centred`: in the middle of a wide screen, where it's narrower than the text
+export const wideButton = (
+  label: string,
+  url: string,
+  { side = 20, centred = false } = {},
+) =>
+  `              <table ${TABLE} width="100%"${centred ? ' align="center"' : ""} style="max-width:340px;${centred ? " margin:0 auto;" : ""}">
                 <tr>
                   <td align="center" bgcolor="${STAMP}" style="mso-padding-alt:14px ${side}px; background-color:${STAMP}; border:2px solid ${INK}; border-right-width:6px; border-bottom-width:6px;">
                     <a href="${esc(url)}" target="_blank" style="display:block; padding:14px ${side}px; ${FONT} font-size:18px; line-height:22px; font-weight:bold; color:${CARD}; text-decoration:none;">${esc(label)}</a>

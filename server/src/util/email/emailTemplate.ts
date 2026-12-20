@@ -47,7 +47,7 @@ export const emailTemplate = (props: Props) => {
           asked(props.username),
           "If it was you, press the button to choose a new one.",
         ),
-        wideButton("Choose a new password", url, 8),
+        wideButton("Choose a new password", url, { side: 8 }),
         lastWords(
           `The link works for ${strong(WORKS_FOR)}, and only once. ${NEWEST}`,
         ),

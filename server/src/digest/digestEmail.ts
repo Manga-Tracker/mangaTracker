@@ -773,7 +773,7 @@ export function confirmMail(reader: {
       "Press the button to confirm this address is yours.",
       [
         words(added, `Press the button to confirm it's yours. ${then}`),
-        wideButton("Confirm my email", url),
+        wideButton("Confirm my email", url, { centred: true }),
         aside(`${strong(NOT_YOU)} ${notYou}`),
         linkInFull(url),
       ].join("\n"),
