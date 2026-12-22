@@ -1,7 +1,7 @@
 // Kenji asks a reader outside the US and Canada, once for their account,
 // whether they'd like shelf-only mode: our prices come from stores there, so
-// for anyone else they're noise. "Shelf only" switches it on at once; "Keep
-// prices" keeps everything. Either answer, or the cross, and he never asks
+// for anyone else they're noise. "Hide prices" switches it on at once; "Keep
+// them" keeps everything. Either answer, or the cross, and he never asks
 // again; left alone or swiped away, he asks another visit (never twice in
 // one). Settings, Prices always has the switch. Drawn like the weekly email
 // question (WeeklyEmailPeek)
@@ -136,21 +136,20 @@ export default function ShelfOnlyAsk({ blocked }: Props) {
 
   let words = (
     <>
-      <p>Outside the US and Canada?</p>
+      <p>Shopping outside the US and Canada?</p>
       <p className="support-peek-more">
-        Our prices are from stores there. Shelf-only mode hides them and keeps
-        the rest.
+        Our prices only cover stores there. Want to hide them?
       </p>
       <span className="support-peek-choices">
         <button type="button" onClick={() => void answer(true)}>
-          Shelf only
+          Hide prices
         </button>
         <button
           type="button"
           className="support-peek-quiet"
           onClick={() => void answer(false)}
         >
-          Keep prices
+          Keep them
         </button>
       </span>
     </>
@@ -158,8 +157,10 @@ export default function ShelfOnlyAsk({ blocked }: Props) {
   if (note === "on")
     words = (
       <>
-        <p>Done. Just your shelf now!</p>
-        <p className="support-peek-more">Want prices back? Settings, Prices.</p>
+        <p>Prices hidden.</p>
+        <p className="support-peek-more">
+          Turn them back on in Settings, Prices.
+        </p>
       </>
     );
   if (note === "kept")
@@ -167,7 +168,7 @@ export default function ShelfOnlyAsk({ blocked }: Props) {
       <>
         <p>Prices stay.</p>
         <p className="support-peek-more">
-          Changed your mind? Settings, Prices has the switch.
+          You can hide them anytime in Settings, Prices.
         </p>
       </>
     );
@@ -175,7 +176,7 @@ export default function ShelfOnlyAsk({ blocked }: Props) {
     words = (
       <>
         <p>That didn't save.</p>
-        <p className="support-peek-more">Switch it in Settings, Prices.</p>
+        <p className="support-peek-more">Try again in Settings, Prices.</p>
       </>
     );
 
@@ -204,7 +205,7 @@ export default function ShelfOnlyAsk({ blocked }: Props) {
         <button
           type="button"
           className="tap support-peek-close"
-          aria-label={note === "ask" ? "No thanks, keep prices" : "Close"}
+          aria-label={note === "ask" ? "Keep prices" : "Close"}
           onClick={() => {
             // the cross is an answer too: prices stay, and he doesn't ask
             if (note === "ask") void savePrefs({ shelfOnlyAsked: "yes" }, true);

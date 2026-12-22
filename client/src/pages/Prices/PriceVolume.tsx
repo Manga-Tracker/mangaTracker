@@ -19,7 +19,8 @@ import LightNovelBand from "../../components/cover/LightNovelBand";
 import CanadaPrices from "./canada/CanadaPrices";
 import { useCanadaPrices } from "./canada/useCanadaPrices";
 import CountrySwitch from "./canada/CountrySwitch";
-import { useCountry, useShelfOnly } from "../../lib/prefs";
+import { savePrefs, useCountry, useShelfOnly } from "../../lib/prefs";
+import { useAuth } from "../../store/auth";
 import BoxSetNote from "./BoxSetNote";
 import { useEffect, useState } from "react";
 import DealsStrip from "../../components/deals/DealsStrip";
@@ -89,6 +90,7 @@ export default function PriceVolume() {
   // shelf-only mode: the book, its facts and reviews, no prices; unless
   // they ask to see this one's
   const shelfOnly = useShelfOnly();
+  const isSignedIn = useAuth((s) => s.isSignedIn);
   // the route always has an :isbn
   const isbn = useParams().isbn!;
   const [shownFor, setShownFor] = useState<string | null>(null);
@@ -374,19 +376,22 @@ export default function PriceVolume() {
           <HumanCheck />
           {pricesHidden && (
             <p className={styles.note}>
-              Prices are hidden in shelf-only mode.{" "}
+              Prices are hidden.{" "}
               <button
                 type="button"
                 className="cursor-pointer font-medium text-ink underline decoration-accent underline-offset-3"
                 onClick={() => setShownFor(isbn)}
               >
-                Show this volume's prices
+                Show them for this volume
               </button>{" "}
-              or{" "}
-              <NavLink to="/settings/prices" viewTransition>
-                turn shelf-only mode off
-              </NavLink>
-              .
+              ·{" "}
+              <button
+                type="button"
+                className="cursor-pointer text-ink-soft underline underline-offset-3"
+                onClick={() => void savePrefs({ shelfOnly: "off" }, isSignedIn)}
+              >
+                Show everywhere
+              </button>
             </p>
           )}
           {/* one country's prices at a time */}
