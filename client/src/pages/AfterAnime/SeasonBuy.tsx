@@ -17,24 +17,27 @@ import { CoverFallback } from "../Prices/VolumeCard";
 import type { SeriesVolume } from "../../lib/types";
 import { bookFor, noBook, type ListState } from "./bookFor";
 import BuyRow from "./BuyRow";
+import Cover from "../../components/cover/Cover";
 import { ALL_VOLUMES, ALL_VOLUMES_SHORT } from "./words";
 import { afterAnimeStyles as styles } from "./styles";
 
 // the page's answer with no book to show, in the same box as a book's: the
 // series' cover dimmed, the volume's number on it when it's known, and one
-// plain line on why
+// plain line on why. The whole story told: the series' own cover, as it is
 function NoBookBox({
   number,
   seriesCoverUrl,
   seriesName,
   title,
   line,
+  whole = null,
 }: {
   number: number | null;
   seriesCoverUrl: string | null;
   seriesName: string;
   title: string;
   line: string;
+  whole?: string | null;
 }) {
   return (
     <div className={styles.cardBox}>
@@ -45,6 +48,7 @@ function NoBookBox({
           seriesName={seriesName}
           numbered={number !== null}
         />
+        {whole && <Cover url={whole} sizes="60px" />}
       </span>
       <div className={styles.buyWords}>
         <p className={styles.cardTitle}>{title}</p>
@@ -105,6 +109,18 @@ export default function SeasonBuy({
           .map((v) => v.inBook?.to ?? v.volume)
       : [];
   const englishUpTo = outNow.length ? Math.max(...outNow) : null;
+  // the anime told all of it: how many volumes the manga is
+  const wholeRun =
+    why === "coversAll" && volumes?.length
+      ? Math.max(...volumes.map((v) => v.inBook?.to ?? v.volume))
+      : null;
+  // its cover: the last volume's, else the series'
+  const lastCover =
+    (wholeRun !== null
+      ? volumes?.find((v) => (v.inBook?.to ?? v.volume) === wholeRun)?.coverUrl
+      : null) ??
+    seriesCoverUrl ??
+    null;
   // the page's answer with no book: what its box says
   const box =
     why === "unknown"
@@ -129,7 +145,14 @@ export default function SeasonBuy({
                   ? `The English books are behind the anime. They're up to volume ${englishUpTo}.`
                   : "It isn't out in English yet.",
             }
-          : null;
+          : why === "coversAll"
+            ? {
+                title: "Nothing left to read",
+                line: wholeRun
+                  ? `The anime covers the whole manga, all ${wholeRun} volumes.`
+                  : "The anime covers the whole manga.",
+              }
+            : null;
 
   return (
     <>
@@ -160,9 +183,10 @@ export default function SeasonBuy({
       {lead && box && (
         <>
           <NoBookBox
-            number={why === "unknown" ? null : toBuy}
+            number={why === "unknown" || why === "coversAll" ? null : toBuy}
             seriesCoverUrl={seriesCoverUrl}
             seriesName={seriesName}
+            whole={why === "coversAll" ? lastCover : null}
             title={box.title}
             line={box.line}
           />
@@ -173,21 +197,6 @@ export default function SeasonBuy({
               viewTransition
             >
               {ALL_VOLUMES}
-            </NavLink>
-          )}
-        </>
-      )}
-      {/* the anime told all of it: the way to own the manga */}
-      {why === "coversAll" && lead && (
-        <>
-          <p className={styles.noBookLead}>{whyWords[why]}</p>
-          {linksOn && (
-            <NavLink
-              to={seriesCanonicalPath(seriesName)}
-              className="btn btn-primary w-fit"
-              viewTransition
-            >
-              {shelfOnly ? ALL_VOLUMES_SHORT : ALL_VOLUMES}
             </NavLink>
           )}
         </>
