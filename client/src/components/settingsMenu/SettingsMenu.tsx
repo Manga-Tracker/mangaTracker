@@ -323,30 +323,21 @@ export default function SettingsMenu({ isSignedIn, onLogOut }: Props) {
               {theme === "dark" ? "Light mode" : "Dark mode"}
             </button>
           </li>
-          {/* where prices come from; stays open, like light/dark (none
-              in shelf-only mode) */}
-          {!shelfOnly && (
-            <li>
-              <button
-                type="button"
-                className={item}
-                data-keep-open
-                aria-pressed={country === "ca"}
-                onClick={() =>
-                  savePrefs(
-                    { country: country === "ca" ? "us" : "ca" },
-                    isSignedIn,
-                  )
-                }
-              >
-                <TagIcon />
-                Canadian prices
-                {country === "ca" && (
-                  <CheckIcon className="ml-auto text-accent" />
-                )}
-              </button>
-            </li>
-          )}
+          {/* where they shop: the US, Canada, or prices hidden (Settings,
+              Prices), one tap from here */}
+          <li>
+            <NavLink to="/settings/prices" className={item} viewTransition>
+              <TagIcon />
+              Where you shop
+              <span className="ml-auto text-[0.85rem] text-muted">
+                {shelfOnly
+                  ? "Prices hidden"
+                  : country === "ca"
+                    ? "Canada"
+                    : "United States"}
+              </span>
+            </NavLink>
+          </li>
           {/* in the app there's no website footer: its pages are here */}
           {inApp() && (
             <>
