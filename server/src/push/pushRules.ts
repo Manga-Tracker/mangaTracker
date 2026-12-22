@@ -301,7 +301,7 @@ function arrivedAlert(item: ArrivedItem, today: string): Alert {
 const bookUrl = (item: ReleaseItem, shelfOnly = false) =>
   `${item.isbn13 && !shelfOnly ? `/prices/${item.isbn13}` : `/details/${item.mangaId}`}?via=push-${item.kind === "out" ? "out" : "soon"}`;
 const tapTo = (shelfOnly: boolean) =>
-  shelfOnly ? "Tap to see it on your shelf." : "Tap to see where to buy it.";
+  shelfOnly ? "Tap to see the series." : "Tap to see where to buy it.";
 
 // a book due in this many days is worth an alert of its own
 export const SOON_WITHIN_DAYS = 7;
@@ -338,7 +338,7 @@ function preorderAlert(item: ReleaseItem, shelfOnly = false): Alert {
     kind: "releases",
     keys: [`push:${preorderKey(item)}`],
     title: shelfOnly
-      ? `${item.series} ${item.book} has a day: ${DAY_WORDS.format(new Date(`${item.day}T00:00:00Z`))}`
+      ? `${item.series} ${item.book} comes out ${DAY_WORDS.format(new Date(`${item.day}T00:00:00Z`))}`
       : `${item.series} ${item.book} is up for preorder`,
     body: shelfOnly
       ? tapTo(true)

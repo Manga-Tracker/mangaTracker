@@ -344,8 +344,10 @@ export async function digestFor(
     ...digest,
     drops: digest.drops.filter((d) => !saidOnce.has(d.isbn13)),
     // said once to everyone: a yes given before there were prices in it
-    // didn't cover them
+    // didn't cover them. Not while prices are hidden (no prices in the
+    // email): kept for the first one with prices, if they show them again
     ...(mailingAddress() &&
+      !isShelfOnly(user.prefs) &&
       !told.some((t) => t.item === PRICES_TOLD) && { tellPrices: true }),
   };
 }

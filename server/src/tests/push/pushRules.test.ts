@@ -413,3 +413,17 @@ test("shelf-only mode: a release alert opens its series, never a store", () => {
   expect(one!.url).toMatch(/^\/details\//);
   expect(one!.body).not.toMatch(/buy/i);
 });
+
+test("prices hidden: a far-off book says when it comes out, and opens its series", () => {
+  const [alert] = alertsFrom(
+    { ...empty, ahead: [coming(40)] },
+    today,
+    "us",
+    undefined,
+    wantedKinds({ shelfOnly: "on" }),
+    true,
+  );
+  expect(alert!.title).toMatch(/^Blue Box Vol\. 4 comes out /);
+  expect(alert!.body).toBe("Tap to see the series.");
+  expect(alert!.url).toMatch(/^\/details\//);
+});
