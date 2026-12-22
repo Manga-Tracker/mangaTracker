@@ -130,6 +130,10 @@ export type DropItem = {
   store: string;
   // when its store was asked (an alert wants a fresher price than an email)
   checkedAt?: Date;
+  // its cover, found to be there just before the email goes (emailCovers.ts
+  // withWorkingCovers); none, and it's drawn
+  coverUrl?: string | null;
+  seriesCoverUrl?: string | null;
 };
 
 export type Digest = {
@@ -141,6 +145,8 @@ export type Digest = {
   targets?: TargetItem[];
   // prices are in the email, and this reader hasn't been told so yet
   tellPrices?: boolean;
+  // the owner's own words for this reader, at the top (weeklyEdits.ts)
+  note?: string;
 };
 // in digest_items once they have been
 export const PRICES_TOLD = "note:prices";
@@ -447,7 +453,7 @@ export function withoutSent(
 // with news (a big shelf has one most weeks, and they never asked for that
 // price). One at the price they named is
 export const isEmpty = (d: Digest) =>
-  d.out.length + d.soon.length + (d.targets?.length ?? 0) === 0;
+  !d.note && d.out.length + d.soon.length + (d.targets?.length ?? 0) === 0;
 // (a price target told stands for that volume's plain drop too, as the
 // alerts do: push/pushRules.ts targetAlert)
 export const keysOf = (d: Digest) => [
@@ -458,13 +464,17 @@ export const keysOf = (d: Digest) => [
 
 // the most lines of each kind one email carries: the rest wait for the site
 export const MOST_PER_KIND = 8;
+// and of each kind of price, each pictured beside its tag: fewer, so the
+// fullest email stays under the size Gmail cuts one short at (102 KB), and
+// a long email's prices aren't buried at its foot
+export const MOST_PRICES = 5;
 
 // what one email shows of it: only that counts as told, so the rest can be
 // named another week
 export const shownOf = (d: Digest): Digest => ({
   out: d.out.slice(0, MOST_PER_KIND),
   soon: d.soon.slice(0, MOST_PER_KIND),
-  drops: d.drops.slice(0, MOST_PER_KIND),
-  targets: (d.targets ?? []).slice(0, MOST_PER_KIND),
+  drops: d.drops.slice(0, MOST_PRICES),
+  targets: (d.targets ?? []).slice(0, MOST_PRICES),
   ...(d.tellPrices && { tellPrices: true }),
 });

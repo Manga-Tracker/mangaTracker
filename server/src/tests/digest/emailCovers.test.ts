@@ -278,6 +278,8 @@ test("the fullest email is whole in Gmail, which cuts one short at 102 KB", () =
     title: "That Time I Got Reincarnated as a Slime, Vol. 12",
     cents: 999,
     store: "Better World Books",
+    // each price is pictured too (the longest kind of cover: its own)
+    coverUrl: OWN,
   };
   const { html } = digestMail(reader, {
     out: many.map((m) => ({ ...m, kind: "out" as const })),
@@ -296,5 +298,6 @@ test("the fullest email is whole in Gmail, which cuts one short at 102 KB", () =
     })),
   });
   applySetting("MAILING_ADDRESS", null);
-  expect(Buffer.byteLength(html)).toBeLessThan(102 * 1024);
+  // with room to spare: a real reader's names and links run longer
+  expect(Buffer.byteLength(html)).toBeLessThan(99 * 1024);
 });

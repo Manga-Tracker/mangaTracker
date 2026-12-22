@@ -56,6 +56,7 @@ import {
   watchedVolumes,
   paced,
 } from "./fillShared.js";
+import { emailVolumes } from "./emailVolumes.js";
 
 // often enough for a day's shares to fit in the day: one US volume a run
 const EVERY_MS = 3 * 60_000;
@@ -70,6 +71,10 @@ export const DEAL_CHECK_MS = 20 * 60 * 60_000;
 // this often, ahead of everything else, so their alert comes soon after the
 // price does
 export const WATCHED_MS = 6 * 60 * 60_000;
+// a volume the weekly email can quote (emailVolumes.ts): looked at again
+// once its price is this old, so it's under the email's 3 days
+// (digestRules.ts PRICE_FRESH_DAYS) whenever the email goes
+export const EMAIL_FRESH_MS = 2 * 24 * 60 * 60_000;
 // as many as the deals page works from (prices/pagesService.ts)
 const DEALS_LISTED = 480;
 // the queue is rebuilt now and then, not on every run
@@ -131,7 +136,13 @@ const ofItsOwn = (most: number) =>
   config.BACKGROUND_PACE === "off" ? 0 : most;
 const triedDeals = triedLately(DEAL_CHECK_MS);
 const triedWanted = triedLately();
+// everyone's next volumes (read every hour), and the ones the weekly email
+// can quote (emailVolumes.ts: every few hours, as it reads each of those
+// readers' latest series)
 let wantedList: { at: number; isbns: string[] } = { at: 0, isbns: [] };
+const EMAIL_LIST_MS = 6 * 60 * 60_000;
+const RETRY_EMAIL_LIST_MS = 10 * 60_000;
+let forEmailList: { at: number; isbns: string[] } = { at: 0, isbns: [] };
 // a look with a part of the day of its own
 type OwnLook = {
   isbn13: string;
@@ -152,6 +163,7 @@ export const resetFiller = () => {
   triedDeals.clear();
   triedWanted.clear();
   wantedList = { at: 0, isbns: [] };
+  forEmailList = { at: 0, isbns: [] };
   triedWatchedInCanada.clear();
   queue = { at: 0, isbns: [], toBuy: new Set() };
   watched = { us: { at: 0, isbns: [] }, ca: { at: 0, isbns: [] } };
@@ -189,14 +201,26 @@ const roomIn = (label: typeof dealsLabel, most: number) => {
     .catch(() => false);
 };
 
-// the volumes readers need next, read again every hour
+// the volumes readers need next, the ones the weekly email can quote first
 async function wantedNow(now: number) {
+  if (now - forEmailList.at > EMAIL_LIST_MS)
+    forEmailList = await emailVolumes(new Date(now)).then(
+      (isbns) => ({ at: now, isbns }),
+      (e: unknown) => {
+        console.error("email volumes:", e);
+        // asked again in a while, not after a whole 6 hours
+        return { at: now - EMAIL_LIST_MS + RETRY_EMAIL_LIST_MS, isbns: [] };
+      },
+    );
   if (now - wantedList.at > QUEUE_MS)
     wantedList = {
       at: now,
       isbns: await wantedVolumes(new Date(now)).catch(() => []),
     };
-  return wantedList.isbns;
+  return {
+    isbns: [...new Set([...forEmailList.isbns, ...wantedList.isbns])],
+    forEmail: new Set(forEmailList.isbns),
+  };
 }
 
 // A deal due another look, if any, the longest unchecked first: the ones
@@ -209,7 +233,7 @@ async function dealDue(now: number): Promise<OwnLook | undefined> {
     priceQueries.getDeals(DEALS_LISTED).catch(() => []),
     wantedNow(now),
   ]);
-  const needed = new Set(wanted);
+  const needed = new Set(wanted.isbns);
   const top = new Set(
     fewOfASeries(deals, (d) => seriesOfBook(d.title), DEALS_OF_A_SERIES).slice(
       0,
@@ -237,10 +261,13 @@ async function dealDue(now: number): Promise<OwnLook | undefined> {
 }
 
 // a volume readers need next: the first never looked at, else the one looked
-// at longest ago, if over 3 days (so a long list gets round to all of it)
+// at longest ago, if over 3 days (so a long list gets round to all of it).
+// The weekly email's volumes come first, and are due after 2 days
+// (EMAIL_FRESH_MS)
 async function wantedDue(now: number): Promise<OwnLook | undefined> {
   if (!(await roomIn(wantedLabel, config.PRICE_FILL_WANTED))) return undefined;
-  const isbns = (await wantedNow(now)).filter((i) => triedWanted.isDue(i, now));
+  const wanted = await wantedNow(now);
+  const isbns = wanted.isbns.filter((i) => triedWanted.isDue(i, now));
   const looks = isbns.length
     ? await prisma.priceSourceCheck.findMany({
         where: { isbn13: { in: isbns }, source: "ebay" },
@@ -249,14 +276,22 @@ async function wantedDue(now: number): Promise<OwnLook | undefined> {
       })
     : [];
   const looked = new Set(looks.map((l) => l.isbn13.trim()));
-  const isbn13 =
-    isbns.find((isbn) => !looked.has(isbn)) ??
-    looks.find((l) => now - l.checkedAt.getTime() > STALE_MS)?.isbn13.trim();
+  // one the weekly email can quote once its look is 2 days old, so it's
+  // under 3 by the email; the rest after 3 days
+  const staleAfter = (isbn: string) =>
+    wanted.forEmail.has(isbn) ? EMAIL_FRESH_MS : STALE_MS;
+  const stale = looks
+    .map((l) => ({ isbn: l.isbn13.trim(), at: l.checkedAt.getTime() }))
+    .filter((l) => now - l.at > staleAfter(l.isbn));
+  // the longest unchecked first, whichever list it's on: the email's are due
+  // a day sooner, which is all their head start is, so with many readers
+  // they share the day's part rather than take it all
+  const isbn13 = isbns.find((isbn) => !looked.has(isbn)) ?? stale[0]?.isbn;
   return isbn13
     ? {
         isbn13,
         wait: triedWanted,
-        freshFor: STALE_MS,
+        freshFor: staleAfter(isbn13),
         label: wantedLabel,
         most: config.PRICE_FILL_WANTED,
       }

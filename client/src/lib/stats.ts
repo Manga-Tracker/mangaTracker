@@ -71,7 +71,7 @@ export const getWaiting = () => getJson<Waiting>("/api/stats/waiting");
 // copied or bookmarked link doesn't count again
 // the sources there are (server stats/messageVisits.ts SOURCES)
 const VIA =
-  /^(email|email-welcome|email-start|email-back|push-(out|soon|drop|target|arrived|today|news))$/;
+  /^(email|email-welcome|email-start|email-back|email-owner|push-(out|soon|drop|target|arrived|today|news))$/;
 const CAME_BY = "cameBy";
 const VISIT_MS = 60 * 60_000;
 function cameBy(): { via?: string } {

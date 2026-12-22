@@ -341,7 +341,10 @@ const logout = (req: Request, res: Response) => {
 // (MangaTrackerNative lib/phoneAlerts.ts)
 const me = async (req: Request, res: Response) => {
   if (req.session.userId) {
-    await noteVisit(req.session.userId);
+    // the phone app sends its pass (or, before it has one, which app it is)
+    // with every request (MangaTrackerNative lib/appPass.ts)
+    const fromApp = Boolean(req.get("x-app-pass") || req.get("x-app"));
+    await noteVisit(req.session.userId, new Date(), fromApp);
     // asked each time the site or app opens: once a day, a change to the
     // session sends its cookie again with its whole month. Someone who uses
     // it was signed out a week after signing in, every week

@@ -41,8 +41,17 @@ import {
 export async function shelfOf(
   userId: number,
   trackBy?: unknown,
+  // a page of the series they changed most lately: for a job that shouldn't
+  // read a huge shelf whole (collector/emailVolumes.ts)
+  page?: { take: number; skip: number },
 ): Promise<DigestSeries[]> {
-  const manga = await prisma.manga.findMany({ where: { userId } });
+  const manga = await prisma.manga.findMany({
+    where: { userId },
+    ...(page && {
+      orderBy: [{ updatedAt: "desc" as const }, { id: "desc" as const }],
+      ...page,
+    }),
+  });
   const [listed, editions, infos] = await Promise.all([
     shelfSeries(manga),
     shelfEditions(manga),
@@ -181,13 +190,15 @@ async function pricedVolumes(
 // theirs yet: its price is watched too, not only their To buy list's (few
 // keep one). Single volumes only (an edition's next book is its own
 // question), each with its usual price. A To buy volume isn't counted twice
-async function nextVolumesPriced(
+// each series' next volume as the email reads it: out, not theirs, not on
+// their To buy list (that's priced as theirs). The background prices these
+// ahead of the email too (collector/emailVolumes.ts)
+export function shelfNextVolumes(
   shelf: DigestSeries[],
   onToBuy: Set<string>,
-  country: "us" | "ca",
   today: string,
-): Promise<PricedVolume[]> {
-  const next = shelf.flatMap((series) => {
+): { isbn13: string; title: string }[] {
+  return shelf.flatMap((series) => {
     if (series.line) return [];
     const whole = series.owned.filter((v) => Number.isInteger(v) && v >= 1);
     const furthest = Math.max(0, series.readVolume ?? 0, ...whole);
@@ -203,6 +214,15 @@ async function nextVolumesPriced(
       },
     ];
   });
+}
+
+async function nextVolumesPriced(
+  shelf: DigestSeries[],
+  onToBuy: Set<string>,
+  country: "us" | "ca",
+  today: string,
+): Promise<PricedVolume[]> {
+  const next = shelfNextVolumes(shelf, onToBuy, today);
   if (!next.length) return [];
   const isbns = next.map((n) => n.isbn13);
   const [copies, usual] = await Promise.all([

@@ -1,17 +1,15 @@
-// /owner/push  An alert to readers' phones and browsers: everyone, Premium
+// An alert to readers' phones and browsers: everyone, Premium
 // readers, the readers of one series, or one reader. First how many it
 // would reach; sending names that number, so it never goes to more people
 // than shown. Only readers who left release alerts on get it, never a
 // closed or suspended account. It can't be unsent (server
 // src/owner/pushRouter.ts)
-import { pricesStyles } from "../Prices/styles";
 import { useRef, useState } from "react";
 
 // words a promotional alert is made of
 const PROMO =
   /\b(sale|sales|discount|discounts|coupon|coupons|promo|deal|deals|premium|subscribe|upgrade|% off|percent off|black friday|cyber monday)\b|\d+\s*% off/i;
 import clsx from "clsx";
-import { usePrivatePage } from "../../lib/seo";
 import {
   countPush,
   sendPush,
@@ -29,17 +27,21 @@ const AUDIENCES: [PushAudience, string][] = [
   ["reader", "One reader"],
 ];
 
-export default function Push() {
-  usePrivatePage("Push");
+// on the Messages page (/owner/messages?how=alert), or one reader's alone on
+// their page (`reader`)
+export function PushComposer({ reader }: { reader?: string }) {
   // nothing chosen to start with: the widest audience is never the default
-  const [audience, setAudience] = useState<PushAudience | null>(null);
+  const [audience, setAudience] = useState<PushAudience | null>(
+    reader ? "reader" : null,
+  );
   const [series, setSeries] = useState("");
-  const [username, setUsername] = useState("");
+  const [username, setUsername] = useState(reader ?? "");
   const [title, setTitle] = useState("");
   const [body, setBody] = useState("");
   const [url, setUrl] = useState("/");
   const [count, setCount] = useState<{
     readers: number;
+    heardLately: number;
     devices: number;
   } | null>(null);
   const [counting, setCounting] = useState(false);
@@ -89,74 +91,73 @@ export default function Push() {
     (audience !== "reader" || username.trim());
 
   return (
-    <div className={styles.page}>
-      <h1 className={pricesStyles.sectionTitle}>Push</h1>
+    <div className="flex flex-col gap-4">
       <p className={styles.sub}>
-        An alert on readers&apos; phones and browsers. It only reaches readers
-        who left release alerts on, between 9am and 8pm their time (the rest get
-        it in their morning), and it can&apos;t be taken back once sent. Keep it
-        to news about the site and their books: Apple doesn&apos;t allow
-        promotional alerts readers didn&apos;t ask for.
+        {reader
+          ? "An alert on their phone. Only between 9am and 8pm their time, never on a day they already had one, and at most one of yours every 3 days."
+          : "An alert on readers' phones and browsers. It only reaches readers who left release alerts on, between 9am and 8pm their time, never on a day they already had one, and at most one of yours to anyone every 3 days. It can't be taken back once sent. Keep it to news about the site and their books: Apple doesn't allow promotional alerts readers didn't ask for."}
       </p>
 
-      <section className={styles.panel} aria-labelledby="push-who">
-        <h2 id="push-who" className={styles.title}>
-          Who
-        </h2>
-        <div className={styles.choices} role="radiogroup" aria-label="Who">
-          {AUDIENCES.map(([value, name]) => (
-            <label
-              key={value}
-              className={clsx(
-                styles.choice,
-                "has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-2 has-[:focus-visible]:outline-accent",
-                audience === value ? styles.choiceOn : styles.choiceOff,
-              )}
-            >
+      {!reader && (
+        <section className={styles.panel} aria-labelledby="push-who">
+          <h2 id="push-who" className={styles.title}>
+            Who
+          </h2>
+          <div className={styles.choices} role="radiogroup" aria-label="Who">
+            {AUDIENCES.map(([value, name]) => (
+              <label
+                key={value}
+                className={clsx(
+                  styles.choice,
+                  "has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-2 has-[:focus-visible]:outline-accent",
+                  audience === value ? styles.choiceOn : styles.choiceOff,
+                )}
+              >
+                <input
+                  type="radio"
+                  className="sr-only"
+                  name="audience"
+                  checked={audience === value}
+                  onChange={() => {
+                    setAudience(value);
+                    changed();
+                  }}
+                />
+                {name}
+              </label>
+            ))}
+          </div>
+          {audience === "series" && (
+            <label className={form.field}>
+              <span className={form.label}>The series, as shelves name it</span>
               <input
-                type="radio"
-                className="sr-only"
-                name="audience"
-                checked={audience === value}
-                onChange={() => {
-                  setAudience(value);
+                className={form.input}
+                value={series}
+                maxLength={200}
+                placeholder="Frieren: Beyond Journey's End"
+                onChange={(e) => {
+                  setSeries(e.target.value);
                   changed();
                 }}
               />
-              {name}
             </label>
-          ))}
-        </div>
-        {audience === "series" && (
-          <label className={form.field}>
-            <span className={form.label}>The series, as shelves name it</span>
-            <input
-              className={form.input}
-              value={series}
-              maxLength={200}
-              placeholder="Frieren: Beyond Journey's End"
-              onChange={(e) => {
-                setSeries(e.target.value);
-                changed();
-              }}
-            />
-          </label>
-        )}
-        {audience === "reader" && (
-          <label className={form.field}>
-            <span className={form.label}>Their username</span>
-            <input
-              className={form.input}
-              value={username}
-              maxLength={40}
-              onChange={(e) => {
-                setUsername(e.target.value);
-                changed();
-              }}
-            />
-          </label>
-        )}
-      </section>
+          )}
+          {audience === "reader" && (
+            <label className={form.field}>
+              <span className={form.label}>Their username</span>
+              <input
+                className={form.input}
+                value={username}
+                maxLength={40}
+                onChange={(e) => {
+                  setUsername(e.target.value);
+                  changed();
+                }}
+              />
+            </label>
+          )}
+        </section>
+      )}
 
       <section className={styles.panel} aria-labelledby="push-what">
         <h2 id="push-what" className={styles.title}>
@@ -245,11 +246,31 @@ export default function Push() {
           </p>
         )}
         {count && (
-          <p role="status">
-            Reaches <b>{count.readers}</b>{" "}
-            {count.readers === 1 ? "reader" : "readers"} on {count.devices}{" "}
-            {count.devices === 1 ? "device" : "devices"}.
-          </p>
+          <div role="status" className="flex flex-col gap-1">
+            <p>
+              {count.readers === 0 && reader ? (
+                "It can't reach them now."
+              ) : (
+                <>
+                  Reaches <b>{count.readers}</b>{" "}
+                  {count.readers === 1 ? "reader" : "readers"} on{" "}
+                  {count.devices} {count.devices === 1 ? "device" : "devices"}.
+                </>
+              )}
+            </p>
+            {count.heardLately > 0 && (
+              <p className={styles.note}>
+                {reader
+                  ? "They had one of your alerts in the last 3 days. Wait a little, so they don't switch alerts off."
+                  : `${count.heardLately} ${count.heardLately === 1 ? "reader is" : "readers are"} left out: they had one of your alerts in the last 3 days.`}
+              </p>
+            )}
+            {count.readers === 0 && reader && count.heardLately === 0 && (
+              <p className={styles.note}>
+                They don&apos;t have alerts on, on any phone or browser.
+              </p>
+            )}
+          </div>
         )}
         {problem && (
           <p role="alert" className={styles.problem}>
@@ -275,7 +296,7 @@ export default function Push() {
             }
             onDone={() => {
               setSent(
-                `Sent to ${count.readers} ${count.readers === 1 ? "reader" : "readers"}. It reaches phones over the next minute.`,
+                `Sent to ${count.readers} ${count.readers === 1 ? "reader" : "readers"}. Each gets it in their daytime: now, or tomorrow if they already had an alert today.`,
               );
               setCount(null);
               setTitle("");

@@ -273,12 +273,14 @@ const routes = [
             ),
           },
           {
-            path: "/owner/push",
+            path: "/owner/messages",
             lazy: page(
-              () => import("./Owner/Push"),
+              () => import("./Owner/Messages"),
               (m) => m.default,
             ),
           },
+          // the alerts' old page: Messages, with alerts chosen (Owner.tsx)
+          { path: "/owner/push", element: null },
           {
             path: "/owner/prices",
             lazy: page(

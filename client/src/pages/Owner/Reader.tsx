@@ -20,6 +20,8 @@ import {
 } from "../../lib/owner";
 import { formStyles as form } from "../../styles/form";
 import { useOwnerMe } from "../../store/ownerWaiting";
+import NextWeekly from "./NextWeekly";
+import ReachOut from "./ReachOut";
 import ErrorPage from "../Error/Error";
 import { pricesStyles } from "../Prices/styles";
 import { ownerStyles as styles } from "./ownerStyles";
@@ -69,11 +71,13 @@ const EVENT_WORDS: Record<string, string> = {
 
 function Fact({ name, children }: { name: string; children: React.ReactNode }) {
   return (
-    <div className="flex flex-col gap-0.5">
+    // min-w-0 and anywhere: a long value with nowhere to break (an Apple
+    // relay address) wraps inside its cell instead of running out of the box
+    <div className="flex min-w-0 flex-col gap-0.5">
       <dt className="font-mono text-[0.7rem] tracking-[0.06em] text-muted uppercase">
         {name}
       </dt>
-      <dd className="m-0 font-medium">{children}</dd>
+      <dd className="m-0 font-medium [overflow-wrap:anywhere]">{children}</dd>
     </div>
   );
 }
@@ -332,7 +336,7 @@ function Reader({ id }: { id: number }) {
           </Fact>
           <Fact name="Last visits">
             {page.visitDays.length
-              ? `${page.visitDays.length} days · last ${page.visitDays[0]}`
+              ? `${page.visitDays.length} day${page.visitDays.length === 1 ? "" : "s"} · last ${page.visitDays[0]}`
               : "None kept yet"}
           </Fact>
           <Fact name="Signed in on">
@@ -357,6 +361,28 @@ function Reader({ id }: { id: number }) {
           <Fact name="Weekly email">{page.weeklyEmail ? "On" : "Off"}</Fact>
         </dl>
       </section>
+
+      {/* the owner's ways to reach them: their next weekly email, then
+          writing to them yourself */}
+      {isOwner && !page.role && (
+        <>
+          <ReachOut
+            username={page.name}
+            noEmail={
+              !page.email
+                ? "they have no email address."
+                : !page.emailConfirmed
+                  ? "their email address isn't confirmed."
+                  : !page.weeklyEmail
+                    ? "their weekly email is off, and yours only go to readers who get it."
+                    : suspended || page.deletingAt
+                      ? "their account is suspended or being deleted."
+                      : null
+            }
+          />
+          <NextWeekly readerId={page.id} />
+        </>
+      )}
 
       <div className="grid grid-cols-[1fr_19rem] items-start gap-5 upto-720:grid-cols-1">
         <section className={styles.panel}>

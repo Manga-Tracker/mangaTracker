@@ -177,7 +177,9 @@ ownerPushRouter.post(
 
 // ---------- going out ----------
 
-const SENDING_FOR_MS = 24 * 60 * 60 * 1000;
+// looked at again for two days: a reader asleep now, or who had an alert
+// today already (one buzz a day: push/pushSender.ts), gets it tomorrow
+const SENDING_FOR_MS = 48 * 60 * 60 * 1000;
 let sending = false;
 // pretend senders, for tests only: nothing leaves
 type Senders = NonNullable<Parameters<typeof sendAnnouncement>[3]>;

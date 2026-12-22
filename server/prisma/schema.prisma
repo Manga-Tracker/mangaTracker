@@ -100,6 +100,10 @@ model User {
   googlePurchaseToken String?            @unique @map("google_purchase_token") @db.VarChar(512)
   googleProduct       String?            @map("google_product") @db.VarChar(64)
   googleCheckedAt     DateTime?          @map("google_checked_at") @db.Timestamptz(6)
+  // when the phone app was last opened signed in to this account (each opening
+  // asks /api/auth/me with the app's header: controllers/authController.ts).
+  // Null: never seen in the app, so emails offer it (digest/hasApp.ts)
+  appSeenAt           DateTime?          @map("app_seen_at") @db.Timestamptz(6)
   // SerpApi searches their visits have spent (prices/spender.ts)
   serpapiSearches     Int                @default(0) @map("serpapi_searches")
   // when they were last asked out loud about a volume they'd just finished
@@ -132,6 +136,7 @@ model User {
   pushSubscriptions   PushSubscription[]
   shelfEvents         ShelfEvent[]
   visits              UserVisit[]
+  weeklyEdit          WeeklyEdit?
   // shared shelves they follow, and who follows theirs (ShelfFollow)
   following           ShelfFollow[]      @relation("follower")
   followers           ShelfFollow[]      @relation("followed")
@@ -1175,4 +1180,20 @@ model GoogleRefund {
   at    DateTime @default(now()) @db.Timestamptz(6)
 
   @@map("google_refunds")
+}
+
+// The owner's changes to one reader's next weekly email (owner area, a
+// reader's page; digest/weeklyEdits.ts): a note of their own at its top,
+// lines taken out (each by its key, as digest_items names it), or the email
+// skipped. Used up by the next weekly email that goes (or is skipped), then
+// gone
+model WeeklyEdit {
+  userId    Int      @id @map("user_id")
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  note      String?  @db.VarChar(1000)
+  hidden    String[] @default([])
+  skip      Boolean  @default(false)
+  updatedAt DateTime @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  @@map("weekly_edits")
 }

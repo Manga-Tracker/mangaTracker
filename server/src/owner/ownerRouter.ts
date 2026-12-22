@@ -25,6 +25,8 @@ import { operationsRouter } from "./operationsRouter.js";
 import { catalogRouter } from "./catalogRouter.js";
 import { ownerPricesRouter } from "./pricesRouter.js";
 import { ownerPushRouter } from "./pushRouter.js";
+import { ownerEmailRouter } from "./emailRouter.js";
+import { ownerWeeklyRouter } from "./weeklyRouter.js";
 import { healthNow } from "./health.js";
 import { privacyRouter } from "./privacyRouter.js";
 import { readerStats } from "./ownerStats.js";
@@ -179,6 +181,9 @@ registerUndo("user.role", async (tx, line) => {
 });
 
 // the readers: find, open, change (peopleRouter.ts)
+// one reader's next weekly email, and the owner's changes to it
+// (weeklyRouter.ts): before the rest of /people, which has no such route
+ownerRouter.use("/people/:id/weekly", ownerWeeklyRouter);
 ownerRouter.use("/people", peopleRouter);
 
 // settings, background jobs, redirects, restarting (operationsRouter.ts)
@@ -190,6 +195,8 @@ ownerRouter.use("/catalog", catalogRouter);
 ownerRouter.use("/prices", ownerPricesRouter);
 // an alert to readers' phones and browsers (pushRouter.ts)
 ownerRouter.use("/push", ownerPushRouter);
+// an email from the owner to readers (emailRouter.ts)
+ownerRouter.use("/email", ownerEmailRouter);
 
 // privacy requests received, and what was done (privacyRouter.ts)
 ownerRouter.use("/privacy", privacyRouter);

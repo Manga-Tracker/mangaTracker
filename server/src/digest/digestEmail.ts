@@ -45,7 +45,12 @@ import { baseName } from "../prices/lightNovel.js";
 import { mailingAddress } from "../owner/siteSettings.js";
 import { drawnCover, LINE_HEIGHT, shortTitle } from "./drawnCover.js";
 import { emailCover } from "./emailCovers.js";
-import { MOST_PER_KIND, type Digest, type ReleaseItem } from "./digestRules.js";
+import {
+  MOST_PER_KIND,
+  MOST_PRICES,
+  type Digest,
+  type ReleaseItem,
+} from "./digestRules.js";
 import {
   BACK_MOST_LINES,
   upToOf,
@@ -63,8 +68,12 @@ export type Mail = {
 
 // where a visit came from: every link in an email says so (counted on
 // arrival: stats/messageVisits.ts), "email" or "email-welcome"
-export const from = (url: string, via = "email") =>
-  `${url}${url.includes("?") ? "&" : "?"}via=${via}`;
+// (before any "#part": after it the site would never see it)
+export const from = (url: string, via = "email") => {
+  const at = url.indexOf("#");
+  const [page, part] = at < 0 ? [url, ""] : [url.slice(0, at), url.slice(at)];
+  return `${page}${page.includes("?") ? "&" : "?"}via=${via}${part}`;
+};
 
 // the foot every email ends with: the address the law asks for, when given
 export const addressLine = () => {
@@ -326,26 +335,65 @@ const soonRow = (
                   <td width="54" align="right" valign="middle" style="padding:12px 0 12px 10px; ${RULE}">${dayPage(item.day)}</td>`
                   }
                 </tr>`;
-// a price, on a tag
-const priceTag = (price: string, used: boolean) =>
-  `<table ${TABLE} width="92" style="width:92px;"><tr><td align="center" bgcolor="${TAG}" style="background-color:${TAG}; border:2px solid ${INK}; border-right-width:4px; border-bottom-width:4px; padding:10px 2px 8px 2px; ${DISPLAY} font-size:${price.length > 7 ? 17 : 21}px; line-height:1; white-space:nowrap; color:${INK};">${price}${used ? `<span style="display:block; padding-top:4px; ${FONT} font-size:13px; font-weight:bold;">used</span>` : ""}</td></tr></table>`;
-// A price: the number on a yellow tag, then the book and where it is
+// a price, on a tag. `small`: the one at the end of a book's row, beside
+// its cover and words
+const priceTag = (price: string, used: boolean, small = false) => {
+  const w = small ? 78 : 92;
+  const size = small
+    ? price.length > 6
+      ? 17
+      : 19
+    : price.length > 7
+      ? 17
+      : 21;
+  return `<table ${TABLE} width="${w}" style="width:${w}px;"><tr><td align="center" bgcolor="${TAG}" style="background-color:${TAG}; border:2px solid ${INK}; border-right-width:4px; border-bottom-width:4px; padding:${small ? "9px 2px 7px 2px" : "10px 2px 8px 2px"}; ${DISPLAY} font-size:${size}px; line-height:1; white-space:nowrap; color:${INK};">${price}${used ? `<span style="display:block; padding-top:4px; ${FONT} font-size:${small ? 12 : 13}px; font-weight:bold;">used</span>` : ""}</td></tr></table>`;
+};
 const TAG = "#f2b630";
-const priceRow = (
-  title: string,
+const PLAIN_VOLUME =
+  /^(.+?), Vol(?:ume|\.)? ?(\d+)(?: \((light novel|novel|manga|comic)\))?$/i;
+// A price, as the email's other books are: the cover, the series with the
+// volume big under it, where it is, and the price on its tag at the end.
+// The tag is a link of its own (the price is read out with it); the cover
+// isn't (it says the same as the words)
+type PricedBook = {
+  title: string;
+  coverUrl?: string | null;
+  seriesCoverUrl?: string | null;
+};
+const coveredPriceRow = (
+  item: PricedBook,
   url: string,
   price: string,
   used: boolean,
   lines: string[],
-) =>
-  `                <tr>
-                  <td width="92" valign="top" style="padding:14px 14px 14px 0; ${RULE}">
-                    <a href="${esc(url)}" target="_blank" aria-hidden="true" tabindex="-1" style="text-decoration:none;">${priceTag(price, used)}</a>
-                  </td>
-                  <td valign="middle" style="padding:14px 0; ${RULE} ${FONT} font-size:14px; line-height:1.45; color:${SOFT};">
-                    <a href="${esc(url)}" target="_blank" style="display:block; color:${SOFT}; text-decoration:none;"><span style="display:block; padding-bottom:3px; font-size:15px; line-height:1.3; font-weight:bold; word-break:break-word; overflow-wrap:anywhere; color:${INK}; text-decoration:underline; text-decoration-color:${STAMP};">${esc(title)}</span>${lines.map((l) => `<span style="display:block;">${esc(l)}</span>`).join("")}</a>
-                  </td>
-                </tr>`;
+) => {
+  // only a plain "Series, Vol. 4" (or "Volume 4", a light novel's "(light
+  // novel)") is split into series and volume: a run ("Vols. 1-3"), a
+  // subtitle ("Vol. 12: Special Edition") or no volume at all keeps its
+  // whole title, so a special edition's price is never shown as the
+  // regular volume's
+  const plain = item.title.match(PLAIN_VOLUME);
+  const [, series, number, format] = plain ?? [];
+  const book: Book = {
+    series: series ?? item.title,
+    // "Volume 4" as the other lines say it, "Vol. 4"
+    book: number ? `Vol. ${number}` : "",
+    novel: /novel/i.test(format ?? ""),
+    coverUrl: item.coverUrl ?? null,
+    seriesCoverUrl: item.seriesCoverUrl ?? null,
+  };
+  const under = lines.join("\n");
+  const words = plain
+    ? bookWords(book, { size: 18, under, toPrices: false })
+    : `<span style="display:block; font-size:15px; line-height:1.3; font-weight:bold; word-break:break-word; overflow-wrap:anywhere;">${esc(item.title)}</span><span style="display:block; margin-top:5px; font-size:14px; line-height:1.4; color:${SOFT};">${lines.map(esc).join("<br>")}</span>`;
+  // the small cover, as the coming books have: with the tag beside it, the
+  // words still have room on a narrow phone. Written close, as a full email
+  // of these must stay under the size Gmail cuts one short at (102 KB)
+  const link = `<a href="${esc(url)}" target="_blank"`;
+  return `<tr><td width="${SMALL_W}" valign="top" style="padding:14px 12px 14px 0; ${RULE}">${link} aria-hidden="true" tabindex="-1" style="text-decoration:none;">${smallCover(book)}</a></td>
+<td valign="middle" style="padding:14px 0; ${RULE} ${FONT} color:${INK};">${link} style="display:block; color:${INK}; text-decoration:none;">${words.replace(/\n\s+/g, "")}</a></td>
+<td width="82" align="right" valign="middle" style="padding:14px 0 14px 10px; ${RULE}">${link} style="text-decoration:none;">${priceTag(price, used, true)}</a></td></tr>`;
+};
 // a book at the price they named, leading its email: the big cover, and the
 // price on its tag
 const pricedRow = (item: Book, url: string, tag: string, under: string) =>
@@ -416,8 +464,18 @@ const outSays = (item: ReleaseItem) =>
 
 // the subject names the first thing in it, and how many more of its kind
 // there are: "Vagabond VIZBIG 13 is out, and 2 more"
+// an email with the owner's note and nothing else (weeklyEdits.ts)
+const noteAlone = (d: Digest) =>
+  Boolean(d.note) &&
+  d.out.length + d.soon.length + d.drops.length + (d.targets?.length ?? 0) ===
+    0;
+const NOTE_SUBJECT = "A note for you from Manga Tracker";
+// the owner's words as they typed them: a blank line between paragraphs
+const noteHtml = (note: string) => esc(note).replace(/\r?\n/g, "<br>");
+
 export function digestSubject(digest: Digest, country: "us" | "ca" = "us") {
   const money = moneyIn(country);
+  if (noteAlone(digest)) return NOTE_SUBJECT;
   const [out] = digest.out;
   if (out) return `${shortBook(out)} ${isAre(out)} out${andMore(digest.out)}`;
   const [soon] = digest.soon;
@@ -433,7 +491,9 @@ export function digestSubject(digest: Digest, country: "us" | "ca" = "us") {
 }
 
 // the first words. A book alone is named by its own line just below
-function weekSays({ out, soon, drops, targets = [] }: Digest) {
+function weekSays(digest: Digest) {
+  if (noteAlone(digest)) return "here's a note for you.";
+  const { out, soon, drops, targets = [] } = digest;
   if (out.length + soon.length === 1)
     return out[0]
       ? `your next ${isRun(out[0]) ? "volumes are" : "volume is"} out.`
@@ -449,6 +509,7 @@ function weekSays({ out, soon, drops, targets = [] }: Digest) {
 
 // what the weekly email's head says, and who's in its picture
 function weekHead(digest: Digest): [Week, string, string] {
+  if (noteAlone(digest)) return ["weekly-soon", "A note", "for you"];
   if (digest.out.length) return ["weekly-out", "New for", "your shelf"];
   if (digest.soon.length) return ["weekly-soon", "Next for", "your shelf"];
   return digest.drops.length + (digest.targets?.length ?? 0) === 1
@@ -465,12 +526,18 @@ const PRICES_NOTE =
   "Good to know: your weekly email can show good prices on volumes you might want, too. Not for you? You can unsubscribe below.";
 const APP_TIP =
   "Waiting for a better price? Name your price in the app. With alerts on, we'll tell you when a store we check gets there.";
-const appTip = () =>
-  [
-    lastLine(APP_TIP),
-    plainLink("iPhone app", APP_STORE),
-    plainLink("Android app", GOOGLE_PLAY),
-  ].join("\n");
+// the stores' links only for someone who doesn't have the app already
+// (digest/hasApp.ts): one who does is told where, not asked to download it
+const APP_TIP_HAS =
+  "Waiting for a better price? Name your price in the Manga Tracker app on your phone. With alerts on, we'll tell you when a store we check gets there.";
+const appTip = (hasApp: boolean) =>
+  hasApp
+    ? lastLine(APP_TIP_HAS)
+    : [
+        lastLine(APP_TIP),
+        plainLink("iPhone app", APP_STORE),
+        plainLink("Android app", GOOGLE_PLAY),
+      ].join("\n");
 
 // the foot of an email they can stop: why it came, and how to
 const footerOf = (why: string, unsubscribeUrl: string) =>
@@ -483,7 +550,13 @@ const WEEKLY_WHY =
 // the rest. `code` is the code in their links; `country` is where their
 // prices are from
 export function digestMail(
-  reader: { username: string; code: string; country?: "us" | "ca" },
+  reader: {
+    username: string;
+    code: string;
+    country?: "us" | "ca";
+    // has the phone app already (digest/hasApp.ts)
+    hasApp?: boolean;
+  },
   digest: Digest,
 ): Mail {
   const country = reader.country ?? "us";
@@ -502,8 +575,9 @@ export function digestMail(
       ? pricesOf(item.isbn13!)
       : from(`${home}/details/${item.mangaId}`);
   const unsubscribeUrl = `${home}/email/unsubscribe/${reader.code}`;
-  const shown = <T>(items: T[]) => items.slice(0, MOST_PER_KIND);
-  const extra = (items: unknown[]) => Math.max(0, items.length - MOST_PER_KIND);
+  const shown = <T>(items: T[], most = MOST_PER_KIND) => items.slice(0, most);
+  const extra = (items: unknown[], most = MOST_PER_KIND) =>
+    Math.max(0, items.length - most);
 
   // where the rest of each kind are
   const newUrl = from(`${home}/shelf?tab=new`);
@@ -545,27 +619,33 @@ export function digestMail(
           `${named.store}\nYour price: ${money(named.targetCents)}`,
         )
       : "";
-  const targetRows = shown(targets)
+  const targetRows = shown(targets, MOST_PRICES)
     .slice(leadPrice ? 1 : 0)
     .map((item) =>
-      priceRow(
-        item.title,
+      coveredPriceRow(
+        item,
         pricesOf(item.isbn13),
         money(item.cents),
         Boolean(item.used),
-        [item.store, `Your price: ${money(item.targetCents)}`],
+        // (kept on one line: a narrow phone breaks it before the price)
+        [item.store, `Your price:\u00a0${money(item.targetCents)}`],
       ),
     );
-  const dropRows = shown(drops).map((item) =>
-    priceRow(item.title, pricesOf(item.isbn13), money(item.cents), false, [
+  const dropRows = shown(drops, MOST_PRICES).map((item) =>
+    coveredPriceRow(item, pricesOf(item.isbn13), money(item.cents), false, [
       item.store,
-      `Usually ${money(item.usualCents)}`,
+      `Usually\u00a0${money(item.usualCents)}`,
     ]),
   );
   // (no link: a drop can be a shelf's next volume, on no list of theirs)
-  const moreDrops = extra(drops) === 1 ? "price drop" : "price drops";
-  const more = (items: unknown[], url: string | null, what: string) =>
-    extra(items) ? moreLine(extra(items), url, what) : "";
+  const moreDrops =
+    extra(drops, MOST_PRICES) === 1 ? "price drop" : "price drops";
+  const more = (
+    items: unknown[],
+    url: string | null,
+    what: string,
+    most = MOST_PER_KIND,
+  ) => (extra(items, most) ? moreLine(extra(items, most), url, what) : "");
   const moreOut = more(out, newUrl, "for your shelf");
   const moreSoon = more(soon, calendarUrl, "coming");
 
@@ -588,15 +668,17 @@ export function digestMail(
   const atYours = section(
     leadPrice ? "Also at your price" : "At your price",
     targetRows,
-    more(targets, toBuyUrl, "at your price"),
+    more(targets, toBuyUrl, "at your price", MOST_PRICES),
   );
   const cheaper = section(
     "Cheaper than usual",
     dropRows,
-    more(drops, null, moreDrops),
+    more(drops, null, moreDrops, MOST_PRICES),
   );
   const card = [
     hello(greet(reader.username, weekSays(digest))),
+    // the owner's own words for them, before the rest (weeklyEdits.ts)
+    digest.note ? `${aside(noteHtml(digest.note))}${gap(16)}` : "",
     ...(lead.length
       ? [
           table(lead.slice(0, 1)),
@@ -621,7 +703,7 @@ export function digestMail(
         ? lastLine(PRICES_NOTE)
         : targets.length
           ? ""
-          : appTip()
+          : appTip(Boolean(reader.hasApp))
       : out.length
         ? lastLine(SHELF_TIP)
         : "",
@@ -638,6 +720,7 @@ export function digestMail(
 
   const lines = [
     greet(reader.username, weekSays(digest)),
+    ...(digest.note ? ["", digest.note] : []),
     ...textSection(
       "OUT NOW",
       out.map((i) => `${bookOf(i)}. ${outSays(i)}\n  ${urlOf(i)}`),
@@ -655,6 +738,7 @@ export function digestMail(
           `${i.title}: ${money(i.cents)}${i.used ? " used" : ""} at ${i.store}. Your price: ${money(i.targetCents)}\n  ${pricesOf(i.isbn13)}`,
       ),
       `at your price: ${toBuyUrl}`,
+      MOST_PRICES,
     ),
     ...textSection(
       "CHEAPER THAN USUAL",
@@ -663,6 +747,7 @@ export function digestMail(
           `${i.title}: ${money(i.cents)} at ${i.store}. Usually ${money(i.usualCents)}\n  ${pricesOf(i.isbn13)}`,
       ),
       moreDrops,
+      MOST_PRICES,
     ),
     "",
     `${label}: ${url}`,
@@ -671,7 +756,13 @@ export function digestMail(
         ? [PRICES_NOTE]
         : targets.length
           ? []
-          : [APP_TIP, `iPhone app: ${APP_STORE}`, `Android app: ${GOOGLE_PLAY}`]
+          : reader.hasApp
+            ? [APP_TIP_HAS]
+            : [
+                APP_TIP,
+                `iPhone app: ${APP_STORE}`,
+                `Android app: ${GOOGLE_PLAY}`,
+              ]
       : out.length
         ? [SHELF_TIP]
         : []),
@@ -700,6 +791,8 @@ export function digestMail(
 // the words an inbox shows beside the subject: the next things in it, or a
 // little more about the only one
 function previewOf(digest: Digest, money: (cents: number) => string) {
+  if (noteAlone(digest))
+    return shortTitle(digest.note!.replace(/\s+/g, " "), 90);
   const { out, soon, drops, targets = [] } = digest;
   const names = [
     ...out.map((i) => `${shortBook(i)} ${isAre(i)} out`),
@@ -720,14 +813,19 @@ function previewOf(digest: Digest, money: (cents: number) => string) {
     : `At ${drops[0]!.store}. Usually ${money(drops[0]!.usualCents)}.`;
 }
 
-const textSection = (title: string, rows: string[], more: string) =>
+const textSection = (
+  title: string,
+  rows: string[],
+  more: string,
+  most = MOST_PER_KIND,
+) =>
   rows.length
     ? [
         "",
         title,
-        ...rows.slice(0, MOST_PER_KIND),
-        ...(rows.length > MOST_PER_KIND
-          ? [`and ${rows.length - MOST_PER_KIND} more ${more}`]
+        ...rows.slice(0, most),
+        ...(rows.length > most
+          ? [`and ${rows.length - most} more ${more}`]
           : []),
       ]
     : [];
@@ -773,7 +871,7 @@ export function confirmMail(reader: {
       "Press the button to confirm this address is yours.",
       [
         words(added, `Press the button to confirm it's yours. ${then}`),
-        wideButton("Confirm my email", url, { centred: true }),
+        wideButton("Confirm my email", url),
         aside(`${strong(NOT_YOU)} ${notYou}`),
         linkInFull(url),
       ].join("\n"),
@@ -807,7 +905,12 @@ const lifeFooterText = (unsubscribeUrl: string) => [
   ...addressText(),
 ];
 
-type LifeReaderMail = { username: string; code: string };
+type LifeReaderMail = {
+  username: string;
+  code: string;
+  // has the phone app already (digest/hasApp.ts)
+  hasApp?: boolean;
+};
 
 // the app in each store (client lib/installWay.ts)
 const APP_STORE =
@@ -817,7 +920,7 @@ const GOOGLE_PLAY =
 
 // the name to greet them by: none when it's one we made up (reader482913)
 // or too long for a subject line
-const greetName = (username: string) =>
+export const greetName = (username: string) =>
   /^reader\d{6}$/.test(username) || username.length > 15 ? null : username;
 
 // "Hi stephanie, welcome to Manga Tracker", or without a name to say
@@ -1039,7 +1142,20 @@ export function startMail(
   const isNext = name
     ? `${who ? `Hi ${who}, ` : ""}${name} is next for your shelf.`
     : "";
-  const inApp = "waiting for a better price? You can name yours in the app.";
+  const inApp = reader.hasApp
+    ? "waiting for a better price? You can name yours in the Manga Tracker app on your phone."
+    : "waiting for a better price? You can name yours in the app.";
+  // for someone with the app: the volume's prices (where its To buy button
+  // is), or their To buy list
+  const [button, buttonUrl] = next
+    ? [
+        "See its prices",
+        from(
+          `${site()}/prices/${encodeURIComponent(next.isbn13)}`,
+          "email-start",
+        ),
+      ]
+    : ["Open my To buy list", from(`${site()}/to-buy`, "email-start")];
   const hi = name
     ? `${inApp[0]!.toUpperCase()}${inApp.slice(1)}`
     : greet(reader.username, inApp);
@@ -1056,10 +1172,13 @@ export function startMail(
       [
         headline("Name", "your price"),
         name ? words(isNext, esc(hi)) : hello(hi),
-        twoButtons([
-          ["iPhone app", APP_STORE],
-          ["Android app", GOOGLE_PLAY],
-        ]),
+        // the app's stores, unless they have it: then where to start
+        reader.hasApp
+          ? wideButton(button, buttonUrl)
+          : twoButtons([
+              ["iPhone app", APP_STORE],
+              ["Android app", GOOGLE_PLAY],
+            ]),
         howItWorks(steps),
       ].join("\n"),
       lifeFooter(unsubscribeUrl),
@@ -1071,8 +1190,9 @@ export function startMail(
       "",
       ...steps.map((s, i) => `${i + 1}. ${s}`),
       "",
-      `iPhone app: ${APP_STORE}`,
-      `Android app: ${GOOGLE_PLAY}`,
+      ...(reader.hasApp
+        ? [`${button}: ${buttonUrl}`]
+        : [`iPhone app: ${APP_STORE}`, `Android app: ${GOOGLE_PLAY}`]),
       ...lifeFooterText(unsubscribeUrl),
     ].join("\n"),
     headers: unsubscribeHeaders(reader.code),
@@ -1161,3 +1281,55 @@ export function backMail(reader: LifeReaderMail, backlog: BacklogLine[]): Mail {
     headers: unsubscribeHeaders(reader.code),
   };
 }
+
+// ---- the owner's own emails (owner/emailRouter.ts) ----
+
+// replies reach the site's own inbox, never the owner's own address
+export const REPLY_TO = "support@mangatracker.xyz";
+
+// An email the owner wrote, as they wrote it: plain words, in their voice,
+// with the site's name above and the usual foot below (why it came, how to
+// stop it, the postal address). `body` is already filled in for this reader
+// (ownerMailFills.ts). `button`: one link on this site, if they gave one
+export function ownerMail(
+  reader: LifeReaderMail,
+  mail: {
+    subject: string;
+    body: string;
+    button?: { label: string; path: string };
+  },
+): Mail {
+  const home = site();
+  const unsubscribeUrl = `${home}/email/unsubscribe/${reader.code}`;
+  const url = mail.button
+    ? from(`${home}${mail.button.path}`, "email-owner")
+    : null;
+  const paragraphs = mail.body
+    .trim()
+    .split(/\r?\n\s*\r?\n/)
+    .map((p) => paragraphOf(p));
+  return {
+    subject: mail.subject,
+    html: page(
+      mail.subject,
+      shortTitle(mail.body.replace(/\s+/g, " "), 90),
+      [
+        ...paragraphs,
+        ...(url && mail.button
+          ? [gap(8), wideButton(mail.button.label, url)]
+          : []),
+      ].join("\n"),
+      lifeFooter(unsubscribeUrl),
+      "",
+    ),
+    text: [
+      mail.body.trim(),
+      ...(url && mail.button ? ["", `${mail.button.label}: ${url}`] : []),
+      ...lifeFooterText(unsubscribeUrl),
+    ].join("\n"),
+    headers: { ...unsubscribeHeaders(reader.code), "Reply-To": REPLY_TO },
+  };
+}
+// one paragraph of theirs, its line breaks kept
+const paragraphOf = (text: string) =>
+  `              <p style="margin:0 0 14px 0; ${FONT} font-size:16px; line-height:1.55; color:${INK};">${esc(text.trim()).replace(/\r?\n/g, "<br>")}</p>`;
