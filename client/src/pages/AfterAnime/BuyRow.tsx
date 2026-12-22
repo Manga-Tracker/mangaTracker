@@ -6,10 +6,12 @@
 // and last when the price was checked. With no saved price the button opens
 // the volume's page, where its prices are looked up. With no new copy
 // priced, the used one is the price and the button. In shelf-only mode it's
-// the volume and why alone: which one to read next, nothing to buy
+// the volume and why alone, the whole card the way to its page: which one to
+// read next, nothing to buy
 import { volumesStyles } from "../Home/volumesStyles";
 import clsx from "clsx";
 import Cover from "../../components/cover/Cover";
+import { ChevronRightIcon } from "../../components/icons/Icons";
 import LightNovelBand from "../../components/cover/LightNovelBand";
 import { NavLink } from "react-router";
 import type { BuyOffer, UsedOffer } from "../../lib/afterAnime";
@@ -61,6 +63,30 @@ export default function BuyRow({
     offer && book.knownPriceCents !== null && book.knownPriceCents < offer.cents
       ? ` (from ${formatCents(book.knownPriceCents)})`
       : "";
+  // shelf-only mode: no button, the card is one link, its cover smaller so
+  // the card is as tall as its words
+  if (shelfOnly)
+    return (
+      <li>
+        <NavLink to={pricePage} className={styles.card} viewTransition>
+          <span className={styles.cardCover}>
+            <CoverFallback
+              number={volume}
+              seriesCoverUrl={seriesCoverUrl}
+              seriesName={seriesName}
+              numbered
+            />
+            <Cover url={book.coverUrl} sizes="60px" />
+            {novelParts(book.title).lightNovel && <LightNovelBand />}
+          </span>
+          <div className={styles.buyWords}>
+            <h3 className={styles.cardTitle}>{heading}</h3>
+            <p className={styles.buyWhy}>{why}</p>
+          </div>
+          <ChevronRightIcon className={styles.cardChevron} aria-hidden />
+        </NavLink>
+      </li>
+    );
   return (
     <li className={styles.buy}>
       <NavLink
@@ -83,70 +109,53 @@ export default function BuyRow({
         <span className={`${volumesStyles.vol} text-[1.05rem]!`}>{volume}</span>
       </NavLink>
       <div className={styles.buyWords}>
-        {/* shelf-only mode has no button: the heading is the way to its
-            page, for a keyboard and a screen reader too */}
-        <h3 className={styles.buyTitle}>
-          {shelfOnly ? (
-            <NavLink to={pricePage} viewTransition>
-              {heading}
-            </NavLink>
-          ) : (
-            heading
-          )}
-        </h3>
+        <h3 className={styles.buyTitle}>{heading}</h3>
         <p className={styles.buyWhy}>{why}</p>
-        {main && !shelfOnly && (
+        {main && (
           <p className={clsx(styles.buyPrice, lead && styles.buyPriceLead)}>
             <strong>{formatCents(main.cents)}</strong>
             {offer ? "new" : "used"} at {main.store}
             {withShipping(main)}
           </p>
         )}
-        {!shelfOnly && (
-          <div className={styles.buyActions}>
-            {main ? (
-              <a
-                href={main.url}
-                className="btn btn-primary"
-                target="_blank"
-                rel={linkRel(main)}
-                // the volume is in the heading above; said again for a screen
-                // reader, which may meet the button on its own
-                aria-label={`Buy ${short}${offer ? "" : " used"} at ${main.store}`}
-              >
-                {/* the price, condition and store are in the line above */}
-                Buy this copy
-              </a>
-            ) : (
-              <NavLink
-                to={pricePage}
-                className="btn btn-primary"
-                viewTransition
-              >
-                Check {short} prices
+        <div className={styles.buyActions}>
+          {main ? (
+            <a
+              href={main.url}
+              className="btn btn-primary"
+              target="_blank"
+              rel={linkRel(main)}
+              // the volume is in the heading above; said again for a screen
+              // reader, which may meet the button on its own
+              aria-label={`Buy ${short}${offer ? "" : " used"} at ${main.store}`}
+            >
+              {/* the price, condition and store are in the line above */}
+              Buy this copy
+            </a>
+          ) : (
+            <NavLink to={pricePage} className="btn btn-primary" viewTransition>
+              Check {short} prices
+            </NavLink>
+          )}
+          {main && (
+            <p className={styles.buyOthers}>
+              {/* the cheaper used copy, when it is cheaper */}
+              {cheaperUsed && (
+                <a
+                  href={cheaperUsed.url}
+                  target="_blank"
+                  rel={linkRel(cheaperUsed)}
+                >
+                  Used, {formatCents(cheaperUsed.cents)} at {cheaperUsed.store}
+                </a>
+              )}
+              <NavLink to={pricePage} viewTransition>
+                Compare all stores{cheaperElsewhere}
               </NavLink>
-            )}
-            {main && (
-              <p className={styles.buyOthers}>
-                {/* the cheaper used copy, when it is cheaper */}
-                {cheaperUsed && (
-                  <a
-                    href={cheaperUsed.url}
-                    target="_blank"
-                    rel={linkRel(cheaperUsed)}
-                  >
-                    Used, {formatCents(cheaperUsed.cents)} at{" "}
-                    {cheaperUsed.store}
-                  </a>
-                )}
-                <NavLink to={pricePage} viewTransition>
-                  Compare all stores{cheaperElsewhere}
-                </NavLink>
-              </p>
-            )}
-          </div>
-        )}
-        {main && !shelfOnly && (
+            </p>
+          )}
+        </div>
+        {main && (
           <p className={styles.buyChecked}>
             Price checked {timeAgo(main.checkedAt)}
           </p>

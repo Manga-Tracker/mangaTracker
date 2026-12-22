@@ -1,6 +1,8 @@
 // The phones' bottom bar works like an app's: each tab remembers the page it was
 // on, so a look at the prices doesn't lose the manga you had open. Per browser
 // tab, and only for as long as that tab is open.
+import { shelfOnlyNow } from "./prefs";
+
 // ("anime": After the anime, which takes Prices' place in shelf-only mode)
 export type BarTab = "shelf" | "prices" | "anime";
 
@@ -17,9 +19,16 @@ export const tabOf = (pathname: string): BarTab | null => {
     return "shelf";
   if (pathname === "/" || /^\/(prices|series|deals)(\/|$)/.test(pathname))
     return "prices";
-  if (/^\/after-the-anime(\/|$)/.test(pathname)) return "anime";
+  // a tab of its own only in shelf-only mode, in Prices' place
+  if (shelfOnlyNow() && /^\/after-the-anime(\/|$)/.test(pathname))
+    return "anime";
   return null;
 };
+
+// where a tab's pages go back to with no page before them. In shelf-only
+// mode the price pages have no tab of their own, so the shelf
+export const tabHome = (tab: BarTab | null) =>
+  !tab || (tab === "prices" && shelfOnlyNow()) ? "/shelf" : TAB_HOME[tab];
 
 type Spot = { path: string; y: number };
 type Spots = Partial<Record<BarTab, Spot>>;

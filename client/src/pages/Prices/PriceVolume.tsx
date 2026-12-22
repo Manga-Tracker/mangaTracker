@@ -660,6 +660,7 @@ export default function PriceVolume() {
                   seriesName={seriesLabel}
                   priceCents={pricesHidden ? null : v.knownPriceCents}
                   usedCents={pricesHidden ? null : v.usedCents}
+                  hardToFindNew={!pricesHidden && v.hardToFindNew}
                 />
               </li>
             ))}

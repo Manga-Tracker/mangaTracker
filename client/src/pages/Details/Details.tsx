@@ -88,7 +88,8 @@ export default function Details() {
 }
 
 function SeriesDetails() {
-  // shelf-only mode: no Buy next, and the release bar only says the news
+  // shelf-only mode: Buy next without prices, and the release bar only says
+  // the news
   const shelfOnly = useShelfOnly();
   const { id } = useParams();
   const navigate = useNavigate();
@@ -663,20 +664,16 @@ function SeriesDetails() {
             </header>
             {/* phones: Buy it here, above the spines, folded under one line
                 that names the book and its price */}
-            <div
-              className={
-                shelfOnly
-                  ? "hidden"
-                  : "hidden upto-720:order-1 upto-720:col-span-full upto-720:block"
-              }
-            >
+            <div className="hidden upto-720:order-1 upto-720:col-span-full upto-720:block">
               <BuyStrip
                 shelfTotal={shelfTotal.isKnown ? shelfTotal.size : 0}
                 ownsNone={owned.length === 0}
                 folded
                 options={buyOptions}
-                hideNext={hideNextTicket}
-                barSells={release?.sellsIsbn ?? null}
+                // prices hidden: the bar sells nothing, so the ticket stays
+                hideNext={!shelfOnly && hideNextTicket}
+                barSells={shelfOnly ? null : (release?.sellsIsbn ?? null)}
+                pricesHidden={shelfOnly}
                 editions={editions}
                 // only when the book offered is the one their next chapter is in
                 nextChapters={
@@ -852,13 +849,14 @@ function SeriesDetails() {
           </figure>
 
           {/* phones have it folded, high on the page (below) */}
-          <div className={shelfOnly ? "hidden" : "upto-720:hidden"}>
+          <div className="upto-720:hidden">
             <BuyStrip
               shelfTotal={shelfTotal.isKnown ? shelfTotal.size : 0}
               ownsNone={owned.length === 0}
               options={buyOptions}
-              hideNext={hideNextTicket}
-              barSells={release?.sellsIsbn ?? null}
+              hideNext={!shelfOnly && hideNextTicket}
+              barSells={shelfOnly ? null : (release?.sellsIsbn ?? null)}
+              pricesHidden={shelfOnly}
               editions={editions}
               // only when the book offered is the one their next chapter is in
               nextChapters={

@@ -206,8 +206,24 @@ export default function AfterAnimeShow() {
       shelfOnly,
     );
   const newestFirst = show ? [...show.stops].reverse() : [];
-  // every season but the latest, which is the page's own opening
-  const earlier = newestFirst.filter((stop) => stop !== latest);
+  // every season but the latest, which is the page's own opening. With the
+  // table of every season, an earlier season is only shown for its book or
+  // its notes: one with neither is in the table already. Held back until
+  // the list says which have a book
+  const withTable = (show?.stops.length ?? 0) >= TABLE_FROM_SEASONS;
+  const hasBook = (stop: AnimeStop) => {
+    const books = volumesFor(stop);
+    const toBuy = buyVolume(stop);
+    return Boolean(books && toBuy !== null && bookFor(books, toBuy));
+  };
+  const earlier = newestFirst
+    .filter((stop) => stop !== latest)
+    .filter(
+      (stop) =>
+        !withTable ||
+        (list !== "loading" &&
+          (Boolean(stop.note) || stop.corrected || hasBook(stop))),
+    );
   // what's left after the latest season, and what it costs (saved prices)
   const left =
     show && latest
@@ -250,7 +266,8 @@ export default function AfterAnimeShow() {
     : [];
   const hasAnswer = !show || show.stops.length > 0;
   // the ticket has no book and leads to every volume itself (SeasonBuy)
-  const ticketLinksAll = Boolean(latest && noBook(latest, volumes, list));
+  const ticketWhy = latest ? noBook(latest, volumes, list) : null;
+  const ticketLinksAll = Boolean(ticketWhy);
   const anAffiliateLink =
     !shelfOnly &&
     (Object.values(offers).some(
@@ -298,7 +315,9 @@ export default function AfterAnimeShow() {
             first screen either way */}
         {show && latest && (
           <div className={styles.ticket} id={seasonAnchor(latest)}>
-            {noEnglish ? (
+            {/* none in English print: the answer's own box when it has a
+                volume to name, else Kenji */}
+            {noEnglish && (!ticketWhy || ticketWhy === "coversAll") ? (
               // Kenji beside the words, as the series page has him
               <div className="flex items-center gap-4">
                 <span className="printed w-[68px] shrink-0" aria-hidden>
@@ -323,6 +342,7 @@ export default function AfterAnimeShow() {
                 offers={offers}
                 seriesCoverUrl={show.coverUrl}
                 list={list}
+                noEnglish={noEnglish}
                 lead
               />
             )}
@@ -434,7 +454,7 @@ export default function AfterAnimeShow() {
           ) : (
             boxSetLine
           )}
-          {show.stops.length >= TABLE_FROM_SEASONS && (
+          {withTable && (
             <SeasonTable
               stops={newestFirst}
               seriesName={show.name}

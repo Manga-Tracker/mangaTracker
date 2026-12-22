@@ -9,7 +9,8 @@ import VolumeCard from "./VolumeCard";
 
 // one card of the list. A volume missing its own cover shows the series'
 // cover washed out behind its number tab (VolumeCard's CoverFallback): a
-// stand-in, plainly not that volume's own art
+// stand-in, plainly not that volume's own art. With prices hidden, a card
+// says no price, new or used, nor that it's hard to find new
 export function SeriesVolumeCard({
   card,
   mark,
@@ -17,6 +18,7 @@ export function SeriesVolumeCard({
   seriesCoverUrl,
   seriesName,
   lightNovel,
+  pricesHidden = false,
 }: {
   card: Card;
   mark: "yours" | "next" | "in" | undefined;
@@ -26,8 +28,14 @@ export function SeriesVolumeCard({
   seriesName: string;
   // a light novel series: each cover says so (its "Vol. 3" title can't)
   lightNovel: boolean;
+  pricesHidden?: boolean;
 }) {
   const first = card[0]!;
+  const unpriced = pricesHidden && {
+    priceCents: null,
+    usedCents: null,
+    hardToFindNew: false,
+  };
   if (card.length === 1)
     return (
       <li id={`vol-${first.volume}`}>
@@ -39,7 +47,8 @@ export function SeriesVolumeCard({
           fullTitle={first.title}
           priceCents={first.knownPriceCents}
           labelled
-          subtitle={oneVolumeSubtitle(first)}
+          subtitle={oneVolumeSubtitle(first, pricesHidden)}
+          {...unpriced}
           mark={mark}
           markAs={markAs}
           seriesCoverUrl={seriesCoverUrl}
@@ -66,7 +75,8 @@ export function SeriesVolumeCard({
         holds={{ from: first.volume, to: last.volume }}
         priceCents={first.knownPriceCents}
         labelled
-        subtitle={bookSubtitle(card)}
+        subtitle={bookSubtitle(card, pricesHidden)}
+        {...unpriced}
         mark={mark}
         lightNovel={lightNovel}
       />

@@ -148,6 +148,17 @@ export const afterAnimeStyles = {
   // last: nothing between the price and the button
   buyChecked: "text-[0.8rem] text-muted",
   buySkeleton: "h-28",
+  // with prices hidden, nothing to buy: the whole card is one link to the
+  // volume's page, a smaller cover, the words from the top and a › at the
+  // end. The page's answer with no book to show is drawn the same, with no
+  // link (SeasonBuy's NoBookBox)
+  card: "tap group/card grid grid-cols-[3.75rem_minmax(0,1fr)_auto] items-start gap-x-4 focus-visible:outline-2 focus-visible:outline-offset-3 focus-visible:outline-accent focus-visible:outline-dashed",
+  cardBox: "grid grid-cols-[3.75rem_minmax(0,1fr)] items-start gap-x-4",
+  cardCover:
+    "[&>span]:text-[1.3rem] relative block aspect-2/3 overflow-hidden border-[1.5px] border-line bg-paper-2 shadow-ink [&>img]:relative [&>img]:size-full [&>img]:object-cover",
+  cardTitle:
+    "font-display text-[1.35rem] leading-tight font-semibold text-accent group-hover/card:underline group-hover/card:decoration-2 group-hover/card:underline-offset-3",
+  cardChevron: "size-5 self-center text-muted",
   link: "tap w-fit text-[0.92rem] font-medium underline decoration-accent decoration-2 underline-offset-3",
 
   // ---------- suggest a fix ----------

@@ -1,6 +1,7 @@
 // What to buy after one season: the one volume to carry on with (BuyRow),
 // or why there's nothing to buy yet. Shown in the page's ticket for the latest season and in each
-// earlier season's panel, so both say it the same way.
+// earlier season's panel, so both say it the same way. In the ticket, an
+// answer with no book is drawn in the same box as a book's (NoBookBox).
 import { useShelfOnly } from "../../lib/prefs";
 import { NavLink } from "react-router";
 import type { VolumeOffers } from "../../lib/afterAnime";
@@ -10,12 +11,48 @@ import {
   whyThisVolume,
   type AnimeStop,
 } from "../../lib/afterAnimeText";
+import { todayOf } from "../../lib/editionNews";
 import { seriesCanonicalPath } from "../../lib/prices";
+import { CoverFallback } from "../Prices/VolumeCard";
 import type { SeriesVolume } from "../../lib/types";
 import { bookFor, noBook, type ListState } from "./bookFor";
 import BuyRow from "./BuyRow";
 import { ALL_VOLUMES, ALL_VOLUMES_SHORT } from "./words";
 import { afterAnimeStyles as styles } from "./styles";
+
+// the page's answer with no book to show, in the same box as a book's: the
+// series' cover dimmed, the volume's number on it when it's known, and one
+// plain line on why
+function NoBookBox({
+  number,
+  seriesCoverUrl,
+  seriesName,
+  title,
+  line,
+}: {
+  number: number | null;
+  seriesCoverUrl: string | null;
+  seriesName: string;
+  title: string;
+  line: string;
+}) {
+  return (
+    <div className={styles.cardBox}>
+      <span className={styles.cardCover}>
+        <CoverFallback
+          number={number}
+          seriesCoverUrl={seriesCoverUrl}
+          seriesName={seriesName}
+          numbered={number !== null}
+        />
+      </span>
+      <div className={styles.buyWords}>
+        <p className={styles.cardTitle}>{title}</p>
+        <p className={styles.buyWhy}>{line}</p>
+      </div>
+    </div>
+  );
+}
 
 export default function SeasonBuy({
   stop,
@@ -58,6 +95,41 @@ export default function SeasonBuy({
   };
   // no way on to a page of no volumes
   const linksOn = why !== null && !noEnglish;
+  // not out in English yet: how far English print has got. Only books
+  // already out count, not ones announced for later
+  const today = todayOf();
+  const outNow =
+    why === "notOut" && !noEnglish && volumes
+      ? volumes
+          .filter((v) => !v.published || v.published <= today)
+          .map((v) => v.inBook?.to ?? v.volume)
+      : [];
+  const englishUpTo = outNow.length ? Math.max(...outNow) : null;
+  // the page's answer with no book: what its box says
+  const box =
+    why === "unknown"
+      ? {
+          title: "Volume not known yet",
+          line:
+            stop.nextChapter !== null
+              ? `It starts at chapter ${stop.nextChapter}, but it isn't in a volume we know of yet.`
+              : "It isn't in a volume we know of yet.",
+        }
+      : why === "unlisted"
+        ? {
+            title: `Volume ${toBuy}`,
+            line: "It's out in English, but not in our list yet.",
+          }
+        : why === "notOut"
+          ? {
+              title: toBuy !== null ? `Volume ${toBuy}` : "Not in English yet",
+              line: noEnglish
+                ? "There are no English books yet."
+                : englishUpTo
+                  ? `The English books are behind the anime. They're up to volume ${englishUpTo}.`
+                  : "It isn't out in English yet.",
+            }
+          : null;
 
   return (
     <>
@@ -82,7 +154,31 @@ export default function SeasonBuy({
       {/* why there's no book: in the page's ticket, said large over the
           button (the ticket's one job is the way on); in an earlier season,
           one quiet line with the link at its end */}
-      {why && lead && (
+      {/* the page's answer with no book: the same box as a book's, and why
+          in a line (its volume not out in English: how far English has
+          got). With prices hidden no button under it: the box says it all */}
+      {lead && box && (
+        <>
+          <NoBookBox
+            number={why === "unknown" ? null : toBuy}
+            seriesCoverUrl={seriesCoverUrl}
+            seriesName={seriesName}
+            title={box.title}
+            line={box.line}
+          />
+          {linksOn && !shelfOnly && (
+            <NavLink
+              to={seriesCanonicalPath(seriesName)}
+              className="btn btn-primary w-fit"
+              viewTransition
+            >
+              {ALL_VOLUMES}
+            </NavLink>
+          )}
+        </>
+      )}
+      {/* the anime told all of it: the way to own the manga */}
+      {why === "coversAll" && lead && (
         <>
           <p className={styles.noBookLead}>{whyWords[why]}</p>
           {linksOn && (

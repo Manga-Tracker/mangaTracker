@@ -97,7 +97,8 @@ export default function ReleaseModal({
   if (japan != null)
     out = {
       word: "Japanese edition",
-      text: "In Japanese, from stores in Japan.",
+      // (shelf-only mode: no stores to name)
+      text: shelfOnly ? "In Japanese." : "In Japanese, from stores in Japan.",
     };
   else if (outText)
     out = {
@@ -156,10 +157,17 @@ export default function ReleaseModal({
             </span>
           </li>
         )}
-        {/* (shelf-only mode: no stores) */}
-        {japan != null && !shelfOnly && (
-          <JapanStoreRows name={manga.name} volumes={japan} />
-        )}
+        {/* (shelf-only mode: no stores, each volume named on its own) */}
+        {japan != null &&
+          (shelfOnly ? (
+            japan.map((v) => (
+              <li key={v} className={styles.modalRow}>
+                <span className={styles.modalName}>Vol. {v}</span>
+              </li>
+            ))
+          ) : (
+            <JapanStoreRows name={manga.name} volumes={japan} />
+          ))}
         {books.map((b) => {
           // a chapter reader looks for their chapters, so they lead:
           // "Ch. 61–63 · Vol. 11"

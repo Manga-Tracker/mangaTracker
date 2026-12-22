@@ -55,6 +55,9 @@ type Props = {
   // they own none of this series: a reader, not a collector yet, so the
   // heading isn't a push to buy
   ownsNone?: boolean;
+  // prices hidden (Settings, Prices): the same books and shelf buttons, with
+  // no prices and nothing said about buying
+  pricesHidden?: boolean;
 };
 
 // an edition's book: its own price page when the catalog has its ISBN, else
@@ -96,10 +99,11 @@ export default function BuyStrip({
   ordered = [],
   onOrdered,
   ownsNone = false,
+  pricesHidden = false,
 }: Props) {
   const offline = useIsOffline();
   // the box's heading, laptop and folded phone line alike
-  const title = ownsNone ? "The books" : "Buy next";
+  const title = ownsNone || pricesHidden ? "The books" : "Buy next";
   // the first ticket's label. For someone who owns none of the series it
   // says what the book is to them, not that it's theirs to buy next
   const nextLabel = !ownsNone
@@ -167,7 +171,7 @@ export default function BuyStrip({
     barSells && plan?.next?.isbn13 && plan.next.isbn13 === barSells,
   );
   const withPrice = (book: string, cents: number | null | undefined) =>
-    cents != null ? `${book} · ${formatCents(cents)}` : book;
+    cents != null && !pricesHidden ? `${book} · ${formatCents(cents)}` : book;
   const firstGap = gaps[0];
   const gapCents = out.find(
     (v) => v.volume === firstGap?.volume,
@@ -260,7 +264,7 @@ export default function BuyStrip({
           <span>
             <SortMenu
               lead="as"
-              menuLabel="Buy next as"
+              menuLabel={pricesHidden ? "Collect as" : "Buy next as"}
               // folded on phones it sits at the left edge: the list opens
               // rightward, never off the screen
               alignLeft={folded}
@@ -297,7 +301,7 @@ export default function BuyStrip({
               >
                 <span className={styles.buyNextKind}>{nextLabel}</span>
                 <span>{editionBookLabel(line, plan.next)}</span>
-                {!nextOnBar && (
+                {!nextOnBar && !pricesHidden && (
                   <span className={styles.buyPrice}>
                     {bookPrice(plan.next)}
                   </span>
@@ -437,7 +441,9 @@ export default function BuyStrip({
                     </span>
                   )}
                 </span>
-                <span className={styles.buyPrice}>{price(next)}</span>
+                {!pricesHidden && (
+                  <span className={styles.buyPrice}>{price(next)}</span>
+                )}
               </NavLink>
               {/* bought it somewhere and it's on its way: Next moves past it */}
               {onOrdered && (
@@ -526,7 +532,9 @@ export default function BuyStrip({
               >
                 <span className={styles.buyKind}>Newest</span>
                 <span>Vol. {latest.volume}</span>
-                <span className={styles.buyPrice}>{price(latest)}</span>
+                {!pricesHidden && (
+                  <span className={styles.buyPrice}>{price(latest)}</span>
+                )}
               </NavLink>
             </li>
           )}

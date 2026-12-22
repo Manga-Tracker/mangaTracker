@@ -11,7 +11,12 @@ import { Fingers, Head } from "../kenji/Kenji";
 import { apiFetch } from "../../lib/api";
 import { isDemo } from "../../lib/demo";
 import { claimNote, noteFree } from "../../lib/notes";
-import { readLocal, savePrefs, shelfOnlyNow } from "../../lib/prefs";
+import {
+  readLocal,
+  savePrefs,
+  shelfOnlyNow,
+  writeLocal,
+} from "../../lib/prefs";
 import { outsidePricedRegion } from "../../lib/region";
 import { useSwipeAway } from "../../lib/useSwipeAway";
 import type { Prefs } from "../../lib/types";
@@ -46,8 +51,10 @@ const keepForVisit = (key: string, value: string) => {
   }
 };
 
-// shown already this visit: not again till the next
+// shown already this visit: not again till the next. Held here too, for a
+// browser whose sessionStorage is blocked
 const SHOWN_KEY = "shelfOnlyShown";
+let shownThisVisit = false;
 
 // where they are, asked once a visit: most readers are in the US or Canada,
 // and their shelf shouldn't ask the server every time it opens
@@ -80,7 +87,8 @@ export default function ShelfOnlyAsk({ blocked }: Props) {
   const leaveTimer = useRef<number | undefined>(undefined);
 
   useEffect(() => {
-    if (note || blocked || isDemo() || visitKept(SHOWN_KEY)) return;
+    if (note || blocked || isDemo() || shownThisVisit || visitKept(SHOWN_KEY))
+      return;
     if (readLocal("shelfOnlyAsked") === "yes" || shelfOnlyNow()) return;
     let gone = false;
     const timer = window.setTimeout(async () => {
@@ -92,6 +100,7 @@ export default function ShelfOnlyAsk({ blocked }: Props) {
         return;
       if (!noteFree("shelfOnly")) return;
       claimNote("shelfOnly");
+      shownThisVisit = true;
       keepForVisit(SHOWN_KEY, "yes");
       setNote("ask");
     }, SHOW_AFTER_MS);
@@ -125,12 +134,21 @@ export default function ShelfOnlyAsk({ blocked }: Props) {
   if (!note) return null;
 
   // their answer, kept on the account: he never asks again. Not kept
-  // (offline, the server down): said so, and Settings has the switch
+  // (offline, the server down): said so, and Settings has the switch. This
+  // browser goes back to how it was, so the page shows what the account has
   const answer = async (shelfOnly: boolean) => {
+    const before = {
+      shelfOnly: shelfOnlyNow() ? "on" : "off",
+      asked: readLocal("shelfOnlyAsked") ?? "",
+    } as const;
     const kept = await savePrefs(
       { shelfOnly: shelfOnly ? "on" : "off", shelfOnlyAsked: "yes" },
       true,
     );
+    if (!kept) {
+      await savePrefs({ shelfOnly: before.shelfOnly }, false);
+      writeLocal("shelfOnlyAsked", before.asked);
+    }
     setNote(kept ? (shelfOnly ? "on" : "kept") : "failed");
   };
 
@@ -183,7 +201,7 @@ export default function ShelfOnlyAsk({ blocked }: Props) {
   return (
     <div
       role="status"
-      aria-label="Shelf-only mode"
+      aria-label="Hide prices"
       data-over-add-button
       {...swipe}
       className={`support-peek ${leaving ? "is-leaving" : ""}`}
