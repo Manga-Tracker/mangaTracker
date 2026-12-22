@@ -388,7 +388,7 @@ test("the welcome is for the shelf they have", async () => {
   // volumes marked: the welcome names their own shelf (welcomePicks.ts)
   const allset = mailTo("allset");
   expect(allset.subject).toBe("Sick picks, allset");
-  expect(allset.text).toContain("2 volumes deep");
+  expect(allset.text).toContain("Welcome, allset");
   expect(allset.text).toContain(
     "Zz Welcome to start with. You know your manga.",
   );

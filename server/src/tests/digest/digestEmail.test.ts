@@ -633,7 +633,7 @@ describe("the welcome that names their shelf (Sick picks)", () => {
   test("brags with what's true: their series, their count, a loved pick", () => {
     const m = mail();
     expect(m.subject).toBe("Sick picks, carlos");
-    expect(m.text).toContain("12 volumes deep");
+    expect(m.text).toContain("Welcome, carlos");
     expect(m.text).toContain(
       "Monster Guild, Kingdom, D.Gray-man and 3 more on one shelf. You know your manga.",
     );

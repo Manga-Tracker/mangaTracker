@@ -1143,7 +1143,7 @@ function welcomeMine(reader: LifeReaderMail, picks: WelcomePicks): Mail {
       ? `${list} on one shelf. You know your manga.`
       : `${list} to start with. You know your manga.`;
   const loved = picks.loved
-    ? `And ${seriesSaid(picks.loved.name)}? Readers give it ${(picks.loved.score / 10).toFixed(1)} out of 10. Good company to be in.`
+    ? `And ${seriesSaid(picks.loved.name)}? Readers give it ${(picks.loved.score / 10).toFixed(1).replace(/\.0$/, "")} out of 10. Good company to be in.`
     : null;
   const toBuy = picks.toBuy;
   const toBuyName = toBuy
@@ -1174,15 +1174,14 @@ function welcomeMine(reader: LifeReaderMail, picks: WelcomePicks): Mail {
             "See what's new",
             newUrl,
           ];
-  const volumesWord = picks.volumes === 1 ? "volume" : "volumes";
-  const welcomeHello = greet(reader.username, "welcome to Manga Tracker!");
+  // the headline welcomes them by name: "Welcome, carlos" (a made-up name,
+  // or one too long: "Welcome aboard")
+  const [hi, who] = name ? ["Welcome,", name] : ["Welcome", "aboard"];
   const html = page(
     subject,
     loved ?? brag,
     [
-      headline(`${picks.volumes} ${volumesWord}`, "deep"),
-      // hello first, bigger, as a line of its own: then their shelf
-      `              <p style="margin:0 0 16px 0; word-break:break-word; overflow-wrap:anywhere; ${FONT} font-size:20px; line-height:1.35; font-weight:bold; color:${INK};">${esc(welcomeHello)}</p>`,
+      headline(hi, who),
       picks.covers.length
         ? shelfRow(
             picks.covers,
@@ -1213,9 +1212,7 @@ function welcomeMine(reader: LifeReaderMail, picks: WelcomePicks): Mail {
     subject,
     html,
     text: [
-      `${picks.volumes} ${volumesWord} deep`,
-      "",
-      welcomeHello,
+      `${hi} ${who}`,
       "",
       `Sick picks. ${[brag, loved].filter(Boolean).join(" ")}`,
       "",
