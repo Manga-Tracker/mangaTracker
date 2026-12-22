@@ -10,6 +10,7 @@ import {
   ImportIcon,
   InstallIcon,
   EyeIcon,
+  EyeOffIcon,
   GearIcon,
   InfoIcon,
   QuestionIcon,
@@ -323,21 +324,54 @@ export default function SettingsMenu({ isSignedIn, onLogOut }: Props) {
               {theme === "dark" ? "Light mode" : "Dark mode"}
             </button>
           </li>
-          {/* where they shop: the US, Canada, or prices hidden (Settings,
-              Prices), one tap from here */}
+          {/* the shelf-only switch, beside light/dark; stays open */}
           <li>
-            <NavLink to="/settings/prices" className={item} viewTransition>
-              <TagIcon />
-              Where you shop
-              <span className="ml-auto text-[0.85rem] text-muted">
-                {shelfOnly
-                  ? "Prices hidden"
-                  : country === "ca"
-                    ? "Canada"
-                    : "United States"}
+            <button
+              type="button"
+              role="switch"
+              aria-checked={shelfOnly}
+              className={item}
+              data-keep-open
+              onClick={() =>
+                savePrefs(
+                  {
+                    shelfOnly: shelfOnly ? "off" : "on",
+                    shelfOnlyAsked: "yes",
+                  },
+                  isSignedIn,
+                )
+              }
+            >
+              <EyeOffIcon />
+              Hide prices
+              <span
+                aria-hidden
+                className={clsx(
+                  "relative ml-auto h-5 w-9 shrink-0 rounded-full transition-colors",
+                  shelfOnly ? "bg-accent" : "bg-muted/45",
+                )}
+              >
+                <span
+                  className={clsx(
+                    "absolute top-0.5 size-4 rounded-full bg-paper transition-[left]",
+                    shelfOnly ? "left-[18px]" : "left-0.5",
+                  )}
+                />
               </span>
-            </NavLink>
+            </button>
           </li>
+          {/* whose prices: one tap from here (Settings, Prices) */}
+          {!shelfOnly && (
+            <li>
+              <NavLink to="/settings/prices" className={item} viewTransition>
+                <TagIcon />
+                Where you shop
+                <span className="ml-auto text-[0.85rem] whitespace-nowrap text-muted">
+                  {country === "ca" ? "Canada" : "US"}
+                </span>
+              </NavLink>
+            </li>
+          )}
           {/* in the app there's no website footer: its pages are here */}
           {inApp() && (
             <>
