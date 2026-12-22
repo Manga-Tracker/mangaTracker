@@ -39,7 +39,7 @@ import {
   ownedVolumes as ownedFrom,
   withOwned,
 } from "../../lib/ownedVolumes";
-import { useReleaseChecksOn, useTrackBy } from "../../lib/prefs";
+import { useReleaseChecksOn, useShelfOnly, useTrackBy } from "../../lib/prefs";
 import { priceName } from "../../lib/prices";
 import { tracksOf } from "../../lib/reading";
 import { placeOnShelf } from "../../lib/chapterVolumes";
@@ -88,6 +88,9 @@ export default function Details() {
 }
 
 function SeriesDetails() {
+  // shelf-only mode: Buy next without prices, and the release bar only says
+  // the news
+  const shelfOnly = useShelfOnly();
   const { id } = useParams();
   const navigate = useNavigate();
   const trackBy = useTrackBy();
@@ -667,8 +670,10 @@ function SeriesDetails() {
                 ownsNone={owned.length === 0}
                 folded
                 options={buyOptions}
-                hideNext={hideNextTicket}
-                barSells={release?.sellsIsbn ?? null}
+                // prices hidden: the bar sells nothing, so the ticket stays
+                hideNext={!shelfOnly && hideNextTicket}
+                barSells={shelfOnly ? null : (release?.sellsIsbn ?? null)}
+                pricesHidden={shelfOnly}
                 editions={editions}
                 // only when the book offered is the one their next chapter is in
                 nextChapters={
@@ -746,7 +751,7 @@ function SeriesDetails() {
             <ReleaseBar
               key={release.headline}
               headline={release.headline}
-              link={release.link}
+              link={shelfOnly ? null : release.link}
               onClose={() => hideRelease(release.seen)}
             />
           )}
@@ -849,8 +854,9 @@ function SeriesDetails() {
               shelfTotal={shelfTotal.isKnown ? shelfTotal.size : 0}
               ownsNone={owned.length === 0}
               options={buyOptions}
-              hideNext={hideNextTicket}
-              barSells={release?.sellsIsbn ?? null}
+              hideNext={!shelfOnly && hideNextTicket}
+              barSells={shelfOnly ? null : (release?.sellsIsbn ?? null)}
+              pricesHidden={shelfOnly}
               editions={editions}
               // only when the book offered is the one their next chapter is in
               nextChapters={

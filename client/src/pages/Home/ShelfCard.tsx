@@ -2,7 +2,7 @@
 // a Hide (or Unhide) button beside it.
 import MangaCard from "../../components/mangaCard/MangaCard";
 import type { Manga, ReleaseStatus } from "../../lib/types";
-import { useNextFor } from "../../lib/prefs";
+import { useNextFor, useShelfOnly } from "../../lib/prefs";
 import { withGapFirst } from "../../lib/releaseMath";
 import { buyLinkFor, cardCoverOf, detailsSearchFor } from "./newTabLinks";
 import {
@@ -60,6 +60,8 @@ export default function ShelfCard({
   const hideLabel = viewingHidden ? "Unhide" : "Hide";
   // what the card says is next: their first gap, for a reader who chose that
   const shown = withGapFirst(found, useNextFor());
+  // shelf-only mode: no price pages, so the series' own
+  const shelfOnly = useShelfOnly();
   const news = showingNew ? newsFor(manga, shown, releaseKind) : undefined;
 
   return (
@@ -72,7 +74,9 @@ export default function ShelfCard({
             onCard: cardLineOf(news, releaseKind, opensList),
           }
         }
-        linkTo={showingNew ? buyLinkFor(shown, releaseKind) : undefined}
+        linkTo={
+          showingNew && !shelfOnly ? buyLinkFor(shown, releaseKind) : undefined
+        }
         onOpen={opensList ? onOpenReleases : undefined}
         japanFirst={showingNew && releaseKind === "japan"}
         // the book that's next, not the series' first

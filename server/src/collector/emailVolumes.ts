@@ -13,7 +13,7 @@
 // readers are left out: their email quotes eBay.ca, which this job's look
 // (eBay US) doesn't refresh. Database only.
 import { prisma } from "../config/prisma.js";
-import type { Prefs } from "../models/userQueries.js";
+import { isShelfOnly, type Prefs } from "../models/userQueries.js";
 import { mailingAddress } from "../owner/siteSettings.js";
 import { shelfNextVolumes, shelfOf } from "../digest/digestData.js";
 import { toBuyVolumes } from "./fillShared.js";
@@ -51,7 +51,8 @@ export async function emailVolumes(now = new Date()): Promise<string[]> {
   const wanted = new Set<string>();
   for (const reader of readers) {
     const prefs = (reader.prefs ?? {}) as Prefs;
-    if (prefs.country === "ca") continue;
+    // (Canada: its own prices; shelf-only mode: none at all)
+    if (prefs.country === "ca" || isShelfOnly(prefs)) continue;
     try {
       const toBuy = (
         await prisma.toBuy.findMany({

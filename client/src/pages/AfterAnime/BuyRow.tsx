@@ -5,10 +5,13 @@
 // quiet row (a cheaper used copy, every store on the volume's own page),
 // and last when the price was checked. With no saved price the button opens
 // the volume's page, where its prices are looked up. With no new copy
-// priced, the used one is the price and the button.
+// priced, the used one is the price and the button. In shelf-only mode it's
+// the volume and why alone, the whole card the way to its page: which one to
+// read next, nothing to buy
 import { volumesStyles } from "../Home/volumesStyles";
 import clsx from "clsx";
 import Cover from "../../components/cover/Cover";
+import { ChevronRightIcon } from "../../components/icons/Icons";
 import LightNovelBand from "../../components/cover/LightNovelBand";
 import { NavLink } from "react-router";
 import type { BuyOffer, UsedOffer } from "../../lib/afterAnime";
@@ -19,6 +22,7 @@ import { CoverFallback } from "../Prices/VolumeCard";
 import { bookShort, bookWords } from "./bookFor";
 import { afterAnimeStyles as styles } from "./styles";
 import { withShipping } from "../../lib/shipping";
+import { useShelfOnly } from "../../lib/prefs";
 
 export default function BuyRow({
   volume,
@@ -49,6 +53,7 @@ export default function BuyRow({
   const words = bookWords(book, volume);
   const heading = words[0]!.toUpperCase() + words.slice(1);
   const short = bookShort(book, volume);
+  const shelfOnly = useShelfOnly();
   // where the button goes: the new copy, or else the used one
   const main = offer ?? used;
   const pricePage = volumePath(book.isbn13, book.title);
@@ -58,6 +63,30 @@ export default function BuyRow({
     offer && book.knownPriceCents !== null && book.knownPriceCents < offer.cents
       ? ` (from ${formatCents(book.knownPriceCents)})`
       : "";
+  // shelf-only mode: no button, the card is one link, its cover smaller so
+  // the card is as tall as its words
+  if (shelfOnly)
+    return (
+      <li>
+        <NavLink to={pricePage} className={styles.card} viewTransition>
+          <span className={styles.cardCover}>
+            <CoverFallback
+              number={volume}
+              seriesCoverUrl={seriesCoverUrl}
+              seriesName={seriesName}
+              numbered
+            />
+            <Cover url={book.coverUrl} sizes="60px" />
+            {novelParts(book.title).lightNovel && <LightNovelBand />}
+          </span>
+          <div className={styles.buyWords}>
+            <h3 className={styles.cardTitle}>{heading}</h3>
+            <p className={styles.buyWhy}>{why}</p>
+          </div>
+          <ChevronRightIcon className={styles.cardChevron} aria-hidden />
+        </NavLink>
+      </li>
+    );
   return (
     <li className={styles.buy}>
       <NavLink

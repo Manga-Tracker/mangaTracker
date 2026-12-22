@@ -9,7 +9,7 @@ import {
   CoffeeIcon,
   ImportIcon,
   InstallIcon,
-  EyeIcon,
+  EyeOffIcon,
   GearIcon,
   InfoIcon,
   QuestionIcon,
@@ -21,16 +21,16 @@ import {
   SparkleIcon,
   LinkIcon,
   SunIcon,
-  TagIcon,
 } from "../icons/Icons";
 import { SUPPORT_URL, stopAsking } from "../../lib/support";
 import { inPlayApp } from "../../lib/playApp";
+import { isDemo } from "../../lib/demo";
 import {
   BACKGROUNDS,
   currentBackground,
   currentTheme,
   savePrefs,
-  useCountry,
+  useShelfOnly,
 } from "../../lib/prefs";
 import type { Background } from "../../lib/types";
 import clsx from "clsx";
@@ -107,7 +107,7 @@ export default function SettingsMenu({ isSignedIn, onLogOut }: Props) {
   const [openOn, setOpenOn] = useState<string | null>(null);
   const [background, setBackground] = useState(currentBackground);
   const [theme, setTheme] = useState(currentTheme);
-  const country = useCountry();
+  const shelfOnly = useShelfOnly();
   const wrapRef = useRef<HTMLDivElement>(null);
   const buttonRef = useRef<HTMLButtonElement>(null);
   const { pathname } = useLocation();
@@ -321,27 +321,45 @@ export default function SettingsMenu({ isSignedIn, onLogOut }: Props) {
               {theme === "dark" ? "Light mode" : "Dark mode"}
             </button>
           </li>
-          {/* where prices come from; stays open, like light/dark */}
-          <li>
-            <button
-              type="button"
-              className={item}
-              data-keep-open
-              aria-pressed={country === "ca"}
-              onClick={() =>
-                savePrefs(
-                  { country: country === "ca" ? "us" : "ca" },
-                  isSignedIn,
-                )
-              }
-            >
-              <TagIcon />
-              Canadian prices
-              {country === "ca" && (
-                <CheckIcon className="ml-auto text-accent" />
-              )}
-            </button>
-          </li>
+          {/* the shelf-only switch, beside light/dark; stays open. A
+              signed-in reader's: signed out, and in the tour, prices show */}
+          {isSignedIn && !isDemo() && (
+            <li>
+              <button
+                type="button"
+                role="switch"
+                aria-checked={shelfOnly}
+                className={item}
+                data-keep-open
+                onClick={() =>
+                  savePrefs(
+                    {
+                      shelfOnly: shelfOnly ? "off" : "on",
+                      shelfOnlyAsked: "yes",
+                    },
+                    isSignedIn,
+                  )
+                }
+              >
+                <EyeOffIcon />
+                Hide prices
+                <span
+                  aria-hidden
+                  className={clsx(
+                    "relative ml-auto h-5 w-9 shrink-0 rounded-full transition-colors",
+                    shelfOnly ? "bg-accent" : "bg-muted/45",
+                  )}
+                >
+                  <span
+                    className={clsx(
+                      "absolute top-0.5 size-4 rounded-full bg-paper transition-[left]",
+                      shelfOnly ? "left-[18px]" : "left-0.5",
+                    )}
+                  />
+                </span>
+              </button>
+            </li>
+          )}
           {/* in the app there's no website footer: its pages are here */}
           {inApp() && (
             <>
@@ -362,12 +380,6 @@ export default function SettingsMenu({ isSignedIn, onLogOut }: Props) {
                 <NavLink to="/about" className={item} viewTransition>
                   <InfoIcon />
                   About
-                </NavLink>
-              </li>
-              <li>
-                <NavLink to="/privacy" className={item} viewTransition>
-                  <EyeIcon />
-                  Privacy
                 </NavLink>
               </li>
             </>

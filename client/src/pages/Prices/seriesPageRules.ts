@@ -15,9 +15,12 @@ export const PAGE_SIZE = 30;
 
 // "Preorder · out Mar 30, 2027" for a volume not out yet, else nothing. A
 // date given only to the month says the month
-function preorderText(published?: string) {
+// With prices hidden there's nothing to order: "Not out yet · Mar 30, 2027"
+function preorderText(published?: string, pricesHidden = false) {
   if (!published || !notOutYet(published)) return null;
-  return `Preorder · out ${releaseDayText(published)}`;
+  return pricesHidden
+    ? `Not out yet · ${releaseDayText(published)}`
+    : `Preorder · out ${releaseDayText(published)}`;
 }
 
 // the volumes of one card: one, or the several that one book holds
@@ -39,28 +42,35 @@ export function cardsOf(volumes: SeriesVolume[]) {
 }
 
 // the last words under a card: its preorder date, or "See price" when we
-// have no price for it yet, new or used (opening it looks its prices up)
-function priceNote(volume: SeriesVolume) {
+// have no price for it yet, new or used (opening it looks its prices up).
+// With prices hidden, the date only
+function priceNote(volume: SeriesVolume, pricesHidden = false) {
   return (
-    preorderText(volume.published) ??
-    (volume.knownPriceCents == null && volume.usedCents == null && "See price")
+    preorderText(volume.published, pricesHidden) ??
+    (!pricesHidden &&
+      volume.knownPriceCents == null &&
+      volume.usedCents == null &&
+      "See price")
   );
 }
 
 // under a card holding one volume. A book's volume shown alone (the rest on
 // another page, or on their shelf) still says it comes in that book
-export function oneVolumeSubtitle(volume: SeriesVolume) {
+export function oneVolumeSubtitle(volume: SeriesVolume, pricesHidden = false) {
   const inBook =
     volume.inBook &&
     `In Book ${volume.inBook.book} (vols ${volume.inBook.from}–${volume.inBook.to})`;
-  const parts = [inBook, priceNote(volume)].filter(Boolean);
+  const parts = [inBook, priceNote(volume, pricesHidden)].filter(Boolean);
   return parts.join(" · ") || undefined;
 }
 
 // under a card for one book holding several volumes
-export function bookSubtitle(card: Card) {
+export function bookSubtitle(card: Card, pricesHidden = false) {
   const volumes = card.map((v) => v.volume).join(" & ");
-  const parts = [`Vols. ${volumes} in one book`, priceNote(card[0]!)];
+  const parts = [
+    `Vols. ${volumes} in one book`,
+    priceNote(card[0]!, pricesHidden),
+  ];
   return parts.filter(Boolean).join(" · ");
 }
 

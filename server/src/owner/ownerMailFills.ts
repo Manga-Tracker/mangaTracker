@@ -8,7 +8,7 @@
 //                  Vol. 4")
 //   {next price}   its cheapest copy now, new or used ("$9.98 used on eBay")
 import { prisma } from "../config/prisma.js";
-import type { Prefs } from "../models/userQueries.js";
+import { isShelfOnly, type Prefs } from "../models/userQueries.js";
 import { getCheapestCopies } from "../models/priceHistory.js";
 import { shopName } from "../prices/volumeNames.js";
 import { shelfNextVolumes, shelfOf } from "../digest/digestData.js";
@@ -52,6 +52,12 @@ export async function fillsFor(
     now.toISOString().slice(0, 10),
   );
   if (!first) return { name, next: null };
+  // shelf-only mode: no price for them, so a {next price} message skips them
+  if (isShelfOnly(prefs))
+    return {
+      name,
+      next: { title: first.title, isbn13: first.isbn13, price: null },
+    };
   const country = prefs.country === "ca" ? "ca" : "us";
   const copies = (
     await getCheapestCopies([first.isbn13], undefined, country)

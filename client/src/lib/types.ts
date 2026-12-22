@@ -311,6 +311,10 @@ export type Prefs = {
   // drops (never chosen means on). The server's pushRules.ts reads them
   alertReleases?: "on" | "off";
   alertPrices?: "on" | "off";
+  // shelf-only mode: no prices, deals, store links or price alerts (for a
+  // reader who doesn't shop in the US or Canada); and whether Kenji has asked
+  shelfOnly?: "on" | "off";
+  shelfOnlyAsked?: "yes";
   // their device's time zone, so alerts and the weekly email come in their
   // daytime (sent on sign-in: syncPrefs)
   timeZone?: string;

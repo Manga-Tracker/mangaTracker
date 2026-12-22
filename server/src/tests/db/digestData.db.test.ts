@@ -234,6 +234,18 @@ test("the next volume of a series on their shelf is watched for a drop too", asy
   }
 });
 
+test("prices hidden: no one-time prices notice, kept for when they show them", async () => {
+  const reader = await user();
+  const hidden = await digestFor(
+    { ...reader, prefs: { ...(reader.prefs as object), shelfOnly: "on" } },
+    now,
+  );
+  expect(hidden.tellPrices).toBeUndefined();
+  expect(hidden.drops).toEqual([]);
+  // showing them again: the notice comes with the first prices
+  expect((await digestFor(reader, now)).tellPrices).toBe(true);
+});
+
 test("no postal address: the email has the shelf's news, no prices", async () => {
   applySetting("MAILING_ADDRESS", null);
   const digest = await digestFor(await user(), now);

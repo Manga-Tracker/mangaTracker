@@ -9,6 +9,7 @@ import { inPlayApp } from "./playApp";
 import { showIconTooltips } from "./iconTooltips";
 import { setKeyboardKeys } from "./keyboardKeys";
 import { swipeSheetsDown } from "./sheetSwipe";
+import { shelfOnlyNow } from "./prefs";
 
 export const inApp = () => runsAsApp() || inPlayApp();
 
@@ -69,7 +70,11 @@ function hideTheBrowser() {
 // the bottom bar's tabs' own screens, where the app keeps the logo; any
 // other screen has a back arrow and its name (layouts/header/AppBackBar.tsx)
 const TAB_SCREENS = new Set(["/", "/shelf", "/prices", "/to-buy"]);
-export const isTabScreen = (pathname: string) => TAB_SCREENS.has(pathname);
+export const isTabScreen = (pathname: string) =>
+  TAB_SCREENS.has(pathname) ||
+  // shelf-only mode's tab in Prices' place; with prices shown it's a screen
+  // below them, with its back arrow
+  (pathname === "/after-the-anime" && shelfOnlyNow());
 
 // In the app a menu opens as a bottom sheet over a dimmed screen
 // (index.css .app-sheet): the tap on the dimmed part that closes it only

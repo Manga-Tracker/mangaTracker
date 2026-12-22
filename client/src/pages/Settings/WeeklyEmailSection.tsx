@@ -1,6 +1,7 @@
 // Settings, New releases: the weekly email, on or off. Sent to the account's
 // email (Settings, Account) once the link mailed to it is pressed. With no
 // email saved yet, the address is typed here and one button starts it all
+import { useShelfOnly } from "../../lib/prefs";
 import { useState, type FormEvent } from "react";
 import type { Account } from "../../lib/account";
 import { useAccount } from "../../store/account";
@@ -12,6 +13,7 @@ const LINK_NOT_SENT = "We couldn't send the link. Try again in a minute.";
 type WeeklyNote = { text: string; failed?: boolean } | null;
 
 export function WeeklyEmailSection({ account }: { account: Account }) {
+  const shelfOnly = useShelfOnly();
   const setWeeklyEmail = useAccount((s) => s.weeklyEmail);
   const [weeklyNote, setWeeklyNote] = useState<WeeklyNote>(null);
   const [weeklySaving, setWeeklySaving] = useState(false);
@@ -43,8 +45,8 @@ export function WeeklyEmailSection({ account }: { account: Account }) {
       </h3>
       <p className={styles.body}>
         New volumes for your shelf, only when there's news. Also a welcome, a
-        tip, and a note if volumes pile up while you're away. Price drops come
-        as alerts (above).
+        tip, and a note if volumes pile up while you're away.
+        {!shelfOnly && " Price drops come as alerts (above)."}
       </p>
       {account.recoveryEmail ? (
         <>

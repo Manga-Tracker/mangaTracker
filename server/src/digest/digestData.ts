@@ -8,7 +8,7 @@ import { shelfEditions, shelfSeries } from "../collector/shelfSeries.js";
 import { getCheapestCopies } from "../models/priceHistory.js";
 import { getUsualPrices, usualAt } from "../models/priceLists.js";
 import { getSavedVolume } from "../models/savedVolumes.js";
-import type { Prefs } from "../models/userQueries.js";
+import { isShelfOnly, type Prefs } from "../models/userQueries.js";
 import { placeFor } from "../util/releases/releaseStatus.js";
 import { isNovelName, priceName } from "../prices/lightNovel.js";
 import { savedSeriesInfos } from "../prices/sources/anilist.js";
@@ -274,8 +274,10 @@ export async function newsFor(
   // (CAN-SPAM) says must carry one. Without it the email is their shelf's
   // news alone, and price drops reach them as phone alerts; the prices
   // aren't looked up for an email that won't show them
-  const withPrices = Boolean(mailingAddress());
-  const needPrices = forAlerts || withPrices;
+  // (shelf-only mode: none, by email or alert)
+  const shelfOnly = isShelfOnly(prefs);
+  const withPrices = Boolean(mailingAddress()) && !shelfOnly;
+  const needPrices = (forAlerts || withPrices) && !shelfOnly;
   // price drops on their To buy list, and on their shelf's next volumes
   const [toBuyPriced, nextPriced] = !needPrices
     ? [[], []]
@@ -312,8 +314,10 @@ export async function newsFor(
     ...news,
     // every next book with a day, however far off
     ahead: forAlerts ? releaseNews(shelf, today, Infinity).soon : [],
+    // (kept while prices are hidden, never told alone: the shelf's "is out"
+    // takes its key, so showing prices again doesn't say it twice)
     arrived: forAlerts ? arrivedBooks(toBuy, today) : [],
-    targets: forAlerts ? targetHits(toBuy, now) : [],
+    targets: forAlerts && !shelfOnly ? targetHits(toBuy, now) : [],
   };
   return { news, emailNews, alertNews, told };
 }
@@ -342,8 +346,10 @@ export async function digestFor(
     ...digest,
     drops: digest.drops.filter((d) => !saidOnce.has(d.isbn13)),
     // said once to everyone: a yes given before there were prices in it
-    // didn't cover them
+    // didn't cover them. Not while prices are hidden (no prices in the
+    // email): kept for the first one with prices, if they show them again
     ...(mailingAddress() &&
+      !isShelfOnly(user.prefs) &&
       !told.some((t) => t.item === PRICES_TOLD) && { tellPrices: true }),
   };
 }

@@ -2,9 +2,12 @@
 // came for their shelf. Only on arrival: the Prices link (and, signed out, the
 // logo) also lead here, and those still have to reach the search. A refresh,
 // or coming back to it with the browser's back button, is no arrival: they
-// were on the price search and stay there.
+// were on the price search and stay there. With prices hidden there's no
+// price search: signed in, the shelf, every time; signed out, said so
 import { Navigate, useLocation, useSearchParams } from "react-router";
+import PricesShown from "../../components/pricesHidden/PricesShown";
 import SlowLoadQuote from "../../components/slowLoadQuote/SlowLoadQuote";
+import { useShelfOnly } from "../../lib/prefs";
 import { probablySignedIn, useAuth } from "../../store/auth";
 import PriceSearch from "./PriceSearch";
 
@@ -23,12 +26,13 @@ const backOnThisPage = () => howOpened() !== "navigate";
 
 export default function FrontDoor() {
   const isSignedIn = useAuth((s) => s.isSignedIn);
+  const shelfOnly = useShelfOnly();
   const { key } = useLocation();
   const [params] = useSearchParams();
   // the router calls the entry a visit starts on "default"; a shared search
   // link still gets its search
   const justArrived =
-    key === "default" && !params.has("q") && !backOnThisPage();
+    (key === "default" && !params.has("q") && !backOnThisPage()) || shelfOnly;
 
   if (justArrived && isSignedIn) return <Navigate to="/shelf" replace />;
   if (justArrived && isSignedIn === null && probablySignedIn()) {
@@ -38,5 +42,9 @@ export default function FrontDoor() {
       </div>
     );
   }
-  return <PriceSearch />;
+  return (
+    <PricesShown>
+      <PriceSearch />
+    </PricesShown>
+  );
 }

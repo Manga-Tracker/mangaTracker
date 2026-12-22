@@ -21,6 +21,7 @@ import { shelfResets } from "../../lib/shelfTabKey";
 import { BarcodeIcon } from "../../components/icons/Icons";
 import RangePager from "../../components/rangePager/RangePager";
 import ReleaseTip from "../../components/whatsNew/ReleaseTip";
+import ShelfOnlyAsk from "../../components/shelfOnlyAsk/ShelfOnlyAsk";
 import WeeklyEmailPeek from "../../components/weeklyEmailPeek/WeeklyEmailPeek";
 import AlertsPeek from "../../components/alertsPeek/AlertsPeek";
 import ViewPeek from "../../components/viewPeek/ViewPeek";
@@ -31,6 +32,7 @@ import {
   savePrefs,
   useShelfView,
   useNextFor,
+  useShelfOnly,
 } from "../../lib/prefs";
 import { SORT_OPTIONS, type ShelfSort } from "../../lib/shelf";
 import { withGapFirst } from "../../lib/releaseMath";
@@ -145,6 +147,7 @@ function Library() {
   const offline = useIsOffline();
   // what "Next for you" names for a series with gaps (Settings)
   const nextFor = useNextFor();
+  const shelfOnly = useShelfOnly();
   const mangaData = useShelf((s) => s.manga);
   const loadError = useShelf((s) => s.loadFailed);
   // each series' release answer as its reader hears it: one collected as
@@ -521,7 +524,8 @@ function Library() {
     const behind =
       releaseKind === "japan" ? 0 : volumesBehind(found, releaseKind);
     return {
-      to: buyLinkFor(found, releaseKind) ?? detailsTo,
+      // (shelf-only mode: no price pages, so the series' own)
+      to: (shelfOnly ? undefined : buyLinkFor(found, releaseKind)) ?? detailsTo,
       onOpen: opensList ? () => setOpenList(m.id) : undefined,
       stamp: stampFor(found, releaseKind),
       behind: behind > 0 ? behind : undefined,
@@ -893,6 +897,16 @@ function Library() {
         {/* the Play app's question about alerts on this phone */}
         <AlertsPeek
           hasSeries={mangaData.length > 0}
+          blocked={
+            showingNew ||
+            select.selecting ||
+            undoShowing ||
+            Boolean(hideActions.hidden) ||
+            select.movedShowing
+          }
+        />
+
+        <ShelfOnlyAsk
           blocked={
             showingNew ||
             select.selecting ||

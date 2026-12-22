@@ -559,6 +559,8 @@ export function digestMail(
     country?: "us" | "ca";
     // has the phone app already (digest/hasApp.ts)
     hasApp?: boolean;
+    // shelf-only mode: their shelf's news alone, as with no postal address
+    shelfOnly?: boolean;
   },
   digest: Digest,
 ): Mail {
@@ -569,7 +571,7 @@ export function digestMail(
   // news alone, nothing that sells: a book's line goes to its series' page.
   // With one (mailingAddress), it goes to the book's prices and says "See
   // prices", the email carries prices, and the app is pointed to
-  const withPrices = Boolean(mailingAddress());
+  const withPrices = Boolean(mailingAddress()) && !reader.shelfOnly;
   const pricesOf = (isbn13: string) =>
     from(`${home}/prices/${encodeURIComponent(isbn13)}`);
   const hasPrices = (item: ReleaseItem) => withPrices && Boolean(item.isbn13);
@@ -913,6 +915,8 @@ type LifeReaderMail = {
   code: string;
   // has the phone app already (digest/hasApp.ts)
   hasApp?: boolean;
+  // shelf-only mode: nothing about prices, as with no postal address
+  shelfOnly?: boolean;
 };
 
 // the app in each store (client lib/installWay.ts)
@@ -1197,7 +1201,7 @@ function welcomeMine(reader: LifeReaderMail, picks: WelcomePicks): Mail {
   // one)
   const [hi, who] = name ? ["Welcome,", name] : ["Welcome", "aboard"];
   // the one thing to do
-  const priced = Boolean(mailingAddress());
+  const priced = Boolean(mailingAddress()) && !reader.shelfOnly;
   const toBuy = picks.toBuy;
   const money = moneyIn(picks.country);
   const [lead, label, url] =
@@ -1328,7 +1332,8 @@ export function startMail(
 ): Mail {
   // the price nudge points to the app: it sells, so never without a postal
   // address in Settings, whoever asks for it (lifeEmails.ts doesn't)
-  if (missing === "shelf" || !mailingAddress()) return listMail(reader);
+  if (missing === "shelf" || !mailingAddress() || reader.shelfOnly)
+    return listMail(reader);
   const unsubscribeUrl = `${site()}/email/unsubscribe/${reader.code}`;
   const name = next?.name;
   // (a long name is cut for the subject, its volume kept)
@@ -1420,9 +1425,10 @@ export function backMail(reader: LifeReaderMail, backlog: BacklogLine[]): Mail {
   const many = lines.length > 1 || first.from !== first.to;
   const says = `there's more to read in ${lines.length > 1 ? "the series" : "a series"} you collect.`;
   const shelfUrl = from(`${home}/shelf`, via);
+  // (shelf-only mode: to its series, as with no postal address)
   // each to its series; to the prices of the first one they lack only with
   // a postal address (as the weekly email: nothing that sells without one)
-  const withPrices = Boolean(mailingAddress());
+  const withPrices = Boolean(mailingAddress()) && !reader.shelfOnly;
   const urlOf = (l: BacklogLine) =>
     from(
       withPrices && l.isbn13

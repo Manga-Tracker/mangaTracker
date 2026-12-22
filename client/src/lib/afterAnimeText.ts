@@ -96,7 +96,17 @@ export function whyThisVolume(stop: AnimeStop) {
   if (stop.nextVolume !== null && stop.nextChapter !== null)
     return `Chapter ${stop.nextChapter} is in this volume.`;
   if (stop.nextVolume !== null) return "Start here.";
-  return "The anime ends in this volume, so you miss nothing.";
+  // the volume the anime ends in: its first chapters were in the anime.
+  // Where it starts, when that's sure, and where to skip to
+  const range = stop.buyChapters;
+  const next = stop.nextChapter;
+  if (range && next !== null && range.from < next && next <= range.to)
+    return `It starts at chapter ${range.from}. Skip ahead to ${next}.`;
+  // the anime told all of it: the next chapter starts the volume after
+  if (range && next !== null && next === range.to + 1)
+    return `The anime covers all of this volume. Chapter ${next} starts the next one.`;
+  // not sure where in it the anime stops
+  return "The anime ends in this volume, so you may reread a little first.";
 }
 
 // the chapters the volume to buy holds, for the foot of its box; null when
@@ -240,7 +250,12 @@ export function latestStop(stops: AnimeStop[]) {
 //   asked:  "Finished the anime?"
 //   lead:   "Start the manga at chapter 116. Buy volume 24."
 //   detail: "Season 3 is the latest, and it ends at chapter 115."
-export function latestAnswer(stop: AnimeStop, words = volumeWords) {
+// (shelf-only: which volume the chapter's in, never "Buy")
+export function latestAnswer(
+  stop: AnimeStop,
+  words = volumeWords,
+  shelfOnly = false,
+) {
   const asked = "Finished the anime?";
   // "Season 3 is the latest, and it ends at…", or just "The anime ends at…"
   const subject =
@@ -255,7 +270,16 @@ export function latestAnswer(stop: AnimeStop, words = volumeWords) {
     };
   const volume = buyVolume(stop);
   if (stop.nextChapter !== null) {
-    const buy = volume === null ? "" : ` Buy ${words(volume)}.`;
+    const buy =
+      volume === null
+        ? ""
+        : shelfOnly
+          ? // only when the chapter is surely in it; otherwise the volume is
+            // where the anime ends, a safe start that may repeat a little
+            stop.nextVolume !== null
+            ? ` It's in ${words(volume)}.`
+            : ` The anime ends in ${words(volume)}.`
+          : ` Buy ${words(volume)}.`;
     const how = stop.endsMidChapter ? "stops partway through" : "ends at";
     return {
       asked,
@@ -380,7 +404,8 @@ export function leftLine(
   stop: AnimeStop,
   manga: MangaFacts,
   books: SavedBook[],
-  money = dollars,
+  // null: no cost said (shelf-only mode)
+  money: ((cents: number) => string) | null = dollars,
 ) {
   const left = catchUp(stop, books);
   if (!left) return "";
@@ -394,7 +419,7 @@ export function leftLine(
       ? `Volumes ${left.from} to ${left.to} are out in English: ${left.count} to catch up.`
       : `${left.count} volumes from volume ${left.from} on are out in English.`;
   const cost =
-    left.cents !== null && left.count > 1
+    money && left.cents !== null && left.count > 1
       ? ` All ${left.count} cost ${money(left.cents)} new.`
       : "";
   // how much to read first, then whether the run has an end

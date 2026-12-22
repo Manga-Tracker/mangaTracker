@@ -308,6 +308,8 @@ export function startDemo(
     sessionStorage.setItem("libraryStatus", "all");
     // the tour shows US prices, whatever this browser had picked
     sessionStorage.setItem("demoLocal:country", "us");
+    // and the whole app, prices too, even for a reader in shelf-only mode
+    sessionStorage.setItem("demoLocal:shelfOnly", "off");
     if (wasSignedIn) sessionStorage.setItem(WAS_SIGNED_IN_KEY, "yes");
   } catch {
     return;

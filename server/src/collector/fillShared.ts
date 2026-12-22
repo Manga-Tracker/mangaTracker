@@ -190,6 +190,7 @@ export async function watchedVolumes(country: "us" | "ca") {
     WHERE t.alert_cents IS NOT NULL
       AND COALESCE(u.prefs->>'country', 'us') = ${country}
       AND COALESCE(u.prefs->>'alertPrices', 'on') <> 'off'
+      AND COALESCE(u.prefs->>'shelfOnly', 'off') <> 'on'
       AND EXISTS (
         SELECT 1 FROM push_subscriptions p
         WHERE p.user_id = t.user_id
@@ -201,9 +202,18 @@ export async function watchedVolumes(country: "us" | "ca") {
 export const toBuyVolumes = (now = new Date()) =>
   inBackground() ? sharedToBuy() : readToBuyVolumes(now);
 
+// readers in shelf-only mode: their volumes aren't priced for them
+const shelfOnlyReaders = async () =>
+  (
+    await prisma.$queryRaw<{ id: number }[]>`
+      SELECT id FROM users WHERE prefs->>'shelfOnly' = 'on'`
+  ).map((r) => r.id);
+
 async function readToBuyVolumes(now: Date) {
   const [rows, bySeries] = await Promise.all([
+    // (not a shelf-only reader's: no prices are shown to them)
     prisma.toBuy.findMany({
+      where: { userId: { notIn: await shelfOnlyReaders() } },
       orderBy: { addedAt: "desc" },
       select: { isbn13: true },
     }),

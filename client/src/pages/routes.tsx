@@ -3,6 +3,7 @@ import App from "../App";
 import ErrorPage from "./Error/Error";
 import { probablySignedIn } from "../store/auth";
 import SignInPage from "./SignIn/SignIn";
+import PricesShown from "../components/pricesHidden/PricesShown";
 import SignUp from "./SignUp/SignUp";
 import ForgotPassword from "./ForgotPassword/ForgotPassword";
 import ResetPassword from "./ResetPassword/ResetPassword";
@@ -135,16 +136,33 @@ const routes = [
         path: "/to-buy",
         lazy: page(
           () => import("./ToBuy/ToBuy"),
-          (m) => m.default,
+          // prices hidden: said so, not the list (components/pricesHidden)
+          (m) => () => (
+            <PricesShown>
+              <m.default />
+            </PricesShown>
+          ),
         ),
       },
-      { path: "/deals", element: <Deals /> },
+      {
+        path: "/deals",
+        element: (
+          <PricesShown>
+            <Deals />
+          </PricesShown>
+        ),
+      },
       // one page for every budget (lib/content/cheapSeries.ts BUDGETS): on the
-      // parent, so changing budget keeps the list it has
+      // parent, so changing budget keeps the list it has. Prices hidden:
+      // said so, as To buy
       {
         lazy: page(
           () => import("./Prices/CheapSeries"),
-          (m) => m.default,
+          (m) => () => (
+            <PricesShown>
+              <m.default />
+            </PricesShown>
+          ),
         ),
         children: [
           { path: "/complete-series-under-60" },

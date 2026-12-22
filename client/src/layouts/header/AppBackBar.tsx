@@ -9,7 +9,7 @@
 import { useEffect, useState } from "react";
 import { useLocation, useNavigate } from "react-router";
 import { ChevronLeftIcon } from "../../components/icons/Icons";
-import { TAB_HOME, tabOf } from "../../lib/tabMemory";
+import { tabHome, tabOf } from "../../lib/tabMemory";
 
 const screenName = () =>
   document.documentElement.dataset.screen ||
@@ -84,8 +84,7 @@ export default function AppBackBar() {
     const hasHistory =
       ((window.history.state as { idx?: number })?.idx ?? 0) > 0;
     if (hasHistory) navigate(-1);
-    else
-      navigate(TAB_HOME[tabOf(pathname) ?? "shelf"], { viewTransition: true });
+    else navigate(tabHome(tabOf(pathname)), { viewTransition: true });
   };
   return (
     <div className="mr-auto flex min-w-0 items-center gap-2">

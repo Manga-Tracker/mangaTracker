@@ -22,7 +22,7 @@ import {
   slotsOf,
 } from "../../lib/editionShelf";
 import { todayOf } from "../../lib/editionNews";
-import { useTrackBy } from "../../lib/prefs";
+import { useShelfOnly, useTrackBy } from "../../lib/prefs";
 import { tracksOf } from "../../lib/reading";
 import { placeOnShelf } from "../../lib/chapterVolumes";
 import { savedLatestVolume } from "../../lib/releaseCache";
@@ -62,6 +62,7 @@ export default function VolumesView({
   // a new search or sort starts again from the first page
   resetKey: string;
 }) {
+  const shelfOnly = useShelfOnly();
   // the series opened, kept for this browser tab: back from a volume's
   // prices, it's still open where they left it
   const [open, setOpenNow] = useState<number | null>(
@@ -155,7 +156,11 @@ export default function VolumesView({
         {plural(volumes, "volume")} across{" "}
         {plural(manga.length, "series", "series")}
       </p>
-      {tools && !searching && <ShelfTotals tools={tools} owned={volumes} />}
+      {/* what the shelf is worth and what finishing costs: prices, so not
+          in shelf-only mode */}
+      {tools && !searching && !shelfOnly && (
+        <ShelfTotals tools={tools} owned={volumes} />
+      )}
       {!growing && pager(false)}
       <ul ref={listRef} className={styles.list}>
         {shown.map((m) => (
@@ -164,7 +169,7 @@ export default function VolumesView({
             manga={m}
             tourTarget={m.id === firstWithGaps}
             finish={finishOf.get(m.id)}
-            worth={worthOf.get(m.id) ?? null}
+            worth={shelfOnly ? null : (worthOf.get(m.id) ?? null)}
             open={open === m.id}
             onToggle={() => toggle(m.id)}
           />
@@ -332,6 +337,7 @@ function SeriesShelf({
   finish?: FinishRow;
   tourTarget: boolean;
 }) {
+  const shelfOnly = useShelfOnly();
   const owned = ownedOf(manga);
   const trackBy = useTrackBy();
   const [failed, setFailed] = useState(false);
@@ -423,7 +429,7 @@ function SeriesShelf({
           That didn't save. Try again.
         </p>
       )}
-      {finish && (
+      {finish && !shelfOnly && (
         <FinishList row={finish} series={priceName(manga)} owned={owned} />
       )}
     </div>

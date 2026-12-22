@@ -6,8 +6,16 @@ const KEY = "noteThisVisit";
 
 // "sale": a store's sale placed as a phone note (components/deals)
 // "store": the app is in this phone's store (components/storePeek)
+// "shelfOnly": shelf-only mode, for a reader outside the US and Canada
 type NoteName =
-  "release" | "view" | "support" | "weekly" | "alerts" | "sale" | "store";
+  | "release"
+  | "view"
+  | "support"
+  | "weekly"
+  | "alerts"
+  | "sale"
+  | "store"
+  | "shelfOnly";
 
 const shownThisVisit = () => {
   try {

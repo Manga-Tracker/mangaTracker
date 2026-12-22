@@ -1566,6 +1566,29 @@ html.in-app .support-peek {
   text-decoration-thickness: 2px;
   text-underline-offset: 3px;
 }
+/* two answers side by side (shelf-only mode): the second one quieter */
+.support-peek-line .support-peek-choices {
+  display: flex;
+  flex-wrap: wrap;
+  column-gap: 1rem;
+}
+.support-peek-line .support-peek-choices > button {
+  display: inline-flex;
+  align-items: center;
+  min-height: 30px;
+  font-size: 0.84rem;
+  font-weight: 600;
+  color: var(--ink);
+  text-decoration: underline;
+  text-decoration-color: var(--accent);
+  text-decoration-thickness: 2px;
+  text-underline-offset: 3px;
+}
+.support-peek-line .support-peek-choices > .support-peek-quiet {
+  font-weight: 500;
+  color: var(--ink-soft);
+  text-decoration-color: var(--line-soft);
+}
 .support-peek-close {
   position: absolute;
   top: -1px;

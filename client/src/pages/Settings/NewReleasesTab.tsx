@@ -2,7 +2,7 @@
 // tab lists (ReleaseControls), alerts on this device (AlertsSection), and
 // the weekly email (WeeklyEmailSection).
 import { NavLink } from "react-router";
-import { useReleaseChecksOn, savePrefs } from "../../lib/prefs";
+import { useReleaseChecksOn, savePrefs, useShelfOnly } from "../../lib/prefs";
 import { useAccount } from "../../store/account";
 import { useAuth } from "../../store/auth";
 import ReleaseControls from "../NewReleases/ReleaseControls";
@@ -13,6 +13,8 @@ import { WeeklyEmailSection } from "./WeeklyEmailSection";
 export function NewReleasesTab() {
   const isSignedIn = useAuth((s) => s.isSignedIn);
   const checksOn = useReleaseChecksOn();
+  // prices hidden: nothing said about prices
+  const shelfOnly = useShelfOnly();
   // signed in: their account, for the weekly email
   const account = useAccount((s) => s.account);
   return (
@@ -50,7 +52,7 @@ export function NewReleasesTab() {
       ) : (
         <p className={styles.body}>
           Off. Your shelf has no New tab, and manga pages don't show new
-          releases or next chapter dates. Prices still work.
+          releases or next chapter dates.{!shelfOnly && " Prices still work."}
         </p>
       )}
       {/* how they're told, on this device and by email, beside what

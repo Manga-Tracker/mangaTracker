@@ -42,13 +42,17 @@ export const alertFreshSince = (now: Date) =>
 export type AlertKind = "releases" | "prices";
 
 // the kinds a reader wants: never chosen means on
+// (shelf-only mode: never a price)
 export const wantedKinds = (prefs: {
   alertReleases?: string;
   alertPrices?: string;
+  shelfOnly?: string;
 }): Set<AlertKind> =>
   new Set<AlertKind>([
     ...(prefs.alertReleases === "off" ? [] : (["releases"] as const)),
-    ...(prefs.alertPrices === "off" ? [] : (["prices"] as const)),
+    ...(prefs.alertPrices === "off" || prefs.shelfOnly === "on"
+      ? []
+      : (["prices"] as const)),
   ]);
 
 export type Alert = {
@@ -235,7 +239,11 @@ const daysAgo = (day: string, today: string) =>
 const money = (cents: number, country: "us" | "ca") =>
   `${country === "ca" ? "CA$" : "$"}${(cents / 100).toFixed(2)}`;
 
-function releaseAlert(item: ReleaseItem, today: string): Alert {
+function releaseAlert(
+  item: ReleaseItem,
+  today: string,
+  shelfOnly = false,
+): Alert {
   const ago = daysAgo(item.day, today);
   const when =
     ago === 0 ? "Out today." : ago === 1 ? "Out yesterday." : "Just out.";
@@ -243,8 +251,8 @@ function releaseAlert(item: ReleaseItem, today: string): Alert {
     kind: "releases",
     keys: [`push:${item.key}`],
     title: `${item.series} ${item.book} is out`,
-    body: `${when} Tap to see where to buy it.`,
-    url: bookUrl(item),
+    body: `${when} ${tapTo(shelfOnly)}`,
+    url: bookUrl(item, shelfOnly),
     tag: `out-${item.mangaId}`,
   };
 }
@@ -289,8 +297,11 @@ function arrivedAlert(item: ArrivedItem, today: string): Alert {
 // a release alert opens the book's own prices when its ISBN is known (the
 // stores, cheapest first: one tap from buying), else its series' page. The
 // link says it came from an alert (counted: stats/messageVisits.ts)
-const bookUrl = (item: ReleaseItem) =>
-  `${item.isbn13 ? `/prices/${item.isbn13}` : `/details/${item.mangaId}`}?via=push-${item.kind === "out" ? "out" : "soon"}`;
+// (shelf-only mode: always its series' page, with nothing about buying)
+const bookUrl = (item: ReleaseItem, shelfOnly = false) =>
+  `${item.isbn13 && !shelfOnly ? `/prices/${item.isbn13}` : `/details/${item.mangaId}`}?via=push-${item.kind === "out" ? "out" : "soon"}`;
+const tapTo = (shelfOnly: boolean) =>
+  shelfOnly ? "Tap to see the series." : "Tap to see where to buy it.";
 
 // a book due in this many days is worth an alert of its own
 export const SOON_WITHIN_DAYS = 7;
@@ -302,7 +313,11 @@ const DAY_WORDS = new Intl.DateTimeFormat("en-US", {
   timeZone: "UTC",
 });
 
-function comingAlert(item: ReleaseItem, today: string): Alert {
+function comingAlert(
+  item: ReleaseItem,
+  today: string,
+  shelfOnly = false,
+): Alert {
   const days = -daysAgo(item.day, today);
   const when = days === 1 ? "tomorrow" : `in ${days} days`;
   return {
@@ -311,19 +326,24 @@ function comingAlert(item: ReleaseItem, today: string): Alert {
     // it's told by this one
     keys: [`push:${item.key}`, `push:${preorderKey(item)}`],
     title: `${item.series} ${item.book} comes out ${when}`,
-    body: `${DAY_WORDS.format(new Date(`${item.day}T00:00:00Z`))}. Tap to see where to buy it.`,
-    url: bookUrl(item),
+    body: `${DAY_WORDS.format(new Date(`${item.day}T00:00:00Z`))}. ${tapTo(shelfOnly)}`,
+    url: bookUrl(item, shelfOnly),
     tag: `soon-${item.mangaId}`,
   };
 }
 
-function preorderAlert(item: ReleaseItem): Alert {
+// (shelf-only mode: when it comes out, never "up for preorder")
+function preorderAlert(item: ReleaseItem, shelfOnly = false): Alert {
   return {
     kind: "releases",
     keys: [`push:${preorderKey(item)}`],
-    title: `${item.series} ${item.book} is up for preorder`,
-    body: `Out ${DAY_WORDS.format(new Date(`${item.day}T00:00:00Z`))}. Tap to see where to buy it.`,
-    url: bookUrl(item),
+    title: shelfOnly
+      ? `${item.series} ${item.book} comes out ${DAY_WORDS.format(new Date(`${item.day}T00:00:00Z`))}`
+      : `${item.series} ${item.book} is up for preorder`,
+    body: shelfOnly
+      ? tapTo(true)
+      : `Out ${DAY_WORDS.format(new Date(`${item.day}T00:00:00Z`))}. ${tapTo(false)}`,
+    url: bookUrl(item, shelfOnly),
     tag: `soon-${item.mangaId}`,
   };
 }
@@ -339,6 +359,8 @@ export function alertsFrom(
   country: "us" | "ca" = "us",
   now = new Date(`${today}T12:00:00Z`),
   kinds: Set<AlertKind> = new Set(["releases", "prices"]),
+  // shelf-only mode: release alerts open their series, never a store
+  shelfOnly = false,
 ): Alert[] {
   const out = news.out.filter(
     (item) => daysAgo(item.day, today) <= OUT_WITHIN_DAYS,
@@ -352,14 +374,18 @@ export function alertsFrom(
   );
   // the shelf's "is out" says it for the To buy list's copy of the book
   const outAlerts = out.map((item) => {
-    const alert = releaseAlert(item, today);
+    const alert = releaseAlert(item, today, shelfOnly);
     const same = news.arrived.find((a) => a.isbn13 === item.isbn13);
     return same
       ? { ...alert, keys: [...alert.keys, `push:${same.key}`] }
       : alert;
   });
   const outIsbns = new Set(out.map((item) => item.isbn13));
-  const arrived = news.arrived.filter((item) => !outIsbns.has(item.isbn13));
+  // (prices hidden: a To buy volume is never told on its own, its link is
+  // its prices)
+  const arrived = shelfOnly
+    ? []
+    : news.arrived.filter((item) => !outIsbns.has(item.isbn13));
   // a book they named a price for is told by that alert, not as a drop too
   // (withoutTold); and a drop only from a price asked lately
   const named = new Set(news.targets.map((item) => item.isbn13));
@@ -371,9 +397,9 @@ export function alertsFrom(
   return [
     ...outAlerts,
     ...arrived.map((item) => arrivedAlert(item, today)),
-    ...soon.map((item) => comingAlert(item, today)),
+    ...soon.map((item) => comingAlert(item, today, shelfOnly)),
     ...drops.map((item) => dropAlert(item, country)),
-    ...preorders.map(preorderAlert),
+    ...preorders.map((item) => preorderAlert(item, shelfOnly)),
   ].filter((alert) => kinds.has(alert.kind));
 }
 

@@ -80,7 +80,13 @@ export type Said = {
 
 // what to say of one scan. `onToBuy`: it's on their To buy list. Null while
 // it's still being looked up
-export function saidOf(row: ScanRow, onToBuy = false): Said | null {
+// `toBuy` false: no To buy at all (prices hidden), no button and no word of it
+export function saidOf(
+  row: ScanRow,
+  onList = false,
+  toBuy = true,
+): Said | null {
+  const onToBuy = toBuy && onList;
   const { check } = row;
   const result = row.result ?? (check?.kind === "checked" ? undefined : check);
   if (!result && !check) return null;
@@ -99,7 +105,7 @@ export function saidOf(row: ScanRow, onToBuy = false): Said | null {
         scanInside(book),
       actions: [
         ...(addable ? (["add"] as const) : []),
-        ...(addable && !onToBuy && !verdict.onTheWay
+        ...(toBuy && addable && !onToBuy && !verdict.onTheWay
           ? (["toBuy"] as const)
           : []),
         "fix",

@@ -1,6 +1,7 @@
 // Every season of a long show at a glance: "You watched", "Start at
-// chapter", "Buy volume". The volume opens its own price page. Only for a
+// chapter", "Volume". The volume opens its own price page. Only for a
 // long show (the page decides): on a short one the panels say it all.
+import { useShelfOnly } from "../../lib/prefs";
 import { NavLink } from "react-router";
 import {
   buyVolume,
@@ -13,21 +14,31 @@ import type { SeriesVolume } from "../../lib/types";
 import { bookFor } from "./bookFor";
 import { afterAnimeStyles as styles } from "./styles";
 
-// a season's "Buy volume" cell: the volume, as a link to its price page. A
+// a season's "Volume" cell: the volume, as a link to its price page. A
 // season with nothing to buy next gets a dash. One with no volume on record
 // goes to the series' page, where every volume is. A volume not in the
 // English list (or while the list loads) points to the season's panel, which
-// says so
+// says so, when the page shows one; else it's the number alone
 function VolumeCell({
   stop,
   seriesName,
   volumes,
+  anchors,
 }: {
   stop: AnimeStop;
   seriesName: string;
   volumes: SeriesVolume[] | null;
+  anchors: Set<string>;
 }) {
-  if (stop.coversAll) return <span aria-label="Nothing to buy next">—</span>;
+  const shelfOnly = useShelfOnly();
+  if (stop.coversAll)
+    return (
+      <span
+        aria-label={shelfOnly ? "Nothing more to read" : "Nothing to buy next"}
+      >
+        —
+      </span>
+    );
   const volume = buyVolume(stop);
   if (volume === null)
     return (
@@ -36,11 +47,16 @@ function VolumeCell({
       </NavLink>
     );
   const book = volumes ? bookFor(volumes, volume) : null;
-  if (!book) return <a href={`#${seasonAnchor(stop)}`}>{volume}</a>;
+  if (!book)
+    return anchors.has(seasonAnchor(stop)) ? (
+      <a href={`#${seasonAnchor(stop)}`}>{volume}</a>
+    ) : (
+      <>{volume}</>
+    );
   return (
     <NavLink
       to={volumePath(book.isbn13, book.title)}
-      aria-label={`${book.inBook ? `Book ${book.inBook.book}` : `Volume ${volume}`} prices`}
+      aria-label={`${book.inBook ? `Book ${book.inBook.book}` : `Volume ${volume}`}${shelfOnly ? "" : " prices"}`}
       viewTransition
     >
       {book.inBook ? `Book ${book.inBook.book}` : volume}
@@ -53,23 +69,29 @@ export default function SeasonTable({
   seriesName,
   // the series' English volumes; null while they load
   volumes,
+  // the seasons the page has a panel for (seasonAnchor)
+  anchors,
 }: {
   stops: AnimeStop[];
   seriesName: string;
   volumes: SeriesVolume[] | null;
+  anchors: Set<string>;
 }) {
+  // shelf-only mode: the volume to read, nothing to buy
+  const shelfOnly = useShelfOnly();
   return (
     <div className={styles.tableWrap}>
       <table className={styles.table}>
         <caption className="sr-only">
-          The chapter to start at and the volume to buy, by the last season you
-          watched
+          {shelfOnly
+            ? "The chapter to start at and the volume it's in, by the last season you watched"
+            : "The chapter to start at and the volume to buy, by the last season you watched"}
         </caption>
         <thead>
           <tr>
             <th scope="col">You watched</th>
             <th scope="col">Start at chapter</th>
-            <th scope="col">Buy volume</th>
+            <th scope="col">Volume</th>
           </tr>
         </thead>
         <tbody>
@@ -84,6 +106,7 @@ export default function SeasonTable({
                     stop={stop}
                     seriesName={seriesName}
                     volumes={volumes}
+                    anchors={anchors}
                   />
                 </td>
               </tr>

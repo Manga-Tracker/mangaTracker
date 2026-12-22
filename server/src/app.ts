@@ -2,6 +2,7 @@
 // server.ts (which only listens) so tests can import it with supertest.
 //
 //   request ─> helmet ─> cors ─> session ─> body parsers ─> router ─> errorHandler
+import { regionOf } from "./util/region.js";
 import { resendEvents } from "./digest/emailEvents.js";
 import { appPassRouter } from "./appPass/appPassRoutes.js";
 import express from "express";
@@ -117,6 +118,10 @@ app.use(markCrawlerVisits);
 app.use(readOnlyMode);
 app.use("/api/auth", authRouter);
 app.use("/api/prefs", prefsRouter);
+// where a visitor is, for the shelf-only question (util/region.ts)
+app.get("/api/region", (req, res) => {
+  res.set("Cache-Control", "private, no-store").json(regionOf(req));
+});
 app.use("/api/account", accountRouter);
 app.use("/api/share", followRoutes);
 app.use("/api/share", shareRouter);

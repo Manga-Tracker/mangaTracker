@@ -5,6 +5,7 @@
 // questions the page hasn't answered yet. The seasons come from
 // /api/after-anime; the volumes and prices from the same series list the
 // price page uses.
+import { useShelfOnly } from "../../lib/prefs";
 import AnimeBanner from "./AnimeBanner";
 import AnswerWords from "./AnswerWords";
 import {
@@ -55,7 +56,7 @@ import { bookFor, bookWords, listStateOf, noBook } from "./bookFor";
 import SeasonBuy from "./SeasonBuy";
 import SeasonNotes from "./SeasonNotes";
 import SeasonPanel from "./SeasonPanel";
-import { ALL_VOLUMES } from "./words";
+import { ALL_VOLUMES, ALL_VOLUMES_SHORT } from "./words";
 import { useAuth } from "../../store/auth";
 import SeasonTable from "./SeasonTable";
 import { afterAnimeStyles as styles } from "./styles";
@@ -146,6 +147,9 @@ function booksFromAnswer(show: AfterAnime | null): SeriesVolume[] {
 }
 
 export default function AfterAnimeShow() {
+  const shelfOnly = useShelfOnly();
+  // the way to every volume: with their prices, unless in shelf-only mode
+  const allVolumes = shelfOnly ? ALL_VOLUMES_SHORT : ALL_VOLUMES;
   // the route always has a :slug
   const slug = useParams().slug!;
   const [params] = useSearchParams();
@@ -199,14 +203,36 @@ export default function AfterAnimeShow() {
     latestAnswer(
       latest,
       volumes ? (n) => bookWords(bookFor(volumes, n), n) : undefined,
+      shelfOnly,
     );
   const newestFirst = show ? [...show.stops].reverse() : [];
-  // every season but the latest, which is the page's own opening
-  const earlier = newestFirst.filter((stop) => stop !== latest);
+  // every season but the latest, which is the page's own opening. With the
+  // table of every season, an earlier season is only shown for its book or
+  // its notes: one with neither is in the table already. Held back until
+  // the list says which have a book
+  const withTable = (show?.stops.length ?? 0) >= TABLE_FROM_SEASONS;
+  const hasBook = (stop: AnimeStop) => {
+    const books = volumesFor(stop);
+    const toBuy = buyVolume(stop);
+    return Boolean(books && toBuy !== null && bookFor(books, toBuy));
+  };
+  const earlier = newestFirst
+    .filter((stop) => stop !== latest)
+    .filter(
+      (stop) =>
+        !withTable ||
+        (list !== "loading" &&
+          (Boolean(stop.note) || stop.corrected || hasBook(stop))),
+    );
   // what's left after the latest season, and what it costs (saved prices)
   const left =
     show && latest
-      ? leftLine(latest, show.manga, show.books ?? [], formatCents)
+      ? leftLine(
+          latest,
+          show.manga,
+          show.books ?? [],
+          shelfOnly ? null : formatCents,
+        )
       : "";
   const leftRows = show && latest ? leftBooks(latest, show.books ?? []) : [];
   // the add form, with the series and where the season leaves them filled
@@ -223,7 +249,8 @@ export default function AfterAnimeShow() {
   // box set for $15
   const boxSet = series.data?.boxSets?.find((set) => !/ebay/i.test(set.store));
   // the whole run in one buy: under the way to all the volumes
-  const boxSetLine = show && boxSet?.url && (
+  // (shelf-only mode: nothing to buy)
+  const boxSetLine = show && boxSet?.url && !shelfOnly && (
     <p className={styles.boxSet}>
       Buying several? A {show.name} box set is{" "}
       <strong>{formatCents(boxSet.priceCents)}</strong> at{" "}
@@ -239,11 +266,14 @@ export default function AfterAnimeShow() {
     : [];
   const hasAnswer = !show || show.stops.length > 0;
   // the ticket has no book and leads to every volume itself (SeasonBuy)
-  const ticketLinksAll = Boolean(latest && noBook(latest, volumes, list));
+  const ticketWhy = latest ? noBook(latest, volumes, list) : null;
+  const ticketLinksAll = Boolean(ticketWhy);
   const anAffiliateLink =
-    Object.values(offers).some(
+    !shelfOnly &&
+    (Object.values(offers).some(
       (offer) => offer.new?.affiliate || offer.used?.affiliate,
-    ) || Boolean(boxSet?.affiliate);
+    ) ||
+      Boolean(boxSet?.affiliate));
   return (
     <div className={`${styles.page} fade-in`}>
       <nav className={priceStyles.crumbs} aria-label="Breadcrumb">
@@ -285,7 +315,9 @@ export default function AfterAnimeShow() {
             first screen either way */}
         {show && latest && (
           <div className={styles.ticket} id={seasonAnchor(latest)}>
-            {noEnglish ? (
+            {/* none in English print: the answer's own box when it has a
+                volume to name, else Kenji */}
+            {noEnglish && (!ticketWhy || ticketWhy === "coversAll") ? (
               // Kenji beside the words, as the series page has him
               <div className="flex items-center gap-4">
                 <span className="printed w-[68px] shrink-0" aria-hidden>
@@ -296,7 +328,9 @@ export default function AfterAnimeShow() {
                     No English print volumes yet.
                   </p>
                   <p className="mt-1 text-[0.92rem] text-ink-soft">
-                    When one comes out, its price shows here.
+                    {shelfOnly
+                      ? "When one comes out, it shows here."
+                      : "When one comes out, its price shows here."}
                   </p>
                 </div>
               </div>
@@ -308,6 +342,7 @@ export default function AfterAnimeShow() {
                 offers={offers}
                 seriesCoverUrl={show.coverUrl}
                 list={list}
+                noEnglish={noEnglish}
                 lead
               />
             )}
@@ -375,7 +410,7 @@ export default function AfterAnimeShow() {
                 className={styles.link}
                 viewTransition
               >
-                {ALL_VOLUMES}
+                {allVolumes}
               </NavLink>
             )}
           </div>
@@ -409,7 +444,7 @@ export default function AfterAnimeShow() {
                       className="btn btn-primary shrink-0"
                       viewTransition
                     >
-                      {ALL_VOLUMES}
+                      {allVolumes}
                     </NavLink>
                   )}
                   {boxSetLine}
@@ -419,11 +454,16 @@ export default function AfterAnimeShow() {
           ) : (
             boxSetLine
           )}
-          {show.stops.length >= TABLE_FROM_SEASONS && (
+          {withTable && (
             <SeasonTable
               stops={newestFirst}
               seriesName={show.name}
               volumes={volumes}
+              anchors={
+                new Set(
+                  [...(latest ? [latest] : []), ...earlier].map(seasonAnchor),
+                )
+              }
             />
           )}
           {earlier.length > 0 && (
@@ -464,7 +504,7 @@ export default function AfterAnimeShow() {
                   className="btn"
                   viewTransition
                 >
-                  {ALL_VOLUMES}
+                  {allVolumes}
                 </NavLink>
               )}
               <NavLink to={AFTER_ANIME_PATH} className="btn" viewTransition>

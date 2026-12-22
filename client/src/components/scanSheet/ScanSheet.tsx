@@ -47,6 +47,7 @@ import { scanStyles as styles } from "./styles";
 import { buzz } from "../../lib/haptics";
 import { inApp } from "../../lib/inApp";
 import { orOffline } from "../../lib/offline";
+import { useShelfOnly } from "../../lib/prefs";
 
 // a short high beep, as a till's scanner makes, when a book goes on the shelf.
 // Phones only let a page make sound after a tap, so the scanner unlocks it on
@@ -88,6 +89,8 @@ export default function ScanSheet({
   isbn?: string;
 }) {
   const navigate = useNavigate();
+  // prices hidden: no To buy from here either
+  const shelfOnly = useShelfOnly();
   const dialog = useRef<HTMLDialogElement>(null);
   const video = useRef<HTMLVideoElement>(null);
   const isbnField = useRef<HTMLInputElement>(null);
@@ -402,7 +405,7 @@ export default function ScanSheet({
     if (!check || !("book" in check)) return false;
     return Boolean(toBuy?.items.some((i) => i.isbn13 === check.book.isbn13));
   };
-  const sayOf = (row: ScanRow) => saidOf(row, onToBuy(row));
+  const sayOf = (row: ScanRow) => saidOf(row, onToBuy(row), !shelfOnly);
   const onShelf = rows.filter(landed).length;
   const latest = rows[0];
   const latestSaid = latest ? sayOf(latest) : null;

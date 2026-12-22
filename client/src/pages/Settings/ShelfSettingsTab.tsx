@@ -11,6 +11,7 @@ import {
   useNextFor,
   useTrackBy,
   offerAddNow,
+  useShelfOnly,
 } from "../../lib/prefs";
 import type { ShelfTab } from "../../lib/types";
 import { useAuth } from "../../store/auth";
@@ -18,6 +19,7 @@ import { settingsStyles as styles } from "./styles";
 
 export function ShelfSettingsTab() {
   const isSignedIn = useAuth((s) => s.isSignedIn);
+  const shelfOnly = useShelfOnly();
   const [shelfTab, setShelfTab] = useState(
     () => readLocal("shelfTab") ?? "all",
   );
@@ -74,26 +76,29 @@ export function ShelfSettingsTab() {
           </label>
         ))}
       </fieldset>
-      {/* To buy's "Add it to your shelf?" (said "Don't ask again" to it) */}
-      <fieldset className={styles.group}>
-        <legend className={styles.legend}>To buy</legend>
-        <label className={styles.row}>
-          <input
-            type="checkbox"
-            // an on/off setting: Android's switch in the app (index.css)
-            className="app-switch"
-            checked={offerAdd}
-            onChange={(e) => {
-              setOfferAdd(e.target.checked);
-              savePrefs(
-                { offerAdd: e.target.checked ? "on" : "off" },
-                isSignedIn,
-              );
-            }}
-          />
-          Offer to add a series when I mark a book On my shelf or Ordered
-        </label>
-      </fieldset>
+      {/* To buy's "Add it to your shelf?" (said "Don't ask again" to it);
+          none while prices are hidden: no To buy then */}
+      {!shelfOnly && (
+        <fieldset className={styles.group}>
+          <legend className={styles.legend}>To buy</legend>
+          <label className={styles.row}>
+            <input
+              type="checkbox"
+              // an on/off setting: Android's switch in the app (index.css)
+              className="app-switch"
+              checked={offerAdd}
+              onChange={(e) => {
+                setOfferAdd(e.target.checked);
+                savePrefs(
+                  { offerAdd: e.target.checked ? "on" : "off" },
+                  isSignedIn,
+                );
+              }}
+            />
+            Offer to add a series when I mark a book On my shelf or Ordered
+          </label>
+        </fieldset>
+      )}
       {/* the next volume to collect, on New and a series' Buy next, when
           there are gaps */}
       <fieldset className={styles.group}>

@@ -1,6 +1,7 @@
 // "+ To buy" on a volume's price page: puts the volume on the reader's To
 // buy list, or takes it off again. Signed-in readers only; the practice
 // tour has no list.
+import { useShelfOnly } from "../../lib/prefs";
 import { useEffect, useState } from "react";
 import clsx from "clsx";
 import { NavLink } from "react-router";
@@ -27,6 +28,8 @@ export default function ToBuyButton({
   full?: boolean;
 }) {
   const isSignedIn = useAuth((s) => s.isSignedIn);
+  // shelf-only mode: no To buy list, so nothing to add to
+  const shelfOnly = useShelfOnly();
   const list = useToBuy((s) => s.list);
   const add = useToBuy((s) => s.add);
   const remove = useToBuy((s) => s.remove);
@@ -41,7 +44,7 @@ export default function ToBuyButton({
     if (isSignedIn && !isDemo()) loadToBuyOnce();
   }, [isSignedIn]);
 
-  if (!isSignedIn || isDemo()) return null;
+  if (!isSignedIn || isDemo() || shelfOnly) return null;
 
   const item = list?.items.find((one) => one.isbn13 === isbn13);
   const onList = Boolean(item);

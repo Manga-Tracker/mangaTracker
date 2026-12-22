@@ -7,6 +7,7 @@
 import { editionBookMark } from "../../lib/ownedStamps";
 import type { OwnedBook } from "../../lib/books";
 import { inApp } from "../../lib/inApp";
+import { useShelfOnly } from "../../lib/prefs";
 import VolumeCard from "./VolumeCard";
 import { useEffect, useState } from "react";
 import {
@@ -68,6 +69,8 @@ export default function OtherEditions({
   // on an edition's own page another edition is its own page too; on the
   // series page it's ?edition=, so the page stays the series'
   const { slug, edition: pathEdition } = useParams();
+  // prices hidden: the books without their prices, and no run costs
+  const shelfOnly = useShelfOnly();
   const { search } = useLocation();
   const navigate = useNavigate();
   const showEdition = (key: string) => {
@@ -183,7 +186,7 @@ export default function OtherEditions({
                 }
                 seriesCoverUrl={seriesCoverUrl}
                 seriesName={name}
-                priceCents={book.knownPriceCents ?? null}
+                priceCents={shelfOnly ? null : (book.knownPriceCents ?? null)}
                 {...editionBookMark(
                   book,
                   have === book.volumes.length,
@@ -206,7 +209,7 @@ export default function OtherEditions({
       <NavLink to="/editions" className={styles.editionsMore} viewTransition>
         Every series with other editions →
       </NavLink>
-      <RunCosts line={line} singles={singles} />
+      {!shelfOnly && <RunCosts line={line} singles={singles} />}
     </section>
   );
 }

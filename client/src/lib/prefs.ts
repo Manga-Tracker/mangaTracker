@@ -84,6 +84,7 @@ const trackListeners = new Set<() => void>();
 const nextForListeners = new Set<() => void>();
 const shelfViewListeners = new Set<() => void>();
 const alertListeners = new Set<() => void>();
+const shelfOnlyListeners = new Set<() => void>();
 
 // puts preferences on the page and remembers them in this browser
 const applyPrefs = ({
@@ -100,7 +101,14 @@ const applyPrefs = ({
   offerAdd,
   alertReleases,
   alertPrices,
+  shelfOnly,
+  shelfOnlyAsked,
 }: Prefs = {}) => {
+  if (shelfOnly && shelfOnly !== readLocal("shelfOnly")) {
+    writeLocal("shelfOnly", shelfOnly);
+    shelfOnlyListeners.forEach((listener) => listener());
+  }
+  if (shelfOnlyAsked) writeLocal("shelfOnlyAsked", shelfOnlyAsked);
   if (offerAdd) writeLocal("offerAdd", offerAdd);
   const alertsWere = [readLocal("alertReleases"), readLocal("alertPrices")];
   if (alertReleases) writeLocal("alertReleases", alertReleases);
@@ -189,6 +197,46 @@ export const useCountry = () =>
     return () => countryListeners.delete(listener);
   }, currentCountry);
 
+// shelf-only mode: no prices, deals, store links or price alerts anywhere,
+// for a reader who doesn't shop in the US or Canada (Settings, Prices; or
+// Kenji's question, ShelfOnlyAsk.tsx). Everything showing a price follows a
+// change at once. Only a signed-in reader's: a signed-out visitor and the
+// tour always see prices (signedInBefore is store/auth.ts's, read here so
+// the two don't import each other)
+export const shelfOnlyNow = () =>
+  !isDemo() &&
+  readLocal("signedInBefore") === "yes" &&
+  readLocal("shelfOnly") === "on";
+// (another tab switching it: this one follows too)
+export const useShelfOnly = () =>
+  useSyncExternalStore((listener) => {
+    shelfOnlyListeners.add(listener);
+    const fromAnotherTab = (e: StorageEvent) => {
+      if (
+        e.key === "shelfOnly" ||
+        e.key === "shelfOnlyAsked" ||
+        e.key === "signedInBefore"
+      )
+        listener();
+    };
+    window.addEventListener("storage", fromAnotherTab);
+    return () => {
+      shelfOnlyListeners.delete(listener);
+      window.removeEventListener("storage", fromAnotherTab);
+    };
+  }, shelfOnlyNow);
+
+// signing in or out (store/auth.ts): whatever hides prices looks again
+export const shelfOnlyFollowSignIn = () =>
+  shelfOnlyListeners.forEach((listener) => listener());
+
+// signing out: the next reader of this browser isn't in someone else's
+// shelf-only mode, nor counted as asked
+export const forgetAccountPrefs = () => {
+  applyPrefs({ shelfOnly: "off" });
+  writeLocal("shelfOnlyAsked", "");
+};
+
 // how they keep their place: each series its own way unless they've chosen
 // one way for all. Every page showing a place follows a change at once
 export const trackByNow = () => readTrackBy(readLocal("trackBy"));
@@ -213,13 +261,20 @@ export const useNextFor = () =>
 // on unless they said not to ask again (Settings, Your shelf, turns it back on)
 export const offerAddNow = () => readLocal("offerAdd") !== "off";
 
-// applies a change right away, and keeps it on the account when signed in
-export const savePrefs = (patch: Prefs, isSignedIn: boolean | null) => {
+// applies a change right away, and keeps it on the account when signed in.
+// Answers whether the account kept it (true when only this browser keeps it)
+export const savePrefs = async (
+  patch: Prefs,
+  isSignedIn: boolean | null,
+): Promise<boolean> => {
   applyPrefs(patch);
-  if (isSignedIn) {
-    apiFetch("/api/prefs", { method: "PUT", body: patch }).catch(() => {
-      // offline or server down: it's still saved in this browser
-    });
+  if (!isSignedIn) return true;
+  try {
+    const res = await apiFetch("/api/prefs", { method: "PUT", body: patch });
+    return res.ok;
+  } catch {
+    // offline or server down: it's still saved in this browser
+    return false;
   }
 };
 
@@ -266,8 +321,12 @@ export const syncPrefs = async () => {
       // which alerts: the account's, never the last reader's of this browser
       alertReleases: "on",
       alertPrices: "on",
+      // shelf-only mode: the account's, never the last reader's
+      shelfOnly: "off",
       ...stored,
     });
+    // whether Kenji has asked: the account's (only "yes" is ever stored)
+    writeLocal("shelfOnlyAsked", stored.shelfOnlyAsked ?? "");
     const missing: Prefs = {};
     if (!stored.background) missing.background = currentBackground();
     const theme = document.documentElement.dataset.theme;

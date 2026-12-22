@@ -61,8 +61,8 @@ export const afterAnimeStyles = {
     "font-semibold text-ink group-[a]/left:group-hover/left:underline group-[a]/left:group-hover/left:decoration-accent group-[a]/left:group-hover/left:decoration-2 group-[a]/left:group-hover/left:underline-offset-3",
   leftDay: "text-right text-ink-soft group-[a]/left:group-hover/left:text-ink",
   leftMore: "-mt-1 text-[0.95rem] text-ink-soft",
-  // "Earlier seasons": a section of its own, with room above it
-  earlier: "mt-4 -mb-2",
+  // "Earlier seasons": a section of its own, under the double rule
+  earlier: "mt-4 -mb-2 border-t-[3px] border-double border-line pt-8",
 
   // two lines: the series' name inked in, then what the page is for
   title:
@@ -87,7 +87,9 @@ export const afterAnimeStyles = {
     "w-full border-collapse text-left text-[0.95rem] tabular-nums [&_a]:underline [&_a]:decoration-accent [&_a]:decoration-2 [&_a]:underline-offset-3 [&_tbody_th]:font-semibold [&_tbody_tr]:border-t [&_tbody_tr]:border-dashed [&_tbody_tr]:border-line-soft [&_td]:px-4 [&_td]:py-2.5 [&_th]:px-4 [&_th]:py-2.5 [&_thead_th]:bg-paper-2 [&_thead_th]:text-[0.8rem] [&_thead_th]:font-medium [&_thead_th]:text-ink-soft [&_td]:whitespace-nowrap upto-520:text-[0.8rem] upto-520:[&_td]:px-2 upto-520:[&_th]:px-2",
 
   // ---------- one season ----------
-  seasons: "flex flex-col gap-6",
+  // a dotted line between seasons
+  seasons:
+    "flex flex-col gap-10 [&>*]:relative [&>*+*]:before:pointer-events-none [&>*+*]:before:absolute [&>*+*]:before:inset-x-0 [&>*+*]:before:-top-5 [&>*+*]:before:border-t-2 [&>*+*]:before:border-dotted [&>*+*]:before:border-line [&>*+*]:before:content-['']",
   // the words on the left, the volumes to buy on the right; stacked on phones.
   // The right lane is 25rem less the panel's padding and border, so it starts
   // where the ticket's lane does above it. A link from the table lands with
@@ -148,6 +150,17 @@ export const afterAnimeStyles = {
   // last: nothing between the price and the button
   buyChecked: "text-[0.8rem] text-muted",
   buySkeleton: "h-28",
+  // with prices hidden, nothing to buy: the whole card is one link to the
+  // volume's page, a smaller cover, the words from the top and a › at the
+  // end. The page's answer with no book to show is drawn the same, with no
+  // link (SeasonBuy's NoBookBox)
+  card: "tap group/card grid grid-cols-[3.75rem_minmax(0,1fr)_auto] items-start gap-x-4 focus-visible:outline-2 focus-visible:outline-offset-3 focus-visible:outline-accent focus-visible:outline-dashed",
+  cardBox: "grid grid-cols-[3.75rem_minmax(0,1fr)] items-start gap-x-4",
+  cardCover:
+    "[&>span]:text-[1.3rem] relative block aspect-2/3 overflow-hidden border-[1.5px] border-line bg-paper-2 shadow-ink [&>img]:relative [&>img]:size-full [&>img]:object-cover",
+  cardTitle:
+    "font-display text-[1.35rem] leading-tight font-semibold text-accent group-hover/card:underline group-hover/card:decoration-2 group-hover/card:underline-offset-3",
+  cardChevron: "size-5 self-center text-muted",
   link: "tap w-fit text-[0.92rem] font-medium underline decoration-accent decoration-2 underline-offset-3",
 
   // ---------- suggest a fix ----------

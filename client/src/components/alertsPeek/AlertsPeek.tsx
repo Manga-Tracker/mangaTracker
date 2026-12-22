@@ -16,7 +16,7 @@ import {
   markAlertsAsked,
 } from "../../lib/alertsAsk";
 import { isDemo } from "../../lib/demo";
-import { savePrefs } from "../../lib/prefs";
+import { savePrefs, shelfOnlyNow, useShelfOnly } from "../../lib/prefs";
 import { useAuth } from "../../store/auth";
 import { claimNote, noteFree } from "../../lib/notes";
 import { appCan, askApp, inPlayApp } from "../../lib/playApp";
@@ -41,9 +41,12 @@ type Note = "ask" | "on" | "blocked" | "failed";
 // on again. Always saved: this browser may not know what the account chose
 // elsewhere. (Whether they're signed in is read now: at the tap it may not
 // be known yet)
+// (shelf-only mode: new volumes only, never a price)
 const bothKindsOn = () =>
   savePrefs(
-    { alertReleases: "on", alertPrices: "on" },
+    shelfOnlyNow()
+      ? { alertReleases: "on" }
+      : { alertReleases: "on", alertPrices: "on" },
     useAuth.getState().isSignedIn,
   );
 // Kenji's own yes sent to Android's question (Settings' switch asks the
@@ -68,6 +71,7 @@ const askAppForPeek = () => {
 };
 
 export default function AlertsPeek({ hasSeries, blocked }: Props) {
+  const shelfOnly = useShelfOnly();
   const [note, setNote] = useState<Note | null>(null);
   const [leaving, setLeaving] = useState(false);
   const leaveTimer = useRef<number | undefined>(undefined);
@@ -179,9 +183,11 @@ export default function AlertsPeek({ hasSeries, blocked }: Props) {
   let words = (
     <>
       <p>Get notified when your next volume is out?</p>
-      <p className="support-peek-more">
-        We'll also tell you when a book on your To buy list gets cheaper.
-      </p>
+      {!shelfOnly && (
+        <p className="support-peek-more">
+          We'll also tell you when a book on your To buy list gets cheaper.
+        </p>
+      )}
       <button type="button" onClick={yes}>
         Yes, notify me
       </button>

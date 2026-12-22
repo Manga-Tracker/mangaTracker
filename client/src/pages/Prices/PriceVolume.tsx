@@ -19,9 +19,10 @@ import LightNovelBand from "../../components/cover/LightNovelBand";
 import CanadaPrices from "./canada/CanadaPrices";
 import { useCanadaPrices } from "./canada/useCanadaPrices";
 import CountrySwitch from "./canada/CountrySwitch";
-import { useCountry } from "../../lib/prefs";
+import { savePrefs, useCountry, useShelfOnly } from "../../lib/prefs";
+import { useAuth } from "../../store/auth";
 import BoxSetNote from "./BoxSetNote";
-import { useEffect } from "react";
+import { useEffect, useState } from "react";
 import DealsStrip from "../../components/deals/DealsStrip";
 import { marginColumn } from "../../components/whatsNew/styles";
 import { noteStoreClick } from "../../lib/support";
@@ -86,9 +87,15 @@ const KIND_LABEL = {
 export default function PriceVolume() {
   // US or Canada: switched right on the page, by anyone
   const country = useCountry();
+  // shelf-only mode: the book, its facts and reviews, no prices; unless
+  // they ask to see this one's
+  const shelfOnly = useShelfOnly();
+  const isSignedIn = useAuth((s) => s.isSignedIn);
   // the route always has an :isbn
   const isbn = useParams().isbn!;
-  const page = useVolumeLoad(isbn, country);
+  const [shownFor, setShownFor] = useState<string | null>(null);
+  const pricesHidden = shelfOnly && shownFor !== isbn;
+  const page = useVolumeLoad(isbn, country, pricesHidden);
   const loadedBook = page.data?.book ?? null;
   // with Canada picked, the Canadian prices: the price box, the headline and
   // the history all show these, never the US ones
@@ -97,7 +104,10 @@ export default function PriceVolume() {
   );
   // readers' reviews of it: the section below, and the rating in the tags
   const reviews = useVolumeReviews(loadedBook?.isbn13 ?? null);
-  usePageMeta(page.data ? volumeMeta(page.data, reviews.data) : null);
+  let meta = page.data ? volumeMeta(page.data, reviews.data) : null;
+  // with prices hidden the tab is named for the book alone, not its prices
+  if (pricesHidden && meta?.screen) meta = { ...meta, title: meta.screen };
+  usePageMeta(meta);
 
   // an ISBN-only or outdated link: show the address with the title in it,
   // without loading the page again
@@ -114,9 +124,10 @@ export default function PriceVolume() {
   // Impact (Walmart affiliate) rewrites links once when its script loads,
   // before this page has drawn them, so ask it again once they exist
   const loaded = Boolean(page.data);
+  // (and once prices hidden are shown)
   useEffect(() => {
     if (loaded) window.impactStat?.("transformLinks");
-  }, [loaded, isbn]);
+  }, [loaded, isbn, pricesHidden]);
 
   // linked from the release calendar (#preorder): once the page has loaded,
   // straight to where to preorder it
@@ -201,8 +212,9 @@ export default function PriceVolume() {
     <div className="fade-in">
       {fromShelf && <BackToNew />}
       <nav className={styles.crumbs} aria-label="Breadcrumb">
-        <NavLink to="/" className="tap" viewTransition>
-          Price check
+        {/* (shelf-only mode: their shelf, not the price search) */}
+        <NavLink to={shelfOnly ? "/shelf" : "/"} className="tap" viewTransition>
+          {shelfOnly ? "My shelf" : "Price check"}
         </NavLink>
         <span aria-hidden>/</span>
         <NavLink
@@ -222,10 +234,14 @@ export default function PriceVolume() {
           flow, so the strip's margins pass through this box: its top is the
           strip's edge, or the article's when there's no strip */}
       <div className="relative">
-        <DealsStrip page="volume" spot="top" />
-        <div className={marginColumn}>
-          <DealsStrip page="volume" spot="margin" />
-        </div>
+        {!pricesHidden && (
+          <>
+            <DealsStrip page="volume" spot="top" />
+            <div className={marginColumn}>
+              <DealsStrip page="volume" spot="margin" />
+            </div>
+          </>
+        )}
       </div>
 
       <article className={styles.volume}>
@@ -258,7 +274,9 @@ export default function PriceVolume() {
             {/* not out yet: said first, before anything else about it */}
             {preorder && (
               <span className={`${styles.tag} border-accent! text-accent`}>
-                Preorder · out {releaseDay(preorder)}
+                {pricesHidden
+                  ? `Not out yet · ${releaseDay(preorder)}`
+                  : `Preorder · out ${releaseDay(preorder)}`}
               </span>
             )}
             {volume != null && (
@@ -273,8 +291,9 @@ export default function PriceVolume() {
             )}
             {/* no store we check has had it new for a while: what that means
                 on a hover or a keyboard's focus (a button, so it's reached
-                and named; Escape puts the bubble away) */}
-            {hardToFindNew && (
+                and named; Escape puts the bubble away). Not with prices
+                hidden: it's about stores */}
+            {hardToFindNew && !pricesHidden && (
               <button
                 type="button"
                 className={styles.hardTag}
@@ -311,7 +330,7 @@ export default function PriceVolume() {
             </NavLink>
           </p>
           {/* the country's own numbers: Canadian ones with Canada picked */}
-          {cardPrice && (
+          {cardPrice && !pricesHidden && (
             <p className={styles.bestLine}>
               {cardPrice.kind === "used"
                 ? "Used from"
@@ -362,8 +381,28 @@ export default function PriceVolume() {
         <div className={styles.volumeBody}>
           {/* Cloudflare's question, if it asks before a live check */}
           <HumanCheck />
+          {pricesHidden && (
+            <p className={styles.note}>
+              Prices are hidden.{" "}
+              <button
+                type="button"
+                className="cursor-pointer font-medium text-ink underline decoration-accent underline-offset-3"
+                onClick={() => setShownFor(isbn)}
+              >
+                Show them for this volume
+              </button>{" "}
+              ·{" "}
+              <button
+                type="button"
+                className="cursor-pointer text-ink-soft underline underline-offset-3"
+                onClick={() => void savePrefs({ shelfOnly: "off" }, isSignedIn)}
+              >
+                Show everywhere
+              </button>
+            </p>
+          )}
           {/* one country's prices at a time */}
-          {inCanada && (
+          {inCanada && !pricesHidden && (
             <CanadaPrices
               isbn={book.isbn13}
               data={canada}
@@ -372,7 +411,7 @@ export default function PriceVolume() {
               seriesLink={seriesLink}
             />
           )}
-          {!inCanada && (
+          {!inCanada && !pricesHidden && (
             // the tour points at all of it, heading and US/Canada switch
             // included, so Kenji sits above and covers none of it
             <section aria-labelledby="offers-title" data-tour="prices">
@@ -516,9 +555,9 @@ export default function PriceVolume() {
               )}
             </section>
           )}
-          <DealsStrip page="volume" spot="under" />
+          {!pricesHidden && <DealsStrip page="volume" spot="under" />}
 
-          {history && (
+          {history && !pricesHidden && (
             // open to start with; its heading still folds it away
             <details className={styles.historyFold} open>
               <summary className={styles.historySummary}>
@@ -576,7 +615,10 @@ export default function PriceVolume() {
               <h2 id="volume-about" className={styles.sectionTitle}>
                 About this volume
               </h2>
-              <VolumeFacts about={page.data.about} />
+              <VolumeFacts
+                about={page.data.about}
+                pricesHidden={pricesHidden}
+              />
             </section>
           )}
 
@@ -626,14 +668,18 @@ export default function PriceVolume() {
                   fullTitle={v.title}
                   seriesCoverUrl={series.info?.coverUrl}
                   seriesName={seriesLabel}
-                  priceCents={v.knownPriceCents}
+                  priceCents={pricesHidden ? null : v.knownPriceCents}
+                  usedCents={pricesHidden ? null : v.usedCents}
+                  hardToFindNew={!pricesHidden && v.hardToFindNew}
                 />
               </li>
             ))}
           </ul>
         </section>
       )}
-      <DealsStrip page="volume" spot="bottom" className="mt-10 mb-6" />
+      {!pricesHidden && (
+        <DealsStrip page="volume" spot="bottom" className="mt-10 mb-6" />
+      )}
     </div>
   );
 }

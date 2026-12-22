@@ -17,7 +17,7 @@ import {
   triedLately,
 } from "../collector/fillShared.js";
 import { claimApiCall, releaseApiCall } from "../models/apiAllowance.js";
-import type { Prefs } from "../models/userQueries.js";
+import { isShelfOnly, type Prefs } from "../models/userQueries.js";
 import { isAwake } from "../push/readerTime.js";
 import { oneAtATime } from "../util/oneAtATime.js";
 import sendEmail from "../util/email/sendEmail.js";
@@ -261,7 +261,13 @@ export async function sendDueLifeEmails(
       // the nudge to name a price points to the app: it sells, so only with
       // a postal address in Settings. Without one, only "add a series" goes
       // (decided before their shelf is read for it)
-      if (kind === "start" && series > 0 && !mailingAddress()) kind = null;
+      // (shelf-only mode: no price nudge either; they have a shelf already)
+      if (
+        kind === "start" &&
+        series > 0 &&
+        (!mailingAddress() || isShelfOnly(prefs))
+      )
+        kind = null;
       let shelf: Awaited<ReturnType<typeof shelfOf>> = [];
       const isAway =
         !kind &&
@@ -385,6 +391,7 @@ export async function sendDueLifeEmails(
         username: user.username,
         code: user.emailCode!,
         hasApp: hasApp(user),
+        shelfOnly: isShelfOnly(user.prefs),
       };
       await send(
         user.recoveryEmail!,

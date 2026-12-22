@@ -3,6 +3,7 @@
 // notes, a way to keep it on their own shelf (AddToShelf), a link to this
 // series on this shelf, and the way to its prices. A native dialog brings the
 // focus trap, Escape and the backdrop
+import { useShelfOnly } from "../../lib/prefs";
 import { useCopied } from "../../components/useCopied";
 import { hasBottomBar } from "../../lib/bottomBar";
 import { useEffect, useRef, type ReactNode } from "react";
@@ -112,6 +113,7 @@ export default function SeriesSheet({
   pick?: { picked: boolean; onToggle: () => void };
   onClose: () => void;
 }) {
+  const shelfOnly = useShelfOnly();
   const dialog = useRef<HTMLDialogElement>(null);
   useEffect(() => {
     if (dialog.current && !dialog.current.open) dialog.current.showModal();
@@ -230,13 +232,16 @@ export default function SeriesSheet({
       </div>
 
       <div className={styles.sheetFoot}>
-        <NavLink
-          to={seriesPath(priceName(m))}
-          className="btn btn-secondary"
-          viewTransition
-        >
-          See prices
-        </NavLink>
+        {/* (shelf-only mode: no price page) */}
+        {!shelfOnly && (
+          <NavLink
+            to={seriesPath(priceName(m))}
+            className="btn btn-secondary"
+            viewTransition
+          >
+            See prices
+          </NavLink>
+        )}
         <CopySeriesLink />
       </div>
     </dialog>

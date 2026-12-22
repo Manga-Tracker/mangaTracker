@@ -13,7 +13,7 @@ import config from "../config/config.js";
 import { prisma } from "../config/prisma.js";
 import { startEvery, triedLately } from "../collector/fillShared.js";
 import { newsFor, PUSH_PREFIX } from "../digest/digestData.js";
-import type { Prefs } from "../models/userQueries.js";
+import { isShelfOnly, type Prefs } from "../models/userQueries.js";
 import {
   expoTokensGone,
   isExpoToken,
@@ -349,7 +349,14 @@ export async function sendDueAlerts(
         news = { ...news, ahead: [] };
       }
       const country = prefs.country === "ca" ? "ca" : "us";
-      const alerts = alertsFrom(news, today, country, now, wantedKinds(prefs));
+      const alerts = alertsFrom(
+        news,
+        today,
+        country,
+        now,
+        wantedKinds(prefs),
+        isShelfOnly(prefs),
+      );
       if (!alerts.length || !devices.length) continue;
       // no device shows any of it (every kind muted where it's on): nothing
       // to claim, it waits for an unmute

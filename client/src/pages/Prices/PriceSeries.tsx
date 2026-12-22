@@ -42,7 +42,7 @@ import {
   type SeriesCost,
 } from "../../lib/finishCost";
 import { useFromShelf } from "../../lib/fromShelf";
-import { useNextFor } from "../../lib/prefs";
+import { useNextFor, useShelfOnly } from "../../lib/prefs";
 import {
   buyNextOf,
   ownedOf,
@@ -118,7 +118,14 @@ export default function PriceSeries() {
   const recordedBooks = useRecordedBooks(mine?.id ?? null);
   // which they buy first, the next or their gaps (Settings, Next in line)
   const nextFor = useNextFor();
-  const scannedSets = useBoxSetScan(name, series.key, Boolean(series.data));
+  // prices hidden: no deals, box sets or costs, and the cards unpriced
+  const shelfOnly = useShelfOnly();
+  // (no box sets with prices hidden, so none are looked for)
+  const scannedSets = useBoxSetScan(
+    name,
+    series.key,
+    Boolean(series.data) && !shelfOnly,
+  );
 
   // which block of volumes is showing; resets when the series changes, and
   // comes back with Back (lib/visitState.ts)
@@ -221,6 +228,8 @@ export default function PriceSeries() {
       : series.missing
         ? { title: "Series not found", noindex: true }
         : null;
+  // with prices hidden the tab is named for the series alone, not its prices
+  if (shelfOnly && meta?.screen) meta = { ...meta, title: meta.screen };
   usePageMeta(meta);
 
   if (series.loading) return <SeriesPageSkeleton />;
@@ -405,8 +414,8 @@ export default function PriceSeries() {
     <div className={`${styles.page} fade-in`}>
       {fromShelf && <BackToNew />}
       <nav className={styles.crumbs} aria-label="Breadcrumb">
-        <NavLink to="/" className="tap" viewTransition>
-          Price check
+        <NavLink to={shelfOnly ? "/shelf" : "/"} className="tap" viewTransition>
+          {shelfOnly ? "My shelf" : "Price check"}
         </NavLink>
         <span aria-hidden>/</span>
         {editionPage ? (
@@ -429,7 +438,7 @@ export default function PriceSeries() {
           beside them starts level with the strip, or with the header when
           there's no strip (as the price home's frontBand) */}
       <div className={styles.frontBand}>
-        <DealsStrip page="series" spot="top" />
+        {!shelfOnly && <DealsStrip page="series" spot="top" />}
 
         <header className={styles.seriesHead}>
           {/* the US edition's first volume; AniList's cover is the Japanese one */}
@@ -498,15 +507,19 @@ export default function PriceSeries() {
           </div>
           {/* beside the title: a whole run in one buy, its box sets (the
             editions are on the Editions tab) */}
-          <SetsBox
-            sets={boxSets}
-            links={data.boxSetLinks ?? []}
-            lines={editionLines}
-          />
+          {!shelfOnly && (
+            <SetsBox
+              sets={boxSets}
+              links={data.boxSetLinks ?? []}
+              lines={editionLines}
+            />
+          )}
         </header>
-        <div className={marginColumn}>
-          <DealsStrip page="series" spot="margin" />
-        </div>
+        {!shelfOnly && (
+          <div className={marginColumn}>
+            <DealsStrip page="series" spot="margin" />
+          </div>
+        )}
       </div>
 
       {/* Cloudflare's question, if it asks before looking for box sets */}
@@ -515,30 +528,34 @@ export default function PriceSeries() {
       {/* for someone coming from the anime, before what collecting costs */}
       {info && data.hasAnimeAnswer && <AfterAnimeBar seriesName={info.name} />}
 
-      {owner && !editionPage && !waitingForLine && toGetWhole.length > 0 && (
-        <SeriesCostBox
-          cost={null}
-          title="Finish your series"
-          // what they still need, counted as the little shelf counts it
-          left={
-            shelfCount(
-              ownedOf(owner),
-              shelfLength,
-              run.some((v) => v.volume === 0),
-            ).left
-          }
-          newTotal={finishNew}
-          used={usedLeft}
-          isSignedIn={isSignedIn}
-          comingSoon={false}
-          books={booksToGet(toGetWhole)}
-          addPath={addPath}
-          onChecked={onChecked}
-          cheaper={cheaperShown}
-          edition={cheaperBooks}
-        />
-      )}
-      {(cost || (editionPage && used)) && (
+      {!shelfOnly &&
+        owner &&
+        !editionPage &&
+        !waitingForLine &&
+        toGetWhole.length > 0 && (
+          <SeriesCostBox
+            cost={null}
+            title="Finish your series"
+            // what they still need, counted as the little shelf counts it
+            left={
+              shelfCount(
+                ownedOf(owner),
+                shelfLength,
+                run.some((v) => v.volume === 0),
+              ).left
+            }
+            newTotal={finishNew}
+            used={usedLeft}
+            isSignedIn={isSignedIn}
+            comingSoon={false}
+            books={booksToGet(toGetWhole)}
+            addPath={addPath}
+            onChecked={onChecked}
+            cheaper={cheaperShown}
+            edition={cheaperBooks}
+          />
+        )}
+      {!shelfOnly && (cost || (editionPage && used)) && (
         <SeriesCostBox
           cost={cost}
           used={used}
@@ -651,8 +668,8 @@ export default function PriceSeries() {
         {!app && !toGetShown && volumes.length > 0 && shown.length === 0 && (
           <p className={styles.note}>
             The catalog doesn't have volumes {rangeStart}–
-            {Math.min(rangeEnd, lastNumber)} in English yet. Search a volume by
-            name or ISBN to price it.
+            {Math.min(rangeEnd, lastNumber)} in English yet.
+            {!shelfOnly && " Search a volume by name or ISBN to price it."}
           </p>
         )}
         {volumes.length ? (
@@ -684,6 +701,7 @@ export default function PriceSeries() {
                     seriesCoverUrl={info?.coverUrl ?? null}
                     seriesName={info?.name ?? data.name}
                     lightNovel={named.lightNovel}
+                    pricesHidden={shelfOnly}
                   />
                 );
               })}
@@ -722,7 +740,9 @@ export default function PriceSeries() {
                 No English print volumes yet.
               </p>
               <p className="mt-1 text-[0.92rem] text-ink-soft">
-                When one comes out, it shows here with its prices.
+                {shelfOnly
+                  ? "When one comes out, it shows here."
+                  : "When one comes out, it shows here with its prices."}
               </p>
             </div>
           </div>
@@ -736,7 +756,7 @@ export default function PriceSeries() {
           </p>
         )}
       </section>
-      {!onEditions && <DealsStrip page="series" spot="under" />}
+      {!onEditions && !shelfOnly && <DealsStrip page="series" spot="under" />}
 
       {/* on the Volumes tab it's there, unseen: it fetches the lines the
           tabs and the header box need */}
@@ -754,10 +774,13 @@ export default function PriceSeries() {
       </div>
       {/* no set priced: where to look for one (not for a series with no
           English print yet: there's no English box set to find) */}
-      {!hasSets && !onEditions && (volumes.length > 0 || incomplete) && (
-        <BoxSetSearch links={data.boxSetLinks ?? []} />
-      )}
-      <DealsStrip page="series" spot="bottom" />
+      {!shelfOnly &&
+        !hasSets &&
+        !onEditions &&
+        (volumes.length > 0 || incomplete) && (
+          <BoxSetSearch links={data.boxSetLinks ?? []} />
+        )}
+      {!shelfOnly && <DealsStrip page="series" spot="bottom" />}
     </div>
   );
 }
