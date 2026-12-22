@@ -9,7 +9,6 @@ import {
   CoffeeIcon,
   ImportIcon,
   InstallIcon,
-  EyeIcon,
   EyeOffIcon,
   GearIcon,
   InfoIcon,
@@ -22,7 +21,6 @@ import {
   SparkleIcon,
   LinkIcon,
   SunIcon,
-  TagIcon,
 } from "../icons/Icons";
 import { SUPPORT_URL, stopAsking } from "../../lib/support";
 import { inPlayApp } from "../../lib/playApp";
@@ -31,7 +29,6 @@ import {
   currentBackground,
   currentTheme,
   savePrefs,
-  useCountry,
   useShelfOnly,
 } from "../../lib/prefs";
 import type { Background } from "../../lib/types";
@@ -109,7 +106,6 @@ export default function SettingsMenu({ isSignedIn, onLogOut }: Props) {
   const [openOn, setOpenOn] = useState<string | null>(null);
   const [background, setBackground] = useState(currentBackground);
   const [theme, setTheme] = useState(currentTheme);
-  const country = useCountry();
   const shelfOnly = useShelfOnly();
   const wrapRef = useRef<HTMLDivElement>(null);
   const buttonRef = useRef<HTMLButtonElement>(null);
@@ -360,18 +356,6 @@ export default function SettingsMenu({ isSignedIn, onLogOut }: Props) {
               </span>
             </button>
           </li>
-          {/* whose prices: one tap from here (Settings, Prices) */}
-          {!shelfOnly && (
-            <li>
-              <NavLink to="/settings/prices" className={item} viewTransition>
-                <TagIcon />
-                Where you shop
-                <span className="ml-auto text-[0.85rem] whitespace-nowrap text-muted">
-                  {country === "ca" ? "Canada" : "US"}
-                </span>
-              </NavLink>
-            </li>
-          )}
           {/* in the app there's no website footer: its pages are here */}
           {inApp() && (
             <>
@@ -392,12 +376,6 @@ export default function SettingsMenu({ isSignedIn, onLogOut }: Props) {
                 <NavLink to="/about" className={item} viewTransition>
                   <InfoIcon />
                   About
-                </NavLink>
-              </li>
-              <li>
-                <NavLink to="/privacy" className={item} viewTransition>
-                  <EyeIcon />
-                  Privacy
                 </NavLink>
               </li>
             </>
