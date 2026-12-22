@@ -96,7 +96,13 @@ export function whyThisVolume(stop: AnimeStop) {
   if (stop.nextVolume !== null && stop.nextChapter !== null)
     return `Chapter ${stop.nextChapter} is in this volume.`;
   if (stop.nextVolume !== null) return "Start here.";
-  return "The anime ends in this volume, so you miss nothing.";
+  // the volume the anime ends in: its first chapters were in the anime.
+  // Where it starts, when that's sure, and where to skip to
+  const range = stop.buyChapters;
+  const next = stop.nextChapter;
+  if (range && next !== null && range.from < next && next <= range.to)
+    return `It starts at chapter ${range.from}. Skip ahead to ${next}.`;
+  return "The anime ends partway through this volume, so you'll reread a little first.";
 }
 
 // the chapters the volume to buy holds, for the foot of its box; null when

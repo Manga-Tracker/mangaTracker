@@ -82,7 +82,25 @@ test("one volume to buy, never two", () => {
   // with the one after offered to someone who has it
   expect(buyVolume(third)).toBe(21);
   expect(whyThisVolume(third)).toBe(
-    "The anime ends in this volume, so you miss nothing.",
+    "The anime ends partway through this volume, so you'll reread a little first.",
+  );
+  // where the volume starts, when that's sure: where to skip to
+  expect(
+    whyThisVolume({
+      ...third,
+      nextChapter: 182,
+      buyChapters: { from: 175, to: 184 },
+    }),
+  ).toBe("It starts at chapter 175. Skip ahead to 182.");
+  // a range that doesn't hold the next chapter isn't trusted for it
+  expect(
+    whyThisVolume({
+      ...third,
+      nextChapter: 190,
+      buyChapters: { from: 175, to: 184 },
+    }),
+  ).toBe(
+    "The anime ends partway through this volume, so you'll reread a little first.",
   );
   expect(volumeAfter(third)).toBe(22);
   // nothing to carry on with, or no volume on record
