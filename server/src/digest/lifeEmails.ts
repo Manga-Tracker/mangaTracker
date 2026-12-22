@@ -47,6 +47,7 @@ import {
   MAILS_APART_MS,
   readerMailShare,
   WELCOME_AFTER_MS,
+  WELCOME_ANY_HOUR_MS,
   WELCOME_WITHIN_DAYS,
   welcomeShelf,
   type LifeKind,
@@ -54,7 +55,6 @@ import {
 } from "./lifeRules.js";
 
 const FROM = "updates@mangatracker.xyz";
-const HOUR_MS = 60 * 60_000;
 const PAUSE_MS = 600;
 const pause = (ms: number) => new Promise((done) => setTimeout(done, ms));
 
@@ -208,7 +208,12 @@ export async function sendDueLifeEmails(
   for (const user of due) {
     if (sent >= most) break;
     const prefs = (user.prefs ?? {}) as Prefs;
-    if (only === undefined && !isAwake(prefs.timeZone, now)) continue;
+    // never at night their time, but for someone who joined in the last
+    // two hours: they're up, and the welcome reaches them while they're here
+    const justJoined =
+      now.getTime() - user.createdAt.getTime() < WELCOME_ANY_HOUR_MS;
+    if (only === undefined && !justJoined && !isAwake(prefs.timeZone, now))
+      continue;
     const key = String(user.id);
     if (only === undefined && !looked.isDue(key, now.getTime())) continue;
     let unspent = false;
@@ -532,7 +537,7 @@ export function startLifeEmails() {
       const result = await oneAtATime(
         "life-emails",
         () => sendDueLifeEmails(),
-        50 * 60_000,
+        14 * 60_000,
       );
       if (result === "locked") return;
       if (result.sent + result.failed + result.quiet)
@@ -540,6 +545,7 @@ export function startLifeEmails() {
           `life emails: ${result.sent} sent, ${result.failed} failed, ${result.quiet} with none due`,
         );
     },
-    { everyMs: HOUR_MS, firstAfterMs: 20 * 60_000 },
+    // every 15 minutes: a welcome 30 to 45 minutes after they join
+    { everyMs: 15 * 60_000, firstAfterMs: 5 * 60_000 },
   );
 }

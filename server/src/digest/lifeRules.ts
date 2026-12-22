@@ -1,7 +1,8 @@
 // The emails beside the weekly one, each to a reader with the weekly email
 // on (it's their yes to email; switching it off stops these too), and each
 // at most once:
-//   welcome  half an hour after they join (time to add their series), in
+//   welcome  half an hour after they join (time to add their series), at
+//            any hour in their first two hours (they're up), in
 //            their first two weeks, once their address is confirmed: the one
 //            thing to do next, by what's on their shelf (welcomeShelf). Not
 //            after a weekly email: real news was the better hello
@@ -17,8 +18,11 @@ import { placeFor } from "../util/releases/releaseStatus.js";
 import { dismissed, surelyOut, type DigestSeries } from "./digestRules.js";
 
 const DAY_MS = 24 * 60 * 60 * 1000;
-// the hourly run sends it, so about an hour after they join
+// a run every 15 minutes sends it, so 30 to 45 minutes after they join
 export const WELCOME_AFTER_MS = 30 * 60_000;
+// just joined: they're up, whatever the hour, so the welcome goes at once
+// (lifeEmails.ts). Later than this it waits for their daytime, as the rest
+export const WELCOME_ANY_HOUR_MS = 2 * 60 * 60_000;
 export const WELCOME_WITHIN_DAYS = 14;
 export const START_AFTER_DAYS = 3;
 export const START_WITHIN_DAYS = 21;

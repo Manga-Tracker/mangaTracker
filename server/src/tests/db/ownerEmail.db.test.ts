@@ -6,6 +6,7 @@
 // and "send it now" on a reader's next weekly email.
 import request from "supertest";
 import { app } from "../../app.js";
+import { site } from "../../util/email/site.js";
 import config from "../../config/config.js";
 import transporter from "../../config/smtp.js";
 import userQueries from "../../models/userQueries.js";
@@ -460,4 +461,79 @@ test("a reader whose weekly email went after the list was read waits", async () 
       where: { userId: amy, item: { startsWith: "mail:" } },
     }),
   ).toBe(0);
+});
+
+test("an email of the owner's own HTML: kept as made, with the foot, no scripts, names escaped", async () => {
+  await reader("amy");
+  await prisma.user.update({
+    where: { username: "amy" },
+    data: { username: "a<b>my" },
+  });
+  const boss = await owner();
+  const design = `<!doctype html><html><head><style>.x{color:red}</style></head><body style="background:#fde"><h1 class="x">Hi {name}</h1><script>alert(1)</script><a href="${site()}/deals#top" onclick="x()">Deals</a><a href="https://example.com/x">x</a></body></html>`;
+  const preview = await boss
+    .post("/api/owner/email/preview")
+    .send({ audience: "everyone", subject: "Sale", body: design, html: true })
+    .expect(200);
+  const html: string = preview.body.html;
+  expect(html).toContain('<body style="background:#fde">');
+  expect(html).toContain("Hi a&lt;b&gt;my");
+  expect(html).not.toContain("<script");
+  expect(html).not.toContain("onclick");
+  expect(html).toContain(`${site()}/deals?via=email-owner#top`);
+  // another site's link is left as it is
+  expect(html).toContain('href="https://example.com/x"');
+  // the foot, inside their page, before it ends
+  expect(html.indexOf("Unsubscribe")).toBeGreaterThan(-1);
+  expect(html.indexOf("Unsubscribe")).toBeLessThan(html.indexOf("</body>"));
+  expect(preview.body.text).toContain("Hi a<b>my");
+  // a piece of HTML goes in the site's own card
+  const piece = await boss
+    .post("/api/owner/email/preview")
+    .send({
+      audience: "everyone",
+      subject: "Sale",
+      body: '<p style="color:red">Hello</p>',
+      html: true,
+    })
+    .expect(200);
+  expect(piece.body.html).toMatch(/^<!doctype html>/);
+  expect(piece.body.html).toContain('<p style="color:red">Hello</p>');
+  // plain words stay plain: their markup shows as written
+  const plain = await boss
+    .post("/api/owner/email/preview")
+    .send({ audience: "everyone", subject: "Sale", body: "<b>bold</b>" })
+    .expect(200);
+  expect(plain.body.html).toContain("&lt;b&gt;bold&lt;/b&gt;");
+});
+
+test("every reader's To buy list at once, for the owner only", async () => {
+  const amy = await reader("amy");
+  const ben = await reader("ben", {
+    suspendedUntil: new Date(Date.now() + DAY),
+  });
+  await prisma.book.upsert({
+    where: { isbn13: "9781974700000" },
+    update: {},
+    create: { isbn13: "9781974700000", title: "Test Series, Vol. 1" },
+  });
+  await prisma.toBuy.createMany({
+    data: [
+      { userId: amy, isbn13: "9781974700000", alertCents: 800, note: "gift" },
+      { userId: ben, isbn13: "9781974700000" },
+    ],
+  });
+  const boss = await owner();
+  const got = (await boss.get("/api/owner/to-buy").expect(200)).body;
+  expect(got.rows).toEqual([
+    expect.objectContaining({
+      isbn13: "9781974700000",
+      title: "Test Series, Vol. 1",
+      alertCents: 800,
+      note: "gift",
+      reader: expect.objectContaining({ name: "amy", email: true }),
+    }),
+  ]);
+  // anyone else: not found
+  await request(app).get("/api/owner/to-buy").expect(404);
 });

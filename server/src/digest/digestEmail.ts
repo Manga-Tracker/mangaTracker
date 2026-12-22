@@ -1297,10 +1297,13 @@ export function ownerMail(
     subject: string;
     body: string;
     button?: { label: string; path: string };
+    // `body` is the owner's own HTML, styled as they made it
+    html?: boolean;
   },
 ): Mail {
   const home = site();
   const unsubscribeUrl = `${home}/email/unsubscribe/${reader.code}`;
+  if (mail.html) return ownerHtmlMail(reader, mail, unsubscribeUrl);
   const url = mail.button
     ? from(`${home}${mail.button.path}`, "email-owner")
     : null;
@@ -1333,3 +1336,60 @@ export function ownerMail(
 // one paragraph of theirs, its line breaks kept
 const paragraphOf = (text: string) =>
   `              <p style="margin:0 0 14px 0; ${FONT} font-size:16px; line-height:1.55; color:${INK};">${esc(text.trim()).replace(/\r?\n/g, "<br>")}</p>`;
+
+// An email the owner designed in HTML. A whole page of theirs (<html> or
+// <body>) goes as they made it; a piece of HTML goes in the site's own card,
+// as a plain one does. Either way it ends with the foot the law asks for
+// (why it came, unsubscribe, the postal address), its links to this site say
+// they came from the owner's email, and scripts are taken out (no inbox
+// runs them, and some mark the mail for them)
+function ownerHtmlMail(
+  reader: LifeReaderMail,
+  mail: { subject: string; body: string },
+  unsubscribeUrl: string,
+): Mail {
+  const host = new URL(site()).host.replace(/^www\./, "");
+  const theirs = mail.body
+    .replace(/<script\b[\s\S]*?<\/script\s*>/gi, "")
+    .replace(/\son[a-z]+\s*=\s*("[^"]*"|'[^']*')/gi, "")
+    // their links to this site, counted as the owner's email's visits
+    .replace(
+      /href=(["'])(https?:\/\/(?:www\.)?([^/"'?#]+)[^"']*)\1/gi,
+      (all, quote: string, url: string, linkHost: string) =>
+        linkHost.toLowerCase() === host
+          ? `href=${quote}${from(url, "email-owner")}${quote}`
+          : all,
+    );
+  const words = theirs
+    .replace(/<(style|head)\b[\s\S]*?<\/\1\s*>/gi, "")
+    .replace(/<br\s*\/?>|<\/(p|div|h[1-6]|li|tr)>/gi, "\n")
+    .replace(/<[^>]+>/g, "")
+    .replace(/&nbsp;/g, " ")
+    .replace(/&amp;/g, "&")
+    .replace(/&lt;/g, "<")
+    .replace(/&gt;/g, ">")
+    .replace(/&quot;/g, '"')
+    .replace(/&#39;/g, "'")
+    .replace(/[ \t]+/g, " ")
+    .replace(/\n\s*\n\s*(\n\s*)+/g, "\n\n")
+    .trim();
+  const whole = /<html[\s>]|<body[\s>]/i.test(theirs);
+  const foot = `<div style="max-width:540px; margin:24px auto 0 auto; padding:0 12px 24px 12px; ${FONT} font-size:12px; line-height:1.6; color:${FAINT};">${lifeFooter(unsubscribeUrl)}</div>`;
+  const html = !whole
+    ? page(
+        mail.subject,
+        shortTitle(words.replace(/\s+/g, " "), 90),
+        theirs,
+        lifeFooter(unsubscribeUrl),
+        "",
+      )
+    : /<\/body\s*>/i.test(theirs)
+      ? theirs.replace(/<\/body\s*>(?![\s\S]*<\/body\s*>)/i, `${foot}</body>`)
+      : `${theirs}${foot}`;
+  return {
+    subject: mail.subject,
+    html,
+    text: [words, ...lifeFooterText(unsubscribeUrl)].join("\n"),
+    headers: { ...unsubscribeHeaders(reader.code), "Reply-To": REPLY_TO },
+  };
+}

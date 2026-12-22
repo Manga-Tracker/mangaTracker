@@ -89,7 +89,13 @@ type Words = {
   subject: string;
   body: string;
   button?: { label: string; path: string };
+  // `body` is the owner's own HTML (digestEmail.ts ownerHtmlMail)
+  html?: boolean;
 };
+// how long the words may be: plain, or a whole designed email (Gmail cuts
+// one past 102 KB short, so the composer warns well before this)
+const PLAIN_MOST = 5000;
+const HTML_MOST = 200_000;
 
 // the readers our emails may go to at all (digestSender.ts's list)
 const reachable = (now: Date) => ({
@@ -165,7 +171,7 @@ async function mailedLately(userIds: number[], now: Date) {
 async function mailFor(reader: Reader, words: Words, now = new Date()) {
   const fills = await fillsFor(reader, `${words.subject}\n${words.body}`, now);
   const subject = fill(words.subject, fills);
-  const text = fill(words.body, fills);
+  const text = fill(words.body, fills, Boolean(words.html));
   if (subject === null || text === null) return null;
   return ownerMail(
     {
@@ -173,7 +179,11 @@ async function mailFor(reader: Reader, words: Words, now = new Date()) {
       code: reader.emailCode!,
       hasApp: hasApp(reader),
     },
-    { subject, body: text, button: words.button },
+    {
+      subject,
+      body: text,
+      ...(words.html ? { html: true } : { button: words.button }),
+    },
   );
 }
 
@@ -194,7 +204,16 @@ const audienceRules = [
 ];
 const wordsRules = [
   body("subject").isString().trim().isLength({ min: 1, max: 120 }),
-  body("body").isString().trim().isLength({ min: 1, max: 5000 }),
+  body("html").optional().isBoolean(),
+  body("body")
+    .isString()
+    .trim()
+    .custom((value: string, { req }) => {
+      const most = req.body.html === true ? HTML_MOST : PLAIN_MOST;
+      if (value.length < 1 || value.length > most)
+        throw new Error(`Write a message of up to ${most} characters.`);
+      return true;
+    }),
   body("buttonLabel")
     .optional({ values: "falsy" })
     .isString()
@@ -223,7 +242,8 @@ async function whoOf(req: Request): Promise<Who> {
 const wordsOf = (req: Request): Words => ({
   subject: String(req.body.subject).trim(),
   body: String(req.body.body).trim(),
-  ...(req.body.buttonPath
+  ...(req.body.html === true ? { html: true } : {}),
+  ...(req.body.html !== true && req.body.buttonPath
     ? {
         button: {
           label: String(req.body.buttonLabel || "Open Manga Tracker").trim(),

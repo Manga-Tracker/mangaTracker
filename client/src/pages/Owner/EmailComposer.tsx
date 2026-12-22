@@ -49,6 +49,7 @@ const plural = (n: number, one: string, many: string) =>
 // What's written so far, kept in this tab until it's sent: signing in again
 // (sending asks for a recent sign-in) or closing the form never loses it
 type Draft = {
+  html: boolean;
   audience: EmailAudience | null;
   series: string;
   username: string;
@@ -58,6 +59,32 @@ type Draft = {
   buttonLabel: string;
   buttonPath: string;
 };
+// A start for an email of their own design, in the site's look: paper,
+// ink and the red, a lettered title, one button. Everything in it can be
+// changed. The unsubscribe line and address are added below it when sent
+const STARTER = `<!doctype html>
+<html>
+<body style="margin:0; padding:24px 12px; background:#f3eee2;">
+  <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:540px; margin:0 auto; background:#fbf8f0; border:3px solid #1d1a16; border-right-width:7px; border-bottom-width:7px;">
+    <tr>
+      <td style="background:#1d1a16; padding:12px 18px; font-family:Impact, 'Arial Black', sans-serif; font-size:22px; letter-spacing:1px; color:#fbf8f0; text-transform:uppercase;">
+        Manga Tracker
+      </td>
+    </tr>
+    <tr>
+      <td style="padding:22px 20px 26px 20px; font-family:Arial, Helvetica, sans-serif; font-size:16px; line-height:1.55; color:#1d1a16;">
+        <h1 style="margin:0 0 14px 0; font-family:Impact, 'Arial Black', sans-serif; font-size:30px; line-height:1.1; text-transform:uppercase;">Your title here</h1>
+        <p style="margin:0 0 14px 0;">Hi {name},</p>
+        <p style="margin:0 0 20px 0;">Write what you want to tell them.</p>
+        <a href="https://mangatracker.xyz/deals" style="display:inline-block; background:#963d31; color:#ffffff; padding:12px 22px; font-weight:bold; text-decoration:none; border:3px solid #1d1a16;">See the deals</a>
+      </td>
+    </tr>
+  </table>
+</body>
+</html>`;
+// Gmail shows "[Message clipped]" past this, and hides the rest
+const GMAIL_CLIPS = 102 * 1024;
+
 const draftKey = (reader?: string) => `owner-email:${reader ?? "readers"}`;
 function readDraft(reader?: string): Partial<Draft> {
   try {
@@ -69,6 +96,7 @@ function readDraft(reader?: string): Partial<Draft> {
 
 export default function EmailComposer({ reader }: { reader?: string }) {
   const [saved] = useState(() => readDraft(reader));
+  const [html, setHtml] = useState(saved.html ?? false);
   const [audience, setAudience] = useState<EmailAudience | null>(
     reader ? "reader" : (saved.audience ?? null),
   );
@@ -83,6 +111,7 @@ export default function EmailComposer({ reader }: { reader?: string }) {
   const [buttonPath, setButtonPath] = useState(saved.buttonPath ?? "/");
   useEffect(() => {
     const draft: Draft = {
+      html,
       audience,
       series,
       username,
@@ -99,6 +128,7 @@ export default function EmailComposer({ reader }: { reader?: string }) {
     }
   }, [
     reader,
+    html,
     audience,
     series,
     username,
@@ -128,7 +158,9 @@ export default function EmailComposer({ reader }: { reader?: string }) {
   const words: EmailWords = {
     subject: subject.trim(),
     body: body.trim(),
-    ...(withButton &&
+    ...(html && { html: true }),
+    ...(!html &&
+      withButton &&
       buttonPath.trim() && {
         buttonLabel: buttonLabel.trim() || "Open Manga Tracker",
         buttonPath: buttonPath.trim(),
@@ -257,6 +289,46 @@ export default function EmailComposer({ reader }: { reader?: string }) {
         <h2 id="mail-what" className={styles.title}>
           What it says
         </h2>
+        <div
+          className="grid grid-cols-2 gap-2"
+          role="radiogroup"
+          aria-label="Written as"
+        >
+          {(
+            [
+              [false, "Plain words", "Reads like a note from a person."],
+              [true, "HTML", "Your own design: colours, pictures, layout."],
+            ] as const
+          ).map(([isHtml, name, more]) => (
+            <label
+              key={name}
+              className={clsx(
+                styles.choice,
+                "flex-col items-start gap-0.5 py-2 has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-2 has-[:focus-visible]:outline-accent",
+                html === isHtml ? styles.choiceOn : styles.choiceOff,
+              )}
+            >
+              <input
+                type="radio"
+                className="sr-only"
+                name={`mail-kind-${reader ?? "readers"}`}
+                checked={html === isHtml}
+                onChange={() => {
+                  setHtml(isHtml);
+                  // a first switch to HTML starts from the site's look
+                  if (isHtml && !body.trim().startsWith("<")) {
+                    setBody(STARTER);
+                  }
+                  changed();
+                }}
+              />
+              <span className="font-semibold">{name}</span>
+              <span className="text-[0.82rem] font-normal opacity-80">
+                {more}
+              </span>
+            </label>
+          ))}
+        </div>
         <label className={form.field}>
           <span className={form.label}>Subject</span>
           <input
@@ -275,12 +347,20 @@ export default function EmailComposer({ reader }: { reader?: string }) {
           />
         </label>
         <label className={form.field}>
-          <span className={form.label}>Message</span>
+          <span className={form.label}>
+            {html ? "The email's HTML" : "Message"}
+          </span>
           <textarea
             ref={message}
-            className={clsx(form.input, "min-h-44 leading-relaxed")}
+            spellCheck={!html}
+            className={clsx(
+              form.input,
+              html
+                ? "min-h-96 font-mono text-[0.8rem] leading-snug"
+                : "min-h-44 leading-relaxed",
+            )}
             value={body}
-            maxLength={5000}
+            maxLength={html ? 200_000 : 5000}
             onChange={(e) => {
               setBody(e.target.value);
               changed();
@@ -301,11 +381,30 @@ export default function EmailComposer({ reader }: { reader?: string }) {
           ))}
         </div>
         <p className={styles.note}>
-          Write it like a note from a person: short, plain, one thing to do.
-          Replies come to support@mangatracker.xyz. A reader with no next volume
-          is left out of a message that asks for one.
+          {html
+            ? 'Use inline styles (style="…"): most inboxes ignore a <style> block. Pictures need full https:// links. The unsubscribe line and address are added at the bottom for you. Replies come to support@mangatracker.xyz.'
+            : "Write it like a note from a person: short, plain, one thing to do. Replies come to support@mangatracker.xyz."}{" "}
+          A reader with no next volume is left out of a message that asks for
+          one.
         </p>
-        <label className="flex items-center gap-2 text-[0.92rem]">
+        {html && (
+          <button
+            type="button"
+            className={clsx(styles.link, "self-start")}
+            onClick={() => {
+              setBody(STARTER);
+              changed();
+            }}
+          >
+            Start again from the site&apos;s look
+          </button>
+        )}
+        <label
+          className={clsx(
+            "flex items-center gap-2 text-[0.92rem]",
+            html && "hidden",
+          )}
+        >
           <input
             type="checkbox"
             checked={withButton}
@@ -316,7 +415,7 @@ export default function EmailComposer({ reader }: { reader?: string }) {
           />
           Add a button to a page on the site
         </label>
-        {withButton && (
+        {!html && withButton && (
           <div className={styles.pair}>
             <label className={form.field}>
               <span className={form.label}>Button words</span>
@@ -407,11 +506,21 @@ export default function EmailComposer({ reader }: { reader?: string }) {
             <figcaption className={styles.note}>
               As {preview.reader} will see it
             </figcaption>
+            {new Blob([preview.html]).size > GMAIL_CLIPS * 0.9 && (
+              <p className={styles.problem}>
+                It&apos;s {Math.round(new Blob([preview.html]).size / 1024)} KB:
+                Gmail cuts emails off at 102 KB and hides the rest, unsubscribe
+                link included. Make it shorter, or use fewer inline styles.
+              </p>
+            )}
             <iframe
               title="The email, as it will look"
               srcDoc={preview.html}
               sandbox=""
-              className="h-[26rem] w-full max-w-[36rem] border-[1.5px] border-line bg-paper"
+              className={clsx(
+                "w-full max-w-[40rem] border-[1.5px] border-line bg-paper",
+                html ? "h-[40rem]" : "h-[26rem]",
+              )}
             />
           </figure>
         )}
@@ -467,7 +576,7 @@ export default function EmailComposer({ reader }: { reader?: string }) {
               setCount(null);
               setPreview(null);
               setSubject("");
-              setBody(reader ? "Hi {name},\n\n" : "");
+              setBody(html ? STARTER : reader ? "Hi {name},\n\n" : "");
             }}
           />
         )}

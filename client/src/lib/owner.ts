@@ -699,6 +699,8 @@ export type EmailTo = {
 export type EmailWords = {
   subject: string;
   body: string;
+  // `body` is HTML the owner designed (server digestEmail.ts ownerHtmlMail)
+  html?: boolean;
   buttonLabel?: string;
   buttonPath?: string;
 };
@@ -741,6 +743,23 @@ export const sendOwnerEmail = (
     expectReaders,
     reason,
   });
+
+// ---------- Everyone's To buy (server src/owner/toBuyRouter.ts) ----------
+
+export type ToBuyRow = {
+  isbn13: string;
+  title: string | null;
+  coverUrl: string | null;
+  addedAt: string;
+  // the price they asked to be told at
+  alertCents: number | null;
+  note: string | null;
+  // its price now, when known
+  priceCents: number | null;
+  reader: { id: number; name: string; email: boolean; alerts: boolean };
+};
+export const getAllToBuy = (signal?: AbortSignal) =>
+  getJson<{ cut: boolean; rows: ToBuyRow[] }>("/api/owner/to-buy", signal);
 
 // ---------- A reader's next weekly email (server src/owner/weeklyRouter.ts) ----------
 
