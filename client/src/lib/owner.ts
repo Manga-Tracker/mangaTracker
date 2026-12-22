@@ -251,6 +251,9 @@ export type PersonPage = {
   name: string;
   role: OwnerRole | null;
   joined: string;
+  // where they first came from ("reddit.com · landed on /after-anime/x");
+  // null before it was kept (Dec 22, 2026)
+  cameFrom: string | null;
   signIn: { google: boolean; apple: boolean; password: boolean };
   email: string | null;
   emailConfirmed: boolean;

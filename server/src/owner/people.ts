@@ -2,6 +2,7 @@
 // reader's whole page (their shelf, reviews, to-buy, follows, what they've
 // done and what's been done to them). Read only; changes are in
 // peopleActions.ts. Days are Pacific, as the stats page has them
+import { cameFromSaid, type CameFrom } from "../stats/cameFrom.js";
 import { Prisma } from "../../generated/prisma/client.js";
 import { prisma } from "../config/prisma.js";
 import { dayIn, UNDATED } from "../stats/siteUse.js";
@@ -245,6 +246,7 @@ export async function personPage(id: number) {
       ownerAs: true,
       role: true,
       createdAt: true,
+      cameFrom: true,
       googleId: true,
       appleId: true,
       password: true,
@@ -370,6 +372,8 @@ export async function personPage(id: number) {
     name: user.username,
     role: roleOf(user),
     joined: user.createdAt.toISOString(),
+    // where they first came from (stats/cameFrom.ts): null before it was kept
+    cameFrom: cameFromSaid(user.cameFrom as CameFrom | null),
     signIn: {
       google: Boolean(user.googleId),
       apple: Boolean(user.appleId),

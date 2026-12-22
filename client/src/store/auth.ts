@@ -10,6 +10,7 @@ import { forgetKeptShelf } from "../lib/offline";
 import { forgetChanges, sendChanges } from "../lib/offlineChanges";
 import { switchAlertsOff } from "../lib/alerts";
 import { apiFetch } from "../lib/api";
+import { sendFirstVisit } from "../lib/firstVisit";
 import { useShelf } from "./shelf";
 import { useToBuy } from "./toBuy";
 import { useBookImport } from "./bookImport";
@@ -73,6 +74,8 @@ export const useAuth = create<AuthState>()((set) => ({
     set({ isSignedIn: true });
     remember(true);
     syncPrefs();
+    // where they first came from, for a new account (lib/firstVisit.ts)
+    void sendFirstVisit();
   },
 
   logOut: async () => {
