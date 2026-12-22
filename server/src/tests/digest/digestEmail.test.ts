@@ -599,3 +599,125 @@ test("a link's source goes before any #part, where the site can see it", async (
   );
   expect(from("https://x.test/a")).toBe("https://x.test/a?via=email");
 });
+
+describe("the welcome that names their shelf (Sick picks)", () => {
+  const picks = {
+    names: [
+      "Monster Guild: the Dark Lord's Comeback!",
+      "Kingdom",
+      "D.Gray-man",
+    ],
+    covers: [
+      { name: "Monster Guild: the Dark Lord's Comeback!", url: null },
+      { name: "Kingdom", url: "https://mangatracker.xyz/api/prices/cover/1" },
+      { name: "D.Gray-man", url: null },
+    ],
+    series: 6,
+    loved: { name: "Kingdom", score: 90 } as {
+      name: string;
+      score: number;
+    } | null,
+    toBuy: {
+      isbn13: "9781974761319",
+      title: "Kingdom, Vol. 3",
+      alertCents: null as number | null,
+    },
+    country: "us" as "us" | "ca",
+  };
+  // prices in emails: a postal address set (each test that has none says so)
+  beforeEach(() => applySetting("MAILING_ADDRESS", "PO Box 1, Testville"));
+  afterEach(() => applySetting("MAILING_ADDRESS", null));
+  const mail = (
+    over: Partial<typeof picks> = {},
+    { username = "carlos", hasApp = true } = {},
+  ) =>
+    welcomeMail(
+      { username, code: "code-1", hasApp },
+      { kind: "ready" },
+      { ...picks, ...over },
+    );
+
+  test("welcomes them by name over their own shelf, and says what's good about it", () => {
+    const m = mail();
+    expect(m.subject).toBe("Welcome! Sick picks, carlos");
+    expect(m.text).toContain("Welcome, carlos");
+    expect(m.text).toContain(
+      "Monster Guild, Kingdom, D.Gray-man and 3 more on one shelf. You know your manga. And Kingdom? Readers give it 9 out of 10. Good company to be in.",
+    );
+    // their covers, a drawn one for none, the rest as a spine
+    expect(m.html).toContain("https://mangatracker.xyz/api/prices/cover/1");
+    expect(m.html).toContain(">+3</td>");
+    // a standalone inbox preview
+    expect(m.html).toContain(
+      "Monster Guild, Kingdom, D.Gray-man and 3 more, on one shelf.",
+    );
+  });
+
+  test("the price on their To buy book: with the app and a postal address only", () => {
+    const m = mail();
+    expect(m.text).toContain("Kingdom Vol. 3 is on your To buy list.");
+    expect(m.text).toContain("Name your price: ");
+    expect(m.html).toContain("/to-buy?alert=9781974761319");
+    // without the app, or without an address: what's new, no price asked
+    expect(mail({}, { hasApp: false }).html).not.toContain("/to-buy?alert=");
+    applySetting("MAILING_ADDRESS", "");
+    try {
+      expect(mail().html).not.toContain("/to-buy?alert=");
+      expect(
+        mail({ toBuy: { ...picks.toBuy, alertCents: 999 } }).text,
+      ).not.toContain("$9.99");
+    } finally {
+      applySetting("MAILING_ADDRESS", "PO Box 1, Testville");
+    }
+  });
+
+  test("a price they named, in their own dollars", () => {
+    const named = { toBuy: { ...picks.toBuy, alertCents: 999 } };
+    expect(mail(named).text).toContain(
+      "We're watching Kingdom Vol. 3 for $9.99 or less.",
+    );
+    expect(mail({ ...named, country: "ca" }).text).toContain("CA$9.99");
+  });
+
+  test("one series: a good pick, not 'you know your manga'; a made-up name: welcome aboard", () => {
+    const one = mail({
+      names: ["Kingdom"],
+      covers: [{ name: "Kingdom", url: null }],
+      series: 1,
+      loved: null,
+    });
+    expect(one.subject).toBe("Welcome! Good pick, carlos");
+    expect(one.text).toContain("Good pick. Kingdom is a great place to start.");
+    expect(one.text).not.toContain("You know your manga");
+    expect(mail({}, { username: "reader123456" }).text).toContain(
+      "Welcome aboard",
+    );
+  });
+
+  test("names that would read the same are told apart; a long one keeps its volume", () => {
+    const m = mail({
+      names: ["Overlord Light Novel", "Overlord", "Kingdom"],
+      covers: [],
+      loved: null,
+      toBuy: {
+        ...picks.toBuy,
+        title: "The Rising of the Shield Hero, Vol. 13",
+      },
+    });
+    expect(m.text).toContain(
+      "Overlord (light novel), Overlord, Kingdom and 3 more",
+    );
+    expect(m.text).toMatch(
+      /The Rising of the.* Vol\. 13 is on your To buy list/,
+    );
+    expect(m.text).not.toContain("……");
+    expect(mail({ series: 4 }).text).toContain("and one more");
+  });
+
+  test("an empty shelf or no volumes marked still gets its own welcome", () => {
+    expect(
+      welcomeMail({ username: "carlos", code: "c" }, { kind: "empty" }, picks)
+        .subject,
+    ).toBe("Welcome! What are you reading?");
+  });
+});

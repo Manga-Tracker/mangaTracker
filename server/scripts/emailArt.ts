@@ -350,6 +350,31 @@ const STRIPS: Record<string, (t: number, id: string) => string> = {
       ${bubble("Nice shelf! I'm on watch.", 176, 346, [176, 108])}`,
     );
   },
+  // the welcome that names their series: the same watch, and he's impressed
+  "welcome-picks": (t, id) => {
+    const books = row(5, 226, 59, 51);
+    const look = 4.5 * Math.cos(part(t, 0, 0.72) * Math.PI * 2);
+    return two(
+      id,
+      PINK,
+      214,
+      186,
+      placed(free + faceOf("happy") + binoculars(look), {
+        x: 8,
+        size: 1.2,
+        turn: 3.5 * Math.sin(part(t, 0, 0.72) * Math.PI * 2),
+        y: hop(t, 0.72, 0.9, 10),
+      }),
+      `${books
+        .slice(0, 4)
+        .map((b, i) =>
+          volume(b, 0, hop(t, 0.1 + i * 0.11, 0.34 + i * 0.11, 14)),
+        )
+        .join("")}${gap(books[4]!, true)}
+      ${burst("Next!", 453, 100, 1 + 0.1 * Math.sin(part(t, 0.6, 0.78) * Math.PI))}
+      ${bubble("Sick picks!", 176, 346, [176, 108])}`,
+    );
+  },
   // day 3, still empty: the list kept somewhere else, in a box. The volumes
   // jump out of it onto the shelf. One wide panel
   "reminder-list": (t, id) => {

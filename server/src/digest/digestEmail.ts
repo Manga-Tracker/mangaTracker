@@ -31,6 +31,7 @@ import {
   note,
   page,
   plainLink,
+  softWords,
   strip,
   strong,
   tag,
@@ -46,6 +47,7 @@ import { mailingAddress } from "../owner/siteSettings.js";
 import { drawnCover, LINE_HEIGHT, shortTitle } from "./drawnCover.js";
 import { emailCover } from "./emailCovers.js";
 import { ownerHtml } from "./ownerHtml.js";
+import type { WelcomePicks } from "./welcomePicks.js";
 import {
   MOST_PER_KIND,
   MOST_PRICES,
@@ -933,12 +935,18 @@ const greet = (username: string, rest: string) => {
 };
 
 // The welcome: the one thing to do next, by what's on their shelf
-// (lifeRules.ts welcomeShelf). Nothing in it sells, so it's the same with or
-// without a postal address
+// (lifeRules.ts welcomeShelf). A shelf with volumes marked gets the one about
+// their own books (welcomeMine); its price nudge only goes with a postal
+// address in Settings, as everything that sells
 export function welcomeMail(
   reader: LifeReaderMail,
   shelf: WelcomeShelf = { kind: "empty" },
+  // their own series and To buy (welcomePicks.ts): a shelf that's ready
+  // gets a welcome about them
+  picks?: WelcomePicks,
 ): Mail {
+  if (shelf.kind === "ready" && picks && picks.names.length)
+    return welcomeMine(reader, picks);
   const home = site();
   const to = (path: string) => from(`${home}${path}`, "email-welcome");
   const unsubscribeUrl = `${home}/email/unsubscribe/${reader.code}`;
@@ -1063,6 +1071,196 @@ export function welcomeMail(
       "",
       `${said.button}: ${said.url}`,
       ...said.afterText,
+      ...lifeFooterText(unsubscribeUrl),
+    ].join("\n"),
+    headers: unsubscribeHeaders(reader.code),
+  };
+}
+
+// The welcome for a shelf with volumes marked (welcomePicks.ts): it
+// welcomes them by name over their own shelf, their latest covers standing
+// on an ink shelf with the rest as a "+3" spine, and says what's good about
+// it with what's true: their series by name, and a reader-loved one at 8/10
+// or more. Then what the weekly email does for them, and one button. For a
+// reader with the app, and only with a postal address in Settings (naming a
+// price sells), it's the price on the first book of their To buy list,
+// opened at once; for everyone else, what's new for their shelf (the day-3
+// email asks for a price, and points to the app)
+
+// A series by the name a reader knows it by: spaces tidied, no subtitle
+// ("Monster Guild", not "...: the Dark Lord's Comeback!"), a light novel's
+// "Light Novel" left off. `full`: the whole name, for two that would
+// otherwise read the same
+const seriesSaid = (name: string, full = false) => {
+  const tidy = name
+    .replace(/\s+/g, " ")
+    .trim()
+    .replace(/^[\s:;,.-]+/, "");
+  if (full) {
+    const plain = baseName(tidy);
+    return shortTitle(plain === tidy ? tidy : `${plain} (light novel)`, 40);
+  }
+  const head = baseName(tidy).split(":")[0]!.trim();
+  return shortTitle(head.length >= 3 ? head : tidy, 28);
+};
+// each of these as said, a fuller name for two that would read the same
+// (a manga and its light novel, a series and its spin-off)
+const namesSaid = (names: string[]) => {
+  const short = names.map((n) => seriesSaid(n));
+  return names.map((n, i) =>
+    short.indexOf(short[i]!) === short.lastIndexOf(short[i]!)
+      ? short[i]!
+      : seriesSaid(n, true),
+  );
+};
+// "Kingdom Vol. 3": the series cut to fit, never its volume
+const BOOK_SAID = 40;
+const bookSaid = (title: string) => {
+  const parts = title.match(/^(.+?),?\s+Vol(?:ume|\.)?\s*(\d+)\b/i);
+  if (!parts) return shortTitle(title, BOOK_SAID).replace(/[\s:,;-]+…$/, "…");
+  const vol = ` Vol. ${parts[2]}`;
+  return `${seriesSaid(parts[1]!).replace(/…$/, "")}${vol}`.length <= BOOK_SAID
+    ? `${seriesSaid(parts[1]!)}${vol}`
+    : `${shortTitle(seriesSaid(parts[1]!).replace(/…$/, ""), BOOK_SAID - vol.length).replace(/[\s:,;-]+…$/, "…")}${vol}`;
+};
+// "and 3 more", "and one more", "and 1,204 more"
+const moreSaid = (more: number) =>
+  more === 1 ? "one more" : `${more.toLocaleString("en-US")} more`;
+
+// Their shelf in a row: each series' cover (or its drawn one) standing on a
+// thick ink shelf, left on the text's line, the rest as a dashed spine as
+// the strip's next book is drawn. Fits a 320px phone (about 240px of room):
+// bigger with fewer books. With pictures off, each frame shows its series'
+// name on its own colour
+const shelfRow = (
+  covers: WelcomePicks["covers"],
+  said: string[],
+  more: number,
+  url: string,
+) => {
+  const [w, h, apart] =
+    more > 0 ? [56, 84, 6] : covers.length <= 2 ? [96, 144, 8] : [70, 105, 8];
+  const link = `<a href="${esc(url)}" target="_blank" style="text-decoration:none;">`;
+  const cells = covers.map((c, i) => {
+    const name = said[i] ?? seriesSaid(c.name);
+    // its colour from the series, as on the site; its lettering the name
+    // as said here
+    const drawn = { ...drawnCover(name), tint: drawnCover(c.name).tint };
+    const frame = `width:${w}px; height:${h}px; max-width:${w}px; border:2px solid ${INK}; background-color:${drawn.tint};`;
+    const picture = emailCover(c.url);
+    const inside = picture
+      ? `<img src="${esc(picture)}" width="${w}" height="${h}" alt="${esc(name)}" style="display:block; ${frame} ${DISPLAY} font-size:11px; line-height:1.1; text-align:center; color:${INK};">`
+      : `<table ${TABLE} width="${w}" style="width:${w}px; table-layout:fixed;"><tr><td width="${w}" height="${h}" align="center" valign="middle" bgcolor="${drawn.tint}" style="${frame} overflow:hidden; word-break:break-word; overflow-wrap:anywhere; ${DISPLAY} font-size:${Math.max(8, Math.round((drawn.size * w) / COVER_W))}px; line-height:1.05; color:${INK}; padding:0 3px;">${esc(drawn.title)}</td></tr></table>`;
+    return `<td valign="bottom" style="padding-right:${apart}px;">${link}${inside}</a></td>`;
+  });
+  const spine = more
+    ? `<td valign="bottom">${link}<table ${TABLE} width="28" style="width:28px; table-layout:fixed;"><tr><td width="28" height="${h - 12}" align="center" valign="middle" bgcolor="${CARD}" style="width:28px; height:${h - 12}px; border:2px dashed ${INK}; ${DISPLAY} font-size:12px; line-height:1; color:${INK};">+${more > 99 ? "99" : more}</td></tr></table></a></td>`
+    : "";
+  return `<table ${TABLE}><tr>${cells.join("")}${spine}</tr></table><table ${TABLE} width="100%" style="width:100%;"><tr><td height="5" bgcolor="${INK}" style="height:5px; background-color:${INK}; font-size:0; line-height:0;">&nbsp;</td></tr></table>${gap(18)}`;
+};
+
+function welcomeMine(reader: LifeReaderMail, picks: WelcomePicks): Mail {
+  const home = site();
+  const to = (path: string) => from(`${home}${path}`, "email-welcome");
+  const unsubscribeUrl = `${home}/email/unsubscribe/${reader.code}`;
+  const addUrl = to("/add");
+  const newUrl = to("/shelf?tab=new");
+  const name = greetName(reader.username);
+  const said = namesSaid(picks.names);
+  const one = picks.series === 1;
+  // "Monster Guild, Kingdom, Akane-banashi and 3 more"
+  const more = picks.series - picks.names.length;
+  const list =
+    more > 0
+      ? `${said.join(", ")} and ${moreSaid(more)}`
+      : said.length > 1
+        ? `${said.slice(0, -1).join(", ")} and ${said.at(-1)}`
+        : said[0]!;
+  // what's good about their shelf, from what's true: their picks by name,
+  // and a reader-loved one
+  const praise = one
+    ? `Good pick. ${said[0]} is a great place to start.`
+    : `${list} on one shelf. You know your manga.`;
+  const lovedName = picks.loved
+    ? (said[picks.names.indexOf(picks.loved.name)] ??
+      seriesSaid(picks.loved.name))
+    : null;
+  const loved = picks.loved
+    ? one
+      ? `Readers give it ${(picks.loved.score / 10).toFixed(1).replace(/\.0$/, "")} out of 10.`
+      : `And ${lovedName}? Readers give it ${(picks.loved.score / 10).toFixed(1).replace(/\.0$/, "")} out of 10. Good company to be in.`
+    : null;
+  const kenji = one ? "Good pick" : "Sick picks";
+  const subject = name ? `Welcome! ${kenji}, ${name}` : `Welcome! ${kenji}`;
+  const preview = one ? `${said[0]}, on your shelf.` : `${list}, on one shelf.`;
+  // the headline welcomes them by name ("Welcome aboard" with a made-up
+  // one)
+  const [hi, who] = name ? ["Welcome,", name] : ["Welcome", "aboard"];
+  // the one thing to do
+  const priced = Boolean(mailingAddress());
+  const toBuy = picks.toBuy;
+  const money = moneyIn(picks.country);
+  const [lead, label, url] =
+    toBuy && priced && reader.hasApp && toBuy.alertCents === null
+      ? [
+          `${bookSaid(toBuy.title)} is on your To buy list. Name your price in the app. With alerts on, we'll tell you when a store we check gets there.`,
+          "Name your price",
+          to(`/to-buy?alert=${encodeURIComponent(toBuy.isbn13)}`),
+        ]
+      : toBuy && priced && toBuy.alertCents !== null
+        ? [
+            `We're watching ${bookSaid(toBuy.title)} for ${money(toBuy.alertCents)} or less. Meanwhile, here's what's new for your shelf.`,
+            "See what's new",
+            newUrl,
+          ]
+        : [
+            "Everything out and coming for your shelf is in one place:",
+            "See what's new",
+            newUrl,
+          ];
+  const weekly =
+    "When your next volume is out, we'll tell you in your weekly email, on Saturday or Sunday.";
+  const html = page(
+    subject,
+    preview,
+    [
+      headline(hi, who),
+      picks.covers.length
+        ? shelfRow(picks.covers, said, Math.max(0, more), to("/shelf"))
+        : "",
+      softWords(esc([praise, loved].filter(Boolean).join(" "))),
+      softWords(esc(lead)),
+      wideButton(label, url),
+      note(
+        "note-mail",
+        "welcome-picks",
+        `${esc("When your next volume is out, we'll tell you in your weekly email, on")} ${strong("Saturday or Sunday")}.`,
+      ),
+      lastLine(
+        "Got a new volume? Mark it on your shelf, so we know which one is next.",
+      ),
+      plainLink("Add another series", addUrl),
+      lastLine("Kenji's on watch."),
+    ].join("\n"),
+    lifeFooter(unsubscribeUrl),
+    strip("welcome-picks"),
+  );
+  return {
+    subject,
+    html,
+    text: [
+      `${hi} ${who}`,
+      "",
+      [praise, loved].filter(Boolean).join(" "),
+      "",
+      lead,
+      `${label}: ${url}`,
+      "",
+      weekly,
+      "Got a new volume? Mark it on your shelf, so we know which one is next.",
+      `Add another series: ${addUrl}`,
+      "",
+      "Kenji's on watch.",
       ...lifeFooterText(unsubscribeUrl),
     ].join("\n"),
     headers: unsubscribeHeaders(reader.code),

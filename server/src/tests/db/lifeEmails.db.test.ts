@@ -385,7 +385,13 @@ test("the welcome is for the shelf they have", async () => {
   const mailTo = (name: string) =>
     outbox.find((o) => o.to === `${name}@example.com`)!.mail;
   expect(mailTo("oneseries").html).toContain(`/details/${manga}?via=`);
-  expect(mailTo("allset").subject).toBe("Welcome! Here's what happens next");
+  // volumes marked: the welcome names their own shelf (welcomePicks.ts)
+  const allset = mailTo("allset");
+  expect(allset.subject).toBe("Welcome! Good pick, allset");
+  expect(allset.text).toContain("Welcome, allset");
+  expect(allset.text).toContain(
+    "Good pick. Zz Welcome is a great place to start.",
+  );
 });
 
 test("release checks off: no welcome until they're on", async () => {
@@ -438,4 +444,28 @@ test("the quarter-hourly welcome run sends only welcomes, and a just-joined read
   );
   expect(outbox.map((o) => o.to)).toEqual(["fresh@example.com"]);
   expect(id).toBeGreaterThan(0);
+});
+
+test("the welcome's shelf: one series in two editions is one, a light novel is its own, covers match the names", async () => {
+  const { welcomePicks } = await import("../../digest/welcomePicks.js");
+  const id = await reader("picks");
+  const t = (min: number) => new Date(now.getTime() - min * 60_000);
+  for (const [name, lightNovel, at] of [
+    ["Kingdom", false, 1],
+    ["Kingdom", false, 2],
+    ["Overlord", true, 3],
+    ["Overlord", false, 4],
+    ["Bleach", false, 5],
+  ] as const)
+    await prisma.manga.create({
+      data: { userId: id, name, lightNovel, volumesOwned: 1, updatedAt: t(at) },
+    });
+  // on To buy, a book with no catalog row yet: left out
+  await prisma.toBuy.create({ data: { userId: id, isbn13: "9780000000999" } });
+  const picks = await welcomePicks({ id, prefs: { country: "ca" } });
+  expect(picks.names).toEqual(["Kingdom", "Overlord Light Novel", "Overlord"]);
+  expect(picks.covers.map((c) => c.name)).toEqual(picks.names);
+  expect(picks.series).toBe(4);
+  expect(picks.toBuy).toBeNull();
+  expect(picks.country).toBe("ca");
 });
