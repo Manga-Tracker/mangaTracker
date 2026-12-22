@@ -14,6 +14,7 @@ import {
   RESET_SUBJECT,
   resetText,
 } from "../../util/email/emailTemplate.js";
+import { shownOf } from "../../digest/digestRules.js";
 import type { Digest, ReleaseItem } from "../../digest/digestRules.js";
 
 const release = (over: Partial<ReleaseItem>): ReleaseItem => ({
@@ -197,8 +198,9 @@ test("a used copy says so in both versions, and no price target is dropped unsai
   const mail = digestMail(reader, { ...empty, targets });
   expect(mail.html).toContain(">used</span>");
   expect(mail.text).toContain("$9.50 used at Amazon");
-  expect(mail.html).toContain("and 1 more at your price");
-  expect(mail.text).toContain("and 1 more at your price");
+  // 5 to a kind of price (MOST_PRICES): the other 4 are named
+  expect(mail.html).toContain("and 4 more at your price");
+  expect(mail.text).toContain("and 4 more at your price");
   applySetting("MAILING_ADDRESS", null);
 });
 
@@ -487,7 +489,57 @@ test("a price they named, alone: its book leads, with its cover", () => {
   expect(two.html).toContain("Also at your price</h2>");
   expect(odd.html).toContain(">At your price</h2>");
   expect(odd.html).toContain("No volume here");
-  expect(beside.html).not.toContain(cover);
+  // beside other news it's a price row, pictured small as every price is
+  // (with the tag at its end), not the big leading cover
+  expect(beside.html).toContain(cover);
+});
+
+// every price is pictured like the email's other books: its cover, the
+// series with the volume big under it ("Volume 4" said as "Vol. 4"), where
+// it is, and the price on its tag at the end of the row
+test("a price drop is a book's row: cover, words, then its tag", () => {
+  applySetting("MAILING_ADDRESS", "PO Box 1, Testville");
+  const drop = {
+    key: "drop:9781421510521",
+    kind: "drop" as const,
+    isbn13: "9781421510521",
+    title: "D.Gray-man, Volume 4",
+    cents: 699,
+    usualCents: 999,
+    store: "eBay",
+    coverUrl: "/api/prices/cover/9781421510521",
+  };
+  const { html, text } = digestMail(reader, { ...empty, drops: [drop] });
+  applySetting("MAILING_ADDRESS", null);
+  expect(html).toContain("/api/prices/cover/9781421510521");
+  expect(html).toContain(">D.Gray-man</span>");
+  expect(html).toContain(">Vol. 4</span>");
+  expect(html).toContain("Usually\u00a0$9.99");
+  // the cover, then the words, then the tag
+  const row = html.slice(html.indexOf("/api/prices/cover/9781421510521"));
+  expect(row.indexOf(">Vol. 4<")).toBeGreaterThan(0);
+  expect(row.indexOf(">Vol. 4<")).toBeLessThan(row.indexOf("$6.99"));
+  expect(text).toContain("D.Gray-man, Volume 4: $6.99 at eBay");
+});
+
+// prices come 5 to a kind (MOST_PRICES): the rest wait, and aren't told
+test("a long run of prices shows 5, and says how many more", () => {
+  applySetting("MAILING_ADDRESS", "PO Box 1, Testville");
+  const drops = Array.from({ length: 7 }, (_, i) => ({
+    key: `drop:${i}`,
+    kind: "drop" as const,
+    isbn13: `97814215100${String(i).padStart(2, "0")}`,
+    title: `Monster, Vol. ${i + 1}`,
+    cents: 699,
+    usualCents: 999,
+    store: "eBay",
+  }));
+  const { html, text } = digestMail(reader, { ...empty, drops });
+  applySetting("MAILING_ADDRESS", null);
+  expect(html.match(/>Monster<\/span>/g)).toHaveLength(5);
+  expect(html).toContain("and 2 more price drops");
+  expect(text).toContain("and 2 more price drops");
+  expect(shownOf({ ...empty, drops }).drops).toHaveLength(5);
 });
 
 test("the email says once that prices are in it, and only when they are", () => {
@@ -501,4 +553,49 @@ test("the email says once that prices are in it, and only when they are", () => 
     expect(half).toContain("can show good prices on volumes you might want");
   for (const mail of [later, without])
     expect(mail.html + mail.text).not.toContain("can show good prices");
+});
+
+// a price's title split into series and volume only when it's plainly one
+// volume: a run or a special edition keeps its whole title (never "Vol. s.
+// 1-3", never a special edition's price shown as the plain volume's)
+test("a run or a subtitled edition keeps its whole title, still pictured", () => {
+  applySetting("MAILING_ADDRESS", "PO Box 1, Testville");
+  const row = (title: string) =>
+    digestMail(reader, {
+      ...empty,
+      drops: [
+        {
+          key: `drop:${title}`,
+          kind: "drop" as const,
+          isbn13: "9781421510521",
+          title,
+          cents: 699,
+          usualCents: 999,
+          store: "eBay",
+        },
+      ],
+    }).html;
+  const run = row("Berserk Deluxe, Vols. 1-3");
+  const special = row("Spy x Family, Vol. 12: Special Edition");
+  const plainOne = row("D.Gray-man, Volume 4");
+  applySetting("MAILING_ADDRESS", null);
+  expect(run).toContain(">Berserk Deluxe, Vols. 1-3</span>");
+  expect(run).not.toContain("Vol. s");
+  expect(special).toContain(">Spy x Family, Vol. 12: Special Edition</span>");
+  expect(special).not.toContain(">Vol. 12</span>");
+  expect(plainOne).toContain(">Vol. 4</span>");
+  // each still a row with its tag at the end
+  for (const html of [run, special, plainOne])
+    expect(html).toContain('width="82" align="right"');
+});
+
+test("a link's source goes before any #part, where the site can see it", async () => {
+  const { from } = await import("../../digest/digestEmail.js");
+  expect(from("https://x.test/deals#top", "email-owner")).toBe(
+    "https://x.test/deals?via=email-owner#top",
+  );
+  expect(from("https://x.test/a?b=1#c")).toBe(
+    "https://x.test/a?b=1&via=email#c",
+  );
+  expect(from("https://x.test/a")).toBe("https://x.test/a?via=email");
 });

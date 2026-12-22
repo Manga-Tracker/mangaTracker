@@ -541,11 +541,43 @@ async function announcementAudience(userIds: number[] | null) {
   );
 }
 
-// how many readers and devices an announcement would reach
-export async function countAnnouncement(userIds: number[] | null) {
-  const audience = await announcementAudience(userIds);
+// The owner's alerts to one reader: at most one in this long (one already
+// on its way counts too), so personal messages never pile up on someone.
+// In a survey, a quarter of people who switched alerts off said there were
+// too many of them
+export const OWNER_ALERTS_APART_MS = 3 * DAY_MS;
+const ANNOUNCE_PREFIX = "announce:";
+
+// of `userIds`, the ones who had another of the owner's alerts lately
+async function heardLately(userIds: number[], id: string, now: Date) {
+  if (!userIds.length) return new Set<number>();
+  const rows = await prisma.digestItem.findMany({
+    where: {
+      userId: { in: userIds },
+      item: { startsWith: ANNOUNCE_PREFIX, not: `${ANNOUNCE_PREFIX}${id}` },
+      sentAt: { gte: new Date(now.getTime() - OWNER_ALERTS_APART_MS) },
+    },
+    select: { userId: true },
+  });
+  return new Set(rows.map((r) => r.userId));
+}
+
+// how many readers and devices an announcement would reach, and how many of
+// its readers are left out for having had one of the owner's alerts lately
+export async function countAnnouncement(
+  userIds: number[] | null,
+  now = new Date(),
+) {
+  const everyone = await announcementAudience(userIds);
+  const lately = await heardLately(
+    everyone.map((a) => a.user.id),
+    "",
+    now,
+  );
+  const audience = everyone.filter((a) => !lately.has(a.user.id));
   return {
     readers: audience.length,
+    heardLately: lately.size,
     devices: audience.reduce(
       (n, { devices }) =>
         n + devices.filter((d) => deviceShows(d, "releases")).length,
@@ -571,8 +603,15 @@ export async function sendAnnouncement(
   }: Partial<Senders> & { now?: Date } = {},
 ) {
   if (!pushSwitchOn()) return { readers: 0, failed: 0, asleep: 0 };
-  const audience = await announcementAudience(userIds);
-  const item = `announce:${id}`;
+  const everyone = await announcementAudience(userIds);
+  const lately = await heardLately(
+    everyone.map((a) => a.user.id),
+    id,
+    now,
+  );
+  // had another of the owner's alerts lately: left out of this one
+  const audience = everyone.filter((a) => !lately.has(a.user.id));
+  const item = `${ANNOUNCE_PREFIX}${id}`;
   // (its link says it came from the owner's alert: stats/messageVisits.ts)
   const alert: Alert = {
     kind: "releases",
@@ -589,7 +628,20 @@ export async function sendAnnouncement(
       asleep++;
       continue;
     }
-    if (!(await claim(user.id, item, now).catch(() => false))) continue;
+    // one buzz a day, theirs and ours together: an alert today already, and
+    // this waits for tomorrow (the owner-alerts job looks again for two days)
+    const today = readerClock(prefs.timeZone, now).day;
+    const batch = `${PUSH_PREFIX}${batchKey(today)}`;
+    // today's buzz taken first, so the automatic alerts' job (which takes
+    // the same) can't buzz them too in the moment this one goes
+    if (!(await claim(user.id, batch, now).catch(() => false))) {
+      asleep++;
+      continue;
+    }
+    if (!(await claim(user.id, item, now).catch(() => false))) {
+      await unclaim(user.id, batch, now).catch(() => {});
+      continue;
+    }
     try {
       const sent = await deliver(
         user.id,
@@ -600,11 +652,17 @@ export async function sendAnnouncement(
       );
       failed += sent.failed;
       if (sent.reached) readers++;
-      // it reached none of their devices: tried again on a later run
-      else await unclaim(user.id, item, now);
+      // it reached none of their devices: tried again on a later run, and
+      // today's buzz is theirs again
+      else
+        await Promise.all([
+          unclaim(user.id, item, now),
+          unclaim(user.id, batch, now),
+        ]);
     } catch (e) {
       failed++;
       await unclaim(user.id, item, now).catch(() => {});
+      await unclaim(user.id, batch, now).catch(() => {});
       console.error(`announcement for user ${user.id}:`, (e as Error).message);
     }
   }

@@ -53,6 +53,9 @@ export default function Owner() {
   // a few tabs (a helper's) are one row; the owner's many come in groups,
   // so no group ever holds a lone tab
   const grouped = tabs.length > 6;
+  // the alerts' old page is Messages now, with alerts chosen
+  if (pathname.startsWith("/owner/push"))
+    return <Navigate to="/owner/messages?how=alert" replace />;
   if (!mine) return <Navigate to={tabs[0]!.to} replace />;
   if (seesQueues && problem === "refused") return <ErrorPage />;
   if (seesQueues && !waiting)
@@ -88,7 +91,7 @@ export default function Owner() {
                 >
                   {group}
                   {/* what's waiting shows from anywhere */}
-                  {group === "Work" && seesQueues && total > 0 && (
+                  {group === "Moderate" && seesQueues && total > 0 && (
                     <span className={styles.badge}>
                       {total}
                       <span className="sr-only"> waiting</span>

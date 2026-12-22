@@ -11,6 +11,7 @@ const NAMES: Record<string, string> = {
   "email-welcome": "Welcome email",
   "email-start": "Getting-started email (day 3)",
   "email-back": "While-you-were-away email",
+  "email-owner": "Your own emails",
   "push-out": "Alert: a new volume is out",
   "push-soon": "Alert: coming soon or up for preorder",
   "push-drop": "Alert: cheaper than usual",

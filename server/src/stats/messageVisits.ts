@@ -13,6 +13,8 @@ export const SOURCES = [
   "email-welcome",
   "email-start",
   "email-back",
+  // the owner's own emails (owner/emailRouter.ts)
+  "email-owner",
   "push-out",
   "push-soon",
   "push-drop",

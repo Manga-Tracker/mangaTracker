@@ -14,12 +14,27 @@ import sendEmail from "../util/email/sendEmail.js";
 import { mailErrorCode } from "../util/email/mailError.js";
 import { digestFor } from "./digestData.js";
 import { confirmMail, digestMail, type Mail } from "./digestEmail.js";
+import type { Digest } from "./digestRules.js";
 import { withWorkingCovers } from "./emailCovers.js";
-import { isEmpty, keysOf, MOST_PER_KIND, shownOf } from "./digestRules.js";
+import { APP_SIGNS, hasApp, type AppSigns } from "./hasApp.js";
+import {
+  editOf,
+  hiddenOf,
+  useUpEdit,
+  withEdit,
+  type WeeklyEdit,
+} from "./weeklyEdits.js";
+import {
+  isEmpty,
+  keysOf,
+  MOST_PER_KIND,
+  MOST_PRICES,
+  shownOf,
+} from "./digestRules.js";
 import userQueries, { type Prefs } from "../models/userQueries.js";
 import { isAwake, readerClock } from "../push/readerTime.js";
 import { claimApiCall, releaseApiCall } from "../models/apiAllowance.js";
-import { MAILS_APART_MS, readerMailShare } from "./lifeRules.js";
+import { MAILS_APART_MS, OTHER_MAILS, readerMailShare } from "./lifeRules.js";
 
 const pause = (ms: number) => new Promise((done) => setTimeout(done, ms));
 
@@ -155,14 +170,63 @@ export const digestSwitchOn = () =>
 // readers with nothing to say, or whose mail failed: left alone for a day
 const looked = triedLately(DAY_MS);
 
+// One reader's weekly email as it would go now, with the owner's changes
+// (weeklyEdits.ts), its covers looked at: what the sender sends, and what
+// the owner area shows for a reader. `raw`: before the changes. No `mail`:
+// nothing worth an email
+export async function weeklyMailOf(
+  user: {
+    id: number;
+    username: string;
+    emailCode: string | null;
+    prefs: unknown;
+  } & AppSigns,
+  now = new Date(),
+  edit: WeeklyEdit | null = null,
+): Promise<{ raw: Digest; digest: Digest; mail: Mail | null }> {
+  const raw = await digestFor(user, now);
+  const digest = withEdit(raw, edit);
+  if (isEmpty(digest)) return { raw, digest, mail: null };
+  const targets = digest.targets ?? [];
+  const [outShown, soonShown, targetsShown, dropsShown] = await Promise.all([
+    withWorkingCovers(digest.out.slice(0, MOST_PER_KIND)),
+    withWorkingCovers(digest.soon.slice(0, MOST_PER_KIND)),
+    // a price's book is pictured too, beside its tag (one at their price
+    // leads the email with its cover when there's no other news)
+    withWorkingCovers(targets.slice(0, MOST_PRICES)),
+    withWorkingCovers(digest.drops.slice(0, MOST_PRICES)),
+  ]);
+  const mail = digestMail(
+    {
+      username: user.username,
+      code: user.emailCode ?? "preview",
+      country: (user.prefs as Prefs | null)?.country === "ca" ? "ca" : "us",
+      hasApp: hasApp(user),
+    },
+    {
+      ...digest,
+      out: [...outShown, ...digest.out.slice(MOST_PER_KIND)],
+      soon: [...soonShown, ...digest.soon.slice(MOST_PER_KIND)],
+      targets: [...targetsShown, ...targets.slice(targetsShown.length)],
+      drops: [...dropsShown, ...digest.drops.slice(dropsShown.length)],
+    },
+  );
+  return { raw, digest, mail };
+}
+
 // One run: up to `most` emails. What happened comes back, for the log and
 // the tests
 export async function sendDueDigests(
   now = new Date(),
   most = config.DIGEST_PER_RUN,
+  // one reader, now, whatever the day (the owner's "send it now"): every
+  // other rule holds (theirs on, a week since the last, 20 hours from our
+  // other emails, the day's share, their daytime)
+  only?: number,
 ) {
   const due = await prisma.user.findMany({
     where: {
+      ...(only !== undefined ? { id: only } : {}),
       weeklyEmail: true,
       emailConfirmed: true,
       recoveryEmail: { not: null },
@@ -182,7 +246,7 @@ export async function sendDueDigests(
       // MAILS_APART_MS): one on Saturday morning still leaves Sunday
       digestItems: {
         none: {
-          item: { startsWith: "life:" },
+          OR: OTHER_MAILS.map((prefix) => ({ item: { startsWith: prefix } })),
           sentAt: { gte: new Date(now.getTime() - MAILS_APART_MS) },
         },
       },
@@ -196,17 +260,31 @@ export async function sendDueDigests(
       emailCode: true,
       prefs: true,
       digestSentAt: true,
+      ...APP_SIGNS,
     },
   });
   let sent = 0;
   let quiet = 0;
   let failed = 0;
+  // asleep: one reader's, sent now, at night their time. capped: the day's
+  // share of the mail used up
+  let asleep = 0;
+  let capped = false;
   for (const user of due) {
     if (sent >= most) break;
-    // not their Saturday (or Sunday) morning to evening yet
-    if (!weeklyEmailHour((user.prefs as Prefs | null)?.timeZone, now)) continue;
+    const timeZone = (user.prefs as Prefs | null)?.timeZone;
+    // not their Saturday (or Sunday) morning to evening yet (sent now: any
+    // day, still never at night)
+    if (
+      only === undefined
+        ? !weeklyEmailHour(timeZone, now)
+        : !isAwake(timeZone, now)
+    ) {
+      if (only !== undefined) asleep++;
+      continue;
+    }
     const key = String(user.id);
-    if (!looked.isDue(key, now.getTime())) continue;
+    if (only === undefined && !looked.isDue(key, now.getTime())) continue;
     // today's share of Resend's mail (DIGEST_PER_DAY), counted per UTC day
     const day = now.toISOString().slice(0, 10);
     const share = readerMailShare(day);
@@ -216,24 +294,40 @@ export async function sendDueDigests(
     // their week marked as sent before the mail goes, put back if it fails
     let marked = false;
     try {
-      const digest = await digestFor(user, now);
-      if (isEmpty(digest)) {
+      const edit = await editOf(user.id);
+      // the owner skipped this one: their week counts as done, and the
+      // changes are used up
+      if (edit?.skip) {
+        // (marked as if it went 20 hours ago: this weekend is done, and no
+        // other email of ours waits on one that never went)
+        const { count } = await prisma.user.updateMany({
+          where: { id: user.id, digestSentAt: user.digestSentAt },
+          data: {
+            digestSentAt: new Date(now.getTime() - MAILS_APART_MS - 60_000),
+          },
+        });
+        if (count) await useUpEdit(user.id, edit);
+        quiet++;
+        continue;
+      }
+      const { raw, digest, mail } = await weeklyMailOf(user, now, edit);
+      if (!mail) {
+        // the owner took every line out: those are told, and the changes
+        // used up, so they don't hold the next weeks back
+        if (edit && !isEmpty(raw)) {
+          await told(user.id, hiddenOf(raw, edit), now).catch(() => {});
+          await useUpEdit(user.id, edit).catch(() => {});
+        }
         looked.mark(key, now.getTime());
         quiet++;
         continue;
       }
-      // the covers it will show, looked at before anything is marked
-      const onlyPrices = digest.out.length + digest.soon.length === 0;
-      const targets = digest.targets ?? [];
-      const [outShown, soonShown, firstTarget] = await Promise.all([
-        withWorkingCovers(digest.out.slice(0, MOST_PER_KIND)),
-        withWorkingCovers(digest.soon.slice(0, MOST_PER_KIND)),
-        // (shown with its cover only when it leads the email)
-        withWorkingCovers(targets.slice(0, onlyPrices ? 1 : 0)),
-      ]);
       // the share used up: the rest wait for tomorrow (Sunday's catch-up,
       // or next weekend first in line)
-      if (!(await claimApiCall(share, config.DIGEST_PER_DAY, month))) break;
+      if (!(await claimApiCall(share, config.DIGEST_PER_DAY, month))) {
+        capped = true;
+        break;
+      }
       unspent = true;
       // Marked sent first: a mail that went is never sent again (Sunday's
       // catch-up) because a later write failed. Only if no other server
@@ -251,9 +345,12 @@ export async function sendDueDigests(
           deletingAt: null,
           recoveryEmail: user.recoveryEmail,
           emailCode: user.emailCode,
+          // (nor one of the other emails, or one of the owner's own)
           digestItems: {
             none: {
-              item: { startsWith: "life:" },
+              OR: OTHER_MAILS.map((prefix) => ({
+                item: { startsWith: prefix },
+              })),
               sentAt: { gte: new Date(now.getTime() - MAILS_APART_MS) },
             },
           },
@@ -267,44 +364,25 @@ export async function sendDueDigests(
       }
       marked = true;
       if (sent > 0) await pause(PAUSE_MS);
-      await send(
-        user.recoveryEmail!,
-        digestMail(
-          {
-            username: user.username,
-            code: user.emailCode!,
-            country:
-              (user.prefs as Prefs | null)?.country === "ca" ? "ca" : "us",
-          },
-          {
-            ...digest,
-            out: [...outShown, ...digest.out.slice(MOST_PER_KIND)],
-            soon: [...soonShown, ...digest.soon.slice(MOST_PER_KIND)],
-            targets: [...firstTarget, ...targets.slice(firstTarget.length)],
-          },
-        ),
-      );
+      await send(user.recoveryEmail!, mail);
       unspent = false;
       marked = false;
       sent++;
-      // told: none of it is mailed again (a failure here is only logged: the
-      // mail went, and their week is already marked)
-      await prisma
-        .$transaction([
-          prisma.digestItem.deleteMany({
-            where: { userId: user.id, item: { in: keysOf(shownOf(digest)) } },
-          }),
-          prisma.digestItem.createMany({
-            data: keysOf(shownOf(digest)).map((item) => ({
-              userId: user.id,
-              item,
-              sentAt: now,
-            })),
-          }),
-        ])
-        .catch((e) =>
-          console.error(`weekly email for user ${user.id}: not noted:`, e),
-        );
+      // the owner's changes were for this one
+      if (edit) await useUpEdit(user.id, edit).catch(() => {});
+      // told: none of it is mailed again, nor the lines the owner took out
+      // (a failure here is only logged: the mail went, and their week is
+      // already marked)
+      await told(
+        user.id,
+        {
+          ...shownOf(digest),
+          ...(edit ? merged(shownOf(digest), hiddenOf(raw, edit)) : {}),
+        },
+        now,
+      ).catch((e) =>
+        console.error(`weekly email for user ${user.id}: not noted:`, e),
+      );
     } catch (e) {
       // a mail that didn't go gives its place back, and their week is as it was
       if (unspent) await releaseApiCall(share, month).catch(() => {});
@@ -323,8 +401,26 @@ export async function sendDueDigests(
       );
     }
   }
-  return { due: due.length, sent, quiet, failed };
+  return { due: due.length, sent, quiet, failed, asleep, capped };
 }
+
+// these lines told to them now: none is mailed again before its time
+function told(userId: number, digest: Digest, now: Date) {
+  const items = keysOf(digest);
+  return prisma.$transaction([
+    prisma.digestItem.deleteMany({ where: { userId, item: { in: items } } }),
+    prisma.digestItem.createMany({
+      data: items.map((item) => ({ userId, item, sentAt: now })),
+    }),
+  ]);
+}
+const merged = (a: Digest, b: Digest): Digest => ({
+  ...a,
+  out: [...a.out, ...b.out],
+  soon: [...a.soon, ...b.soon],
+  drops: [...a.drops, ...b.drops],
+  targets: [...(a.targets ?? []), ...(b.targets ?? [])],
+});
 
 // for the tests: forgets who was looked at
 export const forgetLooked = () => looked.clear();

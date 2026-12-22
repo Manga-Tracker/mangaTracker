@@ -17,11 +17,29 @@ const APPLE = "https://appleid.apple.com";
 export const canRevoke = () =>
   Boolean(config.APPLE_SIGNIN_KEY_ID && config.APPLE_SIGNIN_KEY);
 
+// The .p8 key's text as a PEM, however it was pasted into Railway: its line
+// breaks written as \n, wrapped in quotes, or only the lines between
+// "-----BEGIN PRIVATE KEY-----" and "-----END PRIVATE KEY-----" (the
+// library refuses a key without them)
+export function keyPem(raw: string) {
+  const text = raw
+    .trim()
+    .replace(/^["']|["']$/g, "")
+    .replace(/\\n/g, "\n");
+  const body = text
+    .replace(/-----(BEGIN|END) PRIVATE KEY-----/g, "")
+    .replace(/\s+/g, "");
+  const lines = body.match(/.{1,64}/g) ?? [];
+  return [
+    "-----BEGIN PRIVATE KEY-----",
+    ...lines,
+    "-----END PRIVATE KEY-----",
+  ].join("\n");
+}
+
 // the client secret for this app (its bundle ID), good for five minutes
 async function clientSecret(clientId: string) {
-  // the key as Railway keeps it: its line breaks sometimes written as \n
-  const pem = config.APPLE_SIGNIN_KEY!.replace(/\\n/g, "\n");
-  const key = await importPKCS8(pem, "ES256");
+  const key = await importPKCS8(keyPem(config.APPLE_SIGNIN_KEY!), "ES256");
   return new SignJWT({})
     .setProtectedHeader({ alg: "ES256", kid: config.APPLE_SIGNIN_KEY_ID! })
     .setIssuer(config.APPLE_TEAM_ID)
@@ -62,7 +80,13 @@ async function refreshTokenOf(
     const data = (await res.json()) as { refresh_token?: string };
     return data.refresh_token ?? null;
   } catch (e) {
-    console.error("apple token exchange:", (e as Error).name);
+    // (the error's own words name the step: the key, or reaching Apple;
+    // never a token)
+    console.error(
+      "apple token exchange:",
+      (e as Error).name,
+      (e as Error).message.slice(0, 120),
+    );
     return null;
   }
 }
@@ -85,7 +109,11 @@ async function revoke(refreshToken: string, clientId: string) {
     if (!res.ok) console.error(`apple revoke: ${res.status}`);
     return res.ok;
   } catch (e) {
-    console.error("apple revoke:", (e as Error).name);
+    console.error(
+      "apple revoke:",
+      (e as Error).name,
+      (e as Error).message.slice(0, 120),
+    );
     return false;
   }
 }

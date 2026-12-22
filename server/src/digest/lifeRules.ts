@@ -40,6 +40,9 @@ export const lifeKey = (kind: LifeKind) => `life:${kind}`;
 // wait this long after the other. Under a day, so a welcome on Saturday
 // morning still leaves Sunday's weekly email
 export const MAILS_APART_MS = 20 * 60 * 60_000;
+// the emails besides the weekly one, as digest_items names them once sent:
+// these ones (lifeKey) and the owner's own (owner/emailRouter.ts mailKey)
+export const OTHER_MAILS = ["life:", "mail:"] as const;
 
 // The day's mail all our emails to readers share (weekly and these alike):
 // one count, so together they keep to DIGEST_PER_DAY and leave Resend's

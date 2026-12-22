@@ -18,6 +18,8 @@ import {
 } from "../../collector/filler.js";
 import { finalKey } from "../../prices/seriesCache.js";
 import { wantedVolumes, watchedVolumes } from "../../collector/fillShared.js";
+import { emailVolumes } from "../../collector/emailVolumes.js";
+import { applySetting } from "../../owner/siteSettings.js";
 import { forgetKnownVolumes } from "../../prices/service.js";
 import priceQueries from "../../models/priceQueries.js";
 import userQueries from "../../models/userQueries.js";
@@ -786,6 +788,65 @@ test("the volume readers need next is looked at first, on its own share", async 
   await fillOne();
   expect(await spent(wantedLabel())).toBe(1);
   expect(await spent(fillLabel())).toBe(1);
+});
+
+// the weekly email tells a drop on a shelf's next volume only from a price
+// looked at in the last 3 days (digestRules.ts PRICE_FRESH_DAYS): for a
+// reader it goes to, that volume goes first and is looked at again after 2
+// days, so whenever Saturday's email goes its price is fresh enough
+// (collector/emailVolumes.ts; its own cases are in emailVolumes.db.test.ts)
+test("a volume the weekly email can quote is looked at again after 2 days, the rest after 3", async () => {
+  // out on a known day, as the email needs before it calls a volume out
+  await priceQueries.saveSeriesVolumes(
+    volumesKey(SERIES),
+    [1, 2, 3].map((n) => ({ ...book(n), published: "2020-01-01" })),
+  );
+  forgetKnownVolumes();
+  const reader = await prisma.user.findFirstOrThrow({
+    where: { manga: { some: { name: SERIES } } },
+  });
+  // another reader with vol. 1: vol. 2 is next for them
+  const other = await userQueries.addUser("other", "a good password");
+  await prisma.manga.create({
+    data: { userId: other!, name: SERIES, ownedList: [1], volumesOwned: 1 },
+  });
+  await prisma.user.update({
+    where: { id: reader.id },
+    data: {
+      weeklyEmail: true,
+      emailConfirmed: true,
+      recoveryEmail: "filler@example.com",
+      emailCode: "filler-code",
+    },
+  });
+  applySetting("MAILING_ADDRESS", "PO Box 1, Testville");
+  try {
+    // their next volume, vol. 3, by the email's own rule
+    expect(await emailVolumes()).toEqual([ISBN(3)]);
+    // every one looked at already: vol. 3 (the email's) and the other
+    // reader's vol. 2 two and a half days ago, vol. 1 yesterday
+    const ago = (days: number) => new Date(Date.now() - days * 86_400_000);
+    for (const n of [1, 2, 3])
+      await prisma.book.upsert({
+        where: { isbn13: ISBN(n) },
+        create: { isbn13: ISBN(n), title: `${SERIES}, Vol. ${n}` },
+        update: {},
+      });
+    for (const [n, days] of [
+      [1, 1],
+      [2, 2.5],
+      [3, 2.5],
+    ] as const)
+      await prisma.priceSourceCheck.create({
+        data: { isbn13: ISBN(n), source: "ebay", checkedAt: ago(days) },
+      });
+    config.PRICE_FILL_WANTED = 2;
+    // the email's is due after 2 days; the other waits for its 3
+    expect(await fillOne()).toEqual({ isbn13: ISBN(3) });
+    expect(await fillOne()).not.toEqual({ isbn13: ISBN(2) });
+  } finally {
+    applySetting("MAILING_ADDRESS", "");
+  }
 });
 
 test("slow pace leaves the readers' part whole, off stops it; a To buy book goes before it", async () => {

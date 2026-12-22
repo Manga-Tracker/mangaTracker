@@ -152,6 +152,9 @@ const ACTIONS: Record<string, string> = {
   "price.hide": "Hid or showed a store's price",
   "deal.hide": "Took a volume off the deals, or put it back",
   "push.send": "Sent an alert to readers",
+  "email.send": "Sent an email to readers",
+  "weekly.edit": "Changed a reader's next weekly email",
+  "weekly.send": "Sent a reader's weekly email now",
   "privacy.add": "Noted a privacy request",
   "privacy.status": "Answered a privacy request",
   "review.takedown": "Took a review down",
@@ -667,6 +670,8 @@ export type PushTo = {
 export async function countPush(to: PushTo) {
   return (await ownerSend("/api/owner/push/count", "POST", to)) as {
     readers: number;
+    // left out: they had one of the owner's alerts in the last 3 days
+    heardLately: number;
     devices: number;
   };
 }
@@ -682,6 +687,95 @@ export const sendPush = (
     expectReaders,
     reason,
   });
+
+// ---------- Email (server src/owner/emailRouter.ts) ----------
+
+export type EmailAudience = "everyone" | "active" | "series" | "reader";
+export type EmailTo = {
+  audience: EmailAudience;
+  series?: string;
+  username?: string;
+};
+export type EmailWords = {
+  subject: string;
+  body: string;
+  buttonLabel?: string;
+  buttonPath?: string;
+};
+export async function countEmail(to: EmailTo, words?: EmailWords) {
+  return (await ownerSend("/api/owner/email/count", "POST", {
+    ...to,
+    ...words,
+  })) as {
+    readers: number;
+    // had another of our emails in the last 20 hours: theirs waits a day
+    waiting: number;
+    // nothing for its fill-ins (no next volume): left out
+    leftOut: number;
+    // the most of our emails a day (every kind together), and about how
+    // many days this one takes to reach them all
+    perDay: number;
+    days: number;
+  };
+}
+export async function previewEmail(to: EmailTo, words: EmailWords) {
+  return (await ownerSend("/api/owner/email/preview", "POST", {
+    ...to,
+    ...words,
+  })) as { reader: string; subject: string; html: string; text: string };
+}
+export async function testEmail(words: EmailWords) {
+  return (await ownerSend("/api/owner/email/test", "POST", words)) as {
+    to: string;
+  };
+}
+export const sendOwnerEmail = (
+  to: EmailTo,
+  words: EmailWords,
+  expectReaders: number,
+  reason: string,
+) =>
+  ownerSend("/api/owner/email/send", "POST", {
+    ...to,
+    ...words,
+    expectReaders,
+    reason,
+  });
+
+// ---------- A reader's next weekly email (server src/owner/weeklyRouter.ts) ----------
+
+export type WeeklyLine = {
+  key: string;
+  kind: string;
+  label: string;
+  hidden: boolean;
+};
+export type NextWeekly = {
+  // why it can't go to them at all, or null
+  blocked: string | null;
+  // nothing in it (and no note): it won't go this week
+  empty: boolean;
+  skip: boolean;
+  prices: boolean;
+  lastSent: string | null;
+  // not before then, even sent now
+  readyAt: string | null;
+  edit: { note: string | null; hidden: string[]; skip: boolean };
+  lines: WeeklyLine[];
+  subject: string | null;
+  html: string | null;
+};
+const weekly = (id: number) => `/api/owner/people/${id}/weekly`;
+export const getNextWeekly = (id: number, signal?: AbortSignal) =>
+  getJson<NextWeekly>(weekly(id), signal);
+export const changeNextWeekly = (
+  id: number,
+  edit: { note?: string | null; hidden?: string[]; skip?: boolean },
+) => ownerSend(weekly(id), "PUT", edit);
+export const undoNextWeekly = (id: number) =>
+  ownerSend(weekly(id), "DELETE", {});
+export const sendNextWeekly = (id: number, reason: string) =>
+  ownerSend(`${weekly(id)}/send`, "POST", { reason });
 
 // ---------- Stats and Health (server src/owner/ownerStats.ts, health.ts) ----------
 

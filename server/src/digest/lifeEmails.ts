@@ -27,6 +27,7 @@ import { launchedAt } from "./launch.js";
 import { shelfOf } from "./digestData.js";
 import { dismissed, surelyOut } from "./digestRules.js";
 import { withWorkingCovers } from "./emailCovers.js";
+import { APP_SIGNS, hasApp } from "./hasApp.js";
 import {
   backMail,
   saidName,
@@ -154,6 +155,15 @@ export async function sendDueLifeEmails(
             { digestSentAt: { lt: new Date(now.getTime() - MAILS_APART_MS) } },
           ],
         },
+        // nor one of the owner's own (owner/emailRouter.ts)
+        {
+          digestItems: {
+            none: {
+              item: { startsWith: "mail:" },
+              sentAt: { gte: new Date(now.getTime() - MAILS_APART_MS) },
+            },
+          },
+        },
         {
           OR: [
             { createdAt: { gte: newSince } },
@@ -184,6 +194,7 @@ export async function sendDueLifeEmails(
       prefs: true,
       createdAt: true,
       digestSentAt: true,
+      ...APP_SIGNS,
     },
   });
   let sent = 0;
@@ -332,6 +343,12 @@ export async function sendDueLifeEmails(
             { digestSentAt: null },
             { digestSentAt: { lt: new Date(now.getTime() - MAILS_APART_MS) } },
           ],
+          digestItems: {
+            none: {
+              item: { startsWith: "mail:" },
+              sentAt: { gte: new Date(now.getTime() - MAILS_APART_MS) },
+            },
+          },
         },
       });
       if (!weeklyApart) {
@@ -347,7 +364,11 @@ export async function sendDueLifeEmails(
           ? await welcomeShelfOf(user.id, series, prefs.trackBy)
           : null;
       if (sent > 0) await pause(PAUSE_MS);
-      const reader = { username: user.username, code: user.emailCode! };
+      const reader = {
+        username: user.username,
+        code: user.emailCode!,
+        hasApp: hasApp(user),
+      };
       await send(
         user.recoveryEmail!,
         welcome
@@ -445,7 +466,7 @@ async function welcomeShelfOf(
 
 function mailOf(
   kind: LifeKind,
-  reader: { username: string; code: string },
+  reader: { username: string; code: string; hasApp: boolean },
   series: number,
   backlog: ReturnType<typeof backlogOf>,
   next: { name: string; isbn13: string } | null,

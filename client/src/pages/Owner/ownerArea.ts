@@ -6,28 +6,39 @@ import type { OwnerRole } from "../../lib/owner";
 import type { Waiting } from "../../lib/stats";
 
 // `min`: the least role that sees it (lib/owner.ts). The server checks again.
-// `group`: the three kinds of work, each a row of its own: Work (what needs
-// doing: the queues and readers), Content (what readers see) and Site (how
-// it runs). Within a group, the order is the order of use: a helper lands on
-// the first tab their role sees, so a moderator's first is To review
-export type TabGroup = "Work" | "Content" | "Site";
-export const GROUPS: TabGroup[] = ["Work", "Content", "Site"];
+// `group`: the kinds of work, each a row of its own, named for the job:
+// Readers (today, the readers, writing to them), Moderate (reviews to look
+// at), Content (what readers see) and Site (how it runs). Within a group,
+// the order is the order of use: a helper lands on the first tab their role
+// sees, so a moderator's first is To review
+export type TabGroup = "Readers" | "Moderate" | "Content" | "Site";
+export const GROUPS: TabGroup[] = ["Readers", "Moderate", "Content", "Site"];
 export const TABS: {
   to: string;
   name: string;
   min: OwnerRole;
   group: TabGroup;
 }[] = [
-  { to: "/owner", name: "Today", min: "owner", group: "Work" },
-  { to: "/owner/review", name: "To review", min: "moderator", group: "Work" },
-  { to: "/owner/reviews", name: "Reviews", min: "moderator", group: "Work" },
-  { to: "/owner/people", name: "People", min: "viewer", group: "Work" },
+  { to: "/owner", name: "Today", min: "owner", group: "Readers" },
+  {
+    to: "/owner/review",
+    name: "To review",
+    min: "moderator",
+    group: "Moderate",
+  },
+  {
+    to: "/owner/reviews",
+    name: "Reviews",
+    min: "moderator",
+    group: "Moderate",
+  },
+  { to: "/owner/people", name: "People", min: "viewer", group: "Readers" },
+  { to: "/owner/messages", name: "Messages", min: "owner", group: "Readers" },
   { to: "/owner/catalog", name: "Catalog", min: "viewer", group: "Content" },
   { to: "/owner/prices", name: "Prices", min: "viewer", group: "Content" },
   { to: "/owner/sales", name: "Sales", min: "owner", group: "Content" },
-  { to: "/owner/push", name: "Push", min: "owner", group: "Content" },
-  { to: "/owner/health", name: "Health", min: "owner", group: "Site" },
   { to: "/owner/stats", name: "Stats", min: "owner", group: "Site" },
+  { to: "/owner/health", name: "Health", min: "owner", group: "Site" },
   { to: "/owner/settings", name: "Settings", min: "owner", group: "Site" },
   { to: "/owner/tools", name: "Tools", min: "owner", group: "Site" },
   { to: "/owner/privacy", name: "Privacy", min: "owner", group: "Site" },
@@ -66,9 +77,11 @@ export const HOW: Record<string, string[]> = {
   "/owner/sales": [
     "The store sales readers see on the site, and when they end.",
   ],
-  "/owner/push": [
-    "An alert to readers' phones and browsers, only between 9am and 8pm their time. It can't be taken back once sent.",
-    "Count who gets it first, then type the count to send. Keep to news about the site and their books.",
+  "/owner/messages": [
+    "Write to readers yourself, by email or as a phone alert: everyone, a group, or one person.",
+    "Emails go only to readers who get the weekly email, never within 20 hours of another of ours, in their own daytime. One to everyone counts as their email for that week.",
+    "Alerts: one a day at most, counting their own, and one of yours to anyone every 3 days.",
+    "Neither can be taken back once sent. See how it looks and send yourself a test first.",
   ],
   "/owner/health": [
     "Whether the site is well: server errors, crawlers, outside lookups used this month and the background jobs.",

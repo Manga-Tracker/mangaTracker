@@ -84,7 +84,11 @@ async function readers() {
 
 test("only readers with alerts on, on a device that shows them, never closed or suspended", async () => {
   const { amy } = await readers();
-  expect(await countAnnouncement(null)).toEqual({ readers: 1, devices: 1 });
+  expect(await countAnnouncement(null)).toEqual({
+    readers: 1,
+    heardLately: 0,
+    devices: 1,
+  });
   config.PUSH_ALERTS = "on";
   const sentTo: string[] = [];
   const sendExpo = async (
@@ -142,7 +146,7 @@ test("sending names the count, waits a few minutes between, and is the owner's a
     },
   });
   const counted = await boss.post("/api/owner/push/count").send(to).expect(200);
-  expect(counted.body).toEqual({ readers: 1, devices: 1 });
+  expect(counted.body).toEqual({ readers: 1, heardLately: 0, devices: 1 });
   const send = (over: object = {}) =>
     boss
       .post("/api/owner/push/send")
@@ -217,4 +221,44 @@ test("a username or series with _ or % in it finds only itself", async () => {
   await prisma.manga.create({ data: { userId: amy!.id, name: "100% Pure" } });
   expect(await count({ audience: "series", series: "100% Pure" })).toBe(1);
   expect(await count({ audience: "series", series: "100%" })).toBe(0);
+});
+
+// one buzz a day, the owner's and the reader's own alerts together, and the
+// owner's at most one in three days to anyone (pushSender.ts)
+test("an alert today already: the owner's waits for tomorrow, and then theirs waits", async () => {
+  const amy = await account("amyreads");
+  config.PUSH_ALERTS = "on";
+  const sentTo: string[] = [];
+  const sendExpo = async (_token: string, alert: { title: string }) => {
+    sentTo.push(alert.title);
+    return "sent" as const;
+  };
+  // noon in New York, Dec 15: they had their own alert this morning
+  const noon = new Date("2026-12-15T17:00:00Z");
+  await prisma.digestItem.create({
+    data: { userId: amy, item: "push:batch:2026-12-15", sentAt: noon },
+  });
+  const send = (id: string, at: Date) =>
+    sendAnnouncement(id, null, { ...message, tag: "t" }, { sendExpo, now: at });
+  expect(await send("1", noon)).toMatchObject({ readers: 0 });
+  expect(sentTo).toEqual([]);
+  // the next day: it goes, and counts as that day's buzz
+  const tomorrow = new Date("2026-12-16T17:00:00Z");
+  expect(await send("1", tomorrow)).toMatchObject({ readers: 1 });
+  expect(
+    await prisma.digestItem.findFirst({
+      where: { userId: amy, item: "push:batch:2026-12-16" },
+    }),
+  ).not.toBeNull();
+  // another of the owner's two days on: left out, and the count says so
+  const later = new Date("2026-12-18T17:00:00Z");
+  expect(await countAnnouncement(null, later)).toMatchObject({
+    readers: 0,
+    heardLately: 1,
+  });
+  expect(await send("2", later)).toMatchObject({ readers: 0 });
+  // after three days, it goes
+  const after = new Date("2026-12-19T18:00:00Z");
+  expect(await send("3", after)).toMatchObject({ readers: 1 });
+  expect(sentTo).toEqual(["Hello", "Hello"]);
 });

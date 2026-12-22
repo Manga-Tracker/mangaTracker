@@ -44,6 +44,25 @@ test("opening the site keeps one visit a day", async () => {
   expect(kept).toEqual([{ userId: reader, day: statsDay() }]);
 });
 
+// opened in the phone app (its header on every request): noted on the
+// account, so emails don't ask them to download it (digest/hasApp.ts)
+test("opening the app notes it on the account; the website doesn't", async () => {
+  const agent = await signedIn("reader");
+  await agent.get("/api/auth/me").expect(200);
+  const seen = async () =>
+    (await prisma.user.findUniqueOrThrow({ where: { id: reader } })).appSeenAt;
+  expect(await seen()).toBeNull();
+  await agent.get("/api/auth/me").set("X-App", "ios").expect(200);
+  const first = await seen();
+  expect(first).not.toBeNull();
+  // again the same day: not written again
+  await agent.get("/api/auth/me").set("X-App-Pass", "anything").expect(200);
+  expect(await seen()).toEqual(first);
+  // a day on, it is
+  await noteVisit(reader, new Date(Date.now() + DAY + 60_000), true);
+  expect((await seen())!.getTime()).toBeGreaterThan(first!.getTime());
+});
+
 test("a visit's day is the Pacific one", () => {
   expect(statsDay(new Date("2026-12-14T07:59:00Z")).toISOString()).toMatch(
     /^2026-12-13/,
