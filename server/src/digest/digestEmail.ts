@@ -1180,11 +1180,14 @@ function welcomeMine(reader: LifeReaderMail, picks: WelcomePicks): Mail {
             newUrl,
           ];
   const volumesWord = picks.volumes === 1 ? "volume" : "volumes";
+  const welcomeHello = greet(reader.username, "welcome to Manga Tracker!");
   const html = page(
     subject,
     loved ?? brag,
     [
       headline(`${picks.volumes} ${volumesWord}`, "deep"),
+      // hello first, bigger, as a line of its own: then their shelf
+      `              <p style="margin:0 0 16px 0; word-break:break-word; overflow-wrap:anywhere; ${FONT} font-size:20px; line-height:1.35; font-weight:bold; color:${INK};">${esc(welcomeHello)}</p>`,
       picks.covers.length
         ? shelfRow(
             picks.covers,
@@ -1192,9 +1195,8 @@ function welcomeMine(reader: LifeReaderMail, picks: WelcomePicks): Mail {
             to("/shelf"),
           )
         : "",
-      words(
-        greet(reader.username, "sick picks."),
-        esc([brag, loved].filter(Boolean).join(" ")),
+      softWords(
+        `${strong("Sick picks.")} ${esc([brag, loved].filter(Boolean).join(" "))}`,
       ),
       softWords(esc(lead)),
       gap(4),
@@ -1218,7 +1220,9 @@ function welcomeMine(reader: LifeReaderMail, picks: WelcomePicks): Mail {
     text: [
       `${picks.volumes} ${volumesWord} deep`,
       "",
-      `${greet(reader.username, "sick picks.")} ${[brag, loved].filter(Boolean).join(" ")}`,
+      welcomeHello,
+      "",
+      `Sick picks. ${[brag, loved].filter(Boolean).join(" ")}`,
       "",
       lead,
       `${label}: ${url}`,
