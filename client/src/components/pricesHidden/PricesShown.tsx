@@ -5,11 +5,18 @@ import type { ReactNode } from "react";
 import { NavLink } from "react-router";
 import { savePrefs, useShelfOnly } from "../../lib/prefs";
 import { useAuth } from "../../store/auth";
+import { usePrivatePage } from "../../lib/seo";
 
 export default function PricesShown({ children }: { children: ReactNode }) {
   const shelfOnly = useShelfOnly();
   const isSignedIn = useAuth((s) => s.isSignedIn);
   if (!shelfOnly) return children;
+  return <Hidden isSignedIn={isSignedIn === true} />;
+}
+
+// what the page says instead, with a tab title of its own
+function Hidden({ isSignedIn }: { isSignedIn: boolean }) {
+  usePrivatePage("Prices are hidden");
   return (
     <section className="mx-auto flex max-w-[34rem] flex-col items-start gap-3 px-5 py-16">
       <h1 className="font-display text-[1.6rem] text-ink">Prices are hidden</h1>

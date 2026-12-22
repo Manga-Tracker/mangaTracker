@@ -109,9 +109,10 @@ export default function SeasonBuy({
           .map((v) => v.inBook?.to ?? v.volume)
       : [];
   const englishUpTo = outNow.length ? Math.max(...outNow) : null;
-  // the anime told all of it: how many volumes the manga is
+  // the anime told all of it: how many volumes the manga is, said only when
+  // the English list is whole
   const wholeRun =
-    why === "coversAll" && volumes?.length
+    why === "coversAll" && list === "whole" && volumes?.length
       ? Math.max(...volumes.map((v) => v.inBook?.to ?? v.volume))
       : null;
   // its cover: the last volume's, else the series'
@@ -149,7 +150,7 @@ export default function SeasonBuy({
             ? {
                 title: "Nothing left to read",
                 line: wholeRun
-                  ? `The anime covers the whole manga, all ${wholeRun} volumes.`
+                  ? `The anime covers the whole manga. There are ${wholeRun} volumes in English.`
                   : "The anime covers the whole manga.",
               }
             : null;

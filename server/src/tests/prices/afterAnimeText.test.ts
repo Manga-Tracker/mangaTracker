@@ -82,7 +82,7 @@ test("one volume to buy, never two", () => {
   // with the one after offered to someone who has it
   expect(buyVolume(third)).toBe(21);
   expect(whyThisVolume(third)).toBe(
-    "The anime ends partway through this volume, so you'll reread a little first.",
+    "The anime ends in this volume, so you may reread a little first.",
   );
   // where the volume starts, when that's sure: where to skip to
   expect(
@@ -92,6 +92,16 @@ test("one volume to buy, never two", () => {
       buyChapters: { from: 175, to: 184 },
     }),
   ).toBe("It starts at chapter 175. Skip ahead to 182.");
+  // the anime told all of the volume: the next chapter starts the next one
+  expect(
+    whyThisVolume({
+      ...third,
+      nextChapter: 185,
+      buyChapters: { from: 175, to: 184 },
+    }),
+  ).toBe(
+    "The anime covers all of this volume. Chapter 185 starts the next one.",
+  );
   // a range that doesn't hold the next chapter isn't trusted for it
   expect(
     whyThisVolume({
@@ -99,9 +109,7 @@ test("one volume to buy, never two", () => {
       nextChapter: 190,
       buyChapters: { from: 175, to: 184 },
     }),
-  ).toBe(
-    "The anime ends partway through this volume, so you'll reread a little first.",
-  );
+  ).toBe("The anime ends in this volume, so you may reread a little first.");
   expect(volumeAfter(third)).toBe(22);
   // nothing to carry on with, or no volume on record
   expect(buyVolume(finished)).toBeNull();
@@ -556,4 +564,15 @@ test("a guide that failed to load isn't marked noindex", () => {
   expect(showMeta(null, true, "https://example.com")).toMatchObject({
     noindex: true,
   });
+});
+
+test("prices hidden: the answer names a volume as the chapter's only when that's sure", () => {
+  // the next season says which volume the chapter is in
+  expect(latestAnswer(first, undefined, true).lead).toBe(
+    "Start the manga at chapter 64. It's in volume 8.",
+  );
+  // it doesn't: the volume the anime ends in, said as that
+  expect(latestAnswer(third, undefined, true).lead).toBe(
+    "Start the manga at chapter 181. The anime ends in volume 21.",
+  );
 });

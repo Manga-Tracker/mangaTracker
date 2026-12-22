@@ -102,7 +102,11 @@ export function whyThisVolume(stop: AnimeStop) {
   const next = stop.nextChapter;
   if (range && next !== null && range.from < next && next <= range.to)
     return `It starts at chapter ${range.from}. Skip ahead to ${next}.`;
-  return "The anime ends partway through this volume, so you'll reread a little first.";
+  // the anime told all of it: the next chapter starts the volume after
+  if (range && next !== null && next === range.to + 1)
+    return `The anime covers all of this volume. Chapter ${next} starts the next one.`;
+  // not sure where in it the anime stops
+  return "The anime ends in this volume, so you may reread a little first.";
 }
 
 // the chapters the volume to buy holds, for the foot of its box; null when
@@ -270,7 +274,11 @@ export function latestAnswer(
       volume === null
         ? ""
         : shelfOnly
-          ? ` It's in ${words(volume)}.`
+          ? // only when the chapter is surely in it; otherwise the volume is
+            // where the anime ends, a safe start that may repeat a little
+            stop.nextVolume !== null
+            ? ` It's in ${words(volume)}.`
+            : ` The anime ends in ${words(volume)}.`
           : ` Buy ${words(volume)}.`;
     const how = stop.endsMidChapter ? "stops partway through" : "ends at";
     return {
