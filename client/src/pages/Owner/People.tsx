@@ -8,6 +8,7 @@ import clsx from "clsx";
 import { usePrivatePage } from "../../lib/seo";
 import {
   getPeople,
+  type CameFromCount,
   PEOPLE_FILTERS,
   PEOPLE_SORTS,
   type PeopleFilter,
@@ -69,12 +70,13 @@ export default function People() {
   const filter = (params.get("filter") ?? "all") as PeopleFilter;
   const sort = (params.get("sort") ?? "newest") as PeopleSort;
   const q = params.get("q") ?? "";
+  const from = params.get("from") ?? "";
   const [typed, setTyped] = useState(q);
   const [answer, setAnswer] = useState<Awaited<
     ReturnType<typeof getPeople>
   > | null>(null);
   // the pages shown, for this search only: a new one (or Back) starts at 0
-  const listKey = `${q ?? ""}|${filter}|${sort}`;
+  const listKey = `${q ?? ""}|${from}|${filter}|${sort}`;
   const [paged, setPaged] = useState({ key: listKey, page: 0 });
   const page = paged.key === listKey ? paged.page : 0;
   const [problem, setProblem] = useState<string | null>(null);
@@ -82,7 +84,10 @@ export default function People() {
 
   useEffect(() => {
     const controller = new AbortController();
-    getPeople({ q, filter, sort, page }, controller.signal)
+    getPeople(
+      { q, from: from || undefined, filter, sort, page },
+      controller.signal,
+    )
       .then((got) => {
         setProblem(null);
         setAnswer((had) => {
@@ -105,7 +110,7 @@ export default function People() {
         if (!controller.signal.aborted) setLoading(false);
       });
     return () => controller.abort();
-  }, [q, filter, sort, page]);
+  }, [q, from, filter, sort, page]);
 
   const set = (key: string, value: string | null) => {
     const next = new URLSearchParams(params);
@@ -185,6 +190,13 @@ export default function People() {
             : `More filters (${PEOPLE_FILTERS.length - MAIN_FILTERS.length})`}
         </button>
       </div>
+      {answer && (
+        <CameFrom
+          counts={answer.cameFrom}
+          chosen={from}
+          choose={(group) => set("from", group)}
+        />
+      )}
       {problem && (
         <p role="alert" className={styles.problem}>
           {problem}
@@ -203,6 +215,7 @@ export default function People() {
               <tr className="border-b-[1.5px] border-line text-left font-mono text-[0.7rem] tracking-[0.08em] text-muted uppercase">
                 <th className="px-3 py-2 font-medium">Reader</th>
                 <th className="px-2 py-2 font-medium">Joined</th>
+                <th className="px-2 py-2 font-medium">Came from</th>
                 <th className="px-2 py-2 font-medium">Sign-in</th>
                 <th className="px-2 py-2 text-right font-medium">Series</th>
                 <th className="px-2 py-2 text-right font-medium">Volumes</th>
@@ -234,6 +247,12 @@ export default function People() {
                       ? // joined before join days were kept (Nov 20, 2026)
                         "Before Nov 20, 2026"
                       : shortDay(p.joined)}
+                  </td>
+                  <td
+                    className="max-w-[11rem] truncate px-2 py-2"
+                    title={p.cameFromFull ?? "Joined before this was kept"}
+                  >
+                    {p.cameFrom ?? <span className="text-muted">—</span>}
                   </td>
                   <td className="px-2 py-2">{SIGN_IN[p.signIn]}</td>
                   <td className="px-2 py-2 text-right tabular-nums">
@@ -273,5 +292,102 @@ export default function People() {
         </button>
       )}
     </div>
+  );
+}
+
+// Where readers came from, by group: how many, how many added a series, and
+// how many came back on a later day. A group shows its readers below
+function CameFrom({
+  counts,
+  chosen,
+  choose,
+}: {
+  counts: { groups: CameFromCount[]; notKept: number };
+  chosen: string;
+  choose: (group: string | null) => void;
+}) {
+  const kept = counts.groups.reduce((n, g) => n + g.readers, 0);
+  const share = (n: number, of: number) =>
+    of ? `${Math.round((n / of) * 100)}%` : "—";
+  return (
+    <section className="border-[1.5px] border-line bg-card p-3">
+      <div className="mb-2 flex flex-wrap items-baseline gap-x-3 gap-y-1">
+        <h2 className="font-mono text-[0.72rem] tracking-[0.08em] text-muted uppercase">
+          Where readers came from
+        </h2>
+        <span className={styles.note}>
+          {kept
+            ? `${kept} kept since Dec 22, 2026 · ${counts.notKept} joined before`
+            : `Kept for readers who join from now on · ${counts.notKept} joined before`}
+        </span>
+        {chosen && (
+          <button
+            type="button"
+            className={clsx(styles.link, "ml-auto")}
+            onClick={() => choose(null)}
+          >
+            Show everyone
+          </button>
+        )}
+      </div>
+      {kept > 0 && (
+        <div className="overflow-x-auto">
+          <table className="w-full border-collapse text-[0.88rem]">
+            <thead>
+              <tr className="border-b-[1.5px] border-line text-left font-mono text-[0.7rem] tracking-[0.08em] text-muted uppercase">
+                <th className="py-1 pr-2 font-medium">From</th>
+                <th className="px-2 py-1 text-right font-medium">Readers</th>
+                <th className="px-2 py-1 text-right font-medium">
+                  Added a series
+                </th>
+                <th className="px-2 py-1 text-right font-medium">Came back</th>
+              </tr>
+            </thead>
+            <tbody>
+              {counts.groups.map((g) => (
+                <tr
+                  key={g.group}
+                  className={clsx(
+                    "border-b border-line-soft",
+                    chosen === g.group && "bg-paper",
+                  )}
+                >
+                  <td className="py-1.5 pr-2">
+                    <button
+                      type="button"
+                      aria-pressed={chosen === g.group}
+                      className="font-semibold underline decoration-line-soft underline-offset-3 hover:text-accent-ink"
+                      onClick={() =>
+                        choose(chosen === g.group ? null : g.group)
+                      }
+                    >
+                      {g.group}
+                    </button>
+                  </td>
+                  <td className="px-2 py-1.5 text-right tabular-nums">
+                    {g.readers}
+                    <span className="ml-1 text-muted">
+                      {share(g.readers, kept)}
+                    </span>
+                  </td>
+                  <td className="px-2 py-1.5 text-right tabular-nums">
+                    {g.withShelf}
+                    <span className="ml-1 text-muted">
+                      {share(g.withShelf, g.readers)}
+                    </span>
+                  </td>
+                  <td className="px-2 py-1.5 text-right tabular-nums">
+                    {g.cameBack}
+                    <span className="ml-1 text-muted">
+                      {share(g.cameBack, g.readers)}
+                    </span>
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+    </section>
   );
 }

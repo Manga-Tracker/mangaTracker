@@ -85,6 +85,16 @@ export async function noteCameFrom(
   }
 }
 
+// the People table's few words: the app, the linking site, a link's tag, or
+// "Direct" (typed in, a bookmark, or a site that hides itself)
+export function cameFromShort(c: CameFrom | null): string | null {
+  if (!c) return null;
+  if (c.via === "ios") return "iPhone app";
+  if (c.via === "android") return "Android app";
+  if (c.via === "play") return "Google Play app";
+  return c.site ?? (c.source ? `tag: ${c.source}` : "Direct");
+}
+
 // how the owner reads it: "reddit.com · utm reddit / post · landed on /after-anime/x"
 export function cameFromSaid(c: CameFrom | null): string | null {
   if (!c) return null;

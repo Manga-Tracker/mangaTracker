@@ -1,4 +1,8 @@
-import { cameFromSaid, cleanCameFrom } from "../../stats/cameFrom.js";
+import {
+  cameFromSaid,
+  cameFromShort,
+  cleanCameFrom,
+} from "../../stats/cameFrom.js";
 
 test("how the owner reads where a reader came from", () => {
   expect(
@@ -31,4 +35,12 @@ test("what's kept is cleaned: junk in, little out", () => {
   expect(
     cleanCameFrom({ referrer: "https://mangatracker.xyz/prices" }),
   ).toEqual({ via: "web" });
+});
+
+test("the People table's few words", () => {
+  expect(cameFromShort({ via: "web", site: "google.com" })).toBe("google.com");
+  expect(cameFromShort({ via: "web", source: "reddit" })).toBe("tag: reddit");
+  expect(cameFromShort({ via: "web" })).toBe("Direct");
+  expect(cameFromShort({ via: "ios" })).toBe("iPhone app");
+  expect(cameFromShort(null)).toBeNull();
 });

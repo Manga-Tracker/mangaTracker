@@ -90,3 +90,42 @@ test("signed out: refused", async () => {
     .send({ referrer: "https://google.com/" })
     .expect(401);
 });
+
+test("the People page groups readers by where they came from, and shows a group's readers", async () => {
+  const { cameFromCounts, findPeople } = await import("../../owner/people.js");
+  const make = async (username: string, cameFrom: object | null, series = 0) =>
+    prisma.user.create({
+      data: {
+        username,
+        password: "x",
+        mangaCount: series,
+        ...(cameFrom && { cameFrom, cameFromAt: new Date() }),
+      },
+    });
+  await make("g1", { via: "web", site: "google.com" }, 3);
+  await make("g2", { via: "web", site: "google.co.uk" });
+  await make("r1", { via: "web", source: "reddit" }, 1);
+  await make("r2", { via: "web", site: "old.reddit.com" });
+  await make("a1", { via: "ios" });
+  await make("d1", { via: "web", landing: "/" });
+  await make("s1", { via: "web", site: "youtube.com" });
+  await make("o1", { via: "web", site: "myanimelist.net" });
+  await make("b1", { via: "web", site: "duckduckgo.com" });
+  await make("notgoogle", { via: "web", site: "notgoogleish.com" });
+  await make("before", null);
+  const { groups, notKept } = await cameFromCounts();
+  const of = (g: string) => groups.find((x) => x.group === g);
+  expect(of("Google")).toMatchObject({ readers: 2, withShelf: 1 });
+  expect(of("Reddit")).toMatchObject({ readers: 2, withShelf: 1 });
+  expect(of("iPhone app")?.readers).toBe(1);
+  expect(of("Direct")?.readers).toBe(1);
+  expect(of("Social")?.readers).toBe(1);
+  expect(of("Other search")?.readers).toBe(1);
+  expect(of("Other sites")?.readers).toBe(2);
+  expect(notKept).toBe(1);
+  const reddit = await findPeople({ from: "Reddit" });
+  expect(reddit.people.map((p) => p.name).sort()).toEqual(["r1", "r2"]);
+  expect(reddit.people.find((p) => p.name === "r1")?.cameFrom).toBe(
+    "tag: reddit",
+  );
+});
