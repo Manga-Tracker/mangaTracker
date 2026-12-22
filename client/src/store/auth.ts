@@ -18,6 +18,7 @@ import {
   forgetAccountPrefs,
   forgetShelfTab,
   readLocal,
+  shelfOnlyFollowSignIn,
   syncPrefs,
   writeLocal,
 } from "../lib/prefs";
@@ -27,8 +28,11 @@ import {
 // the session cookie and /api/auth/me still decide
 const SIGNED_IN_KEY = "signedInBefore";
 export const probablySignedIn = () => readLocal(SIGNED_IN_KEY) === "yes";
-const remember = (signedIn: boolean) =>
+const remember = (signedIn: boolean) => {
   writeLocal(SIGNED_IN_KEY, signedIn ? "yes" : "");
+  // hiding prices is a signed-in reader's (lib/prefs.ts shelfOnlyNow)
+  shelfOnlyFollowSignIn();
+};
 
 type AuthState = {
   isSignedIn: boolean | null;
@@ -52,6 +56,9 @@ export const useAuth = create<AuthState>()((set) => ({
         set({ isSignedIn: probablySignedIn() });
         return;
       }
+      // a session that ran out: this browser is a signed-out visitor's
+      // now, who sees prices (and is asked afresh when next signed in)
+      if (!res.ok && probablySignedIn()) forgetAccountPrefs();
       set({ isSignedIn: res.ok });
       remember(res.ok);
       // the account's background and theme follow the user

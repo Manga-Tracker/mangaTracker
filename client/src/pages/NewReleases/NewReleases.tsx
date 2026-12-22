@@ -11,7 +11,7 @@ import {
   NEW_RELEASES_TITLE,
 } from "../../lib/content/newReleases";
 import { usePageMeta } from "../../lib/seo";
-import { useReleaseChecksOn } from "../../lib/prefs";
+import { useReleaseChecksOn, useShelfOnly } from "../../lib/prefs";
 import { openReleasesOnShelf } from "../../lib/shelf";
 import { useAuth } from "../../store/auth";
 import { PILES_FROM } from "../Home/piles";
@@ -27,6 +27,18 @@ const toSettings = (e: { preventDefault: () => void }) => {
   e.preventDefault();
   document.getElementById("new-choose")?.scrollIntoView({ block: "start" });
 };
+
+// what an In Japan card holds; with prices hidden, no stores
+function JapanCardLine() {
+  const shelfOnly = useShelfOnly();
+  return (
+    <span className={styles.nextLine}>
+      {shelfOnly
+        ? "Tap a card to see its volumes out in Japan."
+        : "Tap a card to see its volumes there. Each one opens CDJapan, Amazon Japan and Rakuten Books."}
+    </span>
+  );
+}
 
 // What people ask next, each answered in a line. The phrases in bold are
 // the tab's own (Home/shelfViews.ts): always what's next for them, and how
@@ -99,10 +111,7 @@ const QUESTIONS = [
       <>
         New has an <b>In Japan</b> list too: volumes out in Japan that may not
         be in English yet.
-        <span className={styles.nextLine}>
-          Tap a card to see its volumes there. Each one opens CDJapan, Amazon
-          Japan and Rakuten Books.
-        </span>
+        <JapanCardLine />
         <CardSketch
           cover="30"
           news="Vol. 30 in Japan"
@@ -158,6 +167,7 @@ export default function NewReleasesPage() {
   });
   const isSignedIn = useAuth((s) => s.isSignedIn);
   const checksOn = useReleaseChecksOn();
+  const shelfOnly = useShelfOnly();
 
   return (
     <article className={`${styles.page} fade-in`}>
@@ -352,7 +362,8 @@ export default function NewReleasesPage() {
               </li>
               <li>
                 In Japan: the covers on MangaDex, and each volume's ISBN from
-                the National Diet Library, so the stores open the right book. No
+                the National Diet Library
+                {shelfOnly ? "." : ", so the stores open the right book."} No
                 chapters, because none of these sites track Japanese ones.
               </li>
             </ul>

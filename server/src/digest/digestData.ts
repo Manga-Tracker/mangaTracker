@@ -314,7 +314,9 @@ export async function newsFor(
     ...news,
     // every next book with a day, however far off
     ahead: forAlerts ? releaseNews(shelf, today, Infinity).soon : [],
-    arrived: forAlerts && !shelfOnly ? arrivedBooks(toBuy, today) : [],
+    // (kept while prices are hidden, never told alone: the shelf's "is out"
+    // takes its key, so showing prices again doesn't say it twice)
+    arrived: forAlerts ? arrivedBooks(toBuy, today) : [],
     targets: forAlerts && !shelfOnly ? targetHits(toBuy, now) : [],
   };
   return { news, emailNews, alertNews, told };

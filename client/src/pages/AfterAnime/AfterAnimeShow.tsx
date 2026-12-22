@@ -459,6 +459,11 @@ export default function AfterAnimeShow() {
               stops={newestFirst}
               seriesName={show.name}
               volumes={volumes}
+              anchors={
+                new Set(
+                  [...(latest ? [latest] : []), ...earlier].map(seasonAnchor),
+                )
+              }
             />
           )}
           {earlier.length > 0 && (

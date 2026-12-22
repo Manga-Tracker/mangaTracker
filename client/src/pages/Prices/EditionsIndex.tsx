@@ -25,6 +25,7 @@ import {
   seriesCanonicalPath,
   slugify,
 } from "../../lib/prices";
+import { useShelfOnly } from "../../lib/prefs";
 import { usePageMeta } from "../../lib/seo";
 import { useShelf } from "../../store/shelf";
 import BookTiles from "./BookTiles";
@@ -209,6 +210,8 @@ function PickedLines({
   startAt: number | null;
 }) {
   const [volume, setVolume] = useState<number | null>(startAt);
+  // with prices hidden an edition's page is its books, not their prices
+  const shelfOnly = useShelfOnly();
   return (
     <>
       {/* the series' cover beside the lookup, under its name */}
@@ -234,7 +237,7 @@ function PickedLines({
                 className={styles.textLink}
                 viewTransition
               >
-                {line.label} prices →
+                {line.label} {shelfOnly ? "books" : "prices"} →
               </NavLink>
             </p>
           </div>
@@ -279,6 +282,7 @@ function AtoZ({ entries }: { entries: EditionsEntry[] }) {
 function SeriesFold({ entry }: { entry: EditionsEntry }) {
   const owned = useOwned(entry.name);
   const lines = linesOf(entry);
+  const shelfOnly = useShelfOnly();
   return (
     <details className={styles.series}>
       <summary className={styles.seriesSummary}>
@@ -318,7 +322,7 @@ function SeriesFold({ entry }: { entry: EditionsEntry }) {
             className={styles.textLink}
             viewTransition
           >
-            Prices
+            {shelfOnly ? "Series page" : "Prices"}
           </NavLink>
         </p>
       </div>

@@ -3,7 +3,8 @@
 // never waits on it. Then a live check, only when the server says it would
 // look again; until that answers, the stored prices stay on the page. The
 // person check (Turnstile) starts with the stored prices, so the live check
-// goes out as soon as they're in; when none is needed it's called off
+// goes out as soon as they're in; when none is needed it's called off.
+// With prices hidden there's neither, until they ask to see this one's
 import { useEffect, useState } from "react";
 import { getVolume } from "../../lib/prices";
 import { humanQuery } from "../../lib/turnstile";
@@ -12,7 +13,11 @@ import type { VolumePrices } from "../../lib/types";
 // how long the older prices show at least, while today's are checked
 const OLDER_AT_LEAST_MS = 1200;
 
-export function useVolumeLoad(isbn: string, country: string) {
+export function useVolumeLoad(
+  isbn: string,
+  country: string,
+  pricesHidden = false,
+) {
   // which ISBN the data is for, so an answer for another volume never shows
   const [state, setState] = useState<{
     isbn: string | null;
@@ -31,7 +36,9 @@ export function useVolumeLoad(isbn: string, country: string) {
     const asking = new AbortController();
     controller.signal.addEventListener("abort", () => asking.abort());
     const human =
-      country === "ca" ? null : humanQuery("?", asking.signal, true);
+      country === "ca" || pricesHidden
+        ? null
+        : humanQuery("?", asking.signal, true);
     getVolume(isbn, controller.signal, true)
       .then((data) => {
         setState({ isbn, data, error: "" });
@@ -71,7 +78,7 @@ export function useVolumeLoad(isbn: string, country: string) {
       controller.abort();
       setRefreshing(null);
     };
-  }, [isbn, attempt, country]);
+  }, [isbn, attempt, country, pricesHidden]);
 
   const answered = state.isbn === isbn;
   return {

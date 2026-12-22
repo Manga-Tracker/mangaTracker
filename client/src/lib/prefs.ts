@@ -200,14 +200,24 @@ export const useCountry = () =>
 // shelf-only mode: no prices, deals, store links or price alerts anywhere,
 // for a reader who doesn't shop in the US or Canada (Settings, Prices; or
 // Kenji's question, ShelfOnlyAsk.tsx). Everything showing a price follows a
-// change at once
-export const shelfOnlyNow = () => readLocal("shelfOnly") === "on";
+// change at once. Only a signed-in reader's: a signed-out visitor and the
+// tour always see prices (signedInBefore is store/auth.ts's, read here so
+// the two don't import each other)
+export const shelfOnlyNow = () =>
+  !isDemo() &&
+  readLocal("signedInBefore") === "yes" &&
+  readLocal("shelfOnly") === "on";
 // (another tab switching it: this one follows too)
 export const useShelfOnly = () =>
   useSyncExternalStore((listener) => {
     shelfOnlyListeners.add(listener);
     const fromAnotherTab = (e: StorageEvent) => {
-      if (e.key === "shelfOnly" || e.key === "shelfOnlyAsked") listener();
+      if (
+        e.key === "shelfOnly" ||
+        e.key === "shelfOnlyAsked" ||
+        e.key === "signedInBefore"
+      )
+        listener();
     };
     window.addEventListener("storage", fromAnotherTab);
     return () => {
@@ -215,6 +225,10 @@ export const useShelfOnly = () =>
       window.removeEventListener("storage", fromAnotherTab);
     };
   }, shelfOnlyNow);
+
+// signing in or out (store/auth.ts): whatever hides prices looks again
+export const shelfOnlyFollowSignIn = () =>
+  shelfOnlyListeners.forEach((listener) => listener());
 
 // signing out: the next reader of this browser isn't in someone else's
 // shelf-only mode, nor counted as asked

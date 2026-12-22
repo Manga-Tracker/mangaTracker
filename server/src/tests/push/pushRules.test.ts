@@ -427,3 +427,45 @@ test("prices hidden: a far-off book says when it comes out, and opens its series
   expect(alert!.body).toBe("Tap to see the series.");
   expect(alert!.url).toMatch(/^\/details\//);
 });
+
+test("prices hidden: a To buy volume out is told once, as the shelf's, and not again once prices show", () => {
+  const arrived = arrivedBooks([book({ published: today })], today);
+  const news = {
+    ...empty,
+    out: [out({ isbn13: "9781421520544" })],
+    arrived,
+  };
+  const hidden = alertsFrom(
+    news,
+    today,
+    "us",
+    undefined,
+    wantedKinds({ shelfOnly: "on" }),
+    true,
+  );
+  expect(hidden).toHaveLength(1);
+  expect(hidden[0]!.keys).toContain("push:arrived:9781421520544");
+  expect(hidden[0]!.url).not.toMatch(/\/prices\//);
+  // the next day, prices shown again: what that alert told isn't told again
+  const told = hidden[0]!.keys.map((key) => ({
+    item: key.slice("push:".length),
+    sentAt: new Date(`${today}T12:00:00Z`),
+  }));
+  const nextDay = dayFrom(1);
+  const left = withoutTold(news, told, new Date(`${nextDay}T12:00:00Z`));
+  expect(alertsFrom(left, nextDay)).toEqual([]);
+});
+
+test("prices hidden: a To buy volume alone is never its own alert", () => {
+  const arrived = arrivedBooks([book({ published: today })], today);
+  expect(
+    alertsFrom(
+      { ...empty, arrived },
+      today,
+      "us",
+      undefined,
+      wantedKinds({ shelfOnly: "on" }),
+      true,
+    ),
+  ).toEqual([]);
+});

@@ -12,6 +12,7 @@ import {
   seriesCanonicalPath,
 } from "../../lib/prices";
 import { offersBudgets } from "../../lib/cheapSeries";
+import { useShelfOnly } from "../../lib/prefs";
 import { usePageMeta } from "../../lib/seo";
 import SeriesCard from "./SeriesCard";
 import Mascot from "../../components/mascot/Mascot";
@@ -65,6 +66,7 @@ const ORDER: Record<Sort, typeof byName> = {
 // filter. The choices live in the URL so a filtered list can be shared
 export default function SeriesIndex() {
   const [params, setParams] = useSearchParams();
+  const shelfOnly = useShelfOnly();
   const sort: Sort =
     SORTS.find(([value]) => value === params.get("sort"))?.[0] ?? "popular";
   const genre = params.get("genre") ?? "";
@@ -208,14 +210,15 @@ export default function SeriesIndex() {
         <h1 className={styles.title}>All series</h1>
         <p className={styles.sub}>
           Every series we have volumes for
-          {all?.length ? ` (${all.length})` : ""}. Pick one to compare its
-          volumes across US stores.
+          {all?.length ? ` (${all.length})` : ""}.
+          {/* (prices hidden: no stores to compare) */}
+          {!shelfOnly && " Pick one to compare its volumes across US stores."}
         </p>
         {/* the omnibus and deluxe lines, which volumes each book holds */}
         <NavLink to="/editions" className={styles.editionsMore} viewTransition>
           Omnibus and deluxe editions →
         </NavLink>
-        {offersBudgets() && (
+        {offersBudgets() && !shelfOnly && (
           <NavLink
             to={CHEAP_SERIES_PATH}
             className={styles.editionsMore}

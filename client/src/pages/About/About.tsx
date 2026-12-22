@@ -8,6 +8,7 @@ import Mascot from "../../components/mascot/Mascot";
 import { aboutStyles as styles } from "./styles";
 import ContactSection from "./ContactSection";
 import { usePageMeta } from "../../lib/seo";
+import { useShelfOnly } from "../../lib/prefs";
 import { useAuth } from "../../store/auth";
 import InstallAppButton from "../../components/installApp/InstallAppButton";
 
@@ -50,6 +51,7 @@ function usePricedCount() {
 
 export function AboutPage() {
   const isSignedIn = useAuth((s) => s.isSignedIn);
+  const shelfOnly = useShelfOnly();
   const pricedVolumes = usePricedCount();
   usePageMeta({
     title: "About",
@@ -162,9 +164,12 @@ export function AboutPage() {
                 {pricedVolumes > 0 &&
                   ` ${pricedVolumes.toLocaleString("en-US")} volumes priced in the last 30 days.`}
               </p>
-              <NavLink to="/" className={styles.doesLink} viewTransition>
-                Check a price →
-              </NavLink>
+              {/* (prices hidden: there's no price search to open) */}
+              {!shelfOnly && (
+                <NavLink to="/" className={styles.doesLink} viewTransition>
+                  Check a price →
+                </NavLink>
+              )}
             </div>
           </section>
         </div>

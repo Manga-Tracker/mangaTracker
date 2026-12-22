@@ -381,7 +381,11 @@ export function alertsFrom(
       : alert;
   });
   const outIsbns = new Set(out.map((item) => item.isbn13));
-  const arrived = news.arrived.filter((item) => !outIsbns.has(item.isbn13));
+  // (prices hidden: a To buy volume is never told on its own, its link is
+  // its prices)
+  const arrived = shelfOnly
+    ? []
+    : news.arrived.filter((item) => !outIsbns.has(item.isbn13));
   // a book they named a price for is told by that alert, not as a drop too
   // (withoutTold); and a drop only from a price asked lately
   const named = new Set(news.targets.map((item) => item.isbn13));

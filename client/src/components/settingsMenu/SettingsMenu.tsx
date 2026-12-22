@@ -24,6 +24,7 @@ import {
 } from "../icons/Icons";
 import { SUPPORT_URL, stopAsking } from "../../lib/support";
 import { inPlayApp } from "../../lib/playApp";
+import { isDemo } from "../../lib/demo";
 import {
   BACKGROUNDS,
   currentBackground,
@@ -320,42 +321,45 @@ export default function SettingsMenu({ isSignedIn, onLogOut }: Props) {
               {theme === "dark" ? "Light mode" : "Dark mode"}
             </button>
           </li>
-          {/* the shelf-only switch, beside light/dark; stays open */}
-          <li>
-            <button
-              type="button"
-              role="switch"
-              aria-checked={shelfOnly}
-              className={item}
-              data-keep-open
-              onClick={() =>
-                savePrefs(
-                  {
-                    shelfOnly: shelfOnly ? "off" : "on",
-                    shelfOnlyAsked: "yes",
-                  },
-                  isSignedIn,
-                )
-              }
-            >
-              <EyeOffIcon />
-              Hide prices
-              <span
-                aria-hidden
-                className={clsx(
-                  "relative ml-auto h-5 w-9 shrink-0 rounded-full transition-colors",
-                  shelfOnly ? "bg-accent" : "bg-muted/45",
-                )}
+          {/* the shelf-only switch, beside light/dark; stays open. A
+              signed-in reader's: signed out, and in the tour, prices show */}
+          {isSignedIn && !isDemo() && (
+            <li>
+              <button
+                type="button"
+                role="switch"
+                aria-checked={shelfOnly}
+                className={item}
+                data-keep-open
+                onClick={() =>
+                  savePrefs(
+                    {
+                      shelfOnly: shelfOnly ? "off" : "on",
+                      shelfOnlyAsked: "yes",
+                    },
+                    isSignedIn,
+                  )
+                }
               >
+                <EyeOffIcon />
+                Hide prices
                 <span
+                  aria-hidden
                   className={clsx(
-                    "absolute top-0.5 size-4 rounded-full bg-paper transition-[left]",
-                    shelfOnly ? "left-[18px]" : "left-0.5",
+                    "relative ml-auto h-5 w-9 shrink-0 rounded-full transition-colors",
+                    shelfOnly ? "bg-accent" : "bg-muted/45",
                   )}
-                />
-              </span>
-            </button>
-          </li>
+                >
+                  <span
+                    className={clsx(
+                      "absolute top-0.5 size-4 rounded-full bg-paper transition-[left]",
+                      shelfOnly ? "left-[18px]" : "left-0.5",
+                    )}
+                  />
+                </span>
+              </button>
+            </li>
+          )}
           {/* in the app there's no website footer: its pages are here */}
           {inApp() && (
             <>

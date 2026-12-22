@@ -1,7 +1,7 @@
 // Settings, Prices: first the Hide prices switch (prefs shelfOnly), for a
-// reader our US and Canada stores don't serve; then, while prices show,
-// where they shop (whose prices) and whether ebooks are left off volume
-// pages. The app's is the same
+// signed-in reader our US and Canada stores don't serve; then, while prices
+// show, ebooks on volume pages, and the country they shop in. The app's is
+// the same
 import { useState } from "react";
 import {
   readLocal,
@@ -9,13 +9,9 @@ import {
   savePrefs,
   useShelfOnly,
 } from "../../lib/prefs";
+import { isDemo } from "../../lib/demo";
 import { useAuth } from "../../store/auth";
 import { settingsStyles as styles } from "./styles";
-
-const PLACES: ["us" | "ca", string][] = [
-  ["us", "United States"],
-  ["ca", "Canada (prices in CA$)"],
-];
 
 export function PricesTab() {
   const isSignedIn = useAuth((s) => s.isSignedIn);
@@ -27,48 +23,35 @@ export function PricesTab() {
   return (
     <div className={styles.choicesBody}>
       <h2 className={styles.tabTitle}>Prices</h2>
-      <div>
-        <label className={styles.row}>
-          <input
-            type="checkbox"
-            className="app-switch"
-            checked={shelfOnly}
-            onChange={(e) =>
-              // (chosen here: Kenji never needs to ask)
-              void savePrefs(
-                {
-                  shelfOnly: e.target.checked ? "on" : "off",
-                  shelfOnlyAsked: "yes",
-                },
-                isSignedIn,
-              )
-            }
-          />
-          Hide prices
-        </label>
-        <p className={`${styles.body} mt-1`}>
-          Our prices come from US and Canadian stores. Shop somewhere else? Turn
-          this on.
-        </p>
-      </div>
+      {/* signed out, and in the tour, prices always show */}
+      {isSignedIn && !isDemo() && (
+        <div>
+          <label className={styles.row}>
+            <input
+              type="checkbox"
+              className="app-switch"
+              checked={shelfOnly}
+              onChange={(e) =>
+                // (chosen here: Kenji never needs to ask)
+                void savePrefs(
+                  {
+                    shelfOnly: e.target.checked ? "on" : "off",
+                    shelfOnlyAsked: "yes",
+                  },
+                  isSignedIn,
+                )
+              }
+            />
+            Hide prices
+          </label>
+          <p className={`${styles.body} mt-1`}>
+            Our prices come from US and Canadian stores. Shop somewhere else?
+            Turn this on.
+          </p>
+        </div>
+      )}
       {!shelfOnly && (
         <>
-          <fieldset className={styles.group}>
-            <legend className={styles.legend}>Where you shop</legend>
-            {PLACES.map(([value, label]) => (
-              <label key={value} className={styles.row}>
-                <input
-                  type="radio"
-                  name="where"
-                  checked={country === value}
-                  onChange={() =>
-                    void savePrefs({ country: value }, isSignedIn)
-                  }
-                />
-                {label}
-              </label>
-            ))}
-          </fieldset>
           <label className={styles.row}>
             <input
               type="checkbox"
@@ -77,7 +60,7 @@ export function PricesTab() {
               checked={hideEbooks}
               onChange={(e) => {
                 setHideEbooks(e.target.checked);
-                void savePrefs(
+                savePrefs(
                   { hideEbooks: e.target.checked ? "yes" : "no" },
                   isSignedIn,
                 );
@@ -85,6 +68,25 @@ export function PricesTab() {
             />
             Hide ebooks on volume pages
           </label>
+          <fieldset className={styles.group}>
+            <legend className={styles.legend}>Where you shop</legend>
+            {(
+              [
+                ["us", "United States"],
+                ["ca", "Canada: every price in Canadian dollars"],
+              ] as const
+            ).map(([value, label]) => (
+              <label key={value} className={styles.row}>
+                <input
+                  type="radio"
+                  name="country"
+                  checked={country === value}
+                  onChange={() => savePrefs({ country: value }, isSignedIn)}
+                />
+                {label}
+              </label>
+            ))}
+          </fieldset>
         </>
       )}
     </div>

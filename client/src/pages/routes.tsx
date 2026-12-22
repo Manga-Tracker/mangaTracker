@@ -153,11 +153,16 @@ const routes = [
         ),
       },
       // one page for every budget (lib/content/cheapSeries.ts BUDGETS): on the
-      // parent, so changing budget keeps the list it has
+      // parent, so changing budget keeps the list it has. Prices hidden:
+      // said so, as To buy
       {
         lazy: page(
           () => import("./Prices/CheapSeries"),
-          (m) => m.default,
+          (m) => () => (
+            <PricesShown>
+              <m.default />
+            </PricesShown>
+          ),
         ),
         children: [
           { path: "/complete-series-under-60" },
