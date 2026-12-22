@@ -608,63 +608,110 @@ describe("the welcome that names their shelf (Sick picks)", () => {
       "D.Gray-man",
     ],
     covers: [
+      { name: "Monster Guild: the Dark Lord's Comeback!", url: null },
       { name: "Kingdom", url: "https://mangatracker.xyz/api/prices/cover/1" },
       { name: "D.Gray-man", url: null },
     ],
     series: 6,
-    volumes: 12,
-    loved: { name: "Kingdom", score: 89 },
+    loved: { name: "Kingdom", score: 90 } as {
+      name: string;
+      score: number;
+    } | null,
     toBuy: {
       isbn13: "9781974761319",
       title: "Kingdom, Vol. 3",
       alertCents: null as number | null,
     },
+    country: "us" as "us" | "ca",
   };
-  const mail = (over: object = {}, username = "carlos") =>
+  // prices in emails: a postal address set (each test that has none says so)
+  beforeEach(() => applySetting("MAILING_ADDRESS", "PO Box 1, Testville"));
+  afterEach(() => applySetting("MAILING_ADDRESS", null));
+  const mail = (
+    over: Partial<typeof picks> = {},
+    { username = "carlos", hasApp = true } = {},
+  ) =>
     welcomeMail(
-      { username, code: "code-1" },
+      { username, code: "code-1", hasApp },
       { kind: "ready" },
-      {
-        ...picks,
-        ...over,
-      },
+      { ...picks, ...over },
     );
 
-  test("brags with what's true: their series, their count, a loved pick", () => {
+  test("welcomes them by name over their own shelf, and says what's good about it", () => {
     const m = mail();
-    expect(m.subject).toBe("Sick picks, carlos");
+    expect(m.subject).toBe("Welcome! Sick picks, carlos");
     expect(m.text).toContain("Welcome, carlos");
     expect(m.text).toContain(
-      "Monster Guild, Kingdom, D.Gray-man and 3 more on one shelf. You know your manga.",
+      "Monster Guild, Kingdom, D.Gray-man and 3 more on one shelf. You know your manga. And Kingdom? Readers give it 9 out of 10. Good company to be in.",
     );
-    expect(m.text).toContain(
-      "And Kingdom? Readers give it 8.9 out of 10. Good company to be in.",
-    );
-    // their covers on the shelf, the rest as a spine, a drawn one for none
+    // their covers, a drawn one for none, the rest as a spine
     expect(m.html).toContain("https://mangatracker.xyz/api/prices/cover/1");
-    expect(m.html).toContain("+4");
-    expect(m.html).toContain("D.Gray-man</td>");
-    // no prices: the weekly email is for shopping
-    expect(m.text).not.toMatch(/\$\d/);
+    expect(m.html).toContain(">+3</td>");
+    // a standalone inbox preview
+    expect(m.html).toContain(
+      "Monster Guild, Kingdom, D.Gray-man and 3 more, on one shelf.",
+    );
   });
 
-  test("one thing to do: a price for the book on their To buy, opened at once", () => {
+  test("the price on their To buy book: with the app and a postal address only", () => {
     const m = mail();
-    expect(m.text).toContain("Set a price for Kingdom Vol. 3: ");
+    expect(m.text).toContain("Kingdom Vol. 3 is on your To buy list.");
+    expect(m.text).toContain("Name your price: ");
     expect(m.html).toContain("/to-buy?alert=9781974761319");
-    // a price named already: what's new instead, and the price said
-    const named = mail({ toBuy: { ...picks.toBuy, alertCents: 999 } });
-    expect(named.text).toContain(
+    // without the app, or without an address: what's new, no price asked
+    expect(mail({}, { hasApp: false }).html).not.toContain("/to-buy?alert=");
+    applySetting("MAILING_ADDRESS", "");
+    try {
+      expect(mail().html).not.toContain("/to-buy?alert=");
+      expect(
+        mail({ toBuy: { ...picks.toBuy, alertCents: 999 } }).text,
+      ).not.toContain("$9.99");
+    } finally {
+      applySetting("MAILING_ADDRESS", "PO Box 1, Testville");
+    }
+  });
+
+  test("a price they named, in their own dollars", () => {
+    const named = { toBuy: { ...picks.toBuy, alertCents: 999 } };
+    expect(mail(named).text).toContain(
       "We're watching Kingdom Vol. 3 for $9.99 or less.",
     );
-    expect(named.html).toContain("/shelf?tab=new");
-    // none on To buy: what's new
-    expect(mail({ toBuy: null }).text).toContain("See what's new: ");
+    expect(mail({ ...named, country: "ca" }).text).toContain("CA$9.99");
   });
 
-  test("no score to quote: no 'loved' line; a made-up name: the series in the subject", () => {
-    expect(mail({ loved: null }).text).not.toContain("out of 10");
-    expect(mail({}, "reader123456").subject).toBe("Sick picks: Monster Guild");
+  test("one series: a good pick, not 'you know your manga'; a made-up name: welcome aboard", () => {
+    const one = mail({
+      names: ["Kingdom"],
+      covers: [{ name: "Kingdom", url: null }],
+      series: 1,
+      loved: null,
+    });
+    expect(one.subject).toBe("Welcome! Good pick, carlos");
+    expect(one.text).toContain("Good pick. Kingdom is a great place to start.");
+    expect(one.text).not.toContain("You know your manga");
+    expect(mail({}, { username: "reader123456" }).text).toContain(
+      "Welcome aboard",
+    );
+  });
+
+  test("names that would read the same are told apart; a long one keeps its volume", () => {
+    const m = mail({
+      names: ["Overlord Light Novel", "Overlord", "Kingdom"],
+      covers: [],
+      loved: null,
+      toBuy: {
+        ...picks.toBuy,
+        title: "The Rising of the Shield Hero, Vol. 13",
+      },
+    });
+    expect(m.text).toContain(
+      "Overlord (light novel), Overlord, Kingdom and 3 more",
+    );
+    expect(m.text).toMatch(
+      /The Rising of the.* Vol\. 13 is on your To buy list/,
+    );
+    expect(m.text).not.toContain("……");
+    expect(mail({ series: 4 }).text).toContain("and one more");
   });
 
   test("an empty shelf or no volumes marked still gets its own welcome", () => {
