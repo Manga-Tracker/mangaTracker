@@ -4,6 +4,7 @@ import { appleRevoke } from "../auth/appleRevoke.js";
 import { signInRefusal } from "../owner/standing.js";
 import { AppError } from "../errors/AppError.js";
 import { noteVisit } from "../stats/visits.js";
+import { noteCameFrom } from "../stats/cameFrom.js";
 import { isTimeZone } from "../push/readerTime.js";
 import { appleSignIn } from "../auth/appleSignIn.js";
 import type { NextFunction, Request, Response } from "express";
@@ -345,6 +346,11 @@ const me = async (req: Request, res: Response) => {
     // with every request (MangaTrackerNative lib/appPass.ts)
     const fromApp = Boolean(req.get("x-app-pass") || req.get("x-app"));
     await noteVisit(req.session.userId, new Date(), fromApp);
+    // the phone app, on their first day: where they came from (the site
+    // sends its own: accountController.ts cameFrom)
+    const app = String(req.get("x-app") ?? "").toLowerCase();
+    if (app === "ios" || app === "android")
+      await noteCameFrom(req.session.userId, { via: app });
     // asked each time the site or app opens: once a day, a change to the
     // session sends its cookie again with its whole month. Someone who uses
     // it was signed out a week after signing in, every week

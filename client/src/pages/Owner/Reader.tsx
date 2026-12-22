@@ -307,6 +307,7 @@ function Reader({ id }: { id: number }) {
         <h1 className={pricesStyles.sectionTitle}>{page.name}</h1>
         <span className={styles.note}>
           Reader #{page.id} · joined {day(page.joined)} · signs in with {signIn}
+          {page.cameFrom && <> · came from {page.cameFrom}</>}
         </span>
         {page.role && <span className={styles.chipTeam}>{page.role}</span>}
         {suspended && <span className={styles.chipHot}>Suspended</span>}

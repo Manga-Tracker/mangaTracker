@@ -8,6 +8,12 @@ import { isProd } from "../config/config.js";
 export const accountRouter = Router();
 accountRouter.use(requireSignIn);
 accountRouter.get("/", account.get);
+// where they first came from (stats/cameFrom.ts): sent once after signing up
+accountRouter.post(
+  "/came-from",
+  rateLimit({ max: 10, windowMs: 60_000 }),
+  account.cameFrom,
+);
 // their plan on this device: limits, what's used of them, the extras
 accountRouter.get("/plan", account.plan);
 // Collector bought or restored in the iPhone app: Apple's signed transaction

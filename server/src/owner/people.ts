@@ -2,6 +2,11 @@
 // reader's whole page (their shelf, reviews, to-buy, follows, what they've
 // done and what's been done to them). Read only; changes are in
 // peopleActions.ts. Days are Pacific, as the stats page has them
+import {
+  cameFromSaid,
+  cameFromShort,
+  type CameFrom,
+} from "../stats/cameFrom.js";
 import { Prisma } from "../../generated/prisma/client.js";
 import { prisma } from "../config/prisma.js";
 import { dayIn, UNDATED } from "../stats/siteUse.js";
@@ -24,6 +29,39 @@ export const FILTERS = [
 ] as const;
 export type PeopleFilter = (typeof FILTERS)[number];
 export const SORTS = ["newest", "active", "series", "name"] as const;
+// where readers came from, grouped (stats/cameFrom.ts keeps it): the People
+// page counts each and shows its readers
+export const CAME_FROM_GROUPS = [
+  "Google",
+  "Reddit",
+  "Other search",
+  "Social",
+  "Other sites",
+  "iPhone app",
+  "Android app",
+  "Google Play app",
+  "Direct",
+] as const;
+export type CameFromGroup = (typeof CAME_FROM_GROUPS)[number];
+// a reader's group, from what was kept: the app first, then a link's tag or
+// the linking site (a tag says what the site hides: Reddit's app sends none)
+const GROUP_SQL = Prisma.sql`(CASE
+  WHEN u.came_from IS NULL THEN NULL
+  WHEN u.came_from->>'via' = 'ios' THEN 'iPhone app'
+  WHEN u.came_from->>'via' = 'android' THEN 'Android app'
+  WHEN u.came_from->>'via' = 'play' THEN 'Google Play app'
+  WHEN lower(COALESCE(u.came_from->>'source', '') || ' ' || COALESCE(u.came_from->>'site', ''))
+    ~ 'reddit' THEN 'Reddit'
+  WHEN lower(COALESCE(u.came_from->>'source', '')) = 'google'
+    OR lower(COALESCE(u.came_from->>'site', '')) ~ '(^|\\.)google\\.' THEN 'Google'
+  WHEN lower(COALESCE(u.came_from->>'site', '')) ~ '(bing\\.com|duckduckgo|yahoo\\.|ecosia|search\\.brave|kagi\\.com|yandex)'
+    THEN 'Other search'
+  WHEN lower(COALESCE(u.came_from->>'source', '') || ' ' || COALESCE(u.came_from->>'site', ''))
+    ~ '(tiktok|youtube|youtu\\.be|instagram|facebook|twitter|(^| )x\\.com|(^| )t\\.co|discord|threads|bsky|tumblr|pinterest)'
+    THEN 'Social'
+  WHEN u.came_from->>'site' IS NOT NULL OR u.came_from->>'source' IS NOT NULL
+    THEN 'Other sites'
+  ELSE 'Direct' END)`;
 export type PeopleSort = (typeof SORTS)[number];
 
 export type Person = {
@@ -45,6 +83,10 @@ export type Person = {
   suspendedUntil: string | null;
   deletingAt: string | null;
   sharing: boolean;
+  // where they first came from (stats/cameFrom.ts): a few words, and the
+  // whole of it; null before it was kept
+  cameFrom: string | null;
+  cameFromFull: string | null;
 };
 
 type Row = Omit<
@@ -55,7 +97,10 @@ type Row = Omit<
   | "premiumUntil"
   | "suspendedUntil"
   | "deletingAt"
+  | "cameFrom"
+  | "cameFromFull"
 > & {
+  cameFrom: CameFrom | null;
   joined: Date;
   lastActive: Date | null;
   premiumUntil: Date | null;
@@ -142,6 +187,7 @@ function searchSql(q: string | undefined, byEmail: boolean) {
 
 export async function findPeople({
   q,
+  from,
   filter = "all",
   sort = "newest",
   page = 0,
@@ -150,6 +196,7 @@ export async function findPeople({
 }: {
   byEmail?: boolean;
   q?: string;
+  from?: CameFromGroup;
   filter?: PeopleFilter;
   sort?: PeopleSort;
   page?: number;
@@ -174,9 +221,10 @@ export async function findPeople({
       active.last AS "lastActive",
       COALESCE(fin.n, 0) AS finished,
       u.suspended_until AS "suspendedUntil", u.deleting_at AS "deletingAt",
-      u.share_enabled AS sharing
+      u.share_enabled AS sharing, u.came_from AS "cameFrom"
     ${FROM}
     WHERE ${filterSql(filter, today)} AND ${searchSql(q, byEmail)}
+      AND ${from ? Prisma.sql`${GROUP_SQL} = ${from}` : Prisma.sql`TRUE`}
     ORDER BY ${ORDER[sort]}
     LIMIT ${PAGE + 1} OFFSET ${page * PAGE}`;
   return {
@@ -186,6 +234,8 @@ export async function findPeople({
       name: r.name,
       joined: dayText(r.joined),
       joinedEarlier: r.joinedEarlier,
+      cameFrom: cameFromShort(r.cameFrom),
+      cameFromFull: cameFromSaid(r.cameFrom),
       signIn: r.signIn,
       plan: r.plan,
       premiumUntil: iso(r.premiumUntil),
@@ -235,6 +285,43 @@ export async function filterCounts(now = new Date()) {
   return counts;
 }
 
+// how many readers came from each group, and how many of them went on to
+// add a series and to come back on a later day; and how many joined before
+// it was kept
+export type CameFromCount = {
+  group: CameFromGroup;
+  readers: number;
+  withShelf: number;
+  cameBack: number;
+};
+export async function cameFromCounts(): Promise<{
+  groups: CameFromCount[];
+  notKept: number;
+}> {
+  const rows = await prisma.$queryRaw<
+    {
+      group: CameFromGroup | null;
+      readers: number;
+      withShelf: number;
+      cameBack: number;
+    }[]
+  >`
+    SELECT ${GROUP_SQL} AS "group", COUNT(*)::int AS readers,
+      (COUNT(*) FILTER (WHERE u.manga_count > 0))::int AS "withShelf",
+      (COUNT(*) FILTER (WHERE active.last > ${dayIn("u.created_at")}))::int
+        AS "cameBack"
+    FROM users u
+    LEFT JOIN (${LAST_ACTIVE}) active ON active.user_id = u.id
+    WHERE u.role IS NULL
+    GROUP BY 1`;
+  return {
+    groups: rows
+      .filter((r): r is CameFromCount => r.group !== null)
+      .sort((a, b) => b.readers - a.readers),
+    notKept: rows.find((r) => r.group === null)?.readers ?? 0,
+  };
+}
+
 // one reader's whole page; null for no such account
 export async function personPage(id: number) {
   const user = await prisma.user.findUnique({
@@ -245,6 +332,7 @@ export async function personPage(id: number) {
       ownerAs: true,
       role: true,
       createdAt: true,
+      cameFrom: true,
       googleId: true,
       appleId: true,
       password: true,
@@ -370,6 +458,8 @@ export async function personPage(id: number) {
     name: user.username,
     role: roleOf(user),
     joined: user.createdAt.toISOString(),
+    // where they first came from (stats/cameFrom.ts): null before it was kept
+    cameFrom: cameFromSaid(user.cameFrom as CameFrom | null),
     signIn: {
       google: Boolean(user.googleId),
       apple: Boolean(user.appleId),

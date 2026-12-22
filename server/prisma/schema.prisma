@@ -104,6 +104,10 @@ model User {
   // asks /api/auth/me with the app's header: controllers/authController.ts).
   // Null: never seen in the app, so emails offer it (digest/hasApp.ts)
   appSeenAt           DateTime?          @map("app_seen_at") @db.Timestamptz(6)
+  // where they first came from, as kept on their first day (stats/cameFrom.ts):
+  // { via, site, source, medium, campaign, landing }. For the owner only
+  cameFrom            Json?              @map("came_from")
+  cameFromAt          DateTime?          @map("came_from_at") @db.Timestamptz(6)
   // SerpApi searches their visits have spent (prices/spender.ts)
   serpapiSearches     Int                @default(0) @map("serpapi_searches")
   // when they were last asked out loud about a volume they'd just finished

@@ -1,6 +1,8 @@
 // Browser entry point: mount the router into #root.
 // first, before the router reads the address (lib/appLaunch.ts), and a
 // message link's "?via=" taken off it (lib/arrival.ts)
+// where this browser first came from, before anything changes the address
+import "./lib/firstVisit";
 import "./lib/appLaunch";
 import "./lib/arrival";
 import { StrictMode } from "react";

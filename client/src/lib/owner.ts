@@ -210,19 +210,39 @@ export type Person = {
   suspendedUntil: string | null;
   deletingAt: string | null;
   sharing: boolean;
+  // where they first came from: a few words, and the whole of it (null:
+  // joined before it was kept, Dec 22, 2026)
+  cameFrom: string | null;
+  cameFromFull: string | null;
+};
+
+// where readers came from, grouped (server owner/people.ts CAME_FROM_GROUPS)
+export type CameFromCount = {
+  group: string;
+  readers: number;
+  withShelf: number;
+  cameBack: number;
 };
 
 export function getPeople(
   {
     q,
+    from,
     filter,
     sort,
     page,
-  }: { q?: string; filter?: PeopleFilter; sort?: PeopleSort; page?: number },
+  }: {
+    q?: string;
+    from?: string;
+    filter?: PeopleFilter;
+    sort?: PeopleSort;
+    page?: number;
+  },
   signal?: AbortSignal,
 ) {
   const params = new URLSearchParams();
   if (q) params.set("q", q);
+  if (from) params.set("from", from);
   if (filter && filter !== "all") params.set("filter", filter);
   if (sort && sort !== "newest") params.set("sort", sort);
   if (page) params.set("page", String(page));
@@ -230,6 +250,7 @@ export function getPeople(
     people: Person[];
     more: boolean;
     counts: Record<PeopleFilter, number>;
+    cameFrom: { groups: CameFromCount[]; notKept: number };
   }>(`/api/owner/people?${params}`, signal);
 }
 
@@ -251,6 +272,9 @@ export type PersonPage = {
   name: string;
   role: OwnerRole | null;
   joined: string;
+  // where they first came from ("reddit.com · landed on /after-anime/x");
+  // null before it was kept (Dec 22, 2026)
+  cameFrom: string | null;
   signIn: { google: boolean; apple: boolean; password: boolean };
   email: string | null;
   emailConfirmed: boolean;

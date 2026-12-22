@@ -25,6 +25,9 @@ import {
 } from "./ownerLog.js";
 import {
   FILTERS,
+  CAME_FROM_GROUPS,
+  cameFromCounts,
+  type CameFromGroup,
   filterCounts,
   findPeople,
   personPage,
@@ -103,19 +106,22 @@ peopleRouter.get(
   ownerArea("viewer"),
   query("q").optional().isString().isLength({ max: 254 }),
   query("filter").optional().isIn(FILTERS),
+  query("from").optional().isIn(CAME_FROM_GROUPS),
   query("sort").optional().isIn(SORTS),
   query("page").optional().isInt({ min: 0, max: 10_000 }).toInt(),
   rejectInvalid,
   async (req: Request, res: Response) => {
-    const { q, filter, sort, page } = req.query as {
+    const { q, from, filter, sort, page } = req.query as {
       q?: string;
+      from?: CameFromGroup;
       filter?: PeopleFilter;
       sort?: PeopleSort;
       page?: string;
     };
-    const [found, counts] = await Promise.all([
+    const [found, counts, cameFrom] = await Promise.all([
       findPeople({
         q,
+        from,
         filter,
         sort,
         page: Number(page ?? 0),
@@ -123,8 +129,9 @@ peopleRouter.get(
         byEmail: res.locals.owner.role === "owner",
       }),
       filterCounts(),
+      cameFromCounts(),
     ]);
-    res.set("Cache-Control", "no-store").json({ ...found, counts });
+    res.set("Cache-Control", "no-store").json({ ...found, counts, cameFrom });
   },
 );
 

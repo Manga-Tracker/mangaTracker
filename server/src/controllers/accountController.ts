@@ -38,6 +38,7 @@ import { yearAsked, yearOf } from "../history/yearOf.js";
 import { isReservedName, RESERVED_MESSAGE } from "../util/reservedNames.js";
 import { follows } from "../friends/friends.js";
 import { eitherBlocked } from "../blocks/blocks.js";
+import { cleanCameFrom, noteCameFrom } from "../stats/cameFrom.js";
 
 // What the phone apps already out still read: a display name, the name given
 // to a reader without one, and ideas for one. Each is the username now. Once
@@ -105,6 +106,14 @@ async function factsFor(manga: SharedManga[], country: Country) {
     next.fromCents = prices.get(next.isbn13)?.priceCents ?? null;
   return facts;
 }
+
+// where they first came from, as the site's first page saw it: kept once,
+// on their first day (stats/cameFrom.ts)
+const cameFrom = async (req: Request, res: Response) => {
+  const said = cleanCameFrom(req.body);
+  if (said) await noteCameFrom(req.session.userId!, said);
+  res.sendStatus(204);
+};
 
 const get = async (req: Request, res: Response) => {
   const account = await userQueries.getAccount(req.session.userId!);
@@ -496,6 +505,7 @@ const sharedYear = [
 ];
 
 export default {
+  cameFrom,
   applePurchase,
   googlePurchase,
   plan,
