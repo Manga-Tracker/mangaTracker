@@ -21,6 +21,9 @@ const day = (iso: string) =>
     month: "short",
     day: "numeric",
   });
+// a reader's own dollars: a Canadian's are CA$
+const money = (cents: number, country: "us" | "ca") =>
+  country === "ca" ? `CA$${(cents / 100).toFixed(2)}` : formatUsd(cents);
 const plural = (n: number, one: string, many: string) =>
   `${n} ${n === 1 ? one : many}`;
 
@@ -164,6 +167,11 @@ export default function ToBuyAll() {
             <ul className={styles.list}>
               {byVolume.map((wanted) => {
                 const book = wanted[0]!;
+                // the price now, US first (most readers'), else Canadian
+                const now =
+                  wanted.find(
+                    (r) => r.country === "us" && r.priceCents !== null,
+                  ) ?? wanted.find((r) => r.priceCents !== null);
                 return (
                   <li
                     key={book.isbn13}
@@ -186,9 +194,9 @@ export default function ToBuyAll() {
                           {book.title ?? book.isbn13}
                         </Link>
                         <span className={styles.meta}>
-                          {book.priceCents !== null && (
+                          {now && (
                             <span>
-                              Now <b>{formatUsd(book.priceCents)}</b>
+                              Now <b>{money(now.priceCents!, now.country)}</b>
                             </span>
                           )}
                           <b>{plural(wanted.length, "reader", "readers")}</b>
@@ -205,7 +213,7 @@ export default function ToBuyAll() {
                               {r.reader.name}
                               {r.alertCents !== null && (
                                 <span className="ml-1.5 text-[0.8rem] text-ink-soft">
-                                  wants it at {formatUsd(r.alertCents)}
+                                  wants it at {money(r.alertCents, r.country)}
                                 </span>
                               )}
                             </Link>
@@ -256,11 +264,13 @@ export default function ToBuyAll() {
                           <span className={styles.meta}>
                             {r.priceCents !== null && (
                               <span>
-                                Now <b>{formatUsd(r.priceCents)}</b>
+                                Now <b>{money(r.priceCents, r.country)}</b>
                               </span>
                             )}
                             {r.alertCents !== null && (
-                              <span>wants it at {formatUsd(r.alertCents)}</span>
+                              <span>
+                                wants it at {money(r.alertCents, r.country)}
+                              </span>
                             )}
                             <span className={styles.when}>
                               added {day(r.addedAt)}

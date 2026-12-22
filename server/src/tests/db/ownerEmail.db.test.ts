@@ -537,3 +537,67 @@ test("every reader's To buy list at once, for the owner only", async () => {
   // anyone else: not found
   await request(app).get("/api/owner/to-buy").expect(404);
 });
+
+test("HTML that can't go as written is refused with why: too deep, too big for Gmail", async () => {
+  await reader("amy");
+  const boss = await owner();
+  const deep = await boss
+    .post("/api/owner/email/preview")
+    .send({
+      audience: "everyone",
+      subject: "x",
+      body: `<html><body>${"<div>".repeat(600)}hi`,
+      html: true,
+    })
+    .expect(400);
+  expect(JSON.stringify(deep.body)).toMatch(/nested/);
+  const big = await boss
+    .post("/api/owner/email/send")
+    .send({
+      audience: "everyone",
+      subject: "x",
+      // 40,000 characters, 120 KB: three bytes each
+      body: `<html><body><p>${"漫".repeat(40_000)}</p></body></html>`,
+      html: true,
+      expectReaders: 1,
+      ...why,
+    })
+    .expect(400);
+  expect(JSON.stringify(big.body)).toMatch(/Gmail/);
+  expect(sent).toHaveLength(0);
+});
+
+test("To buy: a Canadian's prices in CA$, 'reachable by email' only when it is, never the owner's own list", async () => {
+  const amy = await reader("amy", { prefs: { country: "ca" } });
+  const ben = await reader("ben", { emailConfirmed: false });
+  await owner();
+  const me = await prisma.user.findUniqueOrThrow({
+    where: { username: OWNER },
+  });
+  await prisma.book.upsert({
+    where: { isbn13: "9781974700000" },
+    update: {},
+    create: { isbn13: "9781974700000", title: "Test Series, Vol. 1" },
+  });
+  await prisma.toBuy.createMany({
+    data: [amy, ben, me.id].map((userId) => ({
+      userId,
+      isbn13: "9781974700000",
+    })),
+  });
+  const boss = request.agent(app);
+  await boss
+    .post("/api/auth/login")
+    .send({ username: OWNER, password: PASSWORD })
+    .expect(200);
+  const rows = (await boss.get("/api/owner/to-buy").expect(200)).body.rows as {
+    country: string;
+    reader: { name: string; email: boolean };
+  }[];
+  expect(rows.map((r) => r.reader.name).sort()).toEqual(["amy", "ben"]);
+  expect(rows.find((r) => r.reader.name === "amy")).toMatchObject({
+    country: "ca",
+    reader: { email: true },
+  });
+  expect(rows.find((r) => r.reader.name === "ben")?.reader.email).toBe(false);
+});

@@ -754,6 +754,8 @@ export type ToBuyRow = {
   // the price they asked to be told at
   alertCents: number | null;
   note: string | null;
+  // where they shop: their target and the price now are in its dollars
+  country: "us" | "ca";
   // its price now, when known
   priceCents: number | null;
   reader: { id: number; name: string; email: boolean; alerts: boolean };

@@ -7,6 +7,8 @@ import { Router, type Request, type Response } from "express";
 import { prisma } from "../config/prisma.js";
 import { ownerArea } from "./ownerAccess.js";
 import { getKnownPrices } from "../models/priceHistory.js";
+import { isSiteOwner } from "../util/siteOwner.js";
+import type { Prefs } from "../models/userQueries.js";
 
 export const ownerToBuyRouter = Router();
 
@@ -37,21 +39,36 @@ ownerToBuyRouter.get(
           select: {
             id: true,
             username: true,
+            ownerAs: true,
+            prefs: true,
             weeklyEmail: true,
+            emailConfirmed: true,
+            recoveryEmail: true,
+            emailCode: true,
             _count: { select: { pushSubscriptions: true } },
           },
         },
       },
     });
     const cut = rows.length > MOST;
-    const shown = rows.slice(0, MOST);
+    // (not the owner's own list: theirs isn't a reader's)
+    const shown = rows.slice(0, MOST).filter((r) => !isSiteOwner(r.user));
+    const countryOf = (r: (typeof shown)[number]) =>
+      (r.user.prefs as Prefs | null)?.country === "ca" ? "ca" : "us";
     const isbns = [...new Set(shown.map((r) => r.isbn13.trim()))];
-    const [books, prices] = await Promise.all([
+    // each reader's price where they shop (a Canadian's in CA$)
+    const canadian = [
+      ...new Set(
+        shown.filter((r) => countryOf(r) === "ca").map((r) => r.isbn13.trim()),
+      ),
+    ];
+    const [books, prices, pricesCa] = await Promise.all([
       prisma.book.findMany({
         where: { isbn13: { in: isbns } },
         select: { isbn13: true, title: true, coverUrl: true },
       }),
       getKnownPrices(isbns),
+      canadian.length ? getKnownPrices(canadian, "ca") : new Map(),
     ]);
     const bookOf = new Map(books.map((b) => [b.isbn13.trim(), b]));
     res.set("Cache-Control", "no-store").json({
@@ -59,7 +76,8 @@ ownerToBuyRouter.get(
       rows: shown.map((r) => {
         const isbn13 = r.isbn13.trim();
         const book = bookOf.get(isbn13);
-        const price = prices.get(isbn13);
+        const country = countryOf(r);
+        const price = (country === "ca" ? pricesCa : prices).get(isbn13);
         return {
           isbn13,
           title: book?.title ?? null,
@@ -67,12 +85,17 @@ ownerToBuyRouter.get(
           addedAt: r.addedAt.toISOString(),
           alertCents: r.alertCents,
           note: r.note,
+          // in their own country's dollars, as their target is
+          country,
           priceCents: price?.priceCents ?? null,
           reader: {
             id: r.user.id,
             name: r.user.username,
             // how they can be reached: the weekly email, a phone or browser
-            email: r.user.weeklyEmail,
+            email:
+              r.user.weeklyEmail &&
+              r.user.emailConfirmed &&
+              Boolean(r.user.recoveryEmail && r.user.emailCode),
             alerts: r.user._count.pushSubscriptions > 0,
           },
         };

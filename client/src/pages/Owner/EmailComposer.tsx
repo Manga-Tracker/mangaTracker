@@ -50,6 +50,8 @@ const plural = (n: number, one: string, many: string) =>
 // (sending asks for a recent sign-in) or closing the form never loses it
 type Draft = {
   html: boolean;
+  // what's written in each way: switching between them loses neither
+  htmlBody: string;
   audience: EmailAudience | null;
   series: string;
   username: string;
@@ -103,20 +105,25 @@ export default function EmailComposer({ reader }: { reader?: string }) {
   const [series, setSeries] = useState(saved.series ?? "");
   const [username, setUsername] = useState(reader ?? saved.username ?? "");
   const [subject, setSubject] = useState(saved.subject ?? "");
-  const [body, setBody] = useState(
+  const [plainBody, setPlainBody] = useState(
     saved.body ?? (reader ? "Hi {name},\n\n" : ""),
   );
+  const [htmlBody, setHtmlBody] = useState(saved.htmlBody ?? STARTER);
+  // the one shown: plain words or their HTML
+  const body = html ? htmlBody : plainBody;
+  const setBody = html ? setHtmlBody : setPlainBody;
   const [withButton, setWithButton] = useState(saved.withButton ?? false);
   const [buttonLabel, setButtonLabel] = useState(saved.buttonLabel ?? "");
   const [buttonPath, setButtonPath] = useState(saved.buttonPath ?? "/");
   useEffect(() => {
     const draft: Draft = {
       html,
+      htmlBody,
       audience,
       series,
       username,
       subject,
-      body,
+      body: plainBody,
       withButton,
       buttonLabel,
       buttonPath,
@@ -129,11 +136,12 @@ export default function EmailComposer({ reader }: { reader?: string }) {
   }, [
     reader,
     html,
+    htmlBody,
     audience,
     series,
     username,
     subject,
-    body,
+    plainBody,
     withButton,
     buttonLabel,
     buttonPath,
@@ -179,7 +187,10 @@ export default function EmailComposer({ reader }: { reader?: string }) {
     audience !== null &&
     (audience !== "series" || series.trim()) &&
     (audience !== "reader" || username.trim());
-  const ready = Boolean(whoReady && subject.trim() && body.trim());
+  const bodyMost = html ? 95_000 : 5000;
+  const ready = Boolean(
+    whoReady && subject.trim() && body.trim() && body.length <= bodyMost,
+  );
 
   const ask = async <T,>(
     what: "count" | "preview" | "test",
@@ -315,10 +326,6 @@ export default function EmailComposer({ reader }: { reader?: string }) {
                 checked={html === isHtml}
                 onChange={() => {
                   setHtml(isHtml);
-                  // a first switch to HTML starts from the site's look
-                  if (isHtml && !body.trim().startsWith("<")) {
-                    setBody(STARTER);
-                  }
                   changed();
                 }}
               />
@@ -360,7 +367,7 @@ export default function EmailComposer({ reader }: { reader?: string }) {
                 : "min-h-44 leading-relaxed",
             )}
             value={body}
-            maxLength={html ? 200_000 : 5000}
+            maxLength={bodyMost}
             onChange={(e) => {
               setBody(e.target.value);
               changed();
@@ -392,11 +399,11 @@ export default function EmailComposer({ reader }: { reader?: string }) {
             type="button"
             className={clsx(styles.link, "self-start")}
             onClick={() => {
-              setBody(STARTER);
+              setHtmlBody(STARTER);
               changed();
             }}
           >
-            Start again from the site&apos;s look
+            Start again from the site&apos;s look (replaces the HTML above)
           </button>
         )}
         <label
@@ -576,7 +583,8 @@ export default function EmailComposer({ reader }: { reader?: string }) {
               setCount(null);
               setPreview(null);
               setSubject("");
-              setBody(html ? STARTER : reader ? "Hi {name},\n\n" : "");
+              setPlainBody(reader ? "Hi {name},\n\n" : "");
+              setHtmlBody(STARTER);
             }}
           />
         )}
