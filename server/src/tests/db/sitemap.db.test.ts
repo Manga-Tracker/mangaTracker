@@ -2,11 +2,8 @@
 // volumes whose page still shows prices, so search engines' visits go to
 // pages worth indexing. No price search is made here.
 import { getSitemapEntries } from "../../models/coversAndSitemap.js";
-import {
-  hasOwnPage,
-  volumesWorthListing,
-} from "../../controllers/seoController.js";
-import userQueries from "../../models/userQueries.js";
+import { hasOwnPage } from "../../controllers/seoController.js";
+import { VOLUMES_BEING_RECHECKED } from "../../prices/sitemapHold.js";
 import { closeDb, emptyDb, prisma } from "./testDb.js";
 
 const FRESH = "9781999999986";
@@ -56,25 +53,13 @@ test("a volume is listed only while its page still shows a price", async () => {
   expect(listed).not.toContain(STALE);
 });
 
-// Of those, only volumes people look for (controllers/seoController.ts
-// volumesWorthListing): a popular series' or one on a shelf or To buy list.
-// The test series is neither popular nor on any shelf
-test("a priced volume nobody follows is left out, and listed once it's on a To buy list", async () => {
-  const now = Date.now();
-  await pricedAgo(FRESH, 10, now);
-  const priced = (await getSitemapEntries(now)).volumes;
-  const listed = async () =>
-    (await volumesWorthListing(priced, new Date(now))).map((v) =>
-      v.isbn13.trim(),
-    );
-  expect(await listed()).not.toContain(FRESH);
-
-  const userId = (await userQueries.addUser(
-    "sitemapreader",
-    "a good password",
-  ))!;
-  await prisma.toBuy.create({ data: { userId, isbn13: FRESH } });
-  expect(await listed()).toContain(FRESH);
+// volume pages are out of the sitemap but for the ones Google is still
+// rechecking (prices/sitemapHold.ts), each named by its full address
+test("the volume pages kept for Google's recheck are whole addresses", () => {
+  expect(VOLUMES_BEING_RECHECKED).toHaveLength(67);
+  for (const path of VOLUMES_BEING_RECHECKED)
+    expect(path).toMatch(/^\/prices\/97[89]\d{10}\/[a-z0-9-]+$/);
+  expect(new Set(VOLUMES_BEING_RECHECKED).size).toBe(67);
 });
 
 // every series route asks for a name of 2 letters or more: CLAMP's X has no

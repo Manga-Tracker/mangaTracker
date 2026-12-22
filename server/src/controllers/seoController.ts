@@ -11,11 +11,7 @@ import { CHEAP_SERIES_BUDGETS } from "../prices/cheapSeries.js";
 import { knownVolumesBySeries } from "../prices/service.js";
 import { getAfterAnimeIndex } from "../prices/afterAnime/afterAnime.js";
 import { getEditionsIndex } from "../prices/pagesService.js";
-import {
-  popularVolumes,
-  shelfVolumes,
-  toBuyVolumes,
-} from "../collector/fillShared.js";
+import { VOLUMES_BEING_RECHECKED } from "../prices/sitemapHold.js";
 
 const site = () => config.CLIENT_URL?.replace(/\/+$/, "");
 
@@ -39,10 +35,6 @@ export const hasOwnPage = (name: string) => slugify(name).length >= 2;
 // an edition's own page (client/src/lib/pricePaths.ts editionCanonicalPath)
 const editionPath = (name: string, key: string) =>
   `${seriesPath(name)}/${encodeURIComponent(key)}`;
-const volumePath = (isbn13: string, title: string) => {
-  const slug = title ? slugify(title) : "";
-  return slug ? `/prices/${isbn13}/${slug}` : `/prices/${isbn13}`;
-};
 
 const entry = (path: string, lastmod?: Date | null) =>
   `  <url><loc>${escapeXml(site() + path)}</loc>${
@@ -51,37 +43,7 @@ const entry = (path: string, lastmod?: Date | null) =>
       : ""
   }</url>`;
 
-// Of the volumes whose pages show prices, the ones the sitemap names: the
-// most popular series' (the 150 the price jobs fill first) and any on a
-// reader's shelf or To buy list. A new site asking Google to crawl every
-// volume page got most of them parked as "discovered, not indexed"
-// (Search Console, 2026-12-06), so its visits go to the volumes people
-// look for. The rest stay live and linked from their series' pages, which
-// are all listed. Database only. If the lists can't be read, every priced
-// volume, as before: a failure never empties the sitemap
-export async function volumesWorthListing<T extends { isbn13: string }>(
-  volumes: T[],
-  now = new Date(),
-): Promise<T[]> {
-  try {
-    const [popular, shelves, toBuy] = await Promise.all([
-      popularVolumes(now),
-      shelfVolumes(now),
-      toBuyVolumes(now),
-    ]);
-    const wanted = new Set([
-      ...popular,
-      ...shelves.owned,
-      ...shelves.missing,
-      ...toBuy,
-    ]);
-    return volumes.filter((v) => wanted.has(v.isbn13.trim()));
-  } catch {
-    return volumes;
-  }
-}
-
-// Built at most once an hour, and once at a time: it reads every shelf, and
+// Built at most once an hour, and once at a time: it reads every series, and
 // anyone can ask for it
 const KEPT_MS = 60 * 60_000;
 let kept: { at: number; xml: string } | null = null;
@@ -113,22 +75,20 @@ const sitemap = async (_req: Request, res: Response) => {
 };
 
 async function buildSitemap() {
-  const [{ volumes: priced, series }, bySeries, animeShows, editions] =
-    await Promise.all([
-      priceQueries.getSitemapEntries(),
-      knownVolumesBySeries(),
-      // only shows with an answer: one without is a near-empty page
-      getAfterAnimeIndex().catch(() => []),
-      // every omnibus and deluxe line saved, each its own page
-      getEditionsIndex().catch(() => []),
-    ]);
+  const [{ series }, bySeries, animeShows, editions] = await Promise.all([
+    priceQueries.getSitemapEntries(),
+    knownVolumesBySeries(),
+    // only shows with an answer: one without is a near-empty page
+    getAfterAnimeIndex().catch(() => []),
+    // every omnibus and deluxe line saved, each its own page
+    getEditionsIndex().catch(() => []),
+  ]);
   // a series with no volumes known yet is a near-empty page: it joins once
   // its list is built (by a visit, or prices/seriesFiller.ts)
   const withVolumes = series.filter(
     (s) => hasOwnPage(s.name) && bySeries.get(slugify(s.name))?.size,
   );
   const listed = new Set(withVolumes.map((s) => slugify(s.name)));
-  const volumes = await volumesWorthListing(priced);
   const urls = [
     entry("/"),
     entry("/faq"),
@@ -153,9 +113,10 @@ async function buildSitemap() {
       .flatMap((s) =>
         s.lines.map((line) => entry(editionPath(s.name, line.key))),
       ),
-    ...volumes.map((v) =>
-      entry(volumePath(v.isbn13.trim(), v.title), v.updated),
-    ),
+    // no volume pages: they stay live, linked from their series' pages,
+    // but Google spent its visits on them and sent next to no one
+    // (prices/sitemapHold.ts). Only the ones it's still rechecking
+    ...VOLUMES_BEING_RECHECKED.map((path) => entry(path)),
   ];
   return `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n${urls.join("\n")}\n</urlset>\n`;
 }

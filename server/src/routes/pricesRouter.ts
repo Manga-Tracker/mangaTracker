@@ -4,9 +4,17 @@
 import { Router, type RequestHandler } from "express";
 import prices from "../controllers/pricesController.js";
 import { requireSignIn } from "../middlewares/auth.js";
-import { rateLimit } from "../middlewares/rateLimit.js";
+import { peopleAndCrawlers, rateLimit } from "../middlewares/rateLimit.js";
 
 const perMinute = (max: number) => rateLimit({ max, windowMs: 60_000 });
+// what a page asks for as it opens, where a crawler only ever gets what's
+// saved (the controller checks isCrawler or crawlerVisit.ts holds lookups
+// back). Google renders pages from a few addresses, quickly: refused at a
+// person's allowance, a page can come out blank, which Google counts as a
+// "soft 404" (73 pages in Search Console, 2026-12). Crawlers get their own,
+// bigger one
+const pageData = (max: number) =>
+  peopleAndCrawlers(perMinute(max), perMinute(600));
 
 export const pricesRouter = Router();
 
@@ -25,9 +33,9 @@ pricesRouter.get("/highlights", perMinute(60), prices.highlights);
 pricesRouter.get("/stats", perMinute(60), prices.stats);
 pricesRouter.get("/deals", perMinute(60), prices.deals);
 // each volume's known price, as Buy next shows it (the app's shelf strip)
-pricesRouter.get("/known", perMinute(60), prices.known);
+pricesRouter.get("/known", pageData(60), prices.known);
 // and the store each one is at, for a series page's "See stores"
-pricesRouter.get("/copies", perMinute(60), prices.copies);
+pricesRouter.get("/copies", pageData(60), prices.copies);
 // and with a free look at the ones that need it: a few openings a minute
 pricesRouter.get("/copies/check", perMinute(10), prices.copiesChecked);
 pricesRouter.get(
@@ -39,11 +47,11 @@ pricesRouter.get(
 pricesRouter.get("/cheap-series", perMinute(60), prices.cheapSeries);
 pricesRouter.get("/series-index", perMinute(60), prices.seriesIndex);
 pricesRouter.get("/editions-index", perMinute(60), prices.editionsIndex);
-pricesRouter.get("/series", perMinute(40), prices.series);
+pricesRouter.get("/series", pageData(40), prices.series);
 // a look for its box sets at the free sources, when the saved answer is old
-pricesRouter.get("/series-sets", perMinute(20), prices.seriesSets);
+pricesRouter.get("/series-sets", pageData(20), prices.seriesSets);
 // its omnibus and deluxe lines, for a reader collecting one
-pricesRouter.get("/editions", perMinute(40), prices.editions);
+pricesRouter.get("/editions", pageData(40), prices.editions);
 // pictures, not pages: Google counted 160 covers as pages it wouldn't
 // index (or couldn't find, for one we have no picture of). Link previews
 // still use them; only search results leave them out
@@ -69,8 +77,8 @@ pricesRouter.get("/summary/series", perMinute(300), prices.seriesSummary);
 // its stored prices (?stored=1), then a live check, the only call that can
 // spend a paid search. Each has its own allowance, so the first doesn't use
 // up the second's
-const storedVolume = perMinute(30);
-const liveVolume = perMinute(30);
+const storedVolume = pageData(30);
+const liveVolume = pageData(30);
 const volumeAllowance: RequestHandler = (req, res, next) =>
   (req.query.stored === "1" ? storedVolume : liveVolume)(req, res, next);
 pricesRouter.get("/:isbn", volumeAllowance, prices.volume);
