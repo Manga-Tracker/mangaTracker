@@ -1,5 +1,5 @@
 // Every season of a long show at a glance: "You watched", "Start at
-// chapter", "Buy volume". The volume opens its own price page. Only for a
+// chapter", "Volume". The volume opens its own price page. Only for a
 // long show (the page decides): on a short one the panels say it all.
 import { useShelfOnly } from "../../lib/prefs";
 import { NavLink } from "react-router";
@@ -14,7 +14,7 @@ import type { SeriesVolume } from "../../lib/types";
 import { bookFor } from "./bookFor";
 import { afterAnimeStyles as styles } from "./styles";
 
-// a season's "Buy volume" cell: the volume, as a link to its price page. A
+// a season's "Volume" cell: the volume, as a link to its price page. A
 // season with nothing to buy next gets a dash. One with no volume on record
 // goes to the series' page, where every volume is. A volume not in the
 // English list (or while the list loads) points to the season's panel, which
@@ -81,7 +81,7 @@ export default function SeasonTable({
           <tr>
             <th scope="col">You watched</th>
             <th scope="col">Start at chapter</th>
-            <th scope="col">{shelfOnly ? "Next volume" : "Buy volume"}</th>
+            <th scope="col">Volume</th>
           </tr>
         </thead>
         <tbody>
