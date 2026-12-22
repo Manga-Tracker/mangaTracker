@@ -1589,10 +1589,6 @@ html.in-app .support-peek {
   color: var(--ink-soft);
   text-decoration-color: var(--line-soft);
 }
-/* a question that needs a sentence more than most */
-.support-peek-line.support-peek-wide {
-  max-width: min(292px, calc(100vw - 136px));
-}
 .support-peek-close {
   position: absolute;
   top: -1px;

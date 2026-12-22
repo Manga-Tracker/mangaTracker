@@ -202,9 +202,18 @@ export async function watchedVolumes(country: "us" | "ca") {
 export const toBuyVolumes = (now = new Date()) =>
   inBackground() ? sharedToBuy() : readToBuyVolumes(now);
 
+// readers in shelf-only mode: their volumes aren't priced for them
+const shelfOnlyReaders = async () =>
+  (
+    await prisma.$queryRaw<{ id: number }[]>`
+      SELECT id FROM users WHERE prefs->>'shelfOnly' = 'on'`
+  ).map((r) => r.id);
+
 async function readToBuyVolumes(now: Date) {
   const [rows, bySeries] = await Promise.all([
+    // (not a shelf-only reader's: no prices are shown to them)
     prisma.toBuy.findMany({
+      where: { userId: { notIn: await shelfOnlyReaders() } },
       orderBy: { addedAt: "desc" },
       select: { isbn13: true },
     }),

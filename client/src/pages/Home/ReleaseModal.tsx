@@ -17,6 +17,7 @@ import { volumesToGet } from "../../lib/releaseMath";
 import { bookName } from "../../lib/bookName";
 import type { Manga, ReleaseStatus } from "../../lib/types";
 import JapanStoreRows from "./JapanStoreRows";
+import { useShelfOnly } from "../../lib/prefs";
 import type { ReleaseKind } from "./shelfViews";
 import { homeStyles as styles } from "./styles";
 
@@ -39,6 +40,9 @@ export default function ReleaseModal({
   kind = "volumes",
   onClose,
 }: Props) {
+  // shelf-only mode: each volume's page, never its price, and no stores
+  const shelfOnly = useShelfOnly();
+  const goWord = shelfOnly ? "See volume" : "See price";
   const dialog = useRef<HTMLDialogElement>(null);
   const rows = useRef<HTMLUListElement>(null);
   // where this series' list was scrolled to when they left for a volume's
@@ -152,7 +156,10 @@ export default function ReleaseModal({
             </span>
           </li>
         )}
-        {japan != null && <JapanStoreRows name={manga.name} volumes={japan} />}
+        {/* (shelf-only mode: no stores) */}
+        {japan != null && !shelfOnly && (
+          <JapanStoreRows name={manga.name} volumes={japan} />
+        )}
         {books.map((b) => {
           // a chapter reader looks for their chapters, so they lead:
           // "Ch. 61–63 · Vol. 11"
@@ -196,7 +203,7 @@ export default function ReleaseModal({
                   <span className={styles.modalStamps}>
                     {stamps}
                     {!b.mine && (
-                      <span className={styles.modalRowGo}>See price</span>
+                      <span className={styles.modalRowGo}>{goWord}</span>
                     )}
                   </span>
                 </NavLink>
@@ -225,7 +232,7 @@ export default function ReleaseModal({
                   viewTransition
                 >
                   {name}
-                  <span className={styles.modalRowGo}>See price</span>
+                  <span className={styles.modalRowGo}>{goWord}</span>
                 </NavLink>
               ) : (
                 // out, but no catalog lists it to price
@@ -244,7 +251,7 @@ export default function ReleaseModal({
                 viewTransition
               >
                 Vol. {v.volume}
-                <span className={styles.modalRowGo}>See price</span>
+                <span className={styles.modalRowGo}>{goWord}</span>
               </NavLink>
             ) : (
               // out, but we have no book on file for it to price

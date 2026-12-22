@@ -357,7 +357,7 @@ export default function Header() {
           )}
           {shelfOnly ? (
             <Link
-              to="/after-the-anime"
+              {...barLink("anime")}
               className={barClass(onAnime)}
               aria-current={onAnime ? "page" : undefined}
               viewTransition

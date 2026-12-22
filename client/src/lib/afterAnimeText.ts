@@ -240,7 +240,12 @@ export function latestStop(stops: AnimeStop[]) {
 //   asked:  "Finished the anime?"
 //   lead:   "Start the manga at chapter 116. Buy volume 24."
 //   detail: "Season 3 is the latest, and it ends at chapter 115."
-export function latestAnswer(stop: AnimeStop, words = volumeWords) {
+// (shelf-only: which volume the chapter's in, never "Buy")
+export function latestAnswer(
+  stop: AnimeStop,
+  words = volumeWords,
+  shelfOnly = false,
+) {
   const asked = "Finished the anime?";
   // "Season 3 is the latest, and it ends at…", or just "The anime ends at…"
   const subject =
@@ -255,7 +260,12 @@ export function latestAnswer(stop: AnimeStop, words = volumeWords) {
     };
   const volume = buyVolume(stop);
   if (stop.nextChapter !== null) {
-    const buy = volume === null ? "" : ` Buy ${words(volume)}.`;
+    const buy =
+      volume === null
+        ? ""
+        : shelfOnly
+          ? ` It's in ${words(volume)}.`
+          : ` Buy ${words(volume)}.`;
     const how = stop.endsMidChapter ? "stops partway through" : "ends at";
     return {
       asked,
@@ -380,7 +390,8 @@ export function leftLine(
   stop: AnimeStop,
   manga: MangaFacts,
   books: SavedBook[],
-  money = dollars,
+  // null: no cost said (shelf-only mode)
+  money: ((cents: number) => string) | null = dollars,
 ) {
   const left = catchUp(stop, books);
   if (!left) return "";
@@ -394,7 +405,7 @@ export function leftLine(
       ? `Volumes ${left.from} to ${left.to} are out in English: ${left.count} to catch up.`
       : `${left.count} volumes from volume ${left.from} on are out in English.`;
   const cost =
-    left.cents !== null && left.count > 1
+    money && left.cents !== null && left.count > 1
       ? ` All ${left.count} cost ${money(left.cents)} new.`
       : "";
   // how much to read first, then whether the run has an end

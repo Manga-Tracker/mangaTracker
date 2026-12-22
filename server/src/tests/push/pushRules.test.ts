@@ -400,3 +400,16 @@ test("shelf-only mode: release alerts only, never a price", () => {
     "prices",
   ]);
 });
+
+test("shelf-only mode: a release alert opens its series, never a store", () => {
+  const [one] = alertsFrom(
+    { ...empty, out: [out({})] },
+    today,
+    "us",
+    undefined,
+    wantedKinds({ shelfOnly: "on" }),
+    true,
+  );
+  expect(one!.url).toMatch(/^\/details\//);
+  expect(one!.body).not.toMatch(/buy/i);
+});

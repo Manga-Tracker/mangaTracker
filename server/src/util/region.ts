@@ -6,7 +6,17 @@
 import type { Request } from "express";
 import { isProd } from "../config/config.js";
 
-export const PRICED_COUNTRIES = new Set(["US", "CA"]);
+// the US (its territories too: US stores ship there) and Canada
+export const PRICED_COUNTRIES = new Set([
+  "US",
+  "CA",
+  "PR",
+  "GU",
+  "VI",
+  "MP",
+  "AS",
+  "UM",
+]);
 
 export function countryOf(req: Request): string | null {
   // (in development, where there's no Cloudflare: FAKE_COUNTRY=GB pretends)

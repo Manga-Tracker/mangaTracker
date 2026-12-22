@@ -1,6 +1,7 @@
 // What to buy after one season: the one volume to carry on with (BuyRow),
 // or why there's nothing to buy yet. Shown in the page's ticket for the latest season and in each
 // earlier season's panel, so both say it the same way.
+import { useShelfOnly } from "../../lib/prefs";
 import { NavLink } from "react-router";
 import type { VolumeOffers } from "../../lib/afterAnime";
 import {
@@ -42,6 +43,7 @@ export default function SeasonBuy({
   // how far the series' list can be trusted (bookFor.ts ListState)
   list: ListState;
 }) {
+  const shelfOnly = useShelfOnly();
   const toBuy = buyVolume(stop);
   const book = toBuy !== null && volumes ? bookFor(volumes, toBuy) : null;
   // no one book to point at: why, and the way to every volume
@@ -89,7 +91,7 @@ export default function SeasonBuy({
               className="btn btn-primary w-fit"
               viewTransition
             >
-              {ALL_VOLUMES}
+              {shelfOnly ? ALL_VOLUMES_SHORT : ALL_VOLUMES}
             </NavLink>
           )}
         </>

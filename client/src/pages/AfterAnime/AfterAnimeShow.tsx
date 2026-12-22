@@ -56,7 +56,7 @@ import { bookFor, bookWords, listStateOf, noBook } from "./bookFor";
 import SeasonBuy from "./SeasonBuy";
 import SeasonNotes from "./SeasonNotes";
 import SeasonPanel from "./SeasonPanel";
-import { ALL_VOLUMES } from "./words";
+import { ALL_VOLUMES, ALL_VOLUMES_SHORT } from "./words";
 import { useAuth } from "../../store/auth";
 import SeasonTable from "./SeasonTable";
 import { afterAnimeStyles as styles } from "./styles";
@@ -148,6 +148,8 @@ function booksFromAnswer(show: AfterAnime | null): SeriesVolume[] {
 
 export default function AfterAnimeShow() {
   const shelfOnly = useShelfOnly();
+  // the way to every volume: with their prices, unless in shelf-only mode
+  const allVolumes = shelfOnly ? ALL_VOLUMES_SHORT : ALL_VOLUMES;
   // the route always has a :slug
   const slug = useParams().slug!;
   const [params] = useSearchParams();
@@ -201,6 +203,7 @@ export default function AfterAnimeShow() {
     latestAnswer(
       latest,
       volumes ? (n) => bookWords(bookFor(volumes, n), n) : undefined,
+      shelfOnly,
     );
   const newestFirst = show ? [...show.stops].reverse() : [];
   // every season but the latest, which is the page's own opening
@@ -208,7 +211,12 @@ export default function AfterAnimeShow() {
   // what's left after the latest season, and what it costs (saved prices)
   const left =
     show && latest
-      ? leftLine(latest, show.manga, show.books ?? [], formatCents)
+      ? leftLine(
+          latest,
+          show.manga,
+          show.books ?? [],
+          shelfOnly ? null : formatCents,
+        )
       : "";
   const leftRows = show && latest ? leftBooks(latest, show.books ?? []) : [];
   // the add form, with the series and where the season leaves them filled
@@ -301,7 +309,9 @@ export default function AfterAnimeShow() {
                     No English print volumes yet.
                   </p>
                   <p className="mt-1 text-[0.92rem] text-ink-soft">
-                    When one comes out, its price shows here.
+                    {shelfOnly
+                      ? "When one comes out, it shows here."
+                      : "When one comes out, its price shows here."}
                   </p>
                 </div>
               </div>
@@ -380,7 +390,7 @@ export default function AfterAnimeShow() {
                 className={styles.link}
                 viewTransition
               >
-                {ALL_VOLUMES}
+                {allVolumes}
               </NavLink>
             )}
           </div>
@@ -414,7 +424,7 @@ export default function AfterAnimeShow() {
                       className="btn btn-primary shrink-0"
                       viewTransition
                     >
-                      {ALL_VOLUMES}
+                      {allVolumes}
                     </NavLink>
                   )}
                   {boxSetLine}
@@ -469,7 +479,7 @@ export default function AfterAnimeShow() {
                   className="btn"
                   viewTransition
                 >
-                  {ALL_VOLUMES}
+                  {allVolumes}
                 </NavLink>
               )}
               <NavLink to={AFTER_ANIME_PATH} className="btn" viewTransition>

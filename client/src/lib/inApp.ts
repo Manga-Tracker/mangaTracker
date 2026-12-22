@@ -68,7 +68,14 @@ function hideTheBrowser() {
 
 // the bottom bar's tabs' own screens, where the app keeps the logo; any
 // other screen has a back arrow and its name (layouts/header/AppBackBar.tsx)
-const TAB_SCREENS = new Set(["/", "/shelf", "/prices", "/to-buy"]);
+const TAB_SCREENS = new Set([
+  "/",
+  "/shelf",
+  "/prices",
+  "/to-buy",
+  // shelf-only mode's tab in Prices' place
+  "/after-the-anime",
+]);
 export const isTabScreen = (pathname: string) => TAB_SCREENS.has(pathname);
 
 // In the app a menu opens as a bottom sheet over a dimmed screen

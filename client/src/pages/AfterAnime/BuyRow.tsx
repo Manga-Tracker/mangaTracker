@@ -83,7 +83,17 @@ export default function BuyRow({
         <span className={`${volumesStyles.vol} text-[1.05rem]!`}>{volume}</span>
       </NavLink>
       <div className={styles.buyWords}>
-        <h3 className={styles.buyTitle}>{heading}</h3>
+        {/* shelf-only mode has no button: the heading is the way to its
+            page, for a keyboard and a screen reader too */}
+        <h3 className={styles.buyTitle}>
+          {shelfOnly ? (
+            <NavLink to={pricePage} viewTransition>
+              {heading}
+            </NavLink>
+          ) : (
+            heading
+          )}
+        </h3>
         <p className={styles.buyWhy}>{why}</p>
         {main && !shelfOnly && (
           <p className={clsx(styles.buyPrice, lead && styles.buyPriceLead)}>

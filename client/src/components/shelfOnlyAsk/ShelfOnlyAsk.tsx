@@ -1,9 +1,10 @@
 // Kenji asks a reader outside the US and Canada, once for their account,
 // whether they'd like shelf-only mode: our prices come from stores there, so
-// for anyone else they're noise. "Shelf-only, please" switches it on at once;
-// "Keep prices" keeps everything. Either answer, or the cross, and he never
-// asks again; left alone, he asks another visit. Settings, Prices always has
-// the switch. Drawn like the weekly email question (WeeklyEmailPeek)
+// for anyone else they're noise. "Shelf only" switches it on at once; "Keep
+// prices" keeps everything. Either answer, or the cross, and he never asks
+// again; left alone or swiped away, he asks another visit (never twice in
+// one). Settings, Prices always has the switch. Drawn like the weekly email
+// question (WeeklyEmailPeek)
 import { useEffect, useRef, useState } from "react";
 import { CloseIcon } from "../icons/Icons";
 import { Fingers, Head } from "../kenji/Kenji";
@@ -22,12 +23,42 @@ const LEAVING_MS = 260;
 const WAIT_MS = 25_000;
 const THANKS_MS = 4_500;
 
-type Note = "ask" | "on" | "kept" | null;
+type Note = "ask" | "on" | "kept" | "failed" | null;
 
 type Props = {
   // something else is using the bottom of the screen (Select, an undo note)
   blocked: boolean;
 };
+
+// this visit's (this browser tab's) own answers, kept so they're asked once
+const visitKept = (key: string) => {
+  try {
+    return sessionStorage.getItem(key);
+  } catch {
+    return null;
+  }
+};
+const keepForVisit = (key: string, value: string) => {
+  try {
+    sessionStorage.setItem(key, value);
+  } catch {
+    // storage blocked: asked again this visit
+  }
+};
+
+// shown already this visit: not again till the next
+const SHOWN_KEY = "shelfOnlyShown";
+
+// where they are, asked once a visit: most readers are in the US or Canada,
+// and their shelf shouldn't ask the server every time it opens
+const REGION_KEY = "outsidePriced";
+async function outsideThisVisit() {
+  const kept = visitKept(REGION_KEY);
+  if (kept) return kept === "yes";
+  const outside = (await outsidePricedRegion()) === true;
+  keepForVisit(REGION_KEY, outside ? "yes" : "no");
+  return outside;
+}
 
 // asked already, or in shelf-only mode already: as the account has it, so a
 // new device doesn't ask again
@@ -49,18 +80,19 @@ export default function ShelfOnlyAsk({ blocked }: Props) {
   const leaveTimer = useRef<number | undefined>(undefined);
 
   useEffect(() => {
-    if (note || blocked || isDemo()) return;
+    if (note || blocked || isDemo() || visitKept(SHOWN_KEY)) return;
     if (readLocal("shelfOnlyAsked") === "yes" || shelfOnlyNow()) return;
     let gone = false;
     const timer = window.setTimeout(async () => {
-      if (!noteFree("shelfOnly") || (await alreadySettled())) return;
-      if ((await outsidePricedRegion()) !== true) return;
+      if (!noteFree("shelfOnly") || !(await outsideThisVisit())) return;
+      if (await alreadySettled()) return;
       if (gone || document.hidden) return;
       // not on top of another note down there, and Kenji's turn
       if (document.querySelector("[data-over-add-button], .support-peek"))
         return;
       if (!noteFree("shelfOnly")) return;
       claimNote("shelfOnly");
+      keepForVisit(SHOWN_KEY, "yes");
       setNote("ask");
     }, SHOW_AFTER_MS);
     return () => {
@@ -85,37 +117,38 @@ export default function ShelfOnlyAsk({ blocked }: Props) {
   const holdOn = () => clearTimeout(leaveTimer.current);
   useEffect(() => {
     if (note === "ask") waitToLeave(WAIT_MS);
-    if (note === "on" || note === "kept") waitToLeave(THANKS_MS);
+    if (note && note !== "ask") waitToLeave(THANKS_MS);
     return holdOn;
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [note]);
 
   if (!note) return null;
 
-  // their answer, kept on the account: he never asks again
-  const answer = (shelfOnly: boolean) => {
-    savePrefs(
+  // their answer, kept on the account: he never asks again. Not kept
+  // (offline, the server down): said so, and Settings has the switch
+  const answer = async (shelfOnly: boolean) => {
+    const kept = await savePrefs(
       { shelfOnly: shelfOnly ? "on" : "off", shelfOnlyAsked: "yes" },
       true,
     );
-    setNote(shelfOnly ? "on" : "kept");
+    setNote(kept ? (shelfOnly ? "on" : "kept") : "failed");
   };
 
   let words = (
     <>
-      <p>Shopping outside the US and Canada?</p>
+      <p>Outside the US and Canada?</p>
       <p className="support-peek-more">
-        Our prices come from stores there. Shelf-only mode hides them, and keeps
-        your shelf, new releases and where the anime ends.
+        Our prices are from stores there. Shelf-only mode hides them and keeps
+        the rest.
       </p>
       <span className="support-peek-choices">
-        <button type="button" onClick={() => answer(true)}>
-          Shelf-only, please
+        <button type="button" onClick={() => void answer(true)}>
+          Shelf only
         </button>
         <button
           type="button"
           className="support-peek-quiet"
-          onClick={() => answer(false)}
+          onClick={() => void answer(false)}
         >
           Keep prices
         </button>
@@ -136,6 +169,13 @@ export default function ShelfOnlyAsk({ blocked }: Props) {
         <p className="support-peek-more">
           Changed your mind? Settings, Prices has the switch.
         </p>
+      </>
+    );
+  if (note === "failed")
+    words = (
+      <>
+        <p>That didn't save.</p>
+        <p className="support-peek-more">Switch it in Settings, Prices.</p>
       </>
     );
 
@@ -160,14 +200,14 @@ export default function ShelfOnlyAsk({ blocked }: Props) {
           </g>
         </svg>
       </div>
-      <div className="support-peek-line support-peek-wide">
+      <div className="support-peek-line">
         <button
           type="button"
           className="tap support-peek-close"
-          aria-label={note === "ask" ? "Not now" : "Close"}
+          aria-label={note === "ask" ? "No thanks, keep prices" : "Close"}
           onClick={() => {
             // the cross is an answer too: prices stay, and he doesn't ask
-            if (note === "ask") savePrefs({ shelfOnlyAsked: "yes" }, true);
+            if (note === "ask") void savePrefs({ shelfOnlyAsked: "yes" }, true);
             leave();
           }}
         >

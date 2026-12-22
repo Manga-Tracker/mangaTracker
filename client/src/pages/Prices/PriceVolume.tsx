@@ -89,10 +89,10 @@ export default function PriceVolume() {
   // shelf-only mode: the book, its facts and reviews, no prices; unless
   // they ask to see this one's
   const shelfOnly = useShelfOnly();
-  const [showPrices, setShowPrices] = useState(false);
-  const pricesHidden = shelfOnly && !showPrices;
   // the route always has an :isbn
   const isbn = useParams().isbn!;
+  const [shownFor, setShownFor] = useState<string | null>(null);
+  const pricesHidden = shelfOnly && shownFor !== isbn;
   const page = useVolumeLoad(isbn, country);
   const loadedBook = page.data?.book ?? null;
   // with Canada picked, the Canadian prices: the price box, the headline and
@@ -206,8 +206,9 @@ export default function PriceVolume() {
     <div className="fade-in">
       {fromShelf && <BackToNew />}
       <nav className={styles.crumbs} aria-label="Breadcrumb">
-        <NavLink to="/" className="tap" viewTransition>
-          Price check
+        {/* (shelf-only mode: their shelf, not the price search) */}
+        <NavLink to={shelfOnly ? "/shelf" : "/"} className="tap" viewTransition>
+          {shelfOnly ? "My shelf" : "Price check"}
         </NavLink>
         <span aria-hidden>/</span>
         <NavLink
@@ -377,10 +378,15 @@ export default function PriceVolume() {
               <button
                 type="button"
                 className="cursor-pointer font-medium text-ink underline decoration-accent underline-offset-3"
-                onClick={() => setShowPrices(true)}
+                onClick={() => setShownFor(isbn)}
               >
                 Show this volume's prices
-              </button>
+              </button>{" "}
+              or{" "}
+              <NavLink to="/settings/prices" viewTransition>
+                turn shelf-only mode off
+              </NavLink>
+              .
             </p>
           )}
           {/* one country's prices at a time */}
@@ -647,7 +653,8 @@ export default function PriceVolume() {
                   fullTitle={v.title}
                   seriesCoverUrl={series.info?.coverUrl}
                   seriesName={seriesLabel}
-                  priceCents={v.knownPriceCents}
+                  priceCents={pricesHidden ? null : v.knownPriceCents}
+                  usedCents={pricesHidden ? null : v.usedCents}
                 />
               </li>
             ))}

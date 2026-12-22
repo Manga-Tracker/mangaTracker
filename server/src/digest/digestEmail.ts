@@ -1425,9 +1425,10 @@ export function backMail(reader: LifeReaderMail, backlog: BacklogLine[]): Mail {
   const many = lines.length > 1 || first.from !== first.to;
   const says = `there's more to read in ${lines.length > 1 ? "the series" : "a series"} you collect.`;
   const shelfUrl = from(`${home}/shelf`, via);
+  // (shelf-only mode: to its series, as with no postal address)
   // each to its series; to the prices of the first one they lack only with
   // a postal address (as the weekly email: nothing that sells without one)
-  const withPrices = Boolean(mailingAddress());
+  const withPrices = Boolean(mailingAddress()) && !reader.shelfOnly;
   const urlOf = (l: BacklogLine) =>
     from(
       withPrices && l.isbn13

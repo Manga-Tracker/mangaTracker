@@ -14,7 +14,13 @@ import { sendFirstVisit } from "../lib/firstVisit";
 import { useShelf } from "./shelf";
 import { useToBuy } from "./toBuy";
 import { useBookImport } from "./bookImport";
-import { forgetShelfTab, readLocal, syncPrefs, writeLocal } from "../lib/prefs";
+import {
+  forgetAccountPrefs,
+  forgetShelfTab,
+  readLocal,
+  syncPrefs,
+  writeLocal,
+} from "../lib/prefs";
 
 // were they signed in last time? Lets the front page wait for the answer rather
 // than flash the price search at someone about to go to their shelf. Only a hint:
@@ -94,6 +100,7 @@ export const useAuth = create<AuthState>()((set) => ({
       forgetShelfTab();
       // whoever signs in next is asked afresh what they may do there
       useOwnerMe.setState({ me: null, problem: null });
+      forgetAccountPrefs();
       set({ isSignedIn: false });
       remember(false);
     }

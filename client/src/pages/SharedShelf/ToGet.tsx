@@ -1,6 +1,7 @@
 // "To get": the next volume its owner needs for each series they've
 // started, each leading to that volume's prices. A shared shelf as a gift
 // list. What's next comes from the server (util/shelf/sharedVolumes.ts).
+import { useShelfOnly } from "../../lib/prefs";
 import { NavLink } from "react-router";
 import { dayName } from "../../lib/collector";
 import { formatCents, volumePath } from "../../lib/prices";
@@ -16,6 +17,7 @@ export default function ToGet({
   manga: SharedManga[];
   owner: string;
 }) {
+  const shelfOnly = useShelfOnly();
   return (
     <>
       <p className={styles.hint}>
@@ -43,14 +45,18 @@ export default function ToGet({
                       Out {dayName(next.comingOut)}
                     </span>
                   )}
-                  {!next.comingOut && next.fromCents != null && (
+                  {!next.comingOut && next.fromCents != null && !shelfOnly && (
                     <span className={styles.getPrice}>
                       from {formatCents(next.fromCents)}
                     </span>
                   )}
                 </span>
                 <span className={styles.getGo}>
-                  {next.comingOut ? "Preorder" : "See prices"}
+                  {shelfOnly
+                    ? "See volume"
+                    : next.comingOut
+                      ? "Preorder"
+                      : "See prices"}
                 </span>
               </NavLink>
             </li>

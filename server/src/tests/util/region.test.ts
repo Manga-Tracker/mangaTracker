@@ -18,3 +18,8 @@ test("unknown, Tor, junk or no Cloudflare: can't tell", () => {
     expect(countryOf(asking(said))).toBeNull();
   expect(regionOf(asking("XX")).priced).toBeNull();
 });
+
+test("US territories are the US's prices", () => {
+  for (const c of ["PR", "GU", "VI"])
+    expect(regionOf(asking(c)).priced).toBe(true);
+});

@@ -28,7 +28,15 @@ function VolumeCell({
   seriesName: string;
   volumes: SeriesVolume[] | null;
 }) {
-  if (stop.coversAll) return <span aria-label="Nothing to buy next">—</span>;
+  const shelfOnly = useShelfOnly();
+  if (stop.coversAll)
+    return (
+      <span
+        aria-label={shelfOnly ? "Nothing more to read" : "Nothing to buy next"}
+      >
+        —
+      </span>
+    );
   const volume = buyVolume(stop);
   if (volume === null)
     return (
@@ -41,7 +49,7 @@ function VolumeCell({
   return (
     <NavLink
       to={volumePath(book.isbn13, book.title)}
-      aria-label={`${book.inBook ? `Book ${book.inBook.book}` : `Volume ${volume}`} prices`}
+      aria-label={`${book.inBook ? `Book ${book.inBook.book}` : `Volume ${volume}`}${shelfOnly ? "" : " prices"}`}
       viewTransition
     >
       {book.inBook ? `Book ${book.inBook.book}` : volume}
@@ -65,8 +73,9 @@ export default function SeasonTable({
     <div className={styles.tableWrap}>
       <table className={styles.table}>
         <caption className="sr-only">
-          The chapter to start at and the volume to buy, by the last season you
-          watched
+          {shelfOnly
+            ? "The chapter to start at and the volume it's in, by the last season you watched"
+            : "The chapter to start at and the volume to buy, by the last season you watched"}
         </caption>
         <thead>
           <tr>

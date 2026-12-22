@@ -261,7 +261,13 @@ export async function sendDueLifeEmails(
       // the nudge to name a price points to the app: it sells, so only with
       // a postal address in Settings. Without one, only "add a series" goes
       // (decided before their shelf is read for it)
-      if (kind === "start" && series > 0 && !mailingAddress()) kind = null;
+      // (shelf-only mode: no price nudge either; they have a shelf already)
+      if (
+        kind === "start" &&
+        series > 0 &&
+        (!mailingAddress() || isShelfOnly(prefs))
+      )
+        kind = null;
       let shelf: Awaited<ReturnType<typeof shelfOf>> = [];
       const isAway =
         !kind &&

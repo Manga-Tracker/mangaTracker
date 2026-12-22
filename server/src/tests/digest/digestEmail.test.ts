@@ -771,3 +771,22 @@ describe("shelf-only mode: nothing about prices in any email", () => {
     expect(m.text).not.toMatch(/to-buy|\$9\.99|Name your price/);
   });
 });
+
+test("shelf-only mode: the away-a-month email sends each volume to its series", () => {
+  applySetting("MAILING_ADDRESS", "PO Box 1, Testville");
+  try {
+    const line = {
+      mangaId: 1,
+      series: "Vagabond",
+      from: 37,
+      to: 38,
+      isbn13: "9781421520544",
+    };
+    expect(backMail(reader, [line]).text).toContain("/prices/");
+    const m = backMail({ ...reader, shelfOnly: true }, [line]);
+    expect(m.text).not.toContain("/prices/");
+    expect(m.text).not.toMatch(/See prices/);
+  } finally {
+    applySetting("MAILING_ADDRESS", null);
+  }
+});

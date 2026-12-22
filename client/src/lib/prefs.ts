@@ -202,11 +202,26 @@ export const useCountry = () =>
 // Kenji's question, ShelfOnlyAsk.tsx). Everything showing a price follows a
 // change at once
 export const shelfOnlyNow = () => readLocal("shelfOnly") === "on";
+// (another tab switching it: this one follows too)
 export const useShelfOnly = () =>
   useSyncExternalStore((listener) => {
     shelfOnlyListeners.add(listener);
-    return () => shelfOnlyListeners.delete(listener);
+    const fromAnotherTab = (e: StorageEvent) => {
+      if (e.key === "shelfOnly" || e.key === "shelfOnlyAsked") listener();
+    };
+    window.addEventListener("storage", fromAnotherTab);
+    return () => {
+      shelfOnlyListeners.delete(listener);
+      window.removeEventListener("storage", fromAnotherTab);
+    };
   }, shelfOnlyNow);
+
+// signing out: the next reader of this browser isn't in someone else's
+// shelf-only mode, nor counted as asked
+export const forgetAccountPrefs = () => {
+  applyPrefs({ shelfOnly: "off" });
+  writeLocal("shelfOnlyAsked", "");
+};
 
 // how they keep their place: each series its own way unless they've chosen
 // one way for all. Every page showing a place follows a change at once
@@ -232,13 +247,20 @@ export const useNextFor = () =>
 // on unless they said not to ask again (Settings, Your shelf, turns it back on)
 export const offerAddNow = () => readLocal("offerAdd") !== "off";
 
-// applies a change right away, and keeps it on the account when signed in
-export const savePrefs = (patch: Prefs, isSignedIn: boolean | null) => {
+// applies a change right away, and keeps it on the account when signed in.
+// Answers whether the account kept it (true when only this browser keeps it)
+export const savePrefs = async (
+  patch: Prefs,
+  isSignedIn: boolean | null,
+): Promise<boolean> => {
   applyPrefs(patch);
-  if (isSignedIn) {
-    apiFetch("/api/prefs", { method: "PUT", body: patch }).catch(() => {
-      // offline or server down: it's still saved in this browser
-    });
+  if (!isSignedIn) return true;
+  try {
+    const res = await apiFetch("/api/prefs", { method: "PUT", body: patch });
+    return res.ok;
+  } catch {
+    // offline or server down: it's still saved in this browser
+    return false;
   }
 };
 

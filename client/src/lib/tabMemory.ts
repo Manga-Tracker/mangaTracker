@@ -1,12 +1,14 @@
 // The phones' bottom bar works like an app's: each tab remembers the page it was
 // on, so a look at the prices doesn't lose the manga you had open. Per browser
 // tab, and only for as long as that tab is open.
-export type BarTab = "shelf" | "prices";
+// ("anime": After the anime, which takes Prices' place in shelf-only mode)
+export type BarTab = "shelf" | "prices" | "anime";
 
 const KEY = "barTabs";
 export const TAB_HOME: Record<BarTab, string> = {
   shelf: "/shelf",
   prices: "/",
+  anime: "/after-the-anime",
 };
 
 // null: a page that belongs to neither, like About
@@ -15,6 +17,7 @@ export const tabOf = (pathname: string): BarTab | null => {
     return "shelf";
   if (pathname === "/" || /^\/(prices|series|deals)(\/|$)/.test(pathname))
     return "prices";
+  if (/^\/after-the-anime(\/|$)/.test(pathname)) return "anime";
   return null;
 };
 
