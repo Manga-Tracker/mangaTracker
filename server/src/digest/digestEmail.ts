@@ -1088,11 +1088,6 @@ export function welcomeMail(
 // email in its note box, one line on marking volumes, his sign-off. No
 // prices: the weekly email is for shopping
 
-// a word of respect for a loved pick, one per reader, the same each time
-const LOVED_SAYS = ["Elite pick.", "Respect.", "Certified classic."];
-const wordingFor = (code: string, of: number) =>
-  [...code].reduce((sum, c) => sum + c.charCodeAt(0), 0) % of;
-
 // a series by its short name: "Monster Guild", not its subtitle too
 const seriesSaid = (n: string) => {
   const head = baseName(n).split(":")[0]!.trim();
@@ -1142,13 +1137,13 @@ function welcomeMine(reader: LifeReaderMail, picks: WelcomePicks): Mail {
       : shown.length > 1
         ? `${shown.slice(0, -1).join(", ")} and ${shown.at(-1)}`
         : (shown[0] ?? "");
-  const volumes =
-    picks.volumes === 1
-      ? "1 volume in so far"
-      : `${picks.volumes} volumes in and counting`;
-  const brag = `${list} on your shelf, ${volumes}.`;
+  // a compliment that names their picks (the count is the headline's)
+  const brag =
+    picks.series > 1
+      ? `${list} on one shelf. You know your manga.`
+      : `${list} to start with. You know your manga.`;
   const loved = picks.loved
-    ? `And ${seriesSaid(picks.loved.name)}? ${(picks.loved.score / 10).toFixed(1)} out of 10 from readers. ${LOVED_SAYS[wordingFor(reader.code, LOVED_SAYS.length)]}`
+    ? `And ${seriesSaid(picks.loved.name)}? Readers give it ${(picks.loved.score / 10).toFixed(1)} out of 10. Good company to be in.`
     : null;
   const toBuy = picks.toBuy;
   const toBuyName = toBuy

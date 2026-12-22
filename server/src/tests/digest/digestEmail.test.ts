@@ -635,9 +635,11 @@ describe("the welcome that names their shelf (Sick picks)", () => {
     expect(m.subject).toBe("Sick picks, carlos");
     expect(m.text).toContain("12 volumes deep");
     expect(m.text).toContain(
-      "Monster Guild, Kingdom, D.Gray-man and 3 more on your shelf, 12 volumes in and counting.",
+      "Monster Guild, Kingdom, D.Gray-man and 3 more on one shelf. You know your manga.",
     );
-    expect(m.text).toContain("And Kingdom? 8.9 out of 10 from readers.");
+    expect(m.text).toContain(
+      "And Kingdom? Readers give it 8.9 out of 10. Good company to be in.",
+    );
     // their covers on the shelf, the rest as a spine, a drawn one for none
     expect(m.html).toContain("https://mangatracker.xyz/api/prices/cover/1");
     expect(m.html).toContain("+4");

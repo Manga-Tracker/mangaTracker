@@ -390,7 +390,7 @@ test("the welcome is for the shelf they have", async () => {
   expect(allset.subject).toBe("Sick picks, allset");
   expect(allset.text).toContain("2 volumes deep");
   expect(allset.text).toContain(
-    "Zz Welcome on your shelf, 2 volumes in and counting.",
+    "Zz Welcome to start with. You know your manga.",
   );
 });
 
