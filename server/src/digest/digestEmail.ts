@@ -45,6 +45,7 @@ import { baseName } from "../prices/lightNovel.js";
 import { mailingAddress } from "../owner/siteSettings.js";
 import { drawnCover, LINE_HEIGHT, shortTitle } from "./drawnCover.js";
 import { emailCover } from "./emailCovers.js";
+import { ownerHtml } from "./ownerHtml.js";
 import {
   MOST_PER_KIND,
   MOST_PRICES,
@@ -1297,10 +1298,13 @@ export function ownerMail(
     subject: string;
     body: string;
     button?: { label: string; path: string };
+    // `body` is the owner's own HTML, styled as they made it
+    html?: boolean;
   },
 ): Mail {
   const home = site();
   const unsubscribeUrl = `${home}/email/unsubscribe/${reader.code}`;
+  if (mail.html) return ownerHtmlMail(reader, mail, unsubscribeUrl);
   const url = mail.button
     ? from(`${home}${mail.button.path}`, "email-owner")
     : null;
@@ -1333,3 +1337,44 @@ export function ownerMail(
 // one paragraph of theirs, its line breaks kept
 const paragraphOf = (text: string) =>
   `              <p style="margin:0 0 14px 0; ${FONT} font-size:16px; line-height:1.55; color:${INK};">${esc(text.trim()).replace(/\r?\n/g, "<br>")}</p>`;
+
+// An email the owner designed in HTML (ownerHtml.ts reads and cleans it). A
+// whole page of theirs (<html> or <body>) goes as they made it, its foot
+// last in <body>; a piece of HTML goes in the site's own card, as a plain
+// one does. Its links to this site say they came from the owner's email
+function ownerHtmlMail(
+  reader: LifeReaderMail,
+  mail: { subject: string; body: string },
+  unsubscribeUrl: string,
+): Mail {
+  const home = new URL(site());
+  const ourHost = home.host.replace(/^www\./, "");
+  const via = (url: string) => {
+    try {
+      const link = new URL(url.trim());
+      if (link.host.replace(/^www\./, "").toLowerCase() !== ourHost) return url;
+      // (one copied from another email of ours has its source replaced)
+      link.searchParams.set("via", "email-owner");
+      return link.toString();
+    } catch {
+      return url;
+    }
+  };
+  const foot = `<div style="max-width:540px; margin:24px auto 0 auto; padding:0 12px 24px 12px; ${FONT} font-size:12px; line-height:1.6; color:${FAINT};">${lifeFooter(unsubscribeUrl)}</div>`;
+  const theirs = ownerHtml(mail.body, { foot, ourHost, via });
+  const html = theirs.whole
+    ? theirs.html
+    : page(
+        mail.subject,
+        shortTitle(theirs.words.replace(/\s+/g, " "), 90),
+        theirs.html,
+        lifeFooter(unsubscribeUrl),
+        "",
+      );
+  return {
+    subject: mail.subject,
+    html,
+    text: [theirs.words, ...lifeFooterText(unsubscribeUrl)].join("\n"),
+    headers: { ...unsubscribeHeaders(reader.code), "Reply-To": REPLY_TO },
+  };
+}

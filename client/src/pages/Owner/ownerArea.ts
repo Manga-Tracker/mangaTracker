@@ -34,6 +34,7 @@ export const TABS: {
   },
   { to: "/owner/people", name: "People", min: "viewer", group: "Readers" },
   { to: "/owner/messages", name: "Messages", min: "owner", group: "Readers" },
+  { to: "/owner/to-buy", name: "To buy", min: "owner", group: "Readers" },
   { to: "/owner/catalog", name: "Catalog", min: "viewer", group: "Content" },
   { to: "/owner/prices", name: "Prices", min: "viewer", group: "Content" },
   { to: "/owner/sales", name: "Sales", min: "owner", group: "Content" },
@@ -76,6 +77,10 @@ export const HOW: Record<string, string[]> = {
   ],
   "/owner/sales": [
     "The store sales readers see on the site, and when they end.",
+  ],
+  "/owner/to-buy": [
+    "Every reader's To buy list at once: by volume, the books most wanted first, or by reader.",
+    "A volume's price now is beside it, and the price a reader asked to be told at. Open a reader to write to them.",
   ],
   "/owner/messages": [
     "Write to readers yourself, by email or as a phone alert: everyone, a group, or one person.",

@@ -27,6 +27,7 @@ import { ownerPricesRouter } from "./pricesRouter.js";
 import { ownerPushRouter } from "./pushRouter.js";
 import { ownerEmailRouter } from "./emailRouter.js";
 import { ownerWeeklyRouter } from "./weeklyRouter.js";
+import { ownerToBuyRouter } from "./toBuyRouter.js";
 import { healthNow } from "./health.js";
 import { privacyRouter } from "./privacyRouter.js";
 import { readerStats } from "./ownerStats.js";
@@ -197,6 +198,8 @@ ownerRouter.use("/prices", ownerPricesRouter);
 ownerRouter.use("/push", ownerPushRouter);
 // an email from the owner to readers (emailRouter.ts)
 ownerRouter.use("/email", ownerEmailRouter);
+// every reader's To buy list at once (toBuyRouter.ts)
+ownerRouter.use("/to-buy", ownerToBuyRouter);
 
 // privacy requests received, and what was done (privacyRouter.ts)
 ownerRouter.use("/privacy", privacyRouter);

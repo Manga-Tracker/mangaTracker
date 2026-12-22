@@ -66,12 +66,21 @@ export async function fillsFor(
 }
 
 // the words filled in, or null when they ask for something this reader
-// has none of
-export function fill(text: string, fills: Fills): string | null {
+// has none of. `html`: the words are HTML, so what's filled in is escaped
+// (a username can't add markup)
+export function fill(text: string, fills: Fills, html = false): string | null {
   if (text.includes("{next volume}") && !fills.next) return null;
   if (text.includes("{next price}") && !fills.next?.price) return null;
+  const put = (value: string) => (html ? escHtml(value) : value);
   return text
-    .replaceAll("{name}", fills.name)
-    .replaceAll("{next volume}", fills.next?.title ?? "")
-    .replaceAll("{next price}", fills.next?.price ?? "");
+    .replaceAll("{name}", put(fills.name))
+    .replaceAll("{next volume}", put(fills.next?.title ?? ""))
+    .replaceAll("{next price}", put(fills.next?.price ?? ""));
 }
+const escHtml = (value: string) =>
+  value
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;")
+    .replace(/'/g, "&#39;");

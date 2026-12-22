@@ -47,6 +47,7 @@ import {
   MAILS_APART_MS,
   readerMailShare,
   WELCOME_AFTER_MS,
+  WELCOME_ANY_HOUR_MS,
   WELCOME_WITHIN_DAYS,
   welcomeShelf,
   type LifeKind,
@@ -54,7 +55,6 @@ import {
 } from "./lifeRules.js";
 
 const FROM = "updates@mangatracker.xyz";
-const HOUR_MS = 60 * 60_000;
 const PAUSE_MS = 600;
 const pause = (ms: number) => new Promise((done) => setTimeout(done, ms));
 
@@ -208,9 +208,17 @@ export async function sendDueLifeEmails(
   for (const user of due) {
     if (sent >= most) break;
     const prefs = (user.prefs ?? {}) as Prefs;
-    if (only === undefined && !isAwake(prefs.timeZone, now)) continue;
+    // never at night their time, but for someone who joined in the last
+    // two hours: they're up, and the welcome reaches them while they're here
+    const justJoined =
+      now.getTime() - user.createdAt.getTime() < WELCOME_ANY_HOUR_MS;
+    if (only === undefined && !justJoined && !isAwake(prefs.timeZone, now))
+      continue;
     const key = String(user.id);
-    if (only === undefined && !looked.isDue(key, now.getTime())) continue;
+    // (one just joined is looked at each run of their first hours: their
+    // shelf is still filling)
+    if (only === undefined && !justJoined && !looked.isDue(key, now.getTime()))
+      continue;
     let unspent = false;
     // takes back the note that it went, until it has
     let undo: (() => Promise<void>) | null = null;
@@ -526,20 +534,47 @@ function nextToBuy(shelf: Awaited<ReturnType<typeof shelfOf>>, today: string) {
 
 export function startLifeEmails() {
   if (!digestSwitchOn()) return;
+  const report = (
+    result: Awaited<ReturnType<typeof sendDueLifeEmails>> | "locked",
+    what: string,
+  ) => {
+    if (result === "locked") return;
+    if (result.sent + result.failed)
+      console.log(
+        `${what}: ${result.sent} sent, ${result.failed} failed, ${result.quiet} with none due`,
+      );
+  };
+  // every email of these, each hour
   startEvery(
     "life emails",
-    async () => {
-      const result = await oneAtATime(
-        "life-emails",
-        () => sendDueLifeEmails(),
-        50 * 60_000,
-      );
-      if (result === "locked") return;
-      if (result.sent + result.failed + result.quiet)
-        console.log(
-          `life emails: ${result.sent} sent, ${result.failed} failed, ${result.quiet} with none due`,
-        );
-    },
-    { everyMs: HOUR_MS, firstAfterMs: 20 * 60_000 },
+    async () =>
+      report(
+        await oneAtATime("life-emails", () => sendDueLifeEmails(), 50 * 60_000),
+        "life emails",
+      ),
+    { everyMs: 60 * 60_000, firstAfterMs: 20 * 60_000 },
+  );
+  // and the welcome alone each quarter hour, so it reaches someone 30 to
+  // 45 minutes after they join (a light run: none of the away readers'
+  // looking up). The same lock: never beside the hourly one
+  startEvery(
+    "welcome emails",
+    async () =>
+      report(
+        await oneAtATime(
+          "life-emails",
+          () =>
+            sendDueLifeEmails(
+              new Date(),
+              config.DIGEST_PER_RUN,
+              undefined,
+              undefined,
+              "welcome",
+            ),
+          10 * 60_000,
+        ),
+        "welcome emails",
+      ),
+    { everyMs: 15 * 60_000, firstAfterMs: 5 * 60_000 },
   );
 }

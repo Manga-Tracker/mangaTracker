@@ -403,3 +403,39 @@ test("release checks off: no welcome until they're on", async () => {
   await sendDueLifeEmails(now, 10, keep);
   expect(outbox).toHaveLength(1);
 });
+
+test("joined in the last two hours: the regular run welcomes them at night too, later it waits", async () => {
+  // 2 a.m. in Tokyo, 40 minutes after they joined: they're up
+  const at = new Date("2026-12-18T17:00:00Z");
+  await reader("owl", {
+    prefs: { timeZone: "Asia/Tokyo" },
+    createdAt: new Date(at.getTime() - 40 * 60_000),
+  });
+  // three hours on, at night still: waits for their morning
+  await reader("late", {
+    prefs: { timeZone: "Asia/Tokyo" },
+    createdAt: new Date(at.getTime() - 3 * 60 * 60_000),
+  });
+  await sendDueLifeEmails(at, 10, keep);
+  expect(outbox.map((o) => o.to)).toEqual(["owl@example.com"]);
+});
+
+test("the quarter-hourly welcome run sends only welcomes, and a just-joined reader is looked at again next run", async () => {
+  const at = new Date("2026-12-18T17:00:00Z");
+  // joined 20 minutes ago: too soon; then 35 minutes: welcomed
+  const id = await reader("fresh", {
+    prefs: { timeZone: "Asia/Tokyo" },
+    createdAt: new Date(at.getTime() - 20 * 60_000),
+  });
+  await sendDueLifeEmails(at, 10, keep, undefined, "welcome");
+  expect(outbox).toEqual([]);
+  await sendDueLifeEmails(
+    new Date(at.getTime() + 15 * 60_000),
+    10,
+    keep,
+    undefined,
+    "welcome",
+  );
+  expect(outbox.map((o) => o.to)).toEqual(["fresh@example.com"]);
+  expect(id).toBeGreaterThan(0);
+});

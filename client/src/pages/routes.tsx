@@ -273,6 +273,13 @@ const routes = [
             ),
           },
           {
+            path: "/owner/to-buy",
+            lazy: page(
+              () => import("./Owner/ToBuyAll"),
+              (m) => m.default,
+            ),
+          },
+          {
             path: "/owner/messages",
             lazy: page(
               () => import("./Owner/Messages"),

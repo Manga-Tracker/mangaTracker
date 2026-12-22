@@ -37,6 +37,7 @@ import {
   readerMailShare,
 } from "../digest/lifeRules.js";
 import { ownerMail } from "../digest/digestEmail.js";
+import { TooDeep } from "../digest/ownerHtml.js";
 import { APP_SIGNS, hasApp } from "../digest/hasApp.js";
 import { isAwake } from "../push/readerTime.js";
 import type { Prefs } from "../models/userQueries.js";
@@ -89,7 +90,16 @@ type Words = {
   subject: string;
   body: string;
   button?: { label: string; path: string };
+  // `body` is the owner's own HTML (digestEmail.ts ownerHtmlMail)
+  html?: boolean;
 };
+// how long the words may be: plain, or a whole designed email (Gmail cuts
+// one past 102 KB short, so the composer warns well before this)
+const PLAIN_MOST = 5000;
+const HTML_MOST = 95_000;
+// the email as it goes, foot included: under where Gmail cuts one short
+// (102 KB, and the unsubscribe line with it)
+const MAIL_MOST_BYTES = 98 * 1024;
 
 // the readers our emails may go to at all (digestSender.ts's list)
 const reachable = (now: Date) => ({
@@ -165,7 +175,7 @@ async function mailedLately(userIds: number[], now: Date) {
 async function mailFor(reader: Reader, words: Words, now = new Date()) {
   const fills = await fillsFor(reader, `${words.subject}\n${words.body}`, now);
   const subject = fill(words.subject, fills);
-  const text = fill(words.body, fills);
+  const text = fill(words.body, fills, Boolean(words.html));
   if (subject === null || text === null) return null;
   return ownerMail(
     {
@@ -173,7 +183,11 @@ async function mailFor(reader: Reader, words: Words, now = new Date()) {
       code: reader.emailCode!,
       hasApp: hasApp(reader),
     },
-    { subject, body: text, button: words.button },
+    {
+      subject,
+      body: text,
+      ...(words.html ? { html: true } : { button: words.button }),
+    },
   );
 }
 
@@ -194,7 +208,16 @@ const audienceRules = [
 ];
 const wordsRules = [
   body("subject").isString().trim().isLength({ min: 1, max: 120 }),
-  body("body").isString().trim().isLength({ min: 1, max: 5000 }),
+  body("html").optional().isBoolean(),
+  body("body")
+    .isString()
+    .trim()
+    .custom((value: string, { req }) => {
+      const most = req.body.html === true ? HTML_MOST : PLAIN_MOST;
+      if (value.length < 1 || value.length > most)
+        throw new Error(`Write a message of up to ${most} characters.`);
+      return true;
+    }),
   body("buttonLabel")
     .optional({ values: "falsy" })
     .isString()
@@ -223,7 +246,8 @@ async function whoOf(req: Request): Promise<Who> {
 const wordsOf = (req: Request): Words => ({
   subject: String(req.body.subject).trim(),
   body: String(req.body.body).trim(),
-  ...(req.body.buttonPath
+  ...(req.body.html === true ? { html: true } : {}),
+  ...(req.body.html !== true && req.body.buttonPath
     ? {
         button: {
           label: String(req.body.buttonLabel || "Open Manga Tracker").trim(),
@@ -232,6 +256,36 @@ const wordsOf = (req: Request): Words => ({
       }
     : {}),
 });
+
+// An email of the owner's own HTML that can't go as written: refused with
+// why, before it's counted, previewed or sent (ownerHtml.ts TooDeep, or too
+// big for Gmail). Its fill-ins are tried with a long stand-in name
+function checkWords(words: Words) {
+  if (!words.html) return;
+  let mail;
+  try {
+    mail = ownerMail(
+      { username: "x".repeat(40), code: "x".repeat(32) },
+      {
+        subject: words.subject,
+        body: words.body
+          .replaceAll("{name}", "x".repeat(15))
+          .replaceAll("{next volume}", "x".repeat(80))
+          .replaceAll("{next price}", "x".repeat(30)),
+        html: true,
+      },
+    );
+  } catch (e) {
+    if (e instanceof TooDeep) throw new AppError(e.message, 400);
+    throw e;
+  }
+  const size = Buffer.byteLength(mail.html);
+  if (size > MAIL_MOST_BYTES)
+    throw new AppError(
+      `It's ${Math.round(size / 1024)} KB with its unsubscribe line: Gmail cuts emails off past 102 KB, and hides the rest. Make it shorter, or use fewer inline styles.`,
+      400,
+    );
+}
 
 // how many would get it: all of them, how many of those must wait (another
 // of our emails lately), and how many the words leave out (no next volume)
@@ -276,8 +330,10 @@ ownerEmailRouter.post(
         ? {
             subject: String(req.body.subject ?? ""),
             body: String(req.body.body),
+            ...(req.body.html === true ? { html: true } : {}),
           }
         : null;
+    if (words) checkWords(words);
     res.json(await countOf(await whoOf(req), words));
   },
 );
@@ -292,6 +348,7 @@ ownerEmailRouter.post(
   rejectInvalid,
   async (req: Request, res: Response) => {
     const words = wordsOf(req);
+    checkWords(words);
     for (const reader of await readersOf(await whoOf(req))) {
       const mail = await mailFor(reader, words);
       if (mail)
@@ -334,7 +391,11 @@ ownerEmailRouter.post(
       );
     const mail = await mailFor(
       { ...me, emailCode: me.emailCode ?? "test" },
-      wordsOf(req),
+      (() => {
+        const words = wordsOf(req);
+        checkWords(words);
+        return words;
+      })(),
     );
     if (!mail)
       throw new AppError("Your own shelf has nothing for its fill-ins.", 409);
@@ -369,6 +430,7 @@ ownerEmailRouter.post(
       );
     const who = await whoOf(req);
     const words = wordsOf(req);
+    checkWords(words);
     const { readers, days } = await countOf(who, words);
     if (readers === 0) throw new AppError("Nobody would get it.", 400);
     if (days > 6)
