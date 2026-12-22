@@ -8,7 +8,7 @@ import { shelfEditions, shelfSeries } from "../collector/shelfSeries.js";
 import { getCheapestCopies } from "../models/priceHistory.js";
 import { getUsualPrices, usualAt } from "../models/priceLists.js";
 import { getSavedVolume } from "../models/savedVolumes.js";
-import type { Prefs } from "../models/userQueries.js";
+import { isShelfOnly, type Prefs } from "../models/userQueries.js";
 import { placeFor } from "../util/releases/releaseStatus.js";
 import { isNovelName, priceName } from "../prices/lightNovel.js";
 import { savedSeriesInfos } from "../prices/sources/anilist.js";
@@ -274,8 +274,10 @@ export async function newsFor(
   // (CAN-SPAM) says must carry one. Without it the email is their shelf's
   // news alone, and price drops reach them as phone alerts; the prices
   // aren't looked up for an email that won't show them
-  const withPrices = Boolean(mailingAddress());
-  const needPrices = forAlerts || withPrices;
+  // (shelf-only mode: none, by email or alert)
+  const shelfOnly = isShelfOnly(prefs);
+  const withPrices = Boolean(mailingAddress()) && !shelfOnly;
+  const needPrices = (forAlerts || withPrices) && !shelfOnly;
   // price drops on their To buy list, and on their shelf's next volumes
   const [toBuyPriced, nextPriced] = !needPrices
     ? [[], []]
@@ -312,8 +314,8 @@ export async function newsFor(
     ...news,
     // every next book with a day, however far off
     ahead: forAlerts ? releaseNews(shelf, today, Infinity).soon : [],
-    arrived: forAlerts ? arrivedBooks(toBuy, today) : [],
-    targets: forAlerts ? targetHits(toBuy, now) : [],
+    arrived: forAlerts && !shelfOnly ? arrivedBooks(toBuy, today) : [],
+    targets: forAlerts && !shelfOnly ? targetHits(toBuy, now) : [],
   };
   return { news, emailNews, alertNews, told };
 }

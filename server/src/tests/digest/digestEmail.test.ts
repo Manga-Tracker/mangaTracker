@@ -721,3 +721,53 @@ describe("the welcome that names their shelf (Sick picks)", () => {
     ).toBe("Welcome! What are you reading?");
   });
 });
+
+describe("shelf-only mode: nothing about prices in any email", () => {
+  beforeEach(() => applySetting("MAILING_ADDRESS", "PO Box 1, Testville"));
+  afterEach(() => applySetting("MAILING_ADDRESS", null));
+
+  test("the weekly email is their shelf's news alone: no prices, no price tip", () => {
+    const news: Digest = {
+      out: [release({ isbn13: "9781421520544" })],
+      soon: [],
+      drops: [],
+    };
+    const priced = digestMail(reader, news);
+    const shelfOnly = digestMail({ ...reader, shelfOnly: true }, news);
+    expect(priced.text).toContain("/prices/");
+    expect(shelfOnly.text).not.toContain("/prices/");
+    expect(shelfOnly.text).not.toMatch(/Name your price|price/i);
+  });
+
+  test("the day-3 email never asks for a price", () => {
+    const m = startMail(
+      { ...reader, shelfOnly: true, hasApp: true },
+      "prices",
+      { name: "Kingdom Vol. 3", isbn13: "9781974761319" },
+    );
+    expect(m.subject).not.toMatch(/price/i);
+    expect(m.text).not.toMatch(/Name your price|\/prices\//);
+  });
+
+  test("the welcome names their shelf, never their To buy price", () => {
+    const picks = {
+      names: ["Kingdom"],
+      covers: [{ name: "Kingdom", url: null }],
+      series: 1,
+      loved: null,
+      toBuy: {
+        isbn13: "9781974761319",
+        title: "Kingdom, Vol. 3",
+        alertCents: 999,
+      },
+      country: "us" as const,
+    };
+    const m = welcomeMail(
+      { ...reader, hasApp: true, shelfOnly: true },
+      { kind: "ready" },
+      picks,
+    );
+    expect(m.text).toContain("Good pick. Kingdom is a great place to start.");
+    expect(m.text).not.toMatch(/to-buy|\$9\.99|Name your price/);
+  });
+});

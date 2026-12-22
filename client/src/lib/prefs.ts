@@ -84,6 +84,7 @@ const trackListeners = new Set<() => void>();
 const nextForListeners = new Set<() => void>();
 const shelfViewListeners = new Set<() => void>();
 const alertListeners = new Set<() => void>();
+const shelfOnlyListeners = new Set<() => void>();
 
 // puts preferences on the page and remembers them in this browser
 const applyPrefs = ({
@@ -100,7 +101,14 @@ const applyPrefs = ({
   offerAdd,
   alertReleases,
   alertPrices,
+  shelfOnly,
+  shelfOnlyAsked,
 }: Prefs = {}) => {
+  if (shelfOnly && shelfOnly !== readLocal("shelfOnly")) {
+    writeLocal("shelfOnly", shelfOnly);
+    shelfOnlyListeners.forEach((listener) => listener());
+  }
+  if (shelfOnlyAsked) writeLocal("shelfOnlyAsked", shelfOnlyAsked);
   if (offerAdd) writeLocal("offerAdd", offerAdd);
   const alertsWere = [readLocal("alertReleases"), readLocal("alertPrices")];
   if (alertReleases) writeLocal("alertReleases", alertReleases);
@@ -189,6 +197,17 @@ export const useCountry = () =>
     return () => countryListeners.delete(listener);
   }, currentCountry);
 
+// shelf-only mode: no prices, deals, store links or price alerts anywhere,
+// for a reader who doesn't shop in the US or Canada (Settings, Prices; or
+// Kenji's question, ShelfOnlyAsk.tsx). Everything showing a price follows a
+// change at once
+export const shelfOnlyNow = () => readLocal("shelfOnly") === "on";
+export const useShelfOnly = () =>
+  useSyncExternalStore((listener) => {
+    shelfOnlyListeners.add(listener);
+    return () => shelfOnlyListeners.delete(listener);
+  }, shelfOnlyNow);
+
 // how they keep their place: each series its own way unless they've chosen
 // one way for all. Every page showing a place follows a change at once
 export const trackByNow = () => readTrackBy(readLocal("trackBy"));
@@ -266,8 +285,12 @@ export const syncPrefs = async () => {
       // which alerts: the account's, never the last reader's of this browser
       alertReleases: "on",
       alertPrices: "on",
+      // shelf-only mode: the account's, never the last reader's
+      shelfOnly: "off",
       ...stored,
     });
+    // whether Kenji has asked: the account's (only "yes" is ever stored)
+    writeLocal("shelfOnlyAsked", stored.shelfOnlyAsked ?? "");
     const missing: Prefs = {};
     if (!stored.background) missing.background = currentBackground();
     const theme = document.documentElement.dataset.theme;

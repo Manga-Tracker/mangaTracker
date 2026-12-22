@@ -19,9 +19,9 @@ import LightNovelBand from "../../components/cover/LightNovelBand";
 import CanadaPrices from "./canada/CanadaPrices";
 import { useCanadaPrices } from "./canada/useCanadaPrices";
 import CountrySwitch from "./canada/CountrySwitch";
-import { useCountry } from "../../lib/prefs";
+import { useCountry, useShelfOnly } from "../../lib/prefs";
 import BoxSetNote from "./BoxSetNote";
-import { useEffect } from "react";
+import { useEffect, useState } from "react";
 import DealsStrip from "../../components/deals/DealsStrip";
 import { marginColumn } from "../../components/whatsNew/styles";
 import { noteStoreClick } from "../../lib/support";
@@ -86,6 +86,11 @@ const KIND_LABEL = {
 export default function PriceVolume() {
   // US or Canada: switched right on the page, by anyone
   const country = useCountry();
+  // shelf-only mode: the book, its facts and reviews, no prices; unless
+  // they ask to see this one's
+  const shelfOnly = useShelfOnly();
+  const [showPrices, setShowPrices] = useState(false);
+  const pricesHidden = shelfOnly && !showPrices;
   // the route always has an :isbn
   const isbn = useParams().isbn!;
   const page = useVolumeLoad(isbn, country);
@@ -222,10 +227,14 @@ export default function PriceVolume() {
           flow, so the strip's margins pass through this box: its top is the
           strip's edge, or the article's when there's no strip */}
       <div className="relative">
-        <DealsStrip page="volume" spot="top" />
-        <div className={marginColumn}>
-          <DealsStrip page="volume" spot="margin" />
-        </div>
+        {!pricesHidden && (
+          <>
+            <DealsStrip page="volume" spot="top" />
+            <div className={marginColumn}>
+              <DealsStrip page="volume" spot="margin" />
+            </div>
+          </>
+        )}
       </div>
 
       <article className={styles.volume}>
@@ -311,7 +320,7 @@ export default function PriceVolume() {
             </NavLink>
           </p>
           {/* the country's own numbers: Canadian ones with Canada picked */}
-          {cardPrice && (
+          {cardPrice && !pricesHidden && (
             <p className={styles.bestLine}>
               {cardPrice.kind === "used"
                 ? "Used from"
@@ -362,8 +371,20 @@ export default function PriceVolume() {
         <div className={styles.volumeBody}>
           {/* Cloudflare's question, if it asks before a live check */}
           <HumanCheck />
+          {pricesHidden && (
+            <p className={styles.note}>
+              Prices are hidden in shelf-only mode.{" "}
+              <button
+                type="button"
+                className="cursor-pointer font-medium text-ink underline decoration-accent underline-offset-3"
+                onClick={() => setShowPrices(true)}
+              >
+                Show this volume's prices
+              </button>
+            </p>
+          )}
           {/* one country's prices at a time */}
-          {inCanada && (
+          {inCanada && !pricesHidden && (
             <CanadaPrices
               isbn={book.isbn13}
               data={canada}
@@ -372,7 +393,7 @@ export default function PriceVolume() {
               seriesLink={seriesLink}
             />
           )}
-          {!inCanada && (
+          {!inCanada && !pricesHidden && (
             // the tour points at all of it, heading and US/Canada switch
             // included, so Kenji sits above and covers none of it
             <section aria-labelledby="offers-title" data-tour="prices">
@@ -516,9 +537,9 @@ export default function PriceVolume() {
               )}
             </section>
           )}
-          <DealsStrip page="volume" spot="under" />
+          {!pricesHidden && <DealsStrip page="volume" spot="under" />}
 
-          {history && (
+          {history && !pricesHidden && (
             // open to start with; its heading still folds it away
             <details className={styles.historyFold} open>
               <summary className={styles.historySummary}>
@@ -633,7 +654,9 @@ export default function PriceVolume() {
           </ul>
         </section>
       )}
-      <DealsStrip page="volume" spot="bottom" className="mt-10 mb-6" />
+      {!pricesHidden && (
+        <DealsStrip page="volume" spot="bottom" className="mt-10 mb-6" />
+      )}
     </div>
   );
 }

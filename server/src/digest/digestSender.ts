@@ -31,7 +31,7 @@ import {
   MOST_PRICES,
   shownOf,
 } from "./digestRules.js";
-import userQueries, { type Prefs } from "../models/userQueries.js";
+import userQueries, { isShelfOnly, type Prefs } from "../models/userQueries.js";
 import { isAwake, readerClock } from "../push/readerTime.js";
 import { claimApiCall, releaseApiCall } from "../models/apiAllowance.js";
 import { MAILS_APART_MS, OTHER_MAILS, readerMailShare } from "./lifeRules.js";
@@ -202,6 +202,7 @@ export async function weeklyMailOf(
       code: user.emailCode ?? "preview",
       country: (user.prefs as Prefs | null)?.country === "ca" ? "ca" : "us",
       hasApp: hasApp(user),
+      shelfOnly: isShelfOnly(user.prefs),
     },
     {
       ...digest,

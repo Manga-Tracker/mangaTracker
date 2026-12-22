@@ -42,13 +42,17 @@ export const alertFreshSince = (now: Date) =>
 export type AlertKind = "releases" | "prices";
 
 // the kinds a reader wants: never chosen means on
+// (shelf-only mode: never a price)
 export const wantedKinds = (prefs: {
   alertReleases?: string;
   alertPrices?: string;
+  shelfOnly?: string;
 }): Set<AlertKind> =>
   new Set<AlertKind>([
     ...(prefs.alertReleases === "off" ? [] : (["releases"] as const)),
-    ...(prefs.alertPrices === "off" ? [] : (["prices"] as const)),
+    ...(prefs.alertPrices === "off" || prefs.shelfOnly === "on"
+      ? []
+      : (["prices"] as const)),
   ]);
 
 export type Alert = {

@@ -5,6 +5,7 @@
 // questions the page hasn't answered yet. The seasons come from
 // /api/after-anime; the volumes and prices from the same series list the
 // price page uses.
+import { useShelfOnly } from "../../lib/prefs";
 import AnimeBanner from "./AnimeBanner";
 import AnswerWords from "./AnswerWords";
 import {
@@ -146,6 +147,7 @@ function booksFromAnswer(show: AfterAnime | null): SeriesVolume[] {
 }
 
 export default function AfterAnimeShow() {
+  const shelfOnly = useShelfOnly();
   // the route always has a :slug
   const slug = useParams().slug!;
   const [params] = useSearchParams();
@@ -223,7 +225,8 @@ export default function AfterAnimeShow() {
   // box set for $15
   const boxSet = series.data?.boxSets?.find((set) => !/ebay/i.test(set.store));
   // the whole run in one buy: under the way to all the volumes
-  const boxSetLine = show && boxSet?.url && (
+  // (shelf-only mode: nothing to buy)
+  const boxSetLine = show && boxSet?.url && !shelfOnly && (
     <p className={styles.boxSet}>
       Buying several? A {show.name} box set is{" "}
       <strong>{formatCents(boxSet.priceCents)}</strong> at{" "}
@@ -241,9 +244,11 @@ export default function AfterAnimeShow() {
   // the ticket has no book and leads to every volume itself (SeasonBuy)
   const ticketLinksAll = Boolean(latest && noBook(latest, volumes, list));
   const anAffiliateLink =
-    Object.values(offers).some(
+    !shelfOnly &&
+    (Object.values(offers).some(
       (offer) => offer.new?.affiliate || offer.used?.affiliate,
-    ) || Boolean(boxSet?.affiliate);
+    ) ||
+      Boolean(boxSet?.affiliate));
   return (
     <div className={`${styles.page} fade-in`}>
       <nav className={priceStyles.crumbs} aria-label="Breadcrumb">

@@ -31,6 +31,7 @@ import {
   currentTheme,
   savePrefs,
   useCountry,
+  useShelfOnly,
 } from "../../lib/prefs";
 import type { Background } from "../../lib/types";
 import clsx from "clsx";
@@ -108,6 +109,7 @@ export default function SettingsMenu({ isSignedIn, onLogOut }: Props) {
   const [background, setBackground] = useState(currentBackground);
   const [theme, setTheme] = useState(currentTheme);
   const country = useCountry();
+  const shelfOnly = useShelfOnly();
   const wrapRef = useRef<HTMLDivElement>(null);
   const buttonRef = useRef<HTMLButtonElement>(null);
   const { pathname } = useLocation();
@@ -321,27 +323,30 @@ export default function SettingsMenu({ isSignedIn, onLogOut }: Props) {
               {theme === "dark" ? "Light mode" : "Dark mode"}
             </button>
           </li>
-          {/* where prices come from; stays open, like light/dark */}
-          <li>
-            <button
-              type="button"
-              className={item}
-              data-keep-open
-              aria-pressed={country === "ca"}
-              onClick={() =>
-                savePrefs(
-                  { country: country === "ca" ? "us" : "ca" },
-                  isSignedIn,
-                )
-              }
-            >
-              <TagIcon />
-              Canadian prices
-              {country === "ca" && (
-                <CheckIcon className="ml-auto text-accent" />
-              )}
-            </button>
-          </li>
+          {/* where prices come from; stays open, like light/dark (none
+              in shelf-only mode) */}
+          {!shelfOnly && (
+            <li>
+              <button
+                type="button"
+                className={item}
+                data-keep-open
+                aria-pressed={country === "ca"}
+                onClick={() =>
+                  savePrefs(
+                    { country: country === "ca" ? "us" : "ca" },
+                    isSignedIn,
+                  )
+                }
+              >
+                <TagIcon />
+                Canadian prices
+                {country === "ca" && (
+                  <CheckIcon className="ml-auto text-accent" />
+                )}
+              </button>
+            </li>
+          )}
           {/* in the app there's no website footer: its pages are here */}
           {inApp() && (
             <>

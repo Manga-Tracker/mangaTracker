@@ -1,6 +1,7 @@
 // Every season of a long show at a glance: "You watched", "Start at
 // chapter", "Buy volume". The volume opens its own price page. Only for a
 // long show (the page decides): on a short one the panels say it all.
+import { useShelfOnly } from "../../lib/prefs";
 import { NavLink } from "react-router";
 import {
   buyVolume,
@@ -58,6 +59,8 @@ export default function SeasonTable({
   seriesName: string;
   volumes: SeriesVolume[] | null;
 }) {
+  // shelf-only mode: the volume to read, nothing to buy
+  const shelfOnly = useShelfOnly();
   return (
     <div className={styles.tableWrap}>
       <table className={styles.table}>
@@ -69,7 +72,7 @@ export default function SeasonTable({
           <tr>
             <th scope="col">You watched</th>
             <th scope="col">Start at chapter</th>
-            <th scope="col">Buy volume</th>
+            <th scope="col">{shelfOnly ? "Next volume" : "Buy volume"}</th>
           </tr>
         </thead>
         <tbody>

@@ -39,7 +39,7 @@ import {
   ownedVolumes as ownedFrom,
   withOwned,
 } from "../../lib/ownedVolumes";
-import { useReleaseChecksOn, useTrackBy } from "../../lib/prefs";
+import { useReleaseChecksOn, useShelfOnly, useTrackBy } from "../../lib/prefs";
 import { priceName } from "../../lib/prices";
 import { tracksOf } from "../../lib/reading";
 import { placeOnShelf } from "../../lib/chapterVolumes";
@@ -88,6 +88,8 @@ export default function Details() {
 }
 
 function SeriesDetails() {
+  // shelf-only mode: no Buy next, and the release bar only says the news
+  const shelfOnly = useShelfOnly();
   const { id } = useParams();
   const navigate = useNavigate();
   const trackBy = useTrackBy();
@@ -661,7 +663,13 @@ function SeriesDetails() {
             </header>
             {/* phones: Buy it here, above the spines, folded under one line
                 that names the book and its price */}
-            <div className="hidden upto-720:order-1 upto-720:col-span-full upto-720:block">
+            <div
+              className={
+                shelfOnly
+                  ? "hidden"
+                  : "hidden upto-720:order-1 upto-720:col-span-full upto-720:block"
+              }
+            >
               <BuyStrip
                 shelfTotal={shelfTotal.isKnown ? shelfTotal.size : 0}
                 ownsNone={owned.length === 0}
@@ -746,7 +754,7 @@ function SeriesDetails() {
             <ReleaseBar
               key={release.headline}
               headline={release.headline}
-              link={release.link}
+              link={shelfOnly ? null : release.link}
               onClose={() => hideRelease(release.seen)}
             />
           )}
@@ -844,7 +852,7 @@ function SeriesDetails() {
           </figure>
 
           {/* phones have it folded, high on the page (below) */}
-          <div className="upto-720:hidden">
+          <div className={shelfOnly ? "hidden" : "upto-720:hidden"}>
             <BuyStrip
               shelfTotal={shelfTotal.isKnown ? shelfTotal.size : 0}
               ownsNone={owned.length === 0}

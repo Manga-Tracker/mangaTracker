@@ -52,6 +52,12 @@ export const PREF_VALUES = {
   // volumes, and price drops. Never chosen means on
   alertReleases: ["on", "off"],
   alertPrices: ["on", "off"],
+  // shelf-only mode: no prices, deals, store links or price alerts anywhere,
+  // for a reader who doesn't shop in the US or Canada. Never chosen means off
+  shelfOnly: ["on", "off"],
+  // whether they've been asked about shelf-only mode (asked once, by Kenji,
+  // when they read from outside the US and Canada: client ShelfOnlyAsk.tsx)
+  shelfOnlyAsked: ["yes"],
 } as const;
 export type StringPref = keyof typeof PREF_VALUES;
 
@@ -66,6 +72,11 @@ export type Prefs = {
   // weekly email reach them (push/readerTime.ts)
   timeZone?: string;
 };
+
+// a reader in shelf-only mode: nothing about prices reaches them, by email or
+// alert, and their volumes aren't watched for prices
+export const isShelfOnly = (prefs: unknown) =>
+  ((prefs ?? {}) as Prefs).shelfOnly === "on";
 
 // The account a sign-in names: exactly that username, or else the one
 // account whose username differs only in capitals ("ZzEdge" for "zzedge").

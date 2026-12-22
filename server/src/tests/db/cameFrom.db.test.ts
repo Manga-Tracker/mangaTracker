@@ -129,3 +129,16 @@ test("the People page groups readers by where they came from, and shows a group'
     "tag: reddit",
   );
 });
+
+test("shelf-only mode is kept on the account, and whether Kenji asked", async () => {
+  const agent = await signedUp("abroad");
+  await agent
+    .put("/api/prefs")
+    .send({ shelfOnly: "on", shelfOnlyAsked: "yes" })
+    .expect(200);
+  const prefs = (await agent.get("/api/prefs").expect(200)).body;
+  expect(prefs).toMatchObject({ shelfOnly: "on", shelfOnlyAsked: "yes" });
+  // nothing else is taken
+  await agent.put("/api/prefs").send({ shelfOnly: "maybe" }).expect(400);
+  await agent.put("/api/prefs").send({ shelfOnlyAsked: "no" }).expect(400);
+});

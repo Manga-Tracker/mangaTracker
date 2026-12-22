@@ -10,6 +10,7 @@ import { NavLink } from "react-router";
 import { dayName, type CalendarVolume } from "../../lib/collector";
 import { novelParts, volumePath } from "../../lib/prices";
 import AddToCalendar from "./AddToCalendar";
+import { useShelfOnly } from "../../lib/prefs";
 import { rememberSpot, useWasShowingAll } from "../../lib/returnSpot";
 import { calendarParts as styles } from "./styles";
 
@@ -102,6 +103,7 @@ function ReleaseRow({
   roomy: boolean;
 }) {
   const named = `${v.name}${v.volume !== null ? ` Vol. ${v.volume}` : ""}`;
+  const shelfOnly = useShelfOnly();
   return (
     <li className={roomy ? `${styles.item} ${styles.itemRoomy}` : styles.item}>
       <div className={styles.when}>
@@ -138,8 +140,9 @@ function ReleaseRow({
         </span>
         {v.owned && <span className={styles.mine}>preordered</span>}
       </NavLink>
-      {/* one on the shelf already has nothing to preorder */}
-      {v.owned ? (
+      {/* one on the shelf already has nothing to preorder; shelf-only mode
+          has no stores to send them to */}
+      {v.owned || shelfOnly ? (
         <span />
       ) : (
         <div className={styles.preorderBox}>

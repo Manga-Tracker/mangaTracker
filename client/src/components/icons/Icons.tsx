@@ -171,6 +171,14 @@ export const TagIcon = (props: IconProps) => (
   </svg>
 );
 
+// a TV, for After the anime (in shelf-only mode it takes Prices' place)
+export const TvIcon = (props: IconProps) => (
+  <svg {...base} {...props}>
+    <rect x="3" y="6" width="18" height="13" rx="1.5" />
+    <path d="M8 3l4 3 4-3" />
+  </svg>
+);
+
 // a shopping bag, for the To buy list
 export const BagIcon = (props: IconProps) => (
   <svg {...base} {...props}>

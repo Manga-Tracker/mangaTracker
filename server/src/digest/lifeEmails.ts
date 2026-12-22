@@ -17,7 +17,7 @@ import {
   triedLately,
 } from "../collector/fillShared.js";
 import { claimApiCall, releaseApiCall } from "../models/apiAllowance.js";
-import type { Prefs } from "../models/userQueries.js";
+import { isShelfOnly, type Prefs } from "../models/userQueries.js";
 import { isAwake } from "../push/readerTime.js";
 import { oneAtATime } from "../util/oneAtATime.js";
 import sendEmail from "../util/email/sendEmail.js";
@@ -385,6 +385,7 @@ export async function sendDueLifeEmails(
         username: user.username,
         code: user.emailCode!,
         hasApp: hasApp(user),
+        shelfOnly: isShelfOnly(user.prefs),
       };
       await send(
         user.recoveryEmail!,

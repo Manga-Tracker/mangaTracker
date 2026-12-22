@@ -392,3 +392,11 @@ test("an announcement's link keeps where it came from, before any #", async () =
   expect(withVia("/deals?x=1", "push-news")).toBe("/deals?x=1&via=push-news");
   expect(withVia("/deals#top", "push-news")).toBe("/deals?via=push-news#top");
 });
+
+test("shelf-only mode: release alerts only, never a price", () => {
+  expect([...wantedKinds({ shelfOnly: "on" })]).toEqual(["releases"]);
+  expect([...wantedKinds({ shelfOnly: "off" })]).toEqual([
+    "releases",
+    "prices",
+  ]);
+});

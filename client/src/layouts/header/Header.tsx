@@ -13,6 +13,7 @@ import {
   PersonIcon,
   ShelfIcon,
   TagIcon,
+  TvIcon,
 } from "../../components/icons/Icons";
 import SettingsMenu from "../../components/settingsMenu/SettingsMenu";
 import { inApp, isTabScreen } from "../../lib/inApp";
@@ -23,7 +24,7 @@ import { probablySignedIn, useAuth } from "../../store/auth";
 import { useShelf } from "../../store/shelf";
 import { loadToBuyOnce, useToBuy } from "../../store/toBuy";
 import { isDemo } from "../../lib/demo";
-import { useReleaseChecksOn } from "../../lib/prefs";
+import { useReleaseChecksOn, useShelfOnly } from "../../lib/prefs";
 import { forgetShelfPlace } from "../../lib/shelfTabKey";
 import { newsKeys } from "../../lib/releaseMath";
 import { useNewsSeen } from "../../lib/newsSeen";
@@ -105,7 +106,10 @@ export default function Header() {
   }, [newCount, isSignedIn]);
   // the To buy list's link and count: signed-in readers only (the practice
   // tour has no list)
-  const showToBuy = Boolean(isSignedIn) && !isDemo();
+  // shelf-only mode: no Prices or To buy; After the anime in Prices' place
+  const shelfOnly = useShelfOnly();
+  const onAnime = pathname.startsWith("/after-the-anime");
+  const showToBuy = Boolean(isSignedIn) && !isDemo() && !shelfOnly;
   const toBuyCount = useToBuy((s) => s.list?.items.length ?? 0);
   useEffect(() => {
     if (showToBuy) loadToBuyOnce();
@@ -231,15 +235,27 @@ export default function Header() {
           >
             My shelf
           </Link>
-          <Link
-            to="/"
-            className={linkClass(onPrices)}
-            aria-current={onPrices ? "page" : undefined}
-            viewTransition
-            {...offlineLink(offline)}
-          >
-            Prices
-          </Link>
+          {shelfOnly ? (
+            <Link
+              to="/after-the-anime"
+              className={linkClass(onAnime)}
+              aria-current={onAnime ? "page" : undefined}
+              viewTransition
+              {...offlineLink(offline)}
+            >
+              After the anime
+            </Link>
+          ) : (
+            <Link
+              to="/"
+              className={linkClass(onPrices)}
+              aria-current={onPrices ? "page" : undefined}
+              viewTransition
+              {...offlineLink(offline)}
+            >
+              Prices
+            </Link>
+          )}
           {showToBuy && (
             <Link
               to="/to-buy"
@@ -339,18 +355,33 @@ export default function Header() {
               )}
             </Link>
           )}
-          <Link
-            {...barLink("prices")}
-            className={barClass(onPrices)}
-            aria-current={onPrices ? "page" : undefined}
-            viewTransition
-            {...offlineLink(offline)}
-          >
-            <span className="bar-icon hidden">
-              <TagIcon />
-            </span>
-            <span className="bar-label">Prices</span>
-          </Link>
+          {shelfOnly ? (
+            <Link
+              to="/after-the-anime"
+              className={barClass(onAnime)}
+              aria-current={onAnime ? "page" : undefined}
+              viewTransition
+              {...offlineLink(offline)}
+            >
+              <span className="bar-icon hidden">
+                <TvIcon />
+              </span>
+              <span className="bar-label">Anime</span>
+            </Link>
+          ) : (
+            <Link
+              {...barLink("prices")}
+              className={barClass(onPrices)}
+              aria-current={onPrices ? "page" : undefined}
+              viewTransition
+              {...offlineLink(offline)}
+            >
+              <span className="bar-icon hidden">
+                <TagIcon />
+              </span>
+              <span className="bar-label">Prices</span>
+            </Link>
+          )}
           {isSignedIn === false && (
             <NavLink
               to="/signin"

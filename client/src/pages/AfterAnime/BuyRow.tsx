@@ -5,7 +5,8 @@
 // quiet row (a cheaper used copy, every store on the volume's own page),
 // and last when the price was checked. With no saved price the button opens
 // the volume's page, where its prices are looked up. With no new copy
-// priced, the used one is the price and the button.
+// priced, the used one is the price and the button. In shelf-only mode it's
+// the volume and why alone: which one to read next, nothing to buy
 import { volumesStyles } from "../Home/volumesStyles";
 import clsx from "clsx";
 import Cover from "../../components/cover/Cover";
@@ -19,6 +20,7 @@ import { CoverFallback } from "../Prices/VolumeCard";
 import { bookShort, bookWords } from "./bookFor";
 import { afterAnimeStyles as styles } from "./styles";
 import { withShipping } from "../../lib/shipping";
+import { useShelfOnly } from "../../lib/prefs";
 
 export default function BuyRow({
   volume,
@@ -49,6 +51,7 @@ export default function BuyRow({
   const words = bookWords(book, volume);
   const heading = words[0]!.toUpperCase() + words.slice(1);
   const short = bookShort(book, volume);
+  const shelfOnly = useShelfOnly();
   // where the button goes: the new copy, or else the used one
   const main = offer ?? used;
   const pricePage = volumePath(book.isbn13, book.title);
@@ -82,51 +85,58 @@ export default function BuyRow({
       <div className={styles.buyWords}>
         <h3 className={styles.buyTitle}>{heading}</h3>
         <p className={styles.buyWhy}>{why}</p>
-        {main && (
+        {main && !shelfOnly && (
           <p className={clsx(styles.buyPrice, lead && styles.buyPriceLead)}>
             <strong>{formatCents(main.cents)}</strong>
             {offer ? "new" : "used"} at {main.store}
             {withShipping(main)}
           </p>
         )}
-        <div className={styles.buyActions}>
-          {main ? (
-            <a
-              href={main.url}
-              className="btn btn-primary"
-              target="_blank"
-              rel={linkRel(main)}
-              // the volume is in the heading above; said again for a screen
-              // reader, which may meet the button on its own
-              aria-label={`Buy ${short}${offer ? "" : " used"} at ${main.store}`}
-            >
-              {/* the price, condition and store are in the line above */}
-              Buy this copy
-            </a>
-          ) : (
-            <NavLink to={pricePage} className="btn btn-primary" viewTransition>
-              Check {short} prices
-            </NavLink>
-          )}
-          {main && (
-            <p className={styles.buyOthers}>
-              {/* the cheaper used copy, when it is cheaper */}
-              {cheaperUsed && (
-                <a
-                  href={cheaperUsed.url}
-                  target="_blank"
-                  rel={linkRel(cheaperUsed)}
-                >
-                  Used, {formatCents(cheaperUsed.cents)} at {cheaperUsed.store}
-                </a>
-              )}
-              <NavLink to={pricePage} viewTransition>
-                Compare all stores{cheaperElsewhere}
+        {!shelfOnly && (
+          <div className={styles.buyActions}>
+            {main ? (
+              <a
+                href={main.url}
+                className="btn btn-primary"
+                target="_blank"
+                rel={linkRel(main)}
+                // the volume is in the heading above; said again for a screen
+                // reader, which may meet the button on its own
+                aria-label={`Buy ${short}${offer ? "" : " used"} at ${main.store}`}
+              >
+                {/* the price, condition and store are in the line above */}
+                Buy this copy
+              </a>
+            ) : (
+              <NavLink
+                to={pricePage}
+                className="btn btn-primary"
+                viewTransition
+              >
+                Check {short} prices
               </NavLink>
-            </p>
-          )}
-        </div>
-        {main && (
+            )}
+            {main && (
+              <p className={styles.buyOthers}>
+                {/* the cheaper used copy, when it is cheaper */}
+                {cheaperUsed && (
+                  <a
+                    href={cheaperUsed.url}
+                    target="_blank"
+                    rel={linkRel(cheaperUsed)}
+                  >
+                    Used, {formatCents(cheaperUsed.cents)} at{" "}
+                    {cheaperUsed.store}
+                  </a>
+                )}
+                <NavLink to={pricePage} viewTransition>
+                  Compare all stores{cheaperElsewhere}
+                </NavLink>
+              </p>
+            )}
+          </div>
+        )}
+        {main && !shelfOnly && (
           <p className={styles.buyChecked}>
             Price checked {timeAgo(main.checkedAt)}
           </p>

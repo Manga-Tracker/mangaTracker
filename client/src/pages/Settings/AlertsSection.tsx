@@ -18,7 +18,7 @@ import { markChoseAlertsOff } from "../../lib/alertsAsk";
 import type { AlertsWay } from "../../lib/alertsWay";
 import { settingsStyles as styles } from "./styles";
 import { orOffline } from "../../lib/offline";
-import { useAlertChoices, savePrefs } from "../../lib/prefs";
+import { useAlertChoices, savePrefs, useShelfOnly } from "../../lib/prefs";
 import { useAuth } from "../../store/auth";
 
 // the phone or browser lets this site notify now
@@ -26,6 +26,8 @@ const canNotify = () =>
   "Notification" in window && Notification.permission === "granted";
 
 export function AlertsSection() {
+  // shelf-only mode: new volumes only, never a price
+  const shelfOnly = useShelfOnly();
   // null while it's being worked out
   const [way, setWay] = useState<AlertsWay | null>(null);
   const [busy, setBusy] = useState(false);
@@ -125,9 +127,9 @@ export function AlertsSection() {
         Alerts on this device
       </h3>
       <p className={styles.body}>
-        A volume for your shelf the day it's out or a week before, price drops
-        on your To buy list and your series' next volumes, and when one hits
-        your price.
+        {shelfOnly
+          ? "A volume for your shelf the day it's out or a week before."
+          : "A volume for your shelf the day it's out or a week before, price drops on your To buy list and your series' next volumes, and when one hits your price."}
       </p>
       {way === "installFirst" && (
         <>
@@ -209,16 +211,18 @@ export function AlertsSection() {
                 />
                 New volumes
               </label>
-              <label className={styles.row}>
-                <input
-                  type="checkbox"
-                  // an on/off setting: Android's switch in the app (index.css)
-                  className="app-switch"
-                  checked={kinds.prices}
-                  onChange={(e) => choose("prices", e.target.checked)}
-                />
-                Price drops
-              </label>
+              {!shelfOnly && (
+                <label className={styles.row}>
+                  <input
+                    type="checkbox"
+                    // an on/off setting: Android's switch in the app (index.css)
+                    className="app-switch"
+                    checked={kinds.prices}
+                    onChange={(e) => choose("prices", e.target.checked)}
+                  />
+                  Price drops
+                </label>
+              )}
               <p className={styles.body}>
                 We'll never nag you. Just good news for your shelf, once a day
                 at most.
