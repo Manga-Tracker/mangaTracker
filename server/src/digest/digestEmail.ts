@@ -25,12 +25,15 @@ import {
   headline,
   hello,
   howItWorks,
+  inLink,
   lastLine,
+  lastWords,
   linkInFull,
   linkLine,
   note,
   page,
   plainLink,
+  softWords,
   strip,
   strong,
   tag,
@@ -46,6 +49,7 @@ import { mailingAddress } from "../owner/siteSettings.js";
 import { drawnCover, LINE_HEIGHT, shortTitle } from "./drawnCover.js";
 import { emailCover } from "./emailCovers.js";
 import { ownerHtml } from "./ownerHtml.js";
+import type { WelcomePicks } from "./welcomePicks.js";
 import {
   MOST_PER_KIND,
   MOST_PRICES,
@@ -364,7 +368,8 @@ type PricedBook = {
 const coveredPriceRow = (
   item: PricedBook,
   url: string,
-  price: string,
+  // none: the book alone, no tag (a welcome without prices in emails)
+  price: string | null,
   used: boolean,
   lines: string[],
 ) => {
@@ -393,7 +398,7 @@ const coveredPriceRow = (
   const link = `<a href="${esc(url)}" target="_blank"`;
   return `<tr><td width="${SMALL_W}" valign="top" style="padding:14px 12px 14px 0; ${RULE}">${link} aria-hidden="true" tabindex="-1" style="text-decoration:none;">${smallCover(book)}</a></td>
 <td valign="middle" style="padding:14px 0; ${RULE} ${FONT} color:${INK};">${link} style="display:block; color:${INK}; text-decoration:none;">${words.replace(/\n\s+/g, "")}</a></td>
-<td width="82" align="right" valign="middle" style="padding:14px 0 14px 10px; ${RULE}">${link} style="text-decoration:none;">${priceTag(price, used, true)}</a></td></tr>`;
+${price === null ? "" : `<td width="82" align="right" valign="middle" style="padding:14px 0 14px 10px; ${RULE}">${link} style="text-decoration:none;">${priceTag(price, used, true)}</a></td>`}</tr>`;
 };
 // a book at the price they named, leading its email: the big cover, and the
 // price on its tag
@@ -938,7 +943,12 @@ const greet = (username: string, rest: string) => {
 export function welcomeMail(
   reader: LifeReaderMail,
   shelf: WelcomeShelf = { kind: "empty" },
+  // their own series and To buy (welcomePicks.ts): a shelf that's ready
+  // gets a welcome about them
+  picks?: WelcomePicks,
 ): Mail {
+  if (shelf.kind === "ready" && picks && picks.names.length)
+    return welcomeMine(reader, picks);
   const home = site();
   const to = (path: string) => from(`${home}${path}`, "email-welcome");
   const unsubscribeUrl = `${home}/email/unsubscribe/${reader.code}`;
@@ -1063,6 +1073,160 @@ export function welcomeMail(
       "",
       `${said.button}: ${said.url}`,
       ...said.afterText,
+      ...lifeFooterText(unsubscribeUrl),
+    ].join("\n"),
+    headers: unsubscribeHeaders(reader.code),
+  };
+}
+
+// The welcome for a shelf with volumes marked (welcomePicks.ts). Their own
+// shelf is the picture: their latest covers standing on an ink shelf, the
+// rest as a "+3" spine. Kenji brags about it with what's true (their
+// series, their volume count, a reader-loved pick at 8/10 or more), then
+// one thing to do: a price for the first book on their To buy list,
+// named on the button and opened at once (/to-buy?alert=). The weekly
+// email in its note box, one line on marking volumes, his sign-off. No
+// prices: the weekly email is for shopping
+
+// a word of respect for a loved pick, one per reader, the same each time
+const LOVED_SAYS = ["Elite pick.", "Respect.", "Certified classic."];
+const wordingFor = (code: string, of: number) =>
+  [...code].reduce((sum, c) => sum + c.charCodeAt(0), 0) % of;
+
+// a series by its short name: "Monster Guild", not its subtitle too
+const seriesSaid = (n: string) => {
+  const head = baseName(n).split(":")[0]!.trim();
+  return shortTitle(head.length >= 3 ? head : n, 28);
+};
+
+// Their shelf in a row: each series' cover (or its drawn one) standing on a
+// thick ink shelf, left on the text's line, and the rest as a dashed spine
+// ("+3", as the strip's next book is drawn). Sized so it all fits a 320px
+// phone: bigger with fewer books
+const shelfRow = (
+  covers: WelcomePicks["covers"],
+  more: number,
+  url: string,
+) => {
+  const [w, h] =
+    covers.length <= 2 && !more ? [96, 144] : more ? [64, 96] : [74, 111];
+  const link = `<a href="${esc(url)}" target="_blank" style="text-decoration:none;">`;
+  const cells = covers.map((c) => {
+    const picture = emailCover(c.url);
+    if (picture)
+      return `<td valign="bottom" style="padding-right:8px;">${link}<img src="${esc(picture)}" width="${w}" height="${h}" alt="${esc(c.name)}" style="display:block; width:${w}px; height:${h}px; border:2px solid ${INK};"></a></td>`;
+    const drawn = drawnCover(c.name);
+    return `<td valign="bottom" style="padding-right:8px;">${link}<table ${TABLE}><tr><td width="${w}" height="${h}" align="center" valign="middle" bgcolor="${drawn.tint}" style="width:${w}px; height:${h}px; border:2px solid ${INK}; ${DISPLAY} font-size:13px; line-height:1.05; color:${INK}; padding:0 4px;">${esc(seriesSaid(c.name))}</td></tr></table></a></td>`;
+  });
+  const spine = more
+    ? `<td valign="bottom">${link}<table ${TABLE}><tr><td width="28" height="${h - 14}" align="center" valign="middle" bgcolor="${CARD}" style="width:28px; height:${h - 14}px; border:2px dashed ${INK}; ${DISPLAY} font-size:13px; line-height:1; color:${INK};">+${more}</td></tr></table></a></td>`
+    : "";
+  return `<table ${TABLE}><tr>${cells.join("")}${spine}</tr></table><table ${TABLE} width="100%" style="width:100%;"><tr><td height="5" bgcolor="${INK}" style="height:5px; background-color:${INK}; font-size:0; line-height:0;">&nbsp;</td></tr></table>${gap(18)}`;
+};
+
+function welcomeMine(reader: LifeReaderMail, picks: WelcomePicks): Mail {
+  const home = site();
+  const to = (path: string) => from(`${home}${path}`, "email-welcome");
+  const unsubscribeUrl = `${home}/email/unsubscribe/${reader.code}`;
+  const addUrl = to("/add");
+  const newUrl = to("/shelf?tab=new");
+  const name = greetName(reader.username);
+  const first = picks.names[0] ? seriesSaid(picks.names[0]) : "";
+  const subject = name ? `Sick picks, ${name}` : `Sick picks: ${first}`;
+  // "Monster Guild, Kingdom, D.Gray-man and 3 more"
+  const more = picks.series - picks.names.length;
+  const shown = picks.names.map(seriesSaid);
+  const list =
+    more > 0
+      ? `${shown.join(", ")} and ${more} more`
+      : shown.length > 1
+        ? `${shown.slice(0, -1).join(", ")} and ${shown.at(-1)}`
+        : (shown[0] ?? "");
+  const volumes =
+    picks.volumes === 1
+      ? "1 volume in so far"
+      : `${picks.volumes} volumes in and counting`;
+  const brag = `${list} on your shelf, ${volumes}.`;
+  const loved = picks.loved
+    ? `And ${seriesSaid(picks.loved.name)}? ${(picks.loved.score / 10).toFixed(1)} out of 10 from readers. ${LOVED_SAYS[wordingFor(reader.code, LOVED_SAYS.length)]}`
+    : null;
+  const toBuy = picks.toBuy;
+  const toBuyName = toBuy
+    ? (() => {
+        const plain = toBuy.title.match(PLAIN_VOLUME);
+        return shortTitle(
+          plain ? `${seriesSaid(plain[1]!)} Vol. ${plain[2]}` : toBuy.title,
+          30,
+        );
+      })()
+    : null;
+  // the one thing to do, said just above its button
+  const [lead, label, url] =
+    toBuy && toBuy.alertCents === null
+      ? [
+          `${toBuyName} is on your To buy list. Pick the price you'd pay, and we'll ping you when a store hits it.`,
+          `Set a price for ${toBuyName}`,
+          to(`/to-buy?alert=${encodeURIComponent(toBuy.isbn13)}`),
+        ]
+      : toBuy
+        ? [
+            `We're watching ${toBuyName} for ${moneyIn("us")(toBuy.alertCents!)} or less. Meanwhile, here's what's new for your shelf.`,
+            "See what's new",
+            newUrl,
+          ]
+        : [
+            "When your next volume is out, it shows up in What's new first.",
+            "See what's new",
+            newUrl,
+          ];
+  const volumesWord = picks.volumes === 1 ? "volume" : "volumes";
+  const html = page(
+    subject,
+    loved ?? brag,
+    [
+      headline(`${picks.volumes} ${volumesWord}`, "deep"),
+      picks.covers.length
+        ? shelfRow(
+            picks.covers,
+            Math.max(0, picks.series - picks.covers.length),
+            to("/shelf"),
+          )
+        : "",
+      words(
+        greet(reader.username, "sick picks."),
+        esc([brag, loved].filter(Boolean).join(" ")),
+      ),
+      softWords(esc(lead)),
+      gap(4),
+      wideButton(label, url),
+      note(
+        "note-mail",
+        "welcome-picks",
+        `Your weekly email comes on ${strong("Saturday or Sunday")}, when there's news for your shelf.`,
+      ),
+      lastWords(
+        `Got a new volume? Mark it, so we know what's next. Missing a series? ${inLink("Add it", addUrl)}`,
+      ),
+      lastLine("Kenji's on watch."),
+    ].join("\n"),
+    lifeFooter(unsubscribeUrl),
+    strip("welcome-picks"),
+  );
+  return {
+    subject,
+    html,
+    text: [
+      `${picks.volumes} ${volumesWord} deep`,
+      "",
+      `${greet(reader.username, "sick picks.")} ${[brag, loved].filter(Boolean).join(" ")}`,
+      "",
+      lead,
+      `${label}: ${url}`,
+      "",
+      "Your weekly email comes on Saturday or Sunday, when there's news for your shelf.",
+      `Got a new volume? Mark it, so we know what's next. Missing a series? Add it: ${addUrl}`,
+      "",
+      "Kenji's on watch.",
       ...lifeFooterText(unsubscribeUrl),
     ].join("\n"),
     headers: unsubscribeHeaders(reader.code),

@@ -28,6 +28,7 @@ import { shelfOf } from "./digestData.js";
 import { dismissed, surelyOut } from "./digestRules.js";
 import { withWorkingCovers } from "./emailCovers.js";
 import { APP_SIGNS, hasApp } from "./hasApp.js";
+import { welcomePicks } from "./welcomePicks.js";
 import {
   backMail,
   saidName,
@@ -371,6 +372,14 @@ export async function sendDueLifeEmails(
         kind === "welcome"
           ? await welcomeShelfOf(user.id, series, prefs.trackBy)
           : null;
+      // a shelf with volumes marked: the welcome names their own books
+      const picks =
+        welcome?.kind === "ready"
+          ? await welcomePicks(user).catch((e: unknown) => {
+              console.error(`welcome picks for user ${user.id}:`, e);
+              return undefined;
+            })
+          : undefined;
       if (sent > 0) await pause(PAUSE_MS);
       const reader = {
         username: user.username,
@@ -380,7 +389,7 @@ export async function sendDueLifeEmails(
       await send(
         user.recoveryEmail!,
         welcome
-          ? welcomeMail(reader, welcome)
+          ? welcomeMail(reader, welcome, picks)
           : mailOf(kind, reader, series, facts.backlog, nextToBuy(shelf, day)),
       );
       undo = null;

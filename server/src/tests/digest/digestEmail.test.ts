@@ -599,3 +599,76 @@ test("a link's source goes before any #part, where the site can see it", async (
   );
   expect(from("https://x.test/a")).toBe("https://x.test/a?via=email");
 });
+
+describe("the welcome that names their shelf (Sick picks)", () => {
+  const picks = {
+    names: [
+      "Monster Guild: the Dark Lord's Comeback!",
+      "Kingdom",
+      "D.Gray-man",
+    ],
+    covers: [
+      { name: "Kingdom", url: "https://mangatracker.xyz/api/prices/cover/1" },
+      { name: "D.Gray-man", url: null },
+    ],
+    series: 6,
+    volumes: 12,
+    loved: { name: "Kingdom", score: 89 },
+    toBuy: {
+      isbn13: "9781974761319",
+      title: "Kingdom, Vol. 3",
+      alertCents: null as number | null,
+    },
+  };
+  const mail = (over: object = {}, username = "carlos") =>
+    welcomeMail(
+      { username, code: "code-1" },
+      { kind: "ready" },
+      {
+        ...picks,
+        ...over,
+      },
+    );
+
+  test("brags with what's true: their series, their count, a loved pick", () => {
+    const m = mail();
+    expect(m.subject).toBe("Sick picks, carlos");
+    expect(m.text).toContain("12 volumes deep");
+    expect(m.text).toContain(
+      "Monster Guild, Kingdom, D.Gray-man and 3 more on your shelf, 12 volumes in and counting.",
+    );
+    expect(m.text).toContain("And Kingdom? 8.9 out of 10 from readers.");
+    // their covers on the shelf, the rest as a spine, a drawn one for none
+    expect(m.html).toContain("https://mangatracker.xyz/api/prices/cover/1");
+    expect(m.html).toContain("+4");
+    expect(m.html).toContain("D.Gray-man</td>");
+    // no prices: the weekly email is for shopping
+    expect(m.text).not.toMatch(/\$\d/);
+  });
+
+  test("one thing to do: a price for the book on their To buy, opened at once", () => {
+    const m = mail();
+    expect(m.text).toContain("Set a price for Kingdom Vol. 3: ");
+    expect(m.html).toContain("/to-buy?alert=9781974761319");
+    // a price named already: what's new instead, and the price said
+    const named = mail({ toBuy: { ...picks.toBuy, alertCents: 999 } });
+    expect(named.text).toContain(
+      "We're watching Kingdom Vol. 3 for $9.99 or less.",
+    );
+    expect(named.html).toContain("/shelf?tab=new");
+    // none on To buy: what's new
+    expect(mail({ toBuy: null }).text).toContain("See what's new: ");
+  });
+
+  test("no score to quote: no 'loved' line; a made-up name: the series in the subject", () => {
+    expect(mail({ loved: null }).text).not.toContain("out of 10");
+    expect(mail({}, "reader123456").subject).toBe("Sick picks: Monster Guild");
+  });
+
+  test("an empty shelf or no volumes marked still gets its own welcome", () => {
+    expect(
+      welcomeMail({ username: "carlos", code: "c" }, { kind: "empty" }, picks)
+        .subject,
+    ).toBe("Welcome! What are you reading?");
+  });
+});

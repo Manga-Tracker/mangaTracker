@@ -385,7 +385,13 @@ test("the welcome is for the shelf they have", async () => {
   const mailTo = (name: string) =>
     outbox.find((o) => o.to === `${name}@example.com`)!.mail;
   expect(mailTo("oneseries").html).toContain(`/details/${manga}?via=`);
-  expect(mailTo("allset").subject).toBe("Welcome! Here's what happens next");
+  // volumes marked: the welcome names their own shelf (welcomePicks.ts)
+  const allset = mailTo("allset");
+  expect(allset.subject).toBe("Sick picks, allset");
+  expect(allset.text).toContain("2 volumes deep");
+  expect(allset.text).toContain(
+    "Zz Welcome on your shelf, 2 volumes in and counting.",
+  );
 });
 
 test("release checks off: no welcome until they're on", async () => {
