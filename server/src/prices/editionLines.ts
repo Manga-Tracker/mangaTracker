@@ -15,6 +15,7 @@ import {
   editionVolumes,
   knownBookHolding,
   knownEditionsOf,
+  type KnownEdition,
 } from "../util/shelf/editions.js";
 import { isEnglishPublisher } from "./publishers.js";
 import { EDITION_NAMES } from "../util/shelf/editionNames.js";
@@ -382,13 +383,33 @@ function booksOfLine(line: LineKind, found: Found[], total: number | null) {
   return books;
 }
 
+// the line a table entry is (util/shelf/editions.ts): the one its words
+// name. Words that fit two ("3-in-1" and "4-in-1" for Rurouni Kenshin, whose
+// last 3-in-1 book holds four) mean the one whose books are the size the
+// table says
+function tableLineOf(known: KnownEdition) {
+  const named = LINES.filter(
+    (line) =>
+      known.edition.test(line.label) ||
+      known.edition.test(`${line.label} edition`),
+  );
+  return named.find((line) => line.perBook === known.perBook) ?? named[0];
+}
+
+// the line keys the table has for a series: each its own edition, never
+// merged into another (Dragon Ball's VIZBIG and 3-in-1 both start 1 to 3)
+const tableKeysOf = (name: string) =>
+  new Set(
+    knownEditionsOf(name).flatMap((known) => tableLineOf(known)?.key ?? []),
+  );
+
 const listedCount = (line: EditionLine) =>
   line.books.filter((book) => book.listed).length;
 
 // "Omnibus Edition" and "3-in-1 Edition" are one line under two names: the
 // same books. The one with more ISBNs stays, and takes any book the other
-// has an ISBN for
-function mergeSameLines(lines: EditionLine[]) {
+// has an ISBN for. Never two editions the table knows apart
+function mergeSameLines(lines: EditionLine[], tableKeys: Set<string>) {
   const kept: EditionLine[] = [];
   const mostListedFirst = [...lines].sort(
     (a, b) => listedCount(b) - listedCount(a),
@@ -398,7 +419,8 @@ function mergeSameLines(lines: EditionLine[]) {
     const same = kept.find(
       (other) =>
         other.kind === line.kind &&
-        other.books[0]!.volumes.join() === firstBook,
+        other.books[0]!.volumes.join() === firstBook &&
+        !(tableKeys.has(other.key) && tableKeys.has(line.key)),
     );
     if (!same) {
       kept.push(line);
@@ -414,6 +436,16 @@ function mergeSameLines(lines: EditionLine[]) {
   return kept;
 }
 
+// A catalog's ISBN for another printing of a book, by the publisher's own:
+// Open Library's only record of Cardcaptor Sakura's first omnibus is Paw
+// Prints' library rebind, which no store we ask carries, so the book never
+// had a price. Each checked against Open Library's record of the
+// publisher's book
+const PUBLISHERS_OWN: Record<string, string> = {
+  // Dark Horse, "Cardcaptor Sakura Omnibus, Book 1", 576 pages
+  "9781451713114": "9781595825223",
+};
+
 // the lines a series has, from its catalog records. `total`: the last volume
 // out as a single, where known; no book holds a volume past it
 export function buildEditionLines(
@@ -423,7 +455,9 @@ export function buildEditionLines(
 ): EditionLine[] {
   // every record that's a book of a line, grouped by line
   const foundByLine = new Map<LineKind, Found[]>();
-  for (const doc of docs) {
+  for (const record of docs) {
+    const own = PUBLISHERS_OWN[record.isbn13.trim()];
+    const doc = own ? { ...record, isbn13: own } : record;
     const read = readDoc(doc, name);
     if (!read) continue;
     const list = foundByLine.get(read.line) ?? [];
@@ -431,15 +465,32 @@ export function buildEditionLines(
     foundByLine.set(read.line, list);
   }
 
+  // an edition the table knows runs to the volumes it says, whatever the
+  // singles reach: Dragon Ball's 16 singles, its 3-in-1 books hold 42
+  const tableVolumes = new Map(
+    knownEditionsOf(name).flatMap((known) => {
+      const kind = tableLineOf(known);
+      return kind ? [[kind.key, known.volumes] as const] : [];
+    }),
+  );
+  const tableKeys = tableKeysOf(name);
   const lines: EditionLine[] = [];
   for (const [line, found] of foundByLine) {
-    const books = booksOfLine(line, found, total);
+    const own = tableVolumes.get(line.key);
+    const books = booksOfLine(
+      line,
+      found,
+      own ? Math.max(total ?? 0, own) : total,
+    );
     // worth offering only when the catalog really has some of it
     const hasAListedBook = books.some((book) => book.listed);
     if (hasAListedBook && books.length >= 2)
       lines.push({ key: line.key, kind: line.kind, label: line.label, books });
   }
-  return withoutStrayLastBooks(withKnownEditions(name, mergeSameLines(lines)));
+  return withoutStrayLastBooks(
+    withKnownEditions(name, mergeSameLines(lines, tableKeys)),
+    tableKeys,
+  );
 }
 
 // An edition's short last book is sometimes sold under another name: VIZ
@@ -448,9 +499,12 @@ export function buildEditionLines(
 // real book and the rest worked out before it. When a line's only listed
 // book is, number and volumes, a book of another line, it is that book: the
 // other line takes its ISBN and the stray line goes
-function withoutStrayLastBooks(lines: EditionLine[]) {
+function withoutStrayLastBooks(lines: EditionLine[], tableKeys: Set<string>) {
   const kept = [...lines];
   for (const stray of lines) {
+    // an edition the table knows is never a stray: Rurouni Kenshin's VIZBIG
+    // with one book listed is still the VIZBIG
+    if (tableKeys.has(stray.key)) continue;
     const listed = stray.books.filter((book) => book.listed);
     if (listed.length !== 1) continue;
     const only = listed[0]!;
@@ -492,17 +546,11 @@ function withKnownEditions(name: string, lines: EditionLine[]) {
   // worked-out name (Rurouni Kenshin's 3-in-1 and VIZBIG are both the
   // table's, and both start 1 to 3)
   const fromTable = new Set<EditionLine>();
+  const tableKeys = tableKeysOf(name);
+  // the ISBNs the table seeds (KnownEdition.isbns): no other line keeps one
+  const seeded = new Map<string, EditionBook>();
   for (const known of knownEditionsOf(name)) {
-    // the line the table's words name. Words that fit two ("3-in-1" and
-    // "4-in-1" for Rurouni Kenshin, whose last 3-in-1 book holds four) mean
-    // the one whose books are the size the table says
-    const named = LINES.filter(
-      (line) =>
-        known.edition.test(line.label) ||
-        known.edition.test(`${line.label} edition`),
-    );
-    const kind =
-      named.find((line) => line.perBook === known.perBook) ?? named[0];
+    const kind = tableLineOf(known);
     if (!kind) continue;
     const at = result.findIndex((line) => line.key === kind.key);
     const built = at >= 0 ? result[at]! : null;
@@ -515,6 +563,29 @@ function withKnownEditions(name: string, lines: EditionLine[]) {
       const volumes = editionVolumes(name, asTitled, number);
       if (!volumes) continue;
       const had = built?.books.find((book) => book.number === number);
+      // a seed wins over the catalog's record, which keeps its title and
+      // day only when it's the same book
+      const seed = known.isbns?.[number] ?? null;
+      if (seed) {
+        const same = had?.isbn13?.trim() === seed;
+        const book: EditionBook = {
+          number,
+          volumes,
+          isbn13: seed,
+          // named as its edition's, so the series' singles list knows it
+          // isn't one of them (singlesRules.ts editionIsbnsOf)
+          title:
+            same && had?.title
+              ? had.title
+              : seedTitle(name, kind.label, number),
+          listed: true,
+          sure: true,
+          ...(same && had?.published ? { published: had.published } : {}),
+        };
+        books.push(book);
+        seeded.set(seed, book);
+        continue;
+      }
       books.push({
         number,
         volumes,
@@ -544,6 +615,8 @@ function withKnownEditions(name: string, lines: EditionLine[]) {
     for (const other of [...result]) {
       if (other === line || fromTable.has(other)) continue;
       if (!WORKED_OUT_NAMES.has(other.key)) continue;
+      // another edition the table has: its own line, built in its turn
+      if (tableKeys.has(other.key)) continue;
       if (holds(other.books[0]!) !== holds(books[0]!)) continue;
       for (const theirs of other.books) {
         const ours = books.find((book) => holds(book) === holds(theirs));
@@ -556,5 +629,31 @@ function withKnownEditions(name: string, lines: EditionLine[]) {
       result.splice(result.indexOf(other), 1);
     }
   }
-  return result;
+  return seeded.size ? withoutSeedsElsewhere(result, seeded) : result;
+}
+
+// a seeded book's name when no catalog record of it has one: "Naruto
+// (3-in-1 Edition), Vol. 21", "Cardcaptor Sakura Collector's Edition 8"
+const seedTitle = (name: string, label: string, number: number) =>
+  /-in-1$/i.test(label)
+    ? `${name} (${label} Edition), Vol. ${number}`
+    : `${name} ${bookName(label, number)}`;
+
+// A seeded ISBN is that book's alone: a catalog that filed it under another
+// line ("Dragonball 3-in-1 Edition 3" is VIZBIG 3) leaves that book unlisted
+function withoutSeedsElsewhere(
+  lines: EditionLine[],
+  seeded: Map<string, EditionBook>,
+) {
+  return lines.map((line) => ({
+    ...line,
+    books: line.books.map((book) => {
+      const isbn = book.isbn13?.trim();
+      if (!isbn || !seeded.has(isbn) || seeded.get(isbn) === book) return book;
+      // another book's ISBN, title and day: none of it is this book's
+      const rest: EditionBook = { ...book };
+      delete rest.published;
+      return { ...rest, isbn13: null, title: null, listed: false };
+    }),
+  }));
 }

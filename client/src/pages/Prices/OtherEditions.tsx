@@ -24,6 +24,7 @@ import {
   type EditionLine,
 } from "../../lib/editions";
 import { formatCents, wholeMoney } from "../../lib/prices";
+import { notOutYet, releaseDayText } from "../../lib/releaseDate";
 import { lineCost, runTotal, type SeriesCost } from "../../lib/finishCost";
 import { nextVolumeFor } from "../../lib/editionLookup";
 import EditionFinder from "./EditionFinder";
@@ -187,6 +188,10 @@ export default function OtherEditions({
                 seriesCoverUrl={seriesCoverUrl}
                 seriesName={name}
                 priceCents={shelfOnly ? null : (book.knownPriceCents ?? null)}
+                // no new price: the used one, said as used. Never with
+                // prices hidden
+                usedCents={shelfOnly ? null : (book.usedCents ?? null)}
+                usedWhenNoNew
                 {...editionBookMark(
                   book,
                   have === book.volumes.length,
@@ -198,7 +203,7 @@ export default function OtherEditions({
                     ? "not listed yet"
                     : have > 0 && have < book.volumes.length
                       ? `you have ${have} of ${book.volumes.length}`
-                      : undefined
+                      : comingOn(book.published)
                 }
                 plainStandIn
               />
@@ -213,6 +218,13 @@ export default function OtherEditions({
     </section>
   );
 }
+
+// "out Feb 16, 2027" for a book still to come: only a whole day, as a year
+// alone may be an old printing's
+const comingOn = (published?: string | null) =>
+  published && /^\d{4}-\d{2}-\d{2}$/.test(published) && notOutYet(published)
+    ? `out ${releaseDayText(published)}`
+    : undefined;
 
 // the whole run new, this line's books and the singles, one a line, each
 // said once any of it is priced (lib/finishCost.ts runTotal): the question a

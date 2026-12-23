@@ -102,6 +102,7 @@ export default function VolumeCard({
   hardToFindNew = false,
   usedCents = null,
   labelled = false,
+  usedWhenNoNew = false,
   offPercent,
   plainStandIn = false,
   titleOnCover = false,
@@ -147,6 +148,9 @@ export default function VolumeCard({
   // its price said as new or used ("$8.99 new", "$3.40 used"), the used
   // one shown when no new price is known: a series page's cards
   labelled?: boolean;
+  // its used price, tagged "used", when no new price is known: an edition's
+  // books, many long out of print (Prices/OtherEditions.tsx)
+  usedWhenNoNew?: boolean;
   // a deal: how much under its usual price, as a sticker on the cover
   offPercent?: number;
   // a book holding several volumes (Vinland Saga, Book 5 is vols 9 and 10):
@@ -174,7 +178,9 @@ export default function VolumeCard({
   // no new price, but a used copy is priced: said in its place (a series
   // page's cards, `labelled`, or a volume hard to find new)
   const showsUsed =
-    priceCents == null && usedCents != null && (labelled || hardToFindNew);
+    priceCents == null &&
+    usedCents != null &&
+    (labelled || hardToFindNew || usedWhenNoNew);
   const inner = (
     <>
       <span className={holds ? styles.stack : "contents"}>

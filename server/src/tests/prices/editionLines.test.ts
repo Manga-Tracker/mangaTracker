@@ -179,8 +179,14 @@ test("a finished edition in the table is whole, whatever the catalogs list", () 
   const [line] = buildEditionLines("Naruto", found, 72);
   expect(line!.books).toHaveLength(24);
   expect(line!.books.every((book) => book.sure)).toBe(true);
+  // 24 no catalog lists: the table's own ISBN for it
   expect(line!.books[23]).toMatchObject({
     volumes: [70, 71, 72],
+    isbn13: "9781421597072",
+    listed: true,
+  });
+  expect(line!.books[22]).toMatchObject({
+    volumes: [67, 68, 69],
     listed: false,
   });
   expect(line!.books[0]!.listed).toBe(true);
@@ -431,5 +437,179 @@ test("a bundle saved as a book before the rule knew it loses its ISBN, not its p
     isbn13: null,
     title: null,
     listed: false,
+  });
+});
+
+test("Naruto 3-in-1 21, 22 and 24: the table's ISBNs, whatever Open Library calls them", () => {
+  const [line] = buildEditionLines(
+    "Naruto",
+    [doc("Naruto #58-60", "9781421591155", 600)],
+    72,
+  );
+  const isbnOf = (n: number) => line!.books[n - 1]!.isbn13;
+  expect([isbnOf(21), isbnOf(22), isbnOf(24)]).toEqual([
+    "9781421591162",
+    "9781421597058",
+    "9781421597072",
+  ]);
+  expect(isbnOf(20)).toBe("9781421591155");
+});
+
+test("Dragon Ball: the VIZBIG and the 3-in-1 stay two lines, each with its own books", () => {
+  const lines = buildEditionLines(
+    "Dragon Ball",
+    [
+      // as the catalogs have them: a VIZBIG Open Library calls a 3-in-1
+      doc(
+        "Dragonball 3-in-1 Edition 3: Includes vols. 7, 8 & 9",
+        "9781421520612",
+      ),
+      doc("Dragon Ball (3-in-1 Edition), Vol. 1", "9781421555645", 600),
+      doc("Dragon Ball (3-in-1 Edition), Vol. 2", "9781421555652", 600),
+      doc("Dragon Ball, Vol. 2 (VIZBIG Edition)", "9781421520605"),
+    ],
+    16,
+  );
+  const vizbig = lines.find((l) => l.key === "vizbig")!;
+  const three = lines.find((l) => l.key === "3in1")!;
+  expect(vizbig.books.map((b) => b.isbn13)).toEqual([
+    "9781421520599",
+    "9781421520605",
+    "9781421520612",
+    "9781421520629",
+    "9781421520636",
+  ]);
+  // past the 16 singles: the 3-in-1 runs to vol. 42
+  expect(three.books).toHaveLength(14);
+  expect(three.books[13]).toMatchObject({
+    volumes: [40, 41, 42],
+    isbn13: "9781421582122",
+  });
+  expect(three.books[0]!.isbn13).toBe("9781421555645");
+  // no ISBN in two places
+  const all = lines.flatMap((l) => l.books.flatMap((b) => b.isbn13 ?? []));
+  expect(new Set(all).size).toBe(all.length);
+});
+
+test("a seeded ISBN a catalog filed under another line leaves that book unlisted", () => {
+  // Open Library's "Dragonball 3-in-1 Edition 3" is VIZBIG 3's ISBN
+  const lines = buildEditionLines(
+    "Dragon Ball",
+    [doc("Dragon Ball (3-in-1 Edition), Vol. 3", "9781421520612", 600)],
+    16,
+  );
+  const three = lines.find((l) => l.key === "3in1")!;
+  expect(three.books[2]!.isbn13).toBe("9781421555669");
+  const where = lines.flatMap((l) =>
+    l.books.filter((b) => b.isbn13 === "9781421520612").map(() => l.key),
+  );
+  expect(where).toEqual(["vizbig"]);
+});
+
+test("Ouran has no 3-in-1: VIZ never printed one", () => {
+  expect(buildEditionLines("Ouran High School Host Club", [], 18)).toEqual([]);
+});
+
+test("a library rebind's ISBN is the publisher's own book: Cardcaptor Sakura's first omnibus", () => {
+  const lines = buildEditionLines(
+    "Cardcaptor Sakura",
+    [
+      doc("Cardcaptor Sakura Omnibus 1", "9781451713114", 576),
+      doc("Cardcaptor Sakura Omnibus 2", "9781595825919", 576),
+    ],
+    12,
+  );
+  const isbns = lines.flatMap((l) => l.books.flatMap((b) => b.isbn13 ?? []));
+  expect(isbns).toContain("9781595825223");
+  expect(isbns).not.toContain("9781451713114");
+});
+
+test("Rurouni Kenshin: the 3-in-1 books are the table's, apart from the VIZBIG ones", () => {
+  const lines = buildEditionLines(
+    "Rurouni Kenshin",
+    [doc("Rurouni Kenshin, Vol. 1 (VIZBIG Edition)", "9781421520735")],
+    28,
+  );
+  const three = lines.find((l) => l.key === "3in1")!;
+  expect(three.books.map((b) => b.isbn13?.slice(-4))).toEqual([
+    "2459",
+    "2466",
+    "2473",
+    "2480",
+    "2497",
+    "2503",
+    "2510",
+    "2527",
+    "2534",
+  ]);
+  expect(three.books[8]!.volumes).toEqual([25, 26, 27, 28]);
+  expect(lines.find((l) => l.key === "vizbig")!.books[0]!.isbn13).toBe(
+    "9781421520735",
+  );
+});
+
+test("Yu-Gi-Oh! and Evangelion: the 3-in-1 line's short last book, never a 2-in-1 line of books never printed", () => {
+  const ygo = buildEditionLines(
+    "Yu-Gi-Oh!",
+    [
+      doc(
+        "Yu-Gi-Oh! (3-in-1 Edition), Vol. 1: Includes Vols. 1, 2 & 3",
+        "9781421579245",
+      ),
+      doc(
+        "Yu-Gi-Oh! (3-in-1 Edition), Vol. 12: Includes Vols. 34, 35 & 36",
+        "9781421579351",
+      ),
+      doc(
+        "Yu-Gi-Oh! (2-in-1 Edition), Vol. 13: Includes Vols. 37 & 38",
+        "9781421579368",
+      ),
+    ],
+    38,
+  );
+  expect(ygo.map((l) => l.key)).toEqual(["3in1"]);
+  expect(ygo[0]!.books[12]).toMatchObject({
+    volumes: [37, 38],
+    isbn13: "9781421579368",
+    listed: true,
+  });
+  const nge = buildEditionLines(
+    "Neon Genesis Evangelion",
+    [
+      doc(
+        "Neon Genesis Evangelion 3-in-1 Edition, Vol. 1: Includes vols. 1, 2 & 3",
+        "9781421550794",
+      ),
+      doc(
+        "Neon Genesis Evangelion 2-in-1 Edition, Vol. 5: Includes vols. 13 & 14",
+        "9781421586540",
+      ),
+    ],
+    14,
+  );
+  expect(nge.map((l) => l.key)).toEqual(["3in1"]);
+  expect(nge[0]!.books[4]).toMatchObject({
+    volumes: [13, 14],
+    isbn13: "9781421586540",
+  });
+});
+
+test("Tomo-chan's third omnibus holds 7 and 8; Cardcaptor Sakura's Collector's 8 and 9 are named as the edition's", () => {
+  const [tomo] = buildEditionLines(
+    "Tomo-chan is a Girl!",
+    [doc("Tomo-chan is a Girl! Omnibus (Vols. 1-3)", "9798888439784")],
+    8,
+  );
+  expect(tomo!.books[2]).toMatchObject({
+    volumes: [7, 8],
+    isbn13: "9798893733945",
+    listed: true,
+  });
+  const collectors = buildEditionLines("Cardcaptor Sakura", [], 12).find(
+    (l) => l.key === "collectors",
+  )!;
+  expect(collectors.books[7]).toMatchObject({
+    isbn13: "9781632368805",
+    title: "Cardcaptor Sakura Collector's Edition 8",
   });
 });

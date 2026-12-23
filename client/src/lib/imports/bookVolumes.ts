@@ -376,13 +376,6 @@ const EDITIONS: Edition[] = [
     volumes: 27,
   },
   {
-    series: /^ouran high school host club$/,
-    edition: /\b3\s*-?\s*in\s*-?\s*1\b/i,
-    perBook: 3,
-    books: 6,
-    volumes: 18,
-  },
-  {
     series: /^attack on titan$/,
     edition: /\bcolossal edition\b/i,
     perBook: 5,
@@ -427,6 +420,28 @@ const EDITIONS: Edition[] = [
     edition: /\bomnibus\b/i,
     perBook: 4,
     books: 2,
+    volumes: 8,
+  },
+  // ---------- added 2026-12-23, with the server's (util/shelf/editions.ts) ----------
+  {
+    series: /^yu gi oh$/,
+    edition: /\b3\s*-?\s*in\s*-?\s*1\b/i,
+    perBook: 3,
+    books: 13,
+    volumes: 38,
+  },
+  {
+    series: /^neon genesis evangelion$/,
+    edition: /\b3\s*-?\s*in\s*-?\s*1\b/i,
+    perBook: 3,
+    books: 5,
+    volumes: 14,
+  },
+  {
+    series: /^tomo chan is a girl$/,
+    edition: /\bomnibus\b/i,
+    perBook: 3,
+    books: 3,
     volumes: 8,
   },
 ];
