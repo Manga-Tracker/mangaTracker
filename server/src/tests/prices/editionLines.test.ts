@@ -523,3 +523,93 @@ test("a library rebind's ISBN is the publisher's own book: Cardcaptor Sakura's f
   expect(isbns).toContain("9781595825223");
   expect(isbns).not.toContain("9781451713114");
 });
+
+test("Rurouni Kenshin: the 3-in-1 books are the table's, apart from the VIZBIG ones", () => {
+  const lines = buildEditionLines(
+    "Rurouni Kenshin",
+    [doc("Rurouni Kenshin, Vol. 1 (VIZBIG Edition)", "9781421520735")],
+    28,
+  );
+  const three = lines.find((l) => l.key === "3in1")!;
+  expect(three.books.map((b) => b.isbn13?.slice(-4))).toEqual([
+    "2459",
+    "2466",
+    "2473",
+    "2480",
+    "2497",
+    "2503",
+    "2510",
+    "2527",
+    "2534",
+  ]);
+  expect(three.books[8]!.volumes).toEqual([25, 26, 27, 28]);
+  expect(lines.find((l) => l.key === "vizbig")!.books[0]!.isbn13).toBe(
+    "9781421520735",
+  );
+});
+
+test("Yu-Gi-Oh! and Evangelion: the 3-in-1 line's short last book, never a 2-in-1 line of books never printed", () => {
+  const ygo = buildEditionLines(
+    "Yu-Gi-Oh!",
+    [
+      doc(
+        "Yu-Gi-Oh! (3-in-1 Edition), Vol. 1: Includes Vols. 1, 2 & 3",
+        "9781421579245",
+      ),
+      doc(
+        "Yu-Gi-Oh! (3-in-1 Edition), Vol. 12: Includes Vols. 34, 35 & 36",
+        "9781421579351",
+      ),
+      doc(
+        "Yu-Gi-Oh! (2-in-1 Edition), Vol. 13: Includes Vols. 37 & 38",
+        "9781421579368",
+      ),
+    ],
+    38,
+  );
+  expect(ygo.map((l) => l.key)).toEqual(["3in1"]);
+  expect(ygo[0]!.books[12]).toMatchObject({
+    volumes: [37, 38],
+    isbn13: "9781421579368",
+    listed: true,
+  });
+  const nge = buildEditionLines(
+    "Neon Genesis Evangelion",
+    [
+      doc(
+        "Neon Genesis Evangelion 3-in-1 Edition, Vol. 1: Includes vols. 1, 2 & 3",
+        "9781421550794",
+      ),
+      doc(
+        "Neon Genesis Evangelion 2-in-1 Edition, Vol. 5: Includes vols. 13 & 14",
+        "9781421586540",
+      ),
+    ],
+    14,
+  );
+  expect(nge.map((l) => l.key)).toEqual(["3in1"]);
+  expect(nge[0]!.books[4]).toMatchObject({
+    volumes: [13, 14],
+    isbn13: "9781421586540",
+  });
+});
+
+test("Tomo-chan's third omnibus holds 7 and 8; Cardcaptor Sakura's Collector's 8 and 9 are named as the edition's", () => {
+  const [tomo] = buildEditionLines(
+    "Tomo-chan is a Girl!",
+    [doc("Tomo-chan is a Girl! Omnibus (Vols. 1-3)", "9798888439784")],
+    8,
+  );
+  expect(tomo!.books[2]).toMatchObject({
+    volumes: [7, 8],
+    isbn13: "9798893733945",
+    listed: true,
+  });
+  const collectors = buildEditionLines("Cardcaptor Sakura", [], 12).find(
+    (l) => l.key === "collectors",
+  )!;
+  expect(collectors.books[7]).toMatchObject({
+    isbn13: "9781632368805",
+    title: "Cardcaptor Sakura Collector's Edition 8",
+  });
+});

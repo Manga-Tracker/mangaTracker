@@ -165,6 +165,8 @@ const EDITIONS: KnownEdition[] = [
     books: 9,
     volumes: 12,
     complete: true,
+    // Kodansha 2021; Open Library files them under the Japanese title
+    isbns: { 8: "9781632368805", 9: "9781632368812" },
   },
   // Kodansha: 4 hardcovers for the 8 volumes
   {
@@ -226,6 +228,19 @@ const EDITIONS: KnownEdition[] = [
     books: 9,
     volumes: 28,
     complete: true,
+    // VIZ 2017 to 2019, filed as "Rurouni Kenshin , Vol. 1: Includes Vols.
+    // 1, 2 And 3"; the ninth holds 25 to 28
+    isbns: {
+      1: "9781421592459",
+      2: "9781421592466",
+      3: "9781421592473",
+      4: "9781421592480",
+      5: "9781421592497",
+      6: "9781421592503",
+      7: "9781421592510",
+      8: "9781421592527",
+      9: "9781421592534",
+    },
   },
   // VIZ's VIZBIG: nine books for the 28 volumes, three each and the last
   // holding the four that are left
@@ -380,6 +395,39 @@ const EDITIONS: KnownEdition[] = [
     books: 2,
     volumes: 8,
     complete: true,
+  },
+  // ---------- added 2026-12-23, from the check of Other editions' holes:
+  // each one finished, checked against Open Library's record of the
+  // publisher's books ----------
+  // VIZ's 3-in-1s end on a 2-in-1: Yu-Gi-Oh!'s 13th holds 37 and 38,
+  // Evangelion's 5th holds 13 and 14. Read alone, that last book made a
+  // 2-in-1 line of books never printed
+  {
+    series: "yu gi oh",
+    edition: /\b3\s*-?\s*in\s*-?\s*1\b/i,
+    perBook: 3,
+    books: 13,
+    volumes: 38,
+    complete: true,
+  },
+  {
+    series: "neon genesis evangelion",
+    edition: /\b3\s*-?\s*in\s*-?\s*1\b/i,
+    perBook: 3,
+    books: 5,
+    volumes: 14,
+    complete: true,
+  },
+  // Seven Seas: three omnibuses for the 8 volumes, the last holding 7 and 8
+  // ("Tomo-Chan Is a Girl! Volumes 7-8 (Omnibus Edition)")
+  {
+    series: "tomo chan is a girl",
+    edition: /\bomnibus\b/i,
+    perBook: 3,
+    books: 3,
+    volumes: 8,
+    complete: true,
+    isbns: { 3: "9798893733945" },
   },
 ];
 

@@ -489,6 +489,7 @@ export function buildEditionLines(
   }
   return withoutStrayLastBooks(
     withKnownEditions(name, mergeSameLines(lines, tableKeys)),
+    tableKeys,
   );
 }
 
@@ -498,9 +499,12 @@ export function buildEditionLines(
 // real book and the rest worked out before it. When a line's only listed
 // book is, number and volumes, a book of another line, it is that book: the
 // other line takes its ISBN and the stray line goes
-function withoutStrayLastBooks(lines: EditionLine[]) {
+function withoutStrayLastBooks(lines: EditionLine[], tableKeys: Set<string>) {
   const kept = [...lines];
   for (const stray of lines) {
+    // an edition the table knows is never a stray: Rurouni Kenshin's VIZBIG
+    // with one book listed is still the VIZBIG
+    if (tableKeys.has(stray.key)) continue;
     const listed = stray.books.filter((book) => book.listed);
     if (listed.length !== 1) continue;
     const only = listed[0]!;
@@ -568,7 +572,12 @@ function withKnownEditions(name: string, lines: EditionLine[]) {
           number,
           volumes,
           isbn13: seed,
-          title: same ? (had?.title ?? null) : null,
+          // named as its edition's, so the series' singles list knows it
+          // isn't one of them (singlesRules.ts editionIsbnsOf)
+          title:
+            same && had?.title
+              ? had.title
+              : seedTitle(name, kind.label, number),
           listed: true,
           sure: true,
           ...(same && had?.published ? { published: had.published } : {}),
@@ -622,6 +631,13 @@ function withKnownEditions(name: string, lines: EditionLine[]) {
   }
   return seeded.size ? withoutSeedsElsewhere(result, seeded) : result;
 }
+
+// a seeded book's name when no catalog record of it has one: "Naruto
+// (3-in-1 Edition), Vol. 21", "Cardcaptor Sakura Collector's Edition 8"
+const seedTitle = (name: string, label: string, number: number) =>
+  /-in-1$/i.test(label)
+    ? `${name} (${label} Edition), Vol. ${number}`
+    : `${name} ${bookName(label, number)}`;
 
 // A seeded ISBN is that book's alone: a catalog that filed it under another
 // line ("Dragonball 3-in-1 Edition 3" is VIZBIG 3) leaves that book unlisted
