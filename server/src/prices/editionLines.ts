@@ -629,7 +629,9 @@ function withKnownEditions(name: string, lines: EditionLine[]) {
       result.splice(result.indexOf(other), 1);
     }
   }
-  return seeded.size ? withoutSeedsElsewhere(result, seeded) : result;
+  return seeded.size
+    ? withoutSeedsElsewhere(result, seeded, tableKeys)
+    : result;
 }
 
 // a seeded book's name when no catalog record of it has one: "Naruto
@@ -641,11 +643,15 @@ const seedTitle = (name: string, label: string, number: number) =>
 
 // A seeded ISBN is that book's alone: a catalog that filed it under another
 // line ("Dragonball 3-in-1 Edition 3" is VIZBIG 3) leaves that book unlisted
+// A line left with no listed book is gone, unless the table has it: Rurouni
+// Kenshin's ninth 3-in-1 ("Includes Vols. 25, 26, 27 And 28") read as a
+// "4-in-1", whose only book is the seed's
 function withoutSeedsElsewhere(
   lines: EditionLine[],
   seeded: Map<string, EditionBook>,
+  tableKeys: Set<string>,
 ) {
-  return lines.map((line) => ({
+  const kept = lines.map((line) => ({
     ...line,
     books: line.books.map((book) => {
       const isbn = book.isbn13?.trim();
@@ -656,4 +662,7 @@ function withoutSeedsElsewhere(
       return { ...rest, isbn13: null, title: null, listed: false };
     }),
   }));
+  return kept.filter(
+    (line) => tableKeys.has(line.key) || line.books.some((book) => book.listed),
+  );
 }
