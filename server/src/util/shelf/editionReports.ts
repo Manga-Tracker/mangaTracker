@@ -105,16 +105,21 @@ export async function countedBooks(now = Date.now()): Promise<Counted> {
 // (realBooks.ts: up to the last one listed or vouched for, gaps included).
 // Every reader of saved lines goes through here (editionLinesOf,
 // shelfEditionLines, the /editions index and the series summary), so no
-// page counts or offers a book another page doesn't
+// page counts or offers a book another page doesn't. A line with no real
+// book at all (none listed, none vouched for) isn't shown: it's only
+// worked-out blanks, like the "4-in-1" a saved list kept for Rurouni
+// Kenshin's ninth 3-in-1 once the table took its ISBN
 export function shownLines(
   counted: Counted,
   name: string,
   lines: EditionLine[],
 ): EditionLine[] {
-  return withCountedBooks(counted, name, lines).map((line) => ({
-    ...line,
-    books: realBooks(line.books ?? []),
-  }));
+  return withCountedBooks(counted, name, lines)
+    .filter((line) => (line.books ?? []).some((b) => b.listed || b.sure))
+    .map((line) => ({
+      ...line,
+      books: realBooks(line.books ?? []),
+    }));
 }
 
 // a series' lines with the books that count added or vouched for: a book the
