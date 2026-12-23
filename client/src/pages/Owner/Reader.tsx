@@ -82,6 +82,13 @@ function Fact({ name, children }: { name: string; children: React.ReactNode }) {
   );
 }
 
+// where a reader is with a series, in the shelf's own words
+const READING: Record<ShelfSeries["reading"], string> = {
+  reading: "Reading",
+  toRead: "To read",
+  finished: "Finished",
+};
+
 function ShelfRow({
   readerId,
   series,
@@ -109,7 +116,11 @@ function ShelfRow({
       <div className="flex flex-wrap items-baseline justify-between gap-2">
         <b>{series.name}</b>
         <span className={styles.note}>
-          Owns{" "}
+          {READING[series.reading]}
+          {series.reading === "reading" && !series.byVolume && series.bookmark
+            ? ` ch. ${series.bookmark}`
+            : ""}
+          {" · "}Owns{" "}
           {series.owned
             ? volumesText(series.ownedList) || series.owned
             : "none"}

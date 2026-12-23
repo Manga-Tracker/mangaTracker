@@ -266,6 +266,11 @@ export type ShelfSeries = {
   readVolume: number | null;
   rating: number | null;
   updatedAt: string;
+  // where they are with it
+  reading: "reading" | "toRead" | "finished";
+  // the chapter they're on, when they keep their place by the chapter
+  bookmark: number | null;
+  byVolume: boolean;
 };
 export type PersonPage = {
   id: number;
