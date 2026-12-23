@@ -114,7 +114,6 @@ const SERIES: [name: string, lastVolume: number, editions: Expected[]][] = [
   ["Knights of Sidonia", 15, [["Master Edition", 7, 15, "sure"]]],
   ["Lone Wolf and Cub", 28, [["Omnibus", 12, 28, "sure"]]],
   ["D.Gray-man", 28, [["3-in-1", 9, 27, "sure"]]],
-  ["Ouran High School Host Club", 18, [["3-in-1", 6, 18, "sure"]]],
   ["Maison Ikkoku", 15, [["Collector's Edition", 10, 15, "sure"]]],
   ["Tokyo Revengers", 31, [["Omnibus", 14, 28, "ongoing"]]],
   ["Skip Beat!", 50, [["3-in-1", 15, 45, "ongoing"]]],

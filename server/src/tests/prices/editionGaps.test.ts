@@ -143,3 +143,19 @@ test("no singles known: nothing is filled, nothing asked", async () => {
   expect(asked).toBe(0);
   expect(line!.books[1]).toMatchObject({ isbn13: null, listed: false });
 });
+
+test("a 979-8 record fills a gap only with a publisher we know: never a self-published bootleg", () => {
+  const bootleg: GapRecord = {
+    title: "One Piece Vol. 32",
+    isbn13: "9798692521675",
+    years: [2022],
+    publishers: ["Independently published"],
+  };
+  expect(gapFill("One Piece", omnibus(), 32, [bootleg], singles, none)).toBe(
+    null,
+  );
+  const kodansha = { ...bootleg, publishers: ["Kodansha Comics"] };
+  expect(gapFill("One Piece", omnibus(), 32, [kodansha], singles, none)).toBe(
+    kodansha,
+  );
+});

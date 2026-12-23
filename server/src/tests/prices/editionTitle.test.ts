@@ -296,11 +296,6 @@ test("uneven editions hold the same volumes on the server and the page", () => {
       (n) => `Fullmetal Alchemist (3-in-1 Edition), Vol. ${n}`,
       9,
     ],
-    [
-      "Ouran High School Host Club",
-      (n) => `Ouran High School Host Club (3-in-1 Edition), Vol. ${n}`,
-      6,
-    ],
     ["Attack on Titan", (n) => `Attack on Titan: Colossal Edition ${n}`, 7],
     [
       "Blade of the Immortal",

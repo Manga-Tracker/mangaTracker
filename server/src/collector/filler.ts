@@ -377,25 +377,39 @@ async function anyOlderThan(
   return rows.map((r) => r.isbn13.trim());
 }
 
+// the series' edition books asked again, after the ones people opened and
+// a few at a time: a book's price shows for 30 days, and most are only ever
+// looked at once. US only: Canada's day is small, and the editions are US
+// books
+const EDITION_STALE_MS = 21 * DAY_MS;
+const EDITIONS_A_QUEUE = 40;
+
 export async function staleQueue(
   now = new Date(),
   country: Country = "us",
 ): Promise<string[]> {
-  const [wanted, { owned, missing }] = await Promise.all([
+  const [wanted, { owned, missing }, editions] = await Promise.all([
     toBuyVolumes(now),
     shelfVolumes(now),
+    country === "us" ? editionBooks(now).catch(() => []) : [],
   ]);
   const at = now.getTime();
-  const [toBuy, shelf, opened, rest] = await Promise.all([
+  const [toBuy, shelf, opened, staleEditions, rest] = await Promise.all([
     olderThan(wanted, STALE_MS, country, at),
     olderThan([...owned, ...missing], STALE_MS, country, at),
     anyOlderThan(STALE_MS, country, now, true),
+    olderThan(editions, EDITION_STALE_MS, country, at),
     anyOlderThan(REST_STALE_MS, country, now),
   ]);
-  return [...new Set([...toBuy, ...shelf, ...opened, ...rest])].slice(
-    0,
-    STALE_BATCH,
-  );
+  return [
+    ...new Set([
+      ...toBuy,
+      ...shelf,
+      ...opened,
+      ...staleEditions.slice(0, EDITIONS_A_QUEUE),
+      ...rest,
+    ]),
+  ].slice(0, STALE_BATCH);
 }
 
 // a country's whole queue, in order: never looked at (To buy, shelves, the

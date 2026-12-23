@@ -11,13 +11,27 @@
 //      single of the same number came out years before; a reprint of it
 //      lists those years too
 //   3. it's the only record that passes: two, and nothing is guessed
+// A 979-8 record must name a manga publisher we know: self-published
+// "Naruto Vol 22" bootlegs (9798692521675) sit under that prefix
 // A book a catalog listed under its edition's name is never replaced.
 import { normalize } from "./stores/match.js";
 import { openLibraryFetch } from "./sources/openLibrary.js";
 import { TRADE_ISBN, type EditionLine } from "./editionLines.js";
+import { isEnglishPublisher } from "./publishers.js";
 
 // a catalog record, as much as the rule reads
-export type GapRecord = { title: string; isbn13: string; years: number[] };
+export type GapRecord = {
+  title: string;
+  isbn13: string;
+  years: number[];
+  publishers?: string[];
+};
+
+// a publisher's printing: any older prefix, or a 979-8 a publisher we know
+// put its name to
+const fromAPublisher = (record: GapRecord) =>
+  !record.isbn13.startsWith("9798") ||
+  (record.publishers ?? []).some(isEnglishPublisher);
 
 // gaps asked about per series: Open Library is shared and free
 const MOST_GAPS = 6;
@@ -72,6 +86,7 @@ export function gapFill(
   const passing = records.filter(
     (record) =>
       plainTitleOf(name, record.title, number) &&
+      fromAPublisher(record) &&
       !singles.has(record.isbn13) &&
       !taken.has(record.isbn13) &&
       record.years.length > 0 &&
@@ -84,6 +99,7 @@ type OpenLibraryDoc = {
   title?: string;
   isbn?: string[];
   publish_year?: number[];
+  publisher?: string[];
 };
 
 // Open Library's records titled with the series' name and the number
@@ -91,7 +107,7 @@ async function searchPlain(name: string, number: number): Promise<GapRecord[]> {
   const url = new URL("https://openlibrary.org/search.json");
   const quoted = name.replace(/["\\]/g, " ");
   url.searchParams.set("q", `title:"${quoted}" AND title:${number}`);
-  url.searchParams.set("fields", "title,isbn,publish_year");
+  url.searchParams.set("fields", "title,isbn,publish_year,publisher");
   url.searchParams.set("limit", "50");
   const res = await openLibraryFetch(url, TIMEOUT_MS);
   if (!res.ok) throw new Error(`Open Library answered ${res.status}`);
@@ -100,7 +116,14 @@ async function searchPlain(name: string, number: number): Promise<GapRecord[]> {
     // the US trade copy: a record lists every language's ISBNs together
     const isbn13 = doc.isbn?.find((i) => TRADE_ISBN.test(i));
     return doc.title && isbn13
-      ? [{ title: doc.title, isbn13, years: doc.publish_year ?? [] }]
+      ? [
+          {
+            title: doc.title,
+            isbn13,
+            years: doc.publish_year ?? [],
+            publishers: doc.publisher ?? [],
+          },
+        ]
       : [];
   });
 }

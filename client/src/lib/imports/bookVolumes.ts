@@ -376,13 +376,6 @@ const EDITIONS: Edition[] = [
     volumes: 27,
   },
   {
-    series: /^ouran high school host club$/,
-    edition: /\b3\s*-?\s*in\s*-?\s*1\b/i,
-    perBook: 3,
-    books: 6,
-    volumes: 18,
-  },
-  {
     series: /^attack on titan$/,
     edition: /\bcolossal edition\b/i,
     perBook: 5,

@@ -179,8 +179,14 @@ test("a finished edition in the table is whole, whatever the catalogs list", () 
   const [line] = buildEditionLines("Naruto", found, 72);
   expect(line!.books).toHaveLength(24);
   expect(line!.books.every((book) => book.sure)).toBe(true);
+  // 24 no catalog lists: the table's own ISBN for it
   expect(line!.books[23]).toMatchObject({
     volumes: [70, 71, 72],
+    isbn13: "9781421597072",
+    listed: true,
+  });
+  expect(line!.books[22]).toMatchObject({
+    volumes: [67, 68, 69],
     listed: false,
   });
   expect(line!.books[0]!.listed).toBe(true);
@@ -432,4 +438,88 @@ test("a bundle saved as a book before the rule knew it loses its ISBN, not its p
     title: null,
     listed: false,
   });
+});
+
+test("Naruto 3-in-1 21, 22 and 24: the table's ISBNs, whatever Open Library calls them", () => {
+  const [line] = buildEditionLines(
+    "Naruto",
+    [doc("Naruto #58-60", "9781421591155", 600)],
+    72,
+  );
+  const isbnOf = (n: number) => line!.books[n - 1]!.isbn13;
+  expect([isbnOf(21), isbnOf(22), isbnOf(24)]).toEqual([
+    "9781421591162",
+    "9781421597058",
+    "9781421597072",
+  ]);
+  expect(isbnOf(20)).toBe("9781421591155");
+});
+
+test("Dragon Ball: the VIZBIG and the 3-in-1 stay two lines, each with its own books", () => {
+  const lines = buildEditionLines(
+    "Dragon Ball",
+    [
+      // as the catalogs have them: a VIZBIG Open Library calls a 3-in-1
+      doc(
+        "Dragonball 3-in-1 Edition 3: Includes vols. 7, 8 & 9",
+        "9781421520612",
+      ),
+      doc("Dragon Ball (3-in-1 Edition), Vol. 1", "9781421555645", 600),
+      doc("Dragon Ball (3-in-1 Edition), Vol. 2", "9781421555652", 600),
+      doc("Dragon Ball, Vol. 2 (VIZBIG Edition)", "9781421520605"),
+    ],
+    16,
+  );
+  const vizbig = lines.find((l) => l.key === "vizbig")!;
+  const three = lines.find((l) => l.key === "3in1")!;
+  expect(vizbig.books.map((b) => b.isbn13)).toEqual([
+    "9781421520599",
+    "9781421520605",
+    "9781421520612",
+    "9781421520629",
+    "9781421520636",
+  ]);
+  // past the 16 singles: the 3-in-1 runs to vol. 42
+  expect(three.books).toHaveLength(14);
+  expect(three.books[13]).toMatchObject({
+    volumes: [40, 41, 42],
+    isbn13: "9781421582122",
+  });
+  expect(three.books[0]!.isbn13).toBe("9781421555645");
+  // no ISBN in two places
+  const all = lines.flatMap((l) => l.books.flatMap((b) => b.isbn13 ?? []));
+  expect(new Set(all).size).toBe(all.length);
+});
+
+test("a seeded ISBN a catalog filed under another line leaves that book unlisted", () => {
+  // Open Library's "Dragonball 3-in-1 Edition 3" is VIZBIG 3's ISBN
+  const lines = buildEditionLines(
+    "Dragon Ball",
+    [doc("Dragon Ball (3-in-1 Edition), Vol. 3", "9781421520612", 600)],
+    16,
+  );
+  const three = lines.find((l) => l.key === "3in1")!;
+  expect(three.books[2]!.isbn13).toBe("9781421555669");
+  const where = lines.flatMap((l) =>
+    l.books.filter((b) => b.isbn13 === "9781421520612").map(() => l.key),
+  );
+  expect(where).toEqual(["vizbig"]);
+});
+
+test("Ouran has no 3-in-1: VIZ never printed one", () => {
+  expect(buildEditionLines("Ouran High School Host Club", [], 18)).toEqual([]);
+});
+
+test("a library rebind's ISBN is the publisher's own book: Cardcaptor Sakura's first omnibus", () => {
+  const lines = buildEditionLines(
+    "Cardcaptor Sakura",
+    [
+      doc("Cardcaptor Sakura Omnibus 1", "9781451713114", 576),
+      doc("Cardcaptor Sakura Omnibus 2", "9781595825919", 576),
+    ],
+    12,
+  );
+  const isbns = lines.flatMap((l) => l.books.flatMap((b) => b.isbn13 ?? []));
+  expect(isbns).toContain("9781595825223");
+  expect(isbns).not.toContain("9781451713114");
 });

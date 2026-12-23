@@ -16,7 +16,7 @@
 import { normalize } from "../../prices/stores/match.js";
 import { withoutEdition } from "./editionNames.js";
 
-type KnownEdition = {
+export type KnownEdition = {
   // the series' name, as normalize() leaves it
   series: string;
   edition: RegExp;
@@ -29,6 +29,14 @@ type KnownEdition = {
   // an edition still coming out: Vagabond's Definitive is planned as 13
   // books and has 6
   complete?: boolean;
+  // ISBNs of books no catalog gets right, by book number, each checked
+  // against the publisher's own listing (or Open Library's record of the
+  // publisher's book, with its page count): Open Library files Naruto 3-in-1
+  // 22 as "Naruto , Vol. 22" and its 21's search record is missing, and
+  // calls VIZBIG 3 "Dragonball 3-in-1 Edition 3". A seed wins over whatever
+  // a catalog found for that book, and no other line keeps its ISBN.
+  // tests/shelf/editionSeeds.test.ts checks every one
+  isbns?: Record<number, string>;
 };
 
 const EDITIONS: KnownEdition[] = [
@@ -238,6 +246,13 @@ const EDITIONS: KnownEdition[] = [
     books: 5,
     volumes: 16,
     complete: true,
+    isbns: {
+      1: "9781421520599",
+      2: "9781421520605",
+      3: "9781421520612",
+      4: "9781421520629",
+      5: "9781421520636",
+    },
   },
   {
     series: "dragon ball z",
@@ -258,6 +273,12 @@ const EDITIONS: KnownEdition[] = [
     books: 24,
     volumes: 72,
     complete: true,
+    // "Naruto , Vol. 21: Includes Vols. 61, 62 And 63" and so on
+    isbns: {
+      21: "9781421591162",
+      22: "9781421597058",
+      24: "9781421597072",
+    },
   },
   // book 25 holds the last two ("Vol. 25: Includes vols. 73 & 74")
   {
@@ -275,6 +296,23 @@ const EDITIONS: KnownEdition[] = [
     books: 14,
     volumes: 42,
     complete: true,
+    // VIZ 2013 to 2016; Open Library spells most of them "Dragonball"
+    isbns: {
+      1: "9781421555645",
+      2: "9781421555652",
+      3: "9781421555669",
+      4: "9781421556123",
+      5: "9781421564708",
+      6: "9781421564715",
+      7: "9781421564722",
+      8: "9781421564739",
+      9: "9781421578750",
+      10: "9781421578767",
+      11: "9781421578774",
+      12: "9781421578781",
+      13: "9781421582115",
+      14: "9781421582122",
+    },
   },
   {
     series: "fullmetal alchemist",
@@ -282,14 +320,6 @@ const EDITIONS: KnownEdition[] = [
     perBook: 3,
     books: 9,
     volumes: 27,
-    complete: true,
-  },
-  {
-    series: "ouran high school host club",
-    edition: /\b3\s*-?\s*in\s*-?\s*1\b/i,
-    perBook: 3,
-    books: 6,
-    volumes: 18,
     complete: true,
   },
   // five volumes a book; the seventh holds the last four
@@ -357,6 +387,9 @@ const EDITIONS: KnownEdition[] = [
 export { withoutEdition };
 
 // the editions the table knows for a series
+// every edition the table knows, for the seeds' own test
+export const allKnownEditions = (): readonly KnownEdition[] => EDITIONS;
+
 export const knownEditionsOf = (series: string) => {
   const key = normalize(withoutEdition(series));
   return EDITIONS.filter((e) => e.series === key);

@@ -66,6 +66,7 @@ import { withTimeout } from "../util/releases/releaseCache.js";
 import { askUsedAbout } from "./usedFiller.js";
 import {
   DAY_MS,
+  editionBooks,
   fillSwitchOn,
   knownSeries,
   neverLooked,
@@ -278,6 +279,12 @@ function pricedVolumesOf(
 
 const POPULAR_SERIES = 150;
 const MOST_IN_A_QUEUE = 400;
+// the series' edition books (omnibus, 3-in-1, deluxe) asked again, a few a
+// night after the popular singles: a book's price shows for 30 days, and
+// most are only ever looked at once. US only: the editions are VIZ's and
+// Kodansha's US books
+const EDITION_STALE_MS = 21 * DAY_MS;
+const EDITIONS_A_NIGHT = 40;
 
 // The order series are explored in: AniList's popularity ranking first,
 // then the series it doesn't rank, the best rated first (then by name, so
@@ -379,14 +386,26 @@ export async function sweepQueue(
     .filter((s) => s.ranked)
     .slice(0, POPULAR_SERIES)
     .flatMap((s) => s.volumes.map((v) => v.isbn13));
-  const [staleShelf, animeNever, staleAnime, stalePopular] = await Promise.all([
-    olderThan(shelf, 7 * DAY_MS, country),
-    neverLooked(anime, "ebay", country),
-    olderThan(anime, 30 * DAY_MS, country),
-    olderThan(popular, 30 * DAY_MS, country),
-  ]);
+  const [staleShelf, animeNever, staleAnime, stalePopular, staleEditions] =
+    await Promise.all([
+      olderThan(shelf, 7 * DAY_MS, country),
+      neverLooked(anime, "ebay", country),
+      olderThan(anime, 30 * DAY_MS, country),
+      olderThan(popular, 30 * DAY_MS, country),
+      country === "us"
+        ? editionBooks(now)
+            .then((books) => olderThan(books, EDITION_STALE_MS, country))
+            .catch(() => [])
+        : Promise.resolve([] as string[]),
+    ]);
   const refresh = [
-    ...new Set([...staleShelf, ...animeNever, ...staleAnime, ...stalePopular]),
+    ...new Set([
+      ...staleShelf,
+      ...animeNever,
+      ...staleAnime,
+      ...stalePopular,
+      ...staleEditions.slice(0, EDITIONS_A_NIGHT),
+    ]),
   ]
     .filter(isDue)
     .slice(0, MOST_IN_A_QUEUE);
