@@ -107,6 +107,10 @@ const gapMs = LIMITS.gapMs;
 
 const clean = async () => {
   await prisma.book.deleteMany({ where: { isbn13: { in: ALL } } });
+  // the US looks too, or a second run finds the volumes already priced
+  await prisma.priceSample.deleteMany({ where: { isbn13: { in: ALL } } });
+  await prisma.priceSourceCheck.deleteMany({ where: { isbn13: { in: ALL } } });
+  await prisma.priceCheck.deleteMany({ where: { isbn13: { in: ALL } } });
   await prisma.caPriceSample.deleteMany({ where: { isbn13: { in: ALL } } });
   await prisma.caPriceSourceCheck.deleteMany({
     where: { isbn13: { in: ALL } },
