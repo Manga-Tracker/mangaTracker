@@ -613,3 +613,21 @@ test("Tomo-chan's third omnibus holds 7 and 8; Cardcaptor Sakura's Collector's 8
     title: "Cardcaptor Sakura Collector's Edition 8",
   });
 });
+
+test("Rurouni Kenshin's ninth 3-in-1, read as a 4-in-1, leaves no 4-in-1 line of blank books", () => {
+  const lines = buildEditionLines(
+    "Rurouni Kenshin",
+    [
+      doc("Rurouni Kenshin, Vol. 1 (VIZBIG Edition)", "9781421520735"),
+      doc(
+        "Rurouni Kenshin (4-in-1 Edition), Vol. 9: Includes Vols. 25, 26, 27 & 28",
+        "9781421592534",
+      ),
+    ],
+    28,
+  );
+  expect(lines.map((l) => l.key).sort()).toEqual(["3in1", "vizbig"]);
+  expect(lines.find((l) => l.key === "3in1")!.books[8]!.isbn13).toBe(
+    "9781421592534",
+  );
+});
