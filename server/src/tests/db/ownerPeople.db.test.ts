@@ -88,13 +88,35 @@ test("readers are found, filtered and counted", async () => {
 test("a reader's page has their shelf, reviews and follows", async () => {
   const boss = await reader(OWNER);
   const amy = await reader("amyreads");
-  await prisma.manga.create({ data: { userId: amy.id, name: "Frieren" } });
+  await prisma.manga.create({
+    data: { userId: amy.id, name: "Frieren", bookmark: 40 },
+  });
+  await prisma.manga.create({
+    data: { userId: amy.id, name: "Vagabond", planned: true },
+  });
+  await prisma.manga.create({
+    data: { userId: amy.id, name: "Monster", status: true },
+  });
   await prisma.volumeReview.create({
     data: { userId: amy.id, seriesSlug: "frieren", volume: 1, rating: 5 },
   });
   const page = (await boss.agent.get(`/api/owner/people/${amy.id}`)).body;
   expect(page.name).toBe("amyreads");
-  expect(page.shelf).toHaveLength(1);
+  // where they are with each series: reading (and the chapter), To read,
+  // finished
+  const where = Object.fromEntries(
+    page.shelf.map(
+      (m: { name: string; reading: string; bookmark: number | null }) => [
+        m.name,
+        [m.reading, m.bookmark],
+      ],
+    ),
+  );
+  expect(where).toEqual({
+    Frieren: ["reading", 40],
+    Vagabond: ["toRead", null],
+    Monster: ["finished", null],
+  });
   expect(page.reviews).toHaveLength(1);
   expect(page.sessions).toBe(1);
   await boss.agent.get("/api/owner/people/999999").expect(404);

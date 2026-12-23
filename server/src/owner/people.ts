@@ -383,6 +383,11 @@ export async function personPage(id: number) {
         readVolume: true,
         rating: true,
         updatedAt: true,
+        // where they are with it: finished, on their To read list, or reading
+        status: true,
+        planned: true,
+        bookmark: true,
+        byVolume: true,
       },
       orderBy: { updatedAt: "desc" },
     }),
@@ -486,8 +491,13 @@ export async function personPage(id: number) {
     paidSearches: user.serpapiSearches,
     sessions: sessions[0]?.n ?? 0,
     phones,
-    shelf: shelf.map((m) => ({
+    shelf: shelf.map(({ status, planned, ...m }) => ({
       ...m,
+      reading: status
+        ? ("finished" as const)
+        : planned
+          ? ("toRead" as const)
+          : ("reading" as const),
       owned: Math.max(m.volumesOwned ?? 0, m.ownedList.length),
       updatedAt: m.updatedAt.toISOString(),
     })),
