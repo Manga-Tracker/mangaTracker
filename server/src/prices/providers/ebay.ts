@@ -45,10 +45,14 @@ import {
 import { CAD_SCALE, plausiblePrice } from "../stores/retailers.js";
 
 // a used copy found by its own ISBN can be out of print, and cost what it
-// does now (xxxHOLiC 19 at $91, Parasyte 8 at $298). A new one, or one
-// matched by title, keeps the usual ceiling: a "new" copy far above it is a
-// collector's edition or a mistake, not this paperback
+// does now (xxxHOLiC 19 at $91, Parasyte 8 at $298). One matched by title
+// keeps the usual ceiling. So does a new one, as a new copy: above it, it's
+// shown as a reseller's (browseOffers), unless its title says why it's dear
 // (eBay.ca's in Canadian dollars: scale)
+// a signed, graded or special copy, or something sold with the book: dear
+// for that, not for the book being out of print
+const COLLECTORS =
+  /\b(signed|autograph\w*|cgc|cbcs|graded|slab\w*|variant|exclusive|limited|collector'?s?|figure|statue|poster|dvd|blu-?ray|art ?book|sketch|coa|misprint|proof|advance reader|arc|first print\w*|1st print\w*|rare cover)\b/i;
 const plausibleUsedByIsbn = (cents: number, scale: number) =>
   cents >= 200 * scale && cents <= 50_000 * scale;
 
@@ -428,10 +432,25 @@ export function browseOffers(
     if (!fits) continue;
 
     const priceCents = toCents(Number(item.price.value));
-    const condition = item.conditionId === "1000" ? "new" : "used";
+    const asSold = item.conditionId === "1000" ? "new" : "used";
     const scale = market === "CA" ? CAD_SCALE : 1;
-    if (!priceIsPlausible(priceCents, condition, isSet, rest, by, scale))
-      continue;
+    let condition: Offer["condition"] = asSold;
+    if (!priceIsPlausible(priceCents, asSold, isSet, rest, by, scale)) {
+      // a new copy above the usual ceiling, found by this book's own ISBN:
+      // what a reseller asks for a book gone out of print (Booty Royale
+      // Book 6, new at $100 and nothing else anywhere). Kept as a resold
+      // copy, as dear as a used one may be, so it's never the "new from"
+      // price; dropped where a store still sells the book new
+      // (retailers.ts unlikelyNewTest)
+      const dearNew =
+        by === "isbn" &&
+        !isSet &&
+        asSold === "new" &&
+        !COLLECTORS.test(name) &&
+        plausibleUsedByIsbn(priceCents, scale);
+      if (!dearNew) continue;
+      condition = "marketplace";
+    }
 
     let format: Offer["format"] = "print";
     if (isSet) format = isOmnibus ? "omnibus" : "set";
