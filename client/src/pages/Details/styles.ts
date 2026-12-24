@@ -40,8 +40,14 @@ export const detailsStyles = {
 
   // the title, and their volumes on a shelf beside it. Under it below 1100px,
   // where beside it would squeeze the title; on phones, its own row under the cover and title
+  // the title beside the shelf's spines; a title too long to sit there in a
+  // couple of lines takes the whole row, the spines under it (--title-w:
+  // Details.tsx titleRoom)
   titleRow:
     "flex items-end justify-between gap-x-8 gap-y-5 max-[1099px]:flex-col max-[1099px]:items-stretch upto-720:contents",
+  titleRowLong: "min-[1100px]:flex-wrap",
+  // (its own class: the loading page's head, in a column, keeps its room)
+  headLong: "min-[1100px]:basis-[min(100%,var(--title-w))]",
   // under the shelf: "9 of 113", halves and specials, and how it works
   // until they've tried it
   // "· reading vol. 12" in the caption, in the shelf marker's red

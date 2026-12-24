@@ -6,7 +6,7 @@ import { formatCents, seriesPath, volumePath } from "../../lib/prices";
 import { onSale } from "../../lib/releaseDate";
 import { runsOf } from "../../lib/volumeRuns";
 import { detailsStyles as styles } from "./styles";
-import type { SeriesVolume } from "../../lib/types";
+import { bookPrice, shownCents, volumePrice } from "./detailsWords";
 import type { BuyOptions } from "./useBuyOptions";
 import type { Editions } from "./useEditions";
 import { SortMenu } from "../Home/ShelfBar";
@@ -66,16 +66,11 @@ const bookPath = (book: EditionBook, label: string, seriesName: string) =>
   book.isbn13
     ? volumePath(book.isbn13, book.title ?? label)
     : seriesPath(seriesName);
-// what a book's ticket says where its price goes: the price we know, a
-// nudge to check it, or (the catalog has no ISBN for it) to look for it
+// what a book's ticket says where its price goes: the price we know (new,
+// else used), a nudge to check it, or (the catalog has no ISBN for it) to look for it
 // no saved price yet: a way to its page, for every reader
-function bookPrice(book: EditionBook) {
-  if (book.knownPriceCents != null) return formatCents(book.knownPriceCents);
-  return book.isbn13 ? "check price" : "find it";
-}
 
-const price = (v: SeriesVolume) =>
-  v.knownPriceCents != null ? formatCents(v.knownPriceCents) : "check price";
+const price = volumePrice;
 
 // gaps listed by name, a run of them as one ("Vols. 1–22"); past this, "+N
 // more", a link to the series page with its "Not on your shelf" list on
@@ -173,23 +168,22 @@ export default function BuyStrip({
   const withPrice = (book: string, cents: number | null | undefined) =>
     cents != null && !pricesHidden ? `${book} · ${formatCents(cents)}` : book;
   const firstGap = gaps[0];
-  const gapCents = out.find(
-    (v) => v.volume === firstGap?.volume,
-  )?.knownPriceCents;
+  const gap = out.find((v) => v.volume === firstGap?.volume);
+  const gapCents = gap && shownCents(gap);
   const summary = firstNext
     ? withPrice(
         editionBookLabel(line, firstNext),
-        nextOnBar ? null : firstNext.knownPriceCents,
+        nextOnBar ? null : shownCents(firstNext),
       )
     : unlisted != null && !hideNext
       ? `Vol. ${unlisted}`
       : next && !hideNext
-        ? withPrice(`Vol. ${next.volume}`, next.knownPriceCents)
+        ? withPrice(`Vol. ${next.volume}`, shownCents(next))
         : caughtUp
           ? "Caught up"
           : firstGap
             ? withPrice(`Vol. ${firstGap.volume}`, gapCents)
-            : withPrice(`Vol. ${latest.volume}`, latest.knownPriceCents);
+            : withPrice(`Vol. ${latest.volume}`, shownCents(latest));
 
   // what's ordered and on its way, each run with a way to take it back
   // (both layouts: single volumes and an edition's books)
