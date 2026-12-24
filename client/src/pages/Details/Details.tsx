@@ -11,14 +11,8 @@
 //   BuyStrip        the cover's side: what to buy next
 import SeriesPicture from "../../components/cover/SeriesPicture";
 import type { ShelfVolume } from "../../lib/reviews";
-import {
-  useEffect,
-  useMemo,
-  useRef,
-  useState,
-  type CSSProperties,
-} from "react";
-import { titleRoom } from "./detailsWords";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { isLongTitle } from "./detailsWords";
 import { NavLink, useNavigate, useParams, useSearchParams } from "react-router";
 import { apiFetch } from "../../lib/api";
 import { getRecordedBooks, ownEditionBook } from "../../lib/booksApi";
@@ -613,9 +607,9 @@ function SeriesDetails() {
   if (mangaStatus) statusWord = "Finished";
   else if (planned) statusWord = "To read";
 
-  // a title too long to sit beside the spines in two lines: the room it
-  // asks for (detailsWords.ts)
-  const longTitle = titleRoom(mangaData.name);
+  // a title too long to sit beside the spines in two lines: it takes the
+  // row, the tags and the spines under it (detailsWords.ts)
+  const longTitle = isLongTitle(mangaData.name);
 
   return (
     <div className="fade-in">
@@ -636,51 +630,56 @@ function SeriesDetails() {
           >
             <header
               className={`${styles.head} ${longTitle ? styles.headLong : ""}`}
-              style={
-                longTitle
-                  ? ({ "--title-w": longTitle } as CSSProperties)
-                  : undefined
-              }
             >
-              <h1 className={styles.title}>{mangaData.name}</h1>
-              <ul className={styles.meta}>
-                <li
-                  className={mangaStatus ? styles.metaDone : styles.metaReading}
-                >
-                  {statusWord}
-                </li>
-                {genre && <li className={styles.metaGenre}>{genre}</li>}
-              </ul>
-              {/* how they collect it, when the series comes in more than
+              <h1
+                className={`${styles.title} ${longTitle ? styles.titleLong : ""}`}
+              >
+                {mangaData.name}
+              </h1>
+              <div
+                className={`${styles.headUnder} ${longTitle ? styles.headUnderLong : ""}`}
+              >
+                <ul className={styles.meta}>
+                  <li
+                    className={
+                      mangaStatus ? styles.metaDone : styles.metaReading
+                    }
+                  >
+                    {statusWord}
+                  </li>
+                  {genre && <li className={styles.metaGenre}>{genre}</li>}
+                </ul>
+                {/* how they collect it, when the series comes in more than
                   single volumes: the shelf, the counter and Buy next all
                   follow it. The same choice as Buy next's "as". Its own
                   line under the status and genre, as the app has it */}
-              {editions.lines.length > 0 && (
-                // the tour's "Collect a different edition?" points here
-                <div className={styles.editionLine} data-tour="edition">
-                  <SortMenu
-                    lead="Edition"
-                    menuLabel="Collect as"
-                    alignLeft="auto"
-                    wordy
-                    sortBy={editions.line?.key ?? "singles"}
-                    onSort={(edition) => saveReading({ edition })}
-                    options={[
-                      // each says what one of its books holds
-                      {
-                        value: "singles",
-                        label: "Single volumes",
-                        hint: "one a book",
-                      },
-                      ...editions.lines.map((l) => ({
-                        value: l.key,
-                        label: l.label,
-                        hint: perBookText(l),
-                      })),
-                    ]}
-                  />
-                </div>
-              )}
+                {editions.lines.length > 0 && (
+                  // the tour's "Collect a different edition?" points here
+                  <div className={styles.editionLine} data-tour="edition">
+                    <SortMenu
+                      lead="Edition"
+                      menuLabel="Collect as"
+                      alignLeft="auto"
+                      wordy
+                      sortBy={editions.line?.key ?? "singles"}
+                      onSort={(edition) => saveReading({ edition })}
+                      options={[
+                        // each says what one of its books holds
+                        {
+                          value: "singles",
+                          label: "Single volumes",
+                          hint: "one a book",
+                        },
+                        ...editions.lines.map((l) => ({
+                          value: l.key,
+                          label: l.label,
+                          hint: perBookText(l),
+                        })),
+                      ]}
+                    />
+                  </div>
+                )}
+              </div>
             </header>
             {/* phones: Buy it here, above the spines, folded under one line
                 that names the book and its price */}
@@ -710,8 +709,8 @@ function SeriesDetails() {
               />
             </div>
             {editionWaits ? (
-              // where the shelf goes, at its width
-              <div className={styles.shelf}>
+              // where the shelf goes
+              <div className={`${styles.shelf} ${styles.shelfOffline}`}>
                 <p className={styles.shelfCaption}>
                   Your{" "}
                   {editions.line
