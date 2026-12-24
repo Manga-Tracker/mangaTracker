@@ -8,6 +8,7 @@
 // personal taken out
 import { prisma } from "../config/prisma.js";
 import { jobs } from "../collector/fillShared.js";
+import { unreadNow } from "../prices/bookTitles.js";
 
 const startedAt = new Date();
 const DAY_MS = 24 * 60 * 60 * 1000;
@@ -132,6 +133,8 @@ export async function healthNow(now = new Date()) {
     crawlers: [...crawlers]
       .map(([name, requests]) => ({ name, requests }))
       .sort((a, b) => b.requests - a.requests),
+    // series whose page came out empty though a catalog had their books
+    unread: unreadNow().map((u) => ({ ...u, at: u.at.toISOString() })),
     lookups: lookups.map((l) => ({ name: l.provider, calls: l.calls })),
     jobs: [...jobs.values()]
       .map((job) => ({

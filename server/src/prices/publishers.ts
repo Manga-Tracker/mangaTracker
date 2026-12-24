@@ -49,6 +49,14 @@ const english = (name: string) => {
 // a publisher of manga in English, by any of the names the catalogs use
 export const isEnglishPublisher = (name: string) => english(name) !== null;
 
+// of those, the ones with every other kind of book too: one of theirs under
+// a manga's name can be anything ("Look Back in Anger" is Penguin's)
+const GENERAL =
+  /^(titan|dc comics|orbit|graphix|first second|abrams|harpercollins|simon (&|and) schuster|penguin|random house|little,? brown|hachette|andrews mcmeel|lerner|scholastic|del rey)\b/i;
+// a publisher that does manga and little else, as publisherOf names it
+export const isMangaHouse = (name: string | null) =>
+  name !== null && isEnglishPublisher(name) && !GENERAL.test(name.trim());
+
 export function publisherOf(
   isbn13: string,
   {

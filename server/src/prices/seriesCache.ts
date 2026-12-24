@@ -7,7 +7,8 @@ import { volumesKey } from "./volumesKey.js";
 // each catalog lookup's answer, by the key it's saved under
 export const seriesVolumesCache = new Map<
   string,
-  { at: number; volumes: CatalogBook[] }
+  // standIns: books that can stand in for volumes (bookTitles.ts)
+  { at: number; volumes: CatalogBook[]; standIns?: CatalogBook[] }
 >();
 
 // the series page's careful list is saved under the series' key and this

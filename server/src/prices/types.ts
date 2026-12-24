@@ -59,6 +59,10 @@ export type CatalogBook = {
   // this volume comes inside a book holding several ("Vinland Saga, Book 9"
   // is vols 17 and 18): every volume it holds is listed with the book's ISBN
   inBook?: { book: number; from: number; to: number };
+  // read from a title with no volume number of its own ("… Vols. 15-16", or
+  // a short manga's one book): listed only when the series has no numbered
+  // volume from anywhere (bookTitles.ts)
+  standIn?: true;
   // the publisher's release date ("2027-03-30", or just "2014-05"), when the
   // catalog says: a later one is a preorder
   published?: string;

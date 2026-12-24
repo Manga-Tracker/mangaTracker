@@ -666,6 +666,40 @@ function volumeFromEdition(
   };
 }
 
+// one English edition under its whole title, with no volume read from it. Not
+// a novel, nor one its record calls an omnibus or the like
+function bookAsTitled(edition: Edition, doc: Doc): CatalogBook | null {
+  const isbn13 = englishIsbnOf(edition);
+  const languages = edition.languages ?? [];
+  if (
+    !isbn13 ||
+    !edition.title ||
+    (languages.length && !languages.some((l) => l.key === "/languages/eng")) ||
+    editionNameOf(edition.edition_name ?? "")
+  )
+    return null;
+  const title = untaggedTitle(
+    [edition.title, edition.subtitle].filter(Boolean).join(" "),
+    false,
+  );
+  const publishers = edition.publishers ?? doc.publisher;
+  if (JAPANESE.test(title) || isNovelEdition(title, doc.subject, publishers))
+    return null;
+  return {
+    isbn13,
+    title,
+    authors: englishAuthors(doc.author_name),
+    publisher: publisherOf(isbn13, {
+      edition: edition.publishers,
+      work: doc.publisher,
+    }),
+    year: doc.first_publish_year ?? null,
+    volume: null,
+    coverUrl: coverPath(isbn13),
+    pages: edition.number_of_pages ?? null,
+  };
+}
+
 // the volumes one merged work's editions name, filed under the series' own name
 export function booksFromEditions(
   editions: Edition[],
@@ -696,6 +730,25 @@ export function booksFromEditions(
     if (book && !printed.has(book.volume)) books.push(book);
   }
   return books;
+}
+
+// the editions no volume was read from, each under its whole title ("Booty
+// Royale Never Go down Without a Fight! Vols. 15-16"): what they hold is read
+// with every other catalog's books (bookTitles.ts)
+export function editionsAsTitled(
+  editions: Edition[],
+  doc: Doc,
+  seriesName: string,
+  read: Set<string>,
+): CatalogBook[] {
+  if (isNovelName(seriesName)) return [];
+  return editions.flatMap((edition) => {
+    const book = bookAsTitled(edition, doc);
+    if (!book || read.has(book.isbn13)) return [];
+    return /e-?book/i.test(edition.physical_format ?? "")
+      ? [{ ...book, ebook: true as const }]
+      : [book];
+  });
 }
 
 // adds a volume read from a work's editions to the search's books. The
@@ -896,16 +949,35 @@ export async function searchVolumesDetailed(
       }
       const found = booksFromEditions(result.value, toRead[i]!, seriesName);
       for (const book of found) addEditionBook(books, book);
+      const numbered = books.filter((b) => b.volume !== null);
+      books.push(
+        ...editionsAsTitled(
+          result.value,
+          toRead[i]!,
+          seriesName,
+          new Set(numbered.map((b) => b.isbn13)),
+        ),
+      );
     });
   }
 
   return {
     books: books
-      .sort((a, b) => (a.volume ?? Infinity) - (b.volume ?? Infinity))
+      // (with no number, this series' own books first: the cut below
+      // mustn't take them before another book of the same name)
+      .sort(
+        (a, b) =>
+          (a.volume ?? Infinity) - (b.volume ?? Infinity) ||
+          Number(!opensWith(a, seriesName)) - Number(!opensWith(b, seriesName)),
+      )
       .slice(0, max),
     degraded,
   };
 }
+
+const opensWith = (book: CatalogBook, seriesName: string | undefined) =>
+  seriesName !== undefined &&
+  `${normalize(book.title)} `.startsWith(`${normalize(seriesName)} `);
 
 export const searchVolumes = async (
   query: string,
