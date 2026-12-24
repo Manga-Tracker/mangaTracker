@@ -1138,4 +1138,25 @@ test("a search names a place to ship to, so calculated shipping comes back", () 
     "US",
   );
   expect(offer?.shippingCents).toBe(439);
+  // eBay.ca's, in Canadian dollars only
+  const ca = (shippingOptions: unknown) =>
+    browseOffers(
+      [
+        item({
+          price: { value: "12.99", currency: "CAD" },
+          itemWebUrl: "https://www.ebay.ca/itm/1",
+          shippingOptions,
+        } as ItemSummary),
+      ],
+      title,
+      "CA",
+    )[0]?.shippingCents;
+  const cost = (type: string, value: string, currency: string) => ({
+    shippingCostType: type,
+    shippingCost: { value, currency },
+  });
+  expect(
+    ca([cost("CALCULATED", "6.50", "CAD"), cost("FIXED", "2.00", "USD")]),
+  ).toBe(650);
+  expect(ca([cost("FIXED", "4.00", "USD")])).toBeNull();
 });

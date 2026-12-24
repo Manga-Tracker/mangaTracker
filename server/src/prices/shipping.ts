@@ -54,10 +54,20 @@ export function shippingFromOptions(
   options: ShippingOption[] | undefined,
   currency: string,
 ): number | null {
-  const fixed = (options ?? [])
-    .map((o) => o.shippingCost)
-    .filter((cost) => cost?.value != null && cost.currency === currency)
-    .map((cost) => Math.round(Number(cost!.value) * 100))
-    .filter((cents) => Number.isFinite(cents) && cents >= 0);
-  return fixed.length ? Math.min(...fixed) : null;
+  const costs = (options ?? [])
+    .filter(
+      (o) =>
+        // a number, in this currency (an empty value isn't free shipping)
+        /^\d+(\.\d+)?$/.test(o?.shippingCost?.value?.trim() ?? "") &&
+        o.shippingCost!.currency === currency,
+    )
+    .map((o) => ({
+      calculated: o.shippingCostType === "CALCULATED",
+      cents: Math.round(Number(o.shippingCost!.value) * 100),
+    }))
+    // free shipping is a fixed price: a calculated cost of nothing is one
+    // eBay couldn't work out
+    .filter((o) => !(o.calculated && o.cents === 0))
+    .map((o) => o.cents);
+  return costs.length ? Math.min(...costs) : null;
 }
