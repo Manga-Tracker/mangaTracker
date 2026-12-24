@@ -96,26 +96,28 @@ export default function Health() {
 
   // one line first: whether anything needs looking at
   const failing = health.jobs.filter((job) => job.lastError && !job.paused);
-  const verdict =
-    health.errorsToday === 0 && failing.length === 0
-      ? "All good: no server errors in the last day, and every job's last run worked."
-      : [
-          health.errorsToday > 0 &&
-            `${health.errorsToday} server ${health.errorsToday === 1 ? "error" : "errors"} in the last day`,
-          failing.length > 0 &&
-            `${failing.length} ${failing.length === 1 ? "job" : "jobs"} failed last time`,
-        ]
-          .filter(Boolean)
-          .join(", and ") + ": see below.";
+  const unread = health.unread ?? [];
+  const allGood =
+    health.errorsToday === 0 && failing.length === 0 && unread.length === 0;
+  const verdict = allGood
+    ? "All good: no server errors in the last day, and every job's last run worked."
+    : [
+        health.errorsToday > 0 &&
+          `${health.errorsToday} server ${health.errorsToday === 1 ? "error" : "errors"} in the last day`,
+        unread.length > 0 &&
+          `${unread.length} series ${unread.length === 1 ? "page is" : "pages are"} missing books`,
+        failing.length > 0 &&
+          `${failing.length} ${failing.length === 1 ? "job" : "jobs"} failed last time`,
+      ]
+        .filter(Boolean)
+        .join(", and ") + ": see below.";
   return (
     <div className={styles.page}>
       <h1 className={pricesStyles.sectionTitle}>Health</h1>
       <p
         role="status"
         className={
-          health.errorsToday === 0 && failing.length === 0
-            ? styles.sub
-            : clsx(styles.sub, "font-medium text-accent-ink")
+          allGood ? styles.sub : clsx(styles.sub, "font-medium text-accent-ink")
         }
       >
         {verdict}
@@ -170,6 +172,30 @@ export default function Health() {
           <p className={styles.note}>None in the last day.</p>
         )}
       </section>
+
+      {unread.length > 0 && (
+        <section className={styles.panel} aria-labelledby="unread-title">
+          <h2 id="unread-title" className={styles.title}>
+            Empty pages with books
+          </h2>
+          <p className={styles.note}>
+            A catalog has these series&apos; books, but their titles
+            couldn&apos;t be read as volumes, so the page shows none.
+          </p>
+          <ul className={styles.rows}>
+            {unread.map((u) => (
+              <li key={u.name} className="flex flex-col py-2">
+                <span className={styles.when}>
+                  {time(u.at)} · {u.name}
+                </span>
+                <span className="[overflow-wrap:anywhere]">
+                  {u.titles.join(" · ")}
+                </span>
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
 
       <div className={styles.pair}>
         <section className={styles.panel} aria-labelledby="crawlers-title">

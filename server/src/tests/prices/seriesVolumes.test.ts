@@ -389,6 +389,12 @@ describe("a failed lookup, kept so it isn't asked again at once", () => {
     expect(failedLately("k", now + 31 * 60 * 1000, false)).toBeNull();
   });
 
+  test("a catalog that only stumbled is asked again after a minute", () => {
+    remember("k", { ...short, stumbled: true }, now, false);
+    expect(failedLately("k", now + 59 * 1000, false)).not.toBeNull();
+    expect(failedLately("k", now + 61 * 1000, false)).toBeNull();
+  });
+
   test("a lookup that works clears every failure", () => {
     remember("k", short, now, true);
     remember("k", short, now, false);

@@ -59,6 +59,10 @@ export type CatalogBook = {
   // this volume comes inside a book holding several ("Vinland Saga, Book 9"
   // is vols 17 and 18): every volume it holds is listed with the book's ISBN
   inBook?: { book: number; from: number; to: number };
+  // that book was told only by the run its title ends in ("Booty Royale …
+  // Vols. 15-16"): when the series' volumes are sold one by one too, it's an
+  // omnibus and gives way to them (bookTitles.ts singlesFirst)
+  byItsRun?: true;
   // the publisher's release date ("2027-03-30", or just "2014-05"), when the
   // catalog says: a later one is a preorder
   published?: string;

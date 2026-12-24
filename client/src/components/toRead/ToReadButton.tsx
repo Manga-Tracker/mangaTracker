@@ -20,7 +20,8 @@ type Props = {
   genre?: string;
 };
 
-const line = "flex flex-wrap items-center gap-x-3 gap-y-1 text-[0.95rem]";
+const line =
+  "flex flex-wrap items-center gap-x-3 gap-y-1 text-[0.95rem] upto-480:gap-x-2";
 const link =
   "tap font-medium underline decoration-accent decoration-2 underline-offset-3";
 
@@ -114,7 +115,18 @@ export default function ToReadButton({
         disabled={saving || !shelf}
         onClick={add}
       >
-        {saving ? "Adding…" : "+ Add to my to-read"}
+        {saving ? (
+          "Adding…"
+        ) : addPath ? (
+          // beside "I own some", next to the cover: the whole of it leaves
+          // no room for both on a phone's line
+          <>
+            <span className="upto-480:hidden">+ Add to my to-read</span>
+            <span className="hidden upto-480:inline">+ To read</span>
+          </>
+        ) : (
+          "+ Add to my to-read"
+        )}
       </button>
       {addPath && (
         <NavLink
