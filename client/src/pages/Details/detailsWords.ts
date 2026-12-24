@@ -1,19 +1,16 @@
 // Small pure rules of the details page (tested: detailsWords.test.ts)
 import { formatCents } from "../../lib/prices";
 
-// The room a long title asks for beside the shelf's spines: enough to sit
-// in two lines. Measured in the page: a letter of it is near 1.55rem wide
-// at its full size, so half the title is 0.78rem a letter, and a little
-// over for where the words break. When that and the spines don't fit one
-// row, the title takes the row and the spines go under it. Nothing for a
-// title that fits the room it always had ("Berserk", "Fullmetal
-// Alchemist"): that one stays beside the spines, which give way to it
-const USUAL_REM = 18;
+// A title too long to sit beside the shelf's spines in two lines, in the
+// room it has there (18rem). Measured in the page: a letter of it is near
+// 1.55rem wide at its full size, so half the title is 0.78rem a letter, and
+// a little over for where the words break. Such a title takes the row, the
+// tags and the spines under it; "Berserk", "Fullmetal Alchemist" stay
+// beside the spines
+const BESIDE_REM = 18;
 const REM_A_LETTER = 0.84;
-export const titleRoom = (name: string) => {
-  const rem = Math.round(name.trim().length * REM_A_LETTER);
-  return rem > USUAL_REM ? `${rem}rem` : null;
-};
+export const isLongTitle = (name: string) =>
+  Math.round(name.trim().length * REM_A_LETTER) > BESIDE_REM;
 
 type Priced = { knownPriceCents?: number | null; usedCents?: number | null };
 
