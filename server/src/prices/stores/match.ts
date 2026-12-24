@@ -54,7 +54,7 @@ const A_FORMAT =
   /^(the\s+)?(manga|manhwa|manhua|comics?|webtoon|graphic\s+novel|light\s+novel|novel|hard\s?cover|paperback)$/i;
 export function omnibusVolumes(title: string): number[] | null {
   const said = title.match(
-    /\b(?:includes\s+)?vols?\.?\s*(\d+)\s*(?:[-‐‑–]|to)\s*(\d+)|\bincludes\s+vols?\.?\s*([\d,\s&and]+)/i,
+    /\b(?:includes\s+)?vols?\.?\s*(\d+)\s*(?:-|–|to)\s*(\d+)|\bincludes\s+vols?\.?\s*([\d,\s&and]+)/i,
   );
   if (said?.[1] && said[2]) {
     const from = Number(said[1]);
@@ -261,7 +261,7 @@ export const sameVolume = (a: string, b: string) =>
 
 // box sets, bundles and "vols 1-3" never count as a single volume
 const MULTI_VOLUME =
-  /\b(box(ed)?\s*set|set of|collection|bundle|lots?|omnibus|complete\s+(set|series|run|collection)|full\s+(set|run|series)|all\s+volumes|vol(ume)?s)\b|(?<!\d)\d{1,3}\s*[-‐‑–~]\s*(vol(ume)?\.?\s*)?\d{1,3}(?!\d|\s*(st|nd|rd|th)\b)|(?<!\d)\d{1,3}\s*(?:and|&)\s*(vol(ume)?\.?\s*)?\d{1,3}(?!\d)|\bvol(ume)?s?\.?\s*\d{1,3}\s*,\s*&?\s*\d{1,3}(?!\d|\s*(st|nd|rd|th|pages?|pgs?|books?|print\w*|ed(ition)?s?)\b)/i;
+  /\b(box(ed)?\s*set|set of|collection|bundle|lots?|omnibus|complete\s+(set|series|run|collection)|full\s+(set|run|series)|all\s+volumes|vol(ume)?s)\b|(?<!\d)\d{1,3}\s*[-–~]\s*(vol(ume)?\.?\s*)?\d{1,3}(?!\d|\s*(st|nd|rd|th)\b)|(?<!\d)\d{1,3}\s*(?:and|&)\s*(vol(ume)?\.?\s*)?\d{1,3}(?!\d)|\bvol(ume)?s?\.?\s*\d{1,3}\s*,\s*&?\s*\d{1,3}(?!\d|\s*(st|nd|rd|th|pages?|pgs?|books?|print\w*|ed(ition)?s?)\b)/i;
 export const isSingleVolume = (listingTitle: string) =>
   !MULTI_VOLUME.test(listingTitle);
 
@@ -308,11 +308,6 @@ const statedVolume = (listingTitle: string) =>
 // for a search by ISBN, where a title can be worded any way at all: only a
 // title saying it's a different volume counts against it
 export const namesOtherVolume = (listingTitle: string, bookTitle: string) => {
-  // "Vol. 15-16" is what Book 8 of a series sold two at a time holds, not
-  // another volume
-  const book = bookNumberOf(bookTitle);
-  const held = book !== null ? omnibusVolumes(listingTitle) : null;
-  if (held?.length && held.at(-1)! / held.length === book) return false;
   const wanted = volumeOf(bookTitle);
   const stated = statedVolume(listingTitle);
   return !isNaN(wanted) && stated !== undefined && Number(stated) !== wanted;

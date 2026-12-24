@@ -23,11 +23,11 @@ import {
   withTrustedBooks,
 } from "./trustedBooks.js";
 import {
+  booksByRun,
   noteUnread,
-  wholeSeriesBook,
-  singlesFirst,
+  oneOfEach,
   unreadBooks,
-  withRunsRead,
+  wholeSeriesBook,
 } from "./bookTitles.js";
 import { titleVolume } from "./volumeNames.js";
 import { hasAnimeAnswer } from "./afterAnime/afterAnime.js";
@@ -281,15 +281,28 @@ async function hasLightNovel(name: string) {
 // upcoming volumes), kept for days so its 1,000 free lookups a day go far.
 // Each saved apart from the English lookup
 const GOOGLE_VOLUMES_FRESH_MS = 3 * 24 * 60 * 60 * 1000;
-type SavedList = { at: number; volumes: CatalogBook[] };
+type SavedList = {
+  at: number;
+  volumes: CatalogBook[];
+  // (in memory only: lookUpSeriesVolumes)
+  standIns?: CatalogBook[];
+};
 // When the ways of reading a book's title last grew (bookTitles.ts): a
 // search saved as finding nothing before then is asked again at once, so a
 // series whose books couldn't be read isn't empty for another half day.
 // Always a moment already past. Not Google's: its lookups a day are few, and
 // Open Library has these books
-export const TITLES_READ_FROM = Date.UTC(2026, 11, 24, 6, 48);
+export const TITLES_READ_FROM = Date.UTC(2026, 11, 24, 7, 17);
 const emptyFromBefore = (saved: SavedList, google: boolean) =>
   !google && !saved.volumes.length && saved.at < TITLES_READ_FROM;
+// whether a saved answer can be used as it is: young enough, and not such
+// an empty one
+export const savedStillGood = (
+  saved: SavedList,
+  freshFor: number,
+  google: boolean,
+  now = Date.now(),
+) => now - saved.at < freshFor && !emptyFromBefore(saved, google);
 
 // where a lookup's answer is saved: each kind of lookup apart
 // (the author's-title search has its own: it runs beside the Japanese-name
@@ -332,15 +345,17 @@ export async function seriesVolumes(
   const freshFor = google ? GOOGLE_VOLUMES_FRESH_MS : SERIES_VOLUMES_FRESH_MS;
   // memory first, then the database, which outlives a restart. A database
   // problem just means asking the catalog
-  const hit =
+  const hit: SavedList | null =
     seriesVolumesCache.get(key) ??
     (await priceQueries.getSeriesVolumes(key).catch((e: Error) => {
       console.error("Couldn't read saved series volumes:", e.message);
       return null;
     }));
-  if (hit && Date.now() - hit.at < freshFor && !emptyFromBefore(hit, google)) {
+  // (its stand-ins: only a list still in memory has them)
+  const standIns = hit?.standIns?.length ? { standIns: hit.standIns } : {};
+  if (hit && savedStillGood(hit, freshFor, google)) {
     seriesVolumesCache.set(key, hit);
-    return { volumes: hit.volumes, incomplete: false };
+    return { volumes: hit.volumes, incomplete: false, ...standIns };
   }
   // a search engine: what's saved, even past its time, and no lookup
   // behind it. Nothing saved goes ahead as skipped, so the page's saved list
@@ -352,6 +367,7 @@ export async function seriesVolumes(
             (v) => isNovelName(name) || !isOmnibus(v),
           ),
           incomplete: false,
+          ...standIns,
         }
       : { volumes: [], incomplete: false, skipped: true };
   const lookUp = () =>
@@ -384,6 +400,7 @@ export async function seriesVolumes(
     return {
       volumes: hit.volumes.filter((v) => isNovelName(name) || !isOmnibus(v)),
       incomplete: false,
+      ...standIns,
     };
   }
   // one that came back incomplete a moment ago: that answer again, rather
@@ -416,7 +433,9 @@ export async function seriesVolumes(
 //
 // A catalog that only stumbled (a timeout, a 503) is asked again after a
 // minute: the page says "it usually works on the next try", and for half an
-// hour its Try again button got the same failure back without asking
+// hour its Try again button got the same failure back without asking. One
+// asking us to wait, or with its line backed up, still gets its half hour;
+// so does Google, whose every try counts against its day
 const RETRY_INCOMPLETE_MS = 30 * 60 * 1000;
 const RETRY_STUMBLE_MS = 60 * 1000;
 const BACKGROUND_RETRY_FIRST_MS = 60 * 60 * 1000;
@@ -433,9 +452,11 @@ type LookUp = {
   incomplete: boolean;
   // the catalogs failed, and a saved list stood in (lookUpSeriesVolumes)
   retryLater?: boolean;
-  // every failure was a passing one, none a catalog asking us to wait
+  // every failure was a passing one (RETRY_STUMBLE_MS)
   stumbled?: boolean;
-  // titles of its books that no volume could be read from (bookTitles.ts)
+  // books that can stand in for the series' volumes when no numbered one is
+  // found anywhere (bookTitles.ts), and titles nothing could be read from
+  standIns?: CatalogBook[];
   unread?: string[];
 };
 const incompleteLately = new Map<string, { at: number; result: LookUp }>();
@@ -516,6 +537,8 @@ export function catalogQueries(name: string, searchAs: string | undefined) {
 }
 
 const EXPECTED_HITCH = /used up|responded 429|slow down|waiting before/i;
+// a failure that says to wait, not to try again
+const SAYS_WAIT = /used up|responded 429|slow down|waiting before|backed up/i;
 
 // asks Google Books, or Open Library with each query, and gathers the books.
 // Long runners can have 100+ volumes
@@ -560,10 +583,9 @@ async function askCatalog(name: string, queries: string[], google: boolean) {
     books,
     anyFailed: failures.length > 0,
     untranslated,
-    stumbled:
-      failures.length > 0 &&
-      !untranslated &&
-      !failures.some((f) => EXPECTED_HITCH.test(f)),
+    // (a title not translated, or a work's editions not read, is a stumble
+    // too: neither is kept waiting longer than a minute by its own source)
+    stumbled: !google && !failures.some((f) => SAYS_WAIT.test(f)),
   };
 }
 
@@ -607,13 +629,8 @@ export function volumesOfSeries(
   const byNumber = new Map<number | null, CatalogBook>();
   // dates given a volume under another ISBN than the one kept
   const datedElsewhere = new Map<number | null, string>();
-  const listed = singlesFirst(
-    withRunsRead(found, name, alsoTitled),
-    (b) =>
-      seriesOf(b.title) === series && isSingleVolume(b.title) && !isOmnibus(b),
-  );
-  const books = bookIsbns(listed);
-  for (const book of listed) {
+  const books = bookIsbns(found);
+  for (const book of found) {
     let v = book;
     // a long book under the manga's name is the novel's: a novel's list
     // takes it under its own name, a manga's list leaves it out
@@ -641,6 +658,29 @@ export function volumesOfSeries(
   }
   adoptUpcomingDates(byNumber, datedElsewhere);
   return [...byNumber.values()];
+}
+
+// the books of an answer that can stand in for the series' volumes: those
+// named by the volumes they hold, or else the one book a short manga is
+// sold whole in (bookTitles.ts)
+async function standInsFor(
+  found: CatalogBook[],
+  name: string,
+  alsoTitled: string[],
+  byAuthor: boolean,
+  hasNovel: boolean,
+  // the search found numbered volumes: no need to look for its one book
+  hasVolumes: boolean,
+) {
+  // (the author's-title search keeps only books titled that way)
+  const runs = booksByRun(
+    found,
+    name,
+    byAuthor ? alsoTitled : [name, ...alsoTitled],
+  );
+  if (runs.length || byAuthor || hasVolumes || !found.length) return runs;
+  const info = await getSeriesInfo(name).catch(() => null);
+  return wholeSeriesBook(found, name, info, hasNovel);
 }
 
 // asks a catalog for a series' volumes, merges the answer into the saved
@@ -679,21 +719,34 @@ async function lookUpSeriesVolumes(
   const savedVolumes = (saved?.volumes ?? []).filter((v) =>
     isNovel ? !comics.has(v.isbn13) : !isOmnibus(v),
   );
-  let volumes = mergeVolumes(
+  const volumes = mergeVolumes(
     savedVolumes,
     // (the author's-title search keeps only books titled that way: a plain
     // "Vagabond, Volume 3" it turns up is some other seller's listing)
     volumesOfSeries(answer.books, name, hasNovel, alsoTitled, byAuthor),
   );
-  // nothing numbered: perhaps a short manga, sold whole by its name alone
-  if (!volumes.length && !byAuthor && answer.books.length)
-    volumes = wholeSeriesBook(
-      answer.books,
-      name,
-      await getSeriesInfo(name).catch(() => null),
-    );
-  const titles = volumes.length ? [] : unreadBooks(answer.books, name);
-  const unread = titles.length ? { unread: titles } : {};
+
+  // No numbered volume: its books may be named another way (two volumes to
+  // a book, or the whole of it in one). They stand in only if the page ends
+  // up with no numbered volume from anywhere (getSeriesWithVolumes), so they
+  // are never saved here as the series' volumes
+  const standIns = await standInsFor(
+    answer.books,
+    name,
+    alsoTitled,
+    byAuthor,
+    hasNovel,
+    volumes.length > 0,
+  );
+  const titles =
+    volumes.length || standIns.length ? [] : unreadBooks(answer.books, name);
+  // "nothing" would be wrong for a search with such books: it's kept in
+  // memory only, and asked again after a restart
+  const notNothing = !volumes.length && (standIns.length || titles.length);
+  const more = {
+    ...(standIns.length ? { standIns } : {}),
+    ...(titles.length ? { unread: titles } : {}),
+  };
 
   const catalogHadTrouble = answer.anyFailed || answer.untranslated;
   if (catalogHadTrouble) {
@@ -702,7 +755,7 @@ async function lookUpSeriesVolumes(
         volumes,
         incomplete: true,
         ...(answer.stumbled ? { stumbled: true } : {}),
-        ...unread,
+        ...more,
       };
     // kept as it was, and timed to go stale again after the retry wait
     const at = Date.now() - freshFor + SERIES_VOLUMES_RETRY_MS;
@@ -710,19 +763,26 @@ async function lookUpSeriesVolumes(
     return { volumes, incomplete: false, retryLater: true };
   }
 
-  seriesVolumesCache.set(key, { at: Date.now(), volumes });
+  seriesVolumesCache.set(key, {
+    at: Date.now(),
+    volumes,
+    ...(standIns.length ? { standIns } : {}),
+  });
   // an empty answer is saved too: every other name a series goes by would
-  // otherwise be asked about again after each restart
-  await priceQueries
-    .saveSeriesVolumes(key, volumes)
-    .catch((e: Error) =>
-      console.error("Couldn't save series volumes:", e.message),
-    );
+  // otherwise be asked about again after each restart (but see notNothing:
+  // the page's own saved list has such a series' books)
+  await (
+    notNothing
+      ? priceQueries.forgetSeriesVolumes(key)
+      : priceQueries.saveSeriesVolumes(key, volumes)
+  ).catch((e: Error) =>
+    console.error("Couldn't save series volumes:", e.message),
+  );
   // oldest out first, so the cache can't grow without end
   if (seriesVolumesCache.size > 500) {
     seriesVolumesCache.delete(seriesVolumesCache.keys().next().value!);
   }
-  return { volumes, incomplete: false, ...unread };
+  return { volumes, incomplete: false, ...more };
 }
 
 const JAPANESE_SCRIPT = /[\u3040-ヿ㐀-鿿]/;
@@ -945,6 +1005,7 @@ type VolumeList = {
   incomplete: boolean;
   // not waited for: its answer isn't in yet (seriesVolumes)
   skipped?: boolean;
+  standIns?: CatalogBook[];
   unread?: string[];
 };
 type NumberedBook = CatalogBook & { volume: number };
@@ -1038,19 +1099,9 @@ async function askEveryCatalog(name: string) {
 async function mergeIntoOneList(
   name: string,
   info: SeriesInfo | null,
-  mainList: VolumeList,
-  otherLists: VolumeList[],
+  main: VolumeList,
+  others: VolumeList[],
 ): Promise<NumberedBook[]> {
-  // single volumes found by any one search settle it for them all
-  const kept = new Set(
-    singlesFirst([mainList, ...otherLists].flatMap((list) => list.volumes)),
-  );
-  const settled = (list: VolumeList) => ({
-    ...list,
-    volumes: list.volumes.filter((v) => kept.has(v)),
-  });
-  const main = settled(mainList);
-  const others = otherLists.map(settled);
   // a book one of its edition lines holds is never a single (singlesRules.ts)
   const editionIsbns = editionIsbnsOf(
     (await priceQueries.getSeriesVolumes(editionsKey(name)).catch(() => null))
@@ -1234,8 +1285,22 @@ export async function getSeriesWithVolumes(
   name: string,
   country: Country = "us",
 ) {
-  const { info, main, underOtherNames, fromGoogle, skipped } =
-    await askEveryCatalog(name);
+  const asked = await askEveryCatalog(name);
+  const { info, skipped } = asked;
+  // books that only stand in for volumes (a saved page's list can hold them
+  // too) are kept apart: every rule below is for numbered volumes
+  const everyList = [asked.main, ...asked.underOtherNames, asked.fromGoogle];
+  const standIns = everyList.flatMap((list) => [
+    ...(list.standIns ?? []),
+    ...list.volumes.filter((v) => v.standIn),
+  ]);
+  const numberedOnly = (list: VolumeList) => ({
+    ...list,
+    volumes: list.volumes.filter((v) => !v.standIn),
+  });
+  const main = numberedOnly(asked.main);
+  const underOtherNames = asked.underOtherNames.map(numberedOnly);
+  const fromGoogle = numberedOnly(asked.fromGoogle);
   const numbered = await mergeIntoOneList(name, info, main, [
     ...underOtherNames,
     fromGoogle,
@@ -1277,20 +1342,35 @@ export async function getSeriesWithVolumes(
   const ownerSlug = slugify(info?.name ?? name);
   const ownerRows = await ownerVolumesOf(ownerSlug).catch(() => []);
   // (a book the owner places always has its number)
-  const volumes = withOwnerVolumes(
+  const listed = withOwnerVolumes(
     trusted.volumes,
     ownerRows,
   ) as typeof trusted.volumes;
+  // no numbered volume from any catalog, trusted source or the owner: the
+  // books that can stand in are the list. Never beside numbered ones, so a
+  // series that has volumes is listed as it always was
+  const volumes = listed.length
+    ? listed
+    : (oneOfEach(standIns) as typeof listed);
+  // for the owner: a page with no volumes though a catalog has its books,
+  // or one listing fewer volumes than its books of several hold (they were
+  // passed over for the numbered ones, which may be strays)
+  const held = oneOfEach(standIns);
+  noteUnread(
+    name,
+    volumes.length,
+    // (titles a search under another of its names couldn't read say
+    // nothing of a page that has its volumes: "The Spiral Of Sand")
+    !listed.length
+      ? everyList.flatMap((list) => list.unread ?? [])
+      : held.length > listed.length
+        ? [...new Set(held.map((v) => v.title))]
+        : [],
+  );
   if (trusted.swaps.length)
     recordSwaps(trustedSeriesKey(info?.name ?? name), trusted.swaps).catch(
       (e: Error) => console.error("trusted book swaps:", e.message),
     );
-
-  noteUnread(
-    info?.name ?? name,
-    volumes.length,
-    [main, ...underOtherNames, fromGoogle].flatMap((l) => l.unread ?? []),
-  );
 
   // start finding every cover now, in one batch, so they're ready by the
   // time the browser asks for them (failures are retried when it asks).

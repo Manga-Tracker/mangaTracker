@@ -10,6 +10,8 @@ import {
   novelNamesFromComic,
   publisherCheck,
   remember,
+  savedStillGood,
+  TITLES_READ_FROM,
   volumesOfSeries,
 } from "../../prices/seriesService.js";
 import { pool } from "../../config/prisma.js";
@@ -474,4 +476,24 @@ test("the author's-title search keeps only books titled that way", () => {
     "Takehiko Inoue's Vagabond",
   ]);
   expect(all.map((v) => v.volume)).toEqual([2, 3, 4]);
+});
+
+test("a search saved as empty before its books could be read is asked again", () => {
+  const HALF_DAY = 12 * 60 * 60 * 1000;
+  const before = TITLES_READ_FROM - 60_000;
+  const now = TITLES_READ_FROM + 60_000;
+  const empty = { at: before, volumes: [] };
+  expect(savedStillGood(empty, HALF_DAY, false, now)).toBe(false);
+  // one with books, one saved since, and Google's (its lookups are few)
+  expect(
+    savedStillGood({ at: before, volumes: [book(1)] }, HALF_DAY, false, now),
+  ).toBe(true);
+  expect(savedStillGood({ at: now, volumes: [] }, HALF_DAY, false, now)).toBe(
+    true,
+  );
+  expect(savedStillGood(empty, HALF_DAY, true, now)).toBe(true);
+  // and age still counts
+  expect(
+    savedStillGood({ at: now, volumes: [] }, HALF_DAY, false, now + HALF_DAY),
+  ).toBe(false);
 });

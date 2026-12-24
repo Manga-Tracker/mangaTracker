@@ -110,7 +110,7 @@ export default function Health() {
           `${failing.length} ${failing.length === 1 ? "job" : "jobs"} failed last time`,
       ]
         .filter(Boolean)
-        .join(", and ") + ": see below.";
+        .join("; ") + ". See below.";
   return (
     <div className={styles.page}>
       <h1 className={pricesStyles.sectionTitle}>Health</h1>
@@ -176,17 +176,21 @@ export default function Health() {
       {unread.length > 0 && (
         <section className={styles.panel} aria-labelledby="unread-title">
           <h2 id="unread-title" className={styles.title}>
-            Empty pages with books
+            Pages missing books
           </h2>
           <p className={styles.note}>
-            A catalog has these series&apos; books, but their titles
-            couldn&apos;t be read as volumes, so the page shows none.
+            A catalog has these books, but the series&apos; page doesn&apos;t
+            list them: their titles couldn&apos;t be read as volumes, or
+            numbered volumes were listed in their place.
           </p>
           <ul className={styles.rows}>
             {unread.map((u) => (
               <li key={u.name} className="flex flex-col py-2">
                 <span className={styles.when}>
-                  {time(u.at)} · {u.name}
+                  {time(u.at)} · {u.name} ·{" "}
+                  {u.listed
+                    ? `lists ${u.listed} ${u.listed === 1 ? "volume" : "volumes"}`
+                    : "lists none"}
                 </span>
                 <span className="[overflow-wrap:anywhere]">
                   {u.titles.join(" · ")}

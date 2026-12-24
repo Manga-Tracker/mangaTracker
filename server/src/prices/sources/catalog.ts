@@ -963,11 +963,21 @@ export async function searchVolumesDetailed(
 
   return {
     books: books
-      .sort((a, b) => (a.volume ?? Infinity) - (b.volume ?? Infinity))
+      // (with no number, this series' own books first: the cut below
+      // mustn't take them before another book of the same name)
+      .sort(
+        (a, b) =>
+          (a.volume ?? Infinity) - (b.volume ?? Infinity) ||
+          Number(!opensWith(a, seriesName)) - Number(!opensWith(b, seriesName)),
+      )
       .slice(0, max),
     degraded,
   };
 }
+
+const opensWith = (book: CatalogBook, seriesName: string | undefined) =>
+  seriesName !== undefined &&
+  `${normalize(book.title)} `.startsWith(`${normalize(seriesName)} `);
 
 export const searchVolumes = async (
   query: string,

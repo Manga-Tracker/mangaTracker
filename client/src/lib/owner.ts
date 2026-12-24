@@ -845,9 +845,9 @@ export type Health = {
   errorsToday: number;
   errors: { at: string; where: string; message: string }[];
   crawlers: { name: string; requests: number }[];
-  // empty series pages whose books' titles couldn't be read. Not sent by a
-  // server from before this
-  unread?: { name: string; titles: string[]; at: string }[];
+  // series pages missing books a catalog has: their titles, and how many
+  // volumes the page lists all the same. Not sent by a server from before this
+  unread?: { name: string; titles: string[]; listed: number; at: string }[];
   lookups: { name: string; calls: number }[];
   jobs: {
     name: string;
