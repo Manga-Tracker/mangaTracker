@@ -71,7 +71,7 @@ const serpapi: Provider = {
     const data = await searchSerpApi<SearchResults>(
       {
         engine: "google_shopping",
-        q: shoppingQuery(book.title),
+        q: shoppingQuery(book.title, book.held),
         gl: "us",
         hl: "en",
       },
@@ -84,7 +84,7 @@ const serpapi: Provider = {
       if (!item.source || !(item.extracted_price && item.extracted_price > 0)) {
         continue;
       }
-      if (!listingMatches(item.title ?? "", book.title)) continue;
+      if (!listingMatches(item.title ?? "", book.title, book.held)) continue;
       if (notThisBook(item, book.title)) continue;
       const text = [item.title, item.snippet, ...(item.extensions ?? [])].join(
         " ",

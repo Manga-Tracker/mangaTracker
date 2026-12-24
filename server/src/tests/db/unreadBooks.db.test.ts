@@ -13,6 +13,9 @@ import {
   TITLES_READ_FROM,
 } from "../../prices/seriesService.js";
 import priceQueries from "../../models/priceQueries.js";
+import { heldIn } from "../../prices/heldVolumes.js";
+import { fetchProviders, getOrCreateBook } from "../../prices/volumeService.js";
+import type { CatalogBook, Provider } from "../../prices/types.js";
 import { finalKey, seriesVolumesCache } from "../../prices/seriesCache.js";
 import { volumesKey } from "../../prices/volumesKey.js";
 import { closeDb, emptyDb } from "./testDb.js";
@@ -76,6 +79,30 @@ test("books of two volumes each are the page's volumes", async () => {
   expect(await priceQueries.getSeriesVolumes(volumesKey(PAIRS))).toBeNull();
   const saved = await priceQueries.getSeriesVolumes(finalKey(PAIRS));
   expect(saved!.volumes.map((v) => v.volume)).toEqual([1, 2, 3, 4]);
+  // a price check learns from it which volumes a book holds
+  const second = saved!.volumes.find((v) => v.volume === 3)!;
+  expect(await heldIn(second)).toEqual({
+    from: 3,
+    to: 4,
+    book: 2,
+    byRun: true,
+  });
+  expect(await heldIn({ ...second, title: `${PAIRS}, Vol. 3` })).toBeNull();
+  // and every price check, a visitor's or the background's, hands them to
+  // its stores
+  const book = (await getOrCreateBook(second.isbn13))!;
+  expect(book.title).toBe(`${PAIRS}, Book 2`);
+  for (const background of [false, true]) {
+    let given: unknown;
+    const store: Provider = {
+      id: "ebay",
+      store: "eBay",
+      enabled: () => true,
+      fetchOffers: async (_isbn, _signal, asked) => ((given = asked.held), []),
+    };
+    await fetchProviders(second.isbn13, book, [store], { background });
+    expect(given).toEqual({ from: 3, to: 4, book: 2, byRun: true });
+  }
   seriesVolumesCache.clear();
   forgetFailedLookups();
   globalThis.fetch = async () => {
@@ -116,4 +143,24 @@ test("a search saved as empty before its books could be read is asked again", as
   });
   const page = await getSeriesWithVolumes(SAVED);
   expect(page.volumes.map((v) => v.volume)).toEqual([1, 2]);
+}, 60_000);
+
+test("only a book its publisher names by its volumes is searched for by them", async () => {
+  const entry = (isbn13: string, more: Partial<CatalogBook>) =>
+    ({ isbn13, title: `${PAIRS}, Book 1`, volume: 1, ...more }) as CatalogBook;
+  const two = { book: 1, from: 1, to: 2 };
+  await priceQueries.saveSeriesVolumes(finalKey(PAIRS), [
+    // stores name it by its number (Vinland Saga's)
+    entry("9781648274916", { inBook: two }),
+    // a whole manga in its one book (Solanin)
+    entry("9781648274954", { inBook: two, standIn: true, whole: true }),
+    // too many volumes for one book
+    entry("9781648275074", { inBook: { book: 1, from: 1, to: 12 } }),
+  ]);
+  const held = (isbn13: string) =>
+    heldIn({ isbn13, title: `${PAIRS}, Book 1` });
+  expect(await held("9781648274916")).toEqual({ ...two, byRun: false });
+  expect(await held("9781648274954")).toEqual({ ...two, byRun: false });
+  expect(await held("9781648275074")).toBeNull();
+  expect(await held("9781638587385")).toBeNull();
 }, 60_000);

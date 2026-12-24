@@ -14,6 +14,7 @@
 //
 // A light novel has no manga edition lines. What it shares with the other
 // jobs is in fillShared.ts.
+import { finalKey } from "../prices/seriesCache.js";
 import { prisma } from "../config/prisma.js";
 import { googleBackgroundLeft } from "../prices/callLog.js";
 import priceQueries from "../models/priceQueries.js";
@@ -108,9 +109,15 @@ export async function fillOneEdition(
   // the series' own volumes, as they're saved: its last volume, and the
   // books it already knows hold several. None saved is fine: the lines are
   // built without them, and again once its page has been opened
-  const own = await priceQueries
-    .getSeriesVolumes(volumesKey(series.name))
-    .catch(() => null);
+  // (the page's own list first: a series whose books only stand in for its
+  // volumes, bookTitles.ts, has no other)
+  const own =
+    (await priceQueries
+      .getSeriesVolumes(finalKey(series.name))
+      .catch(() => null)) ??
+    (await priceQueries
+      .getSeriesVolumes(volumesKey(series.name))
+      .catch(() => null));
   // (and Books-A-Million's shelf with the catalogs: one CJ call)
   await editionLinesOf(series.name, own?.volumes ?? [], true, true);
   return { asked: series.name };

@@ -194,6 +194,7 @@ export function wholeSeriesBook(
     comic: true,
     inBook: { book: 1, from: 1, to: last },
     standIn: true as const,
+    whole: true as const,
   }));
 }
 

@@ -2,9 +2,9 @@
 // the shared title-matching rules; nothing here changes how US prices work.
 import {
   JAPANESE_EDITION,
-  isSingleVolume,
+  fitsFoundByIsbn,
   listingMatches,
-  namesOtherVolume,
+  type Held,
 } from "../stores/match.js";
 import {
   CAD_SCALE,
@@ -54,16 +54,17 @@ export type CaEbayResult = {
 export function shoppingOffers(
   results: CaShoppingResult[],
   title: string,
+  held?: Held | null,
 ): Offer[] {
   const offers: Offer[] = [];
   for (const item of results) {
     if (!item.source || !(item.extracted_price && item.extracted_price > 0))
       continue;
     const name = item.title ?? "";
-    if (!listingMatches(name, title)) continue;
+    if (!listingMatches(name, title, held)) continue;
     const text = [name, item.snippet, ...(item.extensions ?? [])].join(" ");
     if (JAPANESE_EDITION.test(`${text} ${item.source}`)) continue;
-    if (!isSingleVolume(name) || namesOtherVolume(name, title)) continue;
+    if (!fitsFoundByIsbn(name, title, held)) continue;
     if (isNotABook(item.source) || notThisBook(item, title)) continue;
     // a store not shown yet (Walmart.ca, until its affiliate link): left out
     // before Canada's big stores go first, so it can't push the others out
@@ -98,7 +99,11 @@ export function shoppingOffers(
 
 // eBay.ca by ISBN: anything that ships to Canada, at the book's own price,
 // with its shipping beside it
-export function ebayCaOffers(results: CaEbayResult[], title: string): Offer[] {
+export function ebayCaOffers(
+  results: CaEbayResult[],
+  title: string,
+  held?: Held | null,
+): Offer[] {
   const offers: Offer[] = [];
   for (const item of results) {
     const name = item.title ?? "";
@@ -107,7 +112,7 @@ export function ebayCaOffers(results: CaEbayResult[], title: string): Offer[] {
       ? `https://www.ebay.ca/itm/${item.product_id}`
       : (item.link ?? null);
     if (!price || item.price?.from || !url) continue;
-    if (!isSingleVolume(name) || namesOtherVolume(name, title)) continue;
+    if (!fitsFoundByIsbn(name, title, held)) continue;
     if (JAPANESE_EDITION.test(name) || /\bimport\b/i.test(name)) continue;
     const priceCents = toCents(price);
     if (!plausiblePrice(priceCents, CAD_SCALE)) continue;

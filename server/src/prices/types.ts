@@ -24,7 +24,13 @@ export type Offer = {
 };
 
 // what providers get to know about the volume being priced
-type BookRef = { isbn13: string; title: string };
+// held: the volumes its book holds, for one holding several under its own
+// number (stores/match.ts Held)
+type BookRef = {
+  isbn13: string;
+  title: string;
+  held?: { from: number; to: number; book?: number; byRun?: boolean } | null;
+};
 
 // a price source. Each switches itself on when its keys are in .env
 export interface Provider {
@@ -63,6 +69,9 @@ export type CatalogBook = {
   // a short manga's one book): listed only when the series has no numbered
   // volume from anywhere (bookTitles.ts)
   standIn?: true;
+  // such a book that is a whole short manga, sold under its bare name
+  // ("Solanin"): no store names it by its volumes
+  whole?: true;
   // the publisher's release date ("2027-03-30", or just "2014-05"), when the
   // catalog says: a later one is a preorder
   published?: string;

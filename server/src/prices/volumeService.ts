@@ -43,6 +43,7 @@ import { notOutYet } from "./preorder.js";
 import { publisherOf } from "./publishers.js";
 import { getSeriesWithVolumes } from "./seriesService.js";
 import { inBackground } from "./callLog.js";
+import { heldIn } from "./heldVolumes.js";
 import { bookInLine, restOfLine, type BookInLine } from "./editionBooks.js";
 import {
   onlyBookOf,
@@ -219,6 +220,8 @@ export async function fetchProviders(
     onlyThese = false,
   }: { background?: boolean; onlyThese?: boolean } = {},
 ) {
+  // (a book of several volumes: which, so its listings are known for its own)
+  const asked = { ...book, held: due.length ? await heldIn(book) : null };
   const first = due.filter((p) => p.id !== GOOGLE_SHOPPING);
   const shopping = due.find((p) => p.id === GOOGLE_SHOPPING);
   const groups = new Map<string, Offer[]>();
@@ -227,7 +230,7 @@ export async function fetchProviders(
   const ask = async (list: Provider[]) => {
     const results = await Promise.allSettled(
       list.map((p) =>
-        p.fetchOffers(isbn13, AbortSignal.timeout(PROVIDER_TIMEOUT_MS), book),
+        p.fetchOffers(isbn13, AbortSignal.timeout(PROVIDER_TIMEOUT_MS), asked),
       ),
     );
     results.forEach((r, i) => {
@@ -395,7 +398,9 @@ export async function getOrCreateBook(isbn13: string, now = Date.now()) {
       // a book holding several volumes stored before it was known as one
       // ("Vinland Saga, Vol. 18" for Book 9): searched and scanned by its
       // book name from now on
-      (saved.inBook && stored.title !== saved.title))
+      // (or a short manga's one book, stored under its bare name before it
+      // was listed: "Look Back, Vol. 1")
+      ((saved.inBook || saved.standIn) && stored.title !== saved.title))
   ) {
     await priceQueries.upsertBook({ ...stored, title: saved.title });
     return priceQueries.getBook(isbn13);
