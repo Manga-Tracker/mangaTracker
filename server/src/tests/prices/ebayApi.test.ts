@@ -7,6 +7,7 @@ import {
 } from "../../prices/stores/match.js";
 import {
   browseOffers,
+  searchFilter,
   titleQueries,
   type ItemSummary,
 } from "../../prices/providers/ebay.js";
@@ -1112,4 +1113,50 @@ test("a new copy far above the ceiling, found by the ISBN, is a resold one", () 
       ),
     ).toEqual([]);
   expect(plain("title")).toEqual([]);
+});
+
+test("a search names a place to ship to, so calculated shipping comes back", () => {
+  expect(searchFilter("US")).toBe(
+    "buyingOptions:{FIXED_PRICE},deliveryCountry:US,deliveryPostalCode:66101,itemLocationCountry:US",
+  );
+  expect(searchFilter("CA")).toBe(
+    "buyingOptions:{FIXED_PRICE},deliveryCountry:CA,deliveryPostalCode:M5V2T6",
+  );
+  // the cost eBay then gives is the listing's shipping
+  const [offer] = browseOffers(
+    [
+      item({
+        shippingOptions: [
+          {
+            shippingCostType: "CALCULATED",
+            shippingCost: { value: "4.39", currency: "USD" },
+          },
+        ],
+      } as ItemSummary),
+    ],
+    title,
+    "US",
+  );
+  expect(offer?.shippingCents).toBe(439);
+  // eBay.ca's, in Canadian dollars only
+  const ca = (shippingOptions: unknown) =>
+    browseOffers(
+      [
+        item({
+          price: { value: "12.99", currency: "CAD" },
+          itemWebUrl: "https://www.ebay.ca/itm/1",
+          shippingOptions,
+        } as ItemSummary),
+      ],
+      title,
+      "CA",
+    )[0]?.shippingCents;
+  const cost = (type: string, value: string, currency: string) => ({
+    shippingCostType: type,
+    shippingCost: { value, currency },
+  });
+  expect(
+    ca([cost("CALCULATED", "6.50", "CAD"), cost("FIXED", "2.00", "USD")]),
+  ).toBe(650);
+  expect(ca([cost("FIXED", "4.00", "USD")])).toBeNull();
 });

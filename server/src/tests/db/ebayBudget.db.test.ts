@@ -7,6 +7,7 @@ import {
   ebayCallsLeft,
   resetEbaySync,
   searchEbay,
+  searchFilter,
 } from "../../prices/providers/ebay.js";
 import { SearchesUsedUp } from "../../prices/providers/serpapiKeys.js";
 import { closeDb, prisma } from "./testDb.js";
@@ -41,8 +42,10 @@ const nextPacificMidnight = () => {
   while (pacificDay(t) === today) t += 15 * 60_000;
   return new Date(t).toISOString();
 };
+let filters: string[] = [];
 const fakeEbay = (status = 200) => {
   searches = [];
+  filters = [];
   globalThis.fetch = (async (url: string | URL) => {
     const u = String(url);
     if (u.includes("/oauth2/token"))
@@ -75,6 +78,7 @@ const fakeEbay = (status = 200) => {
             }),
           );
     searches.push(new URL(u).searchParams.get("q") ?? "");
+    filters.push(new URL(u).searchParams.get("filter") ?? "");
     return new Response(JSON.stringify({ itemSummaries: [] }), { status });
   }) as typeof fetch;
 };
@@ -108,6 +112,23 @@ test("each search takes one call from today's count", async () => {
   await search();
   expect(searches).toHaveLength(2);
   expect(await used()).toBe(2);
+});
+
+test("every search names where the copy ships to, in its own country", async () => {
+  fakeEbay();
+  await search();
+  expect(filters).toEqual([searchFilter("US"), searchFilter("US")]);
+  expect(filters[0]).toContain("deliveryPostalCode:66101");
+  fakeEbay();
+  await searchEbay(
+    "9781974710027",
+    "Jujutsu Kaisen, Vol. 1",
+    "CA",
+    AbortSignal.timeout(5000),
+  );
+  expect(filters.length).toBeGreaterThan(0);
+  for (const filter of filters) expect(filter).toBe(searchFilter("CA"));
+  expect(filters[0]).toContain("deliveryPostalCode:M5V2T6");
 });
 
 test("with today's calls used up, eBay isn't asked at all", async () => {

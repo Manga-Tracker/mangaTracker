@@ -42,8 +42,10 @@ export function shippingFromText(text: string | null | undefined) {
   return cost ? Math.round(Number(cost[1]) * 100) : null;
 }
 
-// eBay's own API: the cheapest of a listing's fixed shipping options, in the
-// listing's currency. Only "calculated" ones, or none at all, is unknown
+// eBay's own API: the cheapest of a listing's shipping options that has a
+// cost, in the listing's currency. A "calculated" one has a cost only when
+// the search named a place to ship to (providers/ebay.ts MARKETS `near`);
+// one without, or no options at all, is unknown
 export type ShippingOption = {
   shippingCostType?: string;
   shippingCost?: { value?: string; currency?: string };
@@ -52,11 +54,20 @@ export function shippingFromOptions(
   options: ShippingOption[] | undefined,
   currency: string,
 ): number | null {
-  const fixed = (options ?? [])
-    .filter((o) => o.shippingCostType !== "CALCULATED")
-    .map((o) => o.shippingCost)
-    .filter((cost) => cost?.value != null && cost.currency === currency)
-    .map((cost) => Math.round(Number(cost!.value) * 100))
-    .filter((cents) => Number.isFinite(cents) && cents >= 0);
-  return fixed.length ? Math.min(...fixed) : null;
+  const costs = (options ?? [])
+    .filter(
+      (o) =>
+        // a number, in this currency (an empty value isn't free shipping)
+        /^\d+(\.\d+)?$/.test(o?.shippingCost?.value?.trim() ?? "") &&
+        o.shippingCost!.currency === currency,
+    )
+    .map((o) => ({
+      calculated: o.shippingCostType === "CALCULATED",
+      cents: Math.round(Number(o.shippingCost!.value) * 100),
+    }))
+    // free shipping is a fixed price: a calculated cost of nothing is one
+    // eBay couldn't work out
+    .filter((o) => !(o.calculated && o.cents === 0))
+    .map((o) => o.cents);
+  return costs.length ? Math.min(...costs) : null;
 }

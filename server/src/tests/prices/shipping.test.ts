@@ -58,7 +58,7 @@ test("shipping read from SerpApi's eBay and Google Shopping text", () => {
   expect(shippingFromText(undefined)).toBeNull();
 });
 
-test("eBay's API: the cheapest fixed option, and calculated is unknown", () => {
+test("eBay's API: the cheapest option with a cost; a calculated one without is unknown", () => {
   const fixed = (value: string, currency = "USD") => ({
     shippingCostType: "FIXED",
     shippingCost: { value, currency },
@@ -69,6 +69,32 @@ test("eBay's API: the cheapest fixed option, and calculated is unknown", () => {
     shippingFromOptions([{ shippingCostType: "CALCULATED" }], "USD"),
   ).toBeNull();
   expect(shippingFromOptions(undefined, "USD")).toBeNull();
+  // a calculated one, worked out for the place the search named
+  const calculated = (value?: string) => ({
+    shippingCostType: "CALCULATED",
+    ...(value && { shippingCost: { value, currency: "USD" } }),
+  });
+  expect(shippingFromOptions([calculated("10.13")], "USD")).toBe(1013);
+  expect(shippingFromOptions([calculated()], "USD")).toBeNull();
+  expect(shippingFromOptions([calculated("10.13"), fixed("3.99")], "USD")).toBe(
+    399,
+  );
+  expect(shippingFromOptions([calculated(), fixed("3.99")], "USD")).toBe(399);
+  expect(shippingFromOptions([calculated("2.00"), fixed("3.99")], "USD")).toBe(
+    200,
+  );
+  // a calculated cost of nothing is one eBay couldn't work out, not free
+  expect(shippingFromOptions([calculated("0.00")], "USD")).toBeNull();
+  expect(shippingFromOptions([calculated("0.00"), fixed("4.50")], "USD")).toBe(
+    450,
+  );
+  // not a cost: empty, negative, not a number
+  for (const bad of ["", " ", "-1.00", "abc"]) {
+    const option = { shippingCost: { value: bad, currency: "USD" } };
+    expect(shippingFromOptions([option], "USD")).toBeNull();
+    expect(shippingFromOptions([option, fixed("3.99")], "USD")).toBe(399);
+  }
+  expect(shippingFromOptions([], "USD")).toBeNull();
   // a cost in another currency isn't this market's
   expect(shippingFromOptions([fixed("4.00", "GBP")], "USD")).toBeNull();
 });
