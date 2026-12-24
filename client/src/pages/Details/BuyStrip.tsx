@@ -6,7 +6,7 @@ import { formatCents, seriesPath, volumePath } from "../../lib/prices";
 import { onSale } from "../../lib/releaseDate";
 import { runsOf } from "../../lib/volumeRuns";
 import { detailsStyles as styles } from "./styles";
-import type { SeriesVolume } from "../../lib/types";
+import { volumePrice } from "./detailsWords";
 import type { BuyOptions } from "./useBuyOptions";
 import type { Editions } from "./useEditions";
 import { SortMenu } from "../Home/ShelfBar";
@@ -66,16 +66,16 @@ const bookPath = (book: EditionBook, label: string, seriesName: string) =>
   book.isbn13
     ? volumePath(book.isbn13, book.title ?? label)
     : seriesPath(seriesName);
-// what a book's ticket says where its price goes: the price we know, a
-// nudge to check it, or (the catalog has no ISBN for it) to look for it
+// what a book's ticket says where its price goes: the price we know (new,
+// else used), a nudge to check it, or (the catalog has no ISBN for it) to look for it
 // no saved price yet: a way to its page, for every reader
 function bookPrice(book: EditionBook) {
-  if (book.knownPriceCents != null) return formatCents(book.knownPriceCents);
-  return book.isbn13 ? "check price" : "find it";
+  return book.isbn13 || book.knownPriceCents != null
+    ? volumePrice(book)
+    : "find it";
 }
 
-const price = (v: SeriesVolume) =>
-  v.knownPriceCents != null ? formatCents(v.knownPriceCents) : "check price";
+const price = volumePrice;
 
 // gaps listed by name, a run of them as one ("Vols. 1–22"); past this, "+N
 // more", a link to the series page with its "Not on your shelf" list on

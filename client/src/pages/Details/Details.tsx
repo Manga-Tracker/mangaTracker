@@ -11,7 +11,14 @@
 //   BuyStrip        the cover's side: what to buy next
 import SeriesPicture from "../../components/cover/SeriesPicture";
 import type { ShelfVolume } from "../../lib/reviews";
-import { useEffect, useMemo, useRef, useState } from "react";
+import {
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type CSSProperties,
+} from "react";
+import { titleRoom } from "./detailsWords";
 import { NavLink, useNavigate, useParams, useSearchParams } from "react-router";
 import { apiFetch } from "../../lib/api";
 import { getRecordedBooks, ownEditionBook } from "../../lib/booksApi";
@@ -606,6 +613,10 @@ function SeriesDetails() {
   if (mangaStatus) statusWord = "Finished";
   else if (planned) statusWord = "To read";
 
+  // a title too long to sit beside the spines in two lines: the room it
+  // asks for (detailsWords.ts)
+  const longTitle = titleRoom(mangaData.name);
+
   return (
     <div className="fade-in">
       <NavLink
@@ -620,8 +631,17 @@ function SeriesDetails() {
 
       <article className={styles.layout}>
         <div className={styles.main}>
-          <div className={styles.titleRow}>
-            <header className={styles.head}>
+          <div
+            className={`${styles.titleRow} ${longTitle ? styles.titleRowLong : ""}`}
+          >
+            <header
+              className={styles.head}
+              style={
+                longTitle
+                  ? ({ "--title-w": longTitle } as CSSProperties)
+                  : undefined
+              }
+            >
               <h1 className={styles.title}>{mangaData.name}</h1>
               <ul className={styles.meta}>
                 <li
