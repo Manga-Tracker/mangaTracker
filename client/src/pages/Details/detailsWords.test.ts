@@ -4,7 +4,7 @@ import { titleRoom, volumePrice } from "./detailsWords";
 test("a ticket shows the new price, else the used one, else a nudge", () => {
   expect(volumePrice({ knownPriceCents: 999, usedCents: 500 })).toBe("$9.99");
   expect(volumePrice({ knownPriceCents: null, usedCents: 5998 })).toBe(
-    "$59.98 used",
+    "$59.98",
   );
   expect(volumePrice({ knownPriceCents: null, usedCents: null })).toBe(
     "check price",

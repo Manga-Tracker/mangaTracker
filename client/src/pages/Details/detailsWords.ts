@@ -14,12 +14,13 @@ export const titleRoom = (name: string) => {
 };
 
 // a volume's ticket in "The books": its new price, else the used one we
-// know (as its card on the series page says it), else a nudge to check
+// know (the price alone: the ticket has no room for more, and its page says
+// which it is), else a nudge to check
 export const volumePrice = (v: {
   knownPriceCents?: number | null;
   usedCents?: number | null;
 }) => {
   if (v.knownPriceCents != null) return formatCents(v.knownPriceCents);
-  if (v.usedCents != null) return `${formatCents(v.usedCents)} used`;
+  if (v.usedCents != null) return formatCents(v.usedCents);
   return "check price";
 };
