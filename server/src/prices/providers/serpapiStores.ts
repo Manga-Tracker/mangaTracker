@@ -6,9 +6,9 @@
 import { amazonTag, ebayAffiliateUrl } from "../stores/affiliates.js";
 import {
   JAPANESE_EDITION,
-  isSingleVolume,
+  fitsFoundByIsbn,
   listingMatches,
-  namesOtherVolume,
+  type Held,
 } from "../stores/match.js";
 import { plausiblePrice } from "../stores/retailers.js";
 import type { Offer, Provider } from "../types.js";
@@ -48,7 +48,11 @@ const ebayItemUrl = ({ product_id, link }: EbayResult) => {
 // The search is by ISBN, so a differently worded title is still this book. Only
 // what the title says is something else gets dropped: sets, other volumes,
 // Japanese editions, imports and anything not already in the US
-export function ebayOffers(results: EbayResult[], title: string): Offer[] {
+export function ebayOffers(
+  results: EbayResult[],
+  title: string,
+  held?: Held | null,
+): Offer[] {
   const offers: Offer[] = [];
   for (const item of results) {
     const name = item.title ?? "";
@@ -56,7 +60,7 @@ export function ebayOffers(results: EbayResult[], title: string): Offer[] {
     const url = ebayItemUrl(item);
     if (!price || item.price?.from || !url) continue;
     if (!/united states/i.test(item.location ?? "")) continue;
-    if (!isSingleVolume(name) || namesOtherVolume(name, title)) continue;
+    if (!fitsFoundByIsbn(name, title, held)) continue;
     if (JAPANESE_EDITION.test(name) || /\bimport\b/i.test(name)) continue;
 
     const priceCents = toCents(price);
@@ -94,7 +98,7 @@ export const ebaySearch: Provider = {
       },
       signal,
     );
-    return ebayOffers(data.organic_results ?? [], book.title);
+    return ebayOffers(data.organic_results ?? [], book.title, book.held);
   },
 };
 
@@ -125,6 +129,7 @@ export function amazonOffers(
   results: AmazonResult[],
   isbn13: string,
   title: string,
+  held?: Held | null,
 ): Offer[] {
   const offers: Offer[] = [];
   for (const item of results) {
@@ -132,7 +137,7 @@ export function amazonOffers(
     if (!asin || !price) continue;
     const name = item.title ?? "";
     const exact = asin === isbn10Of(isbn13);
-    if (!exact && !listingMatches(name, title)) continue;
+    if (!exact && !listingMatches(name, title, held)) continue;
     const priceCents = toCents(price);
     if (!plausiblePrice(priceCents)) continue;
     offers.push({
@@ -160,6 +165,11 @@ export const amazonSearch: Provider = {
       error?: string;
       organic_results?: AmazonResult[];
     }>({ engine: "amazon", k: isbn13 }, signal);
-    return amazonOffers(data.organic_results ?? [], isbn13, book.title);
+    return amazonOffers(
+      data.organic_results ?? [],
+      isbn13,
+      book.title,
+      book.held,
+    );
   },
 };

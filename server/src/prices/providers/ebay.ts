@@ -13,6 +13,8 @@ import {
   FOREIGN_EDITION,
   REBOUND,
   fitsOmnibusPage,
+  isBookOfRun,
+  type Held,
   normalize,
   otherEdition,
   editionsOf,
@@ -344,6 +346,8 @@ export function browseOffers(
   title: string,
   market: EbayMarket,
   by: "isbn" | "title" = "isbn",
+  // the volumes the page's book holds, when it holds several (match.ts Held)
+  held: Held | null = null,
 ): Offer[] {
   const { currency, store } = MARKETS[market];
   const omnibusPage = isOmnibusBook(title);
@@ -383,10 +387,19 @@ export function browseOffers(
       fitsOmnibusPage(rest, title) &&
       (isOmnibus || foundByIsbnAsOneBook);
     // a box set or an omnibus holding this volume among others
-    const isSet = !isThePagesOmnibus && (isOmnibus || !isSingleVolume(rest));
+    // the page's own book of several volumes, named by them ("Vols. 3-4")
+    const isThePagesBook = held !== null && isBookOfRun(rest, held);
+    const isSet =
+      !isThePagesOmnibus &&
+      !isThePagesBook &&
+      (isOmnibus || !isSingleVolume(rest));
 
     let fits: boolean;
-    if (isThePagesOmnibus) fits = ownOmnibusFits(listing, asked);
+    if (isThePagesBook)
+      fits =
+        by === "isbn" ||
+        (namesSeries(name, title) && formatFits(name, title, bothFormats));
+    else if (isThePagesOmnibus) fits = ownOmnibusFits(listing, asked);
     else if (isSet) fits = setFits(listing, isOmnibus, asked);
     else fits = singleFits(listing, asked);
     if (!fits) continue;
@@ -428,13 +441,18 @@ export function browseOffers(
 const omnibusTitle = (title: string) =>
   title.replace(/\s*\((?:vols?|volumes?)\.?\s*[\d\s,&–-]+\)\s*$/i, "");
 
-export function titleQueries(bookTitle: string) {
+export function titleQueries(bookTitle: string, held: Held | null = null) {
   const title = isOmnibusBook(bookTitle) ? omnibusTitle(bookTitle) : bookTitle;
   const series = searchName(title).replace(/\s*light novel$/i, "");
   const kind = isNovelBook(title) ? " light novel" : "";
   const n = volumeOf(title);
   return {
-    volume: isNaN(n) ? null : `${series}${kind} vol ${n}`,
+    // (a book of several volumes: by them, as its listings name it)
+    volume: held
+      ? `${series}${kind} vol ${held.from}-${held.to}`
+      : isNaN(n)
+        ? null
+        : `${series}${kind} vol ${n}`,
     sets: `${series}${kind} box set`,
   };
 }
@@ -526,8 +544,9 @@ export async function searchEbay(
   title: string,
   market: EbayMarket,
   signal: AbortSignal,
+  held: Held | null = null,
 ): Promise<Offer[]> {
-  const queries = titleQueries(title);
+  const queries = titleQueries(title, held);
   const [byIsbn, byTitle] = await Promise.allSettled([
     browse(isbn13, market, signal),
     queries.volume
@@ -538,8 +557,14 @@ export async function searchEbay(
   if (byIsbn.status === "rejected") throw byIsbn.reason;
   const found = (r: PromiseSettledResult<ItemSummary[]>) =>
     r.status === "fulfilled" ? r.value : [];
-  const isbnOffers = browseOffers(byIsbn.value, title, market, "isbn");
-  const titleOffers = browseOffers(found(byTitle), title, market, "title");
+  const isbnOffers = browseOffers(byIsbn.value, title, market, "isbn", held);
+  const titleOffers = browseOffers(
+    found(byTitle),
+    title,
+    market,
+    "title",
+    held,
+  );
   const singles = isbnOffers.filter((o) => !isCollection(o));
   const has = new Set(singles.map((o) => o.condition));
   return cheapestOfEach([
@@ -639,7 +664,7 @@ const ebay: Provider = {
   store: "eBay",
   enabled: ebayApiEnabled,
   fetchOffers: (isbn13, signal, book) =>
-    searchEbay(isbn13, book.title, "US", signal),
+    searchEbay(isbn13, book.title, "US", signal, book.held ?? null),
 };
 
 export default ebay;

@@ -919,3 +919,73 @@ test("a named edition the page doesn't have, or a Japanese book, isn't kept by t
     on("Naruto, Vol. 20", ["Naruto Vol. 20 English Edition Manga"]),
   ).toEqual(["print 999"]);
 });
+
+// Seven Seas sells Booty Royale only two volumes to a book, each named by its
+// volumes; its page ("…, Book 2") knows which it holds and passes them along
+describe("a page for a book named by the volumes it holds", () => {
+  const page = "Booty Royale: Never Go Down Without a Fight!, Book 2";
+  const held = { from: 3, to: 4 };
+  const own = "Booty Royale: Never Go Down Without a Fight! Vols. 3-4";
+  const price = { value: "19.99", currency: "USD" };
+  const kept = (
+    title: string,
+    by: "isbn" | "title",
+    h = held as typeof held | null,
+  ) =>
+    browseOffers([item({ title, price })], page, "US", by, h).map(
+      (o) => o.format,
+    );
+
+  test("its own listings are the book's price, not a set's", () => {
+    expect(kept(own, "isbn")).toEqual(["print"]);
+    expect(kept(own, "title")).toEqual(["print"]);
+    expect(
+      kept(
+        "Booty Royale Never Go Down Without A Fight Omnibus Vols 3-4 GN",
+        "title",
+      ),
+    ).toEqual(["print"]);
+  });
+
+  test("another book's, a lot's and another series' aren't", () => {
+    const other = "Booty Royale: Never Go Down Without a Fight! Vols. 5-6";
+    expect(kept(other, "title")).toEqual([]);
+    expect(kept(`${own} lot`, "title")).toEqual([]);
+    expect(kept("Some Other Manga Vols. 3-4", "title")).toEqual([]);
+  });
+
+  test("without its volumes known, nothing changes", () => {
+    expect(kept(own, "title", null)).toEqual([]);
+  });
+
+  test("it's searched for by its volumes", () => {
+    expect(titleQueries(page, held).volume).toBe(
+      "Booty Royale: Never Go Down Without a Fight! vol 3-4",
+    );
+    expect(titleQueries(page).volume).toBe(
+      "Booty Royale: Never Go Down Without a Fight! vol 2",
+    );
+  });
+
+  test("shops' listings match by its volumes or its own number", () => {
+    const fits = (listing: string) => listingMatches(listing, page, held);
+    expect(fits(`${own} by Rui Takato (Paperback)`)).toBe(true);
+    expect(
+      fits(
+        "Booty Royale: Never Go Down Without a Fight! Manga Omnibus Volume 2",
+      ),
+    ).toBe(true);
+    expect(fits("Booty Royale: Never Go Down Without a Fight! Vols. 5-6")).toBe(
+      false,
+    );
+    expect(
+      fits("Booty Royale: Never Go Down Without a Fight! Vols. 1-16"),
+    ).toBe(false);
+    expect(
+      fits("Booty Royale: Never Go Down Without a Fight! Omnibus Volume 3"),
+    ).toBe(false);
+    expect(fits("Another Manga Vols. 3-4")).toBe(false);
+    // and as ever without them
+    expect(listingMatches(own, page)).toBe(false);
+  });
+});

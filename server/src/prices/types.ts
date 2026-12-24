@@ -24,7 +24,13 @@ export type Offer = {
 };
 
 // what providers get to know about the volume being priced
-type BookRef = { isbn13: string; title: string };
+// held: the volumes its book holds, for one holding several under its own
+// number (stores/match.ts Held)
+type BookRef = {
+  isbn13: string;
+  title: string;
+  held?: { from: number; to: number } | null;
+};
 
 // a price source. Each switches itself on when its keys are in .env
 export interface Provider {

@@ -148,3 +148,18 @@ test("a store's Google rows go only once it has a direct row", async () => {
     "Amazon.com",
   );
 });
+
+test("a book named by its volumes is its page's own, found by its ISBN", async () => {
+  const { ebayOffers } = await load();
+  const page = "Booty Royale: Never Go Down Without a Fight!, Book 2";
+  const kept = (title: string, held?: { from: number; to: number }) =>
+    ebayOffers([listing({ title })], page, held).length;
+  const own = "Booty Royale: Never Go Down Without a Fight! Vols. 3-4";
+  expect(kept(own, { from: 3, to: 4 })).toBe(1);
+  expect(kept("Booty Royale Vols. 1-16 complete set", { from: 3, to: 4 })).toBe(
+    0,
+  );
+  expect(kept("Booty Royale Vols. 5-6", { from: 3, to: 4 })).toBe(0);
+  // its volumes not known: as before
+  expect(kept(own)).toBe(0);
+});

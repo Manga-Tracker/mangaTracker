@@ -84,7 +84,7 @@ const serpapi: Provider = {
       if (!item.source || !(item.extracted_price && item.extracted_price > 0)) {
         continue;
       }
-      if (!listingMatches(item.title ?? "", book.title)) continue;
+      if (!listingMatches(item.title ?? "", book.title, book.held)) continue;
       if (notThisBook(item, book.title)) continue;
       const text = [item.title, item.snippet, ...(item.extensions ?? [])].join(
         " ",

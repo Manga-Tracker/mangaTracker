@@ -313,10 +313,64 @@ export const namesOtherVolume = (listingTitle: string, bookTitle: string) => {
   return !isNaN(wanted) && stated !== undefined && Number(stated) !== wanted;
 };
 
+// The volumes a page's book holds, when it holds several under a number of
+// its own ("…, Book 2" is vols 3 and 4: CatalogBook.inBook). Stores name
+// such a book either way: by its number ("Vinland Saga Book 2", "… Omnibus
+// Volume 2") or by its volumes ("Booty Royale … Vols. 3-4", the only name
+// Seven Seas gives it). Every rule below drops a listing naming several
+// volumes as a set, so a page knowing its book's volumes passes them along,
+// and a listing naming exactly those, as one book, is the page's own
+export type Held = { from: number; to: number };
+const SAYS_OMNIBUS = /\(?\bomnibus\b\)?/gi;
+export const isBookOfRun = (listingTitle: string, held: Held) => {
+  const bare = listingTitle.replace(SAYS_OMNIBUS, " ");
+  if (SEVERAL_BOOKS.test(bare) || PICK_ONE.test(bare)) return false;
+  const runs = mergedRuns(bare);
+  return (
+    runs.length === 1 && runs[0]![0] === held.from && runs[0]![1] === held.to
+  );
+};
+// found by this book's ISBN, where a title can be worded any way: dropped
+// only for saying it's something else (a set, another volume). With the
+// page's volumes known, naming exactly those is naming this book
+export const fitsFoundByIsbn = (
+  listingTitle: string,
+  bookTitle: string,
+  held?: Held | null,
+) => {
+  if (held && isBookOfRun(listingTitle, held)) return true;
+  return (
+    isSingleVolume(listingTitle) && !namesOtherVolume(listingTitle, bookTitle)
+  );
+};
+// a shop's listing for such a page: of this series and format, and naming
+// either the book's volumes or (with none named) its own number
+const heldListingMatches = (
+  listingTitle: string,
+  bookTitle: string,
+  held: Held,
+) => {
+  if (otherFormat(listingTitle, bookTitle)) return false;
+  const words = seriesWords(bookTitle)
+    .split(" ")
+    .filter((w) => w.length > 1);
+  const listing = normalize(listingTitle);
+  if (!words.every((w) => listing.includes(w))) return false;
+  if (isBookOfRun(listingTitle, held)) return true;
+  const bare = listingTitle.replace(SAYS_OMNIBUS, " ");
+  if (MULTI_VOLUME.test(bare)) return false;
+  return Number(statedVolume(bare)) === bookNumberOf(bookTitle);
+};
+
 // looser match for shop listings, which pad titles ("Jujutsu Kaisen, Vol. 24
 // (24) Paperback - by Gege Akutami"): the series words must all appear and
 // the volume number must match
-export const listingMatches = (listingTitle: string, bookTitle: string) => {
+export const listingMatches = (
+  listingTitle: string,
+  bookTitle: string,
+  held?: Held | null,
+) => {
+  if (held) return heldListingMatches(listingTitle, bookTitle, held);
   if (MULTI_VOLUME.test(listingTitle)) return false;
   if (otherFormat(listingTitle, bookTitle)) return false;
   const series = seriesWords(bookTitle);

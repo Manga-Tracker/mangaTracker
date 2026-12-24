@@ -43,6 +43,7 @@ import { notOutYet } from "./preorder.js";
 import { publisherOf } from "./publishers.js";
 import { getSeriesWithVolumes } from "./seriesService.js";
 import { inBackground } from "./callLog.js";
+import { heldIn } from "./heldVolumes.js";
 import { bookInLine, restOfLine, type BookInLine } from "./editionBooks.js";
 import {
   onlyBookOf,
@@ -219,6 +220,8 @@ export async function fetchProviders(
     onlyThese = false,
   }: { background?: boolean; onlyThese?: boolean } = {},
 ) {
+  // (a book of several volumes: which, so its listings are known for its own)
+  const asked = { ...book, held: await heldIn(book) };
   const first = due.filter((p) => p.id !== GOOGLE_SHOPPING);
   const shopping = due.find((p) => p.id === GOOGLE_SHOPPING);
   const groups = new Map<string, Offer[]>();
@@ -227,7 +230,7 @@ export async function fetchProviders(
   const ask = async (list: Provider[]) => {
     const results = await Promise.allSettled(
       list.map((p) =>
-        p.fetchOffers(isbn13, AbortSignal.timeout(PROVIDER_TIMEOUT_MS), book),
+        p.fetchOffers(isbn13, AbortSignal.timeout(PROVIDER_TIMEOUT_MS), asked),
       ),
     );
     results.forEach((r, i) => {

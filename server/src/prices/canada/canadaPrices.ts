@@ -24,7 +24,8 @@ import {
 import { searchSerpApi, serpApiEnabled } from "../providers/serpapiClient.js";
 import { SearchesUsedUp } from "../providers/serpapiKeys.js";
 import { mayPay } from "../spender.js";
-import { shoppingQuery } from "../stores/match.js";
+import { shoppingQuery, type Held } from "../stores/match.js";
+import { heldIn } from "../heldVolumes.js";
 import { isWellKnown } from "../volumeNames.js";
 import {
   canadaOfferLink,
@@ -145,12 +146,19 @@ async function askEbay(
   isbn13: string,
   title: string,
   background: boolean,
+  held: Held | null,
 ): Promise<Asked> {
   // the background never spends a paid search
   if (background && !ebayApiEnabled()) return "budget";
   if (ebayApiEnabled()) {
     if (!(await ebayCallsLeft().catch(() => true))) return "budget";
-    return searchEbay(isbn13, title, "CA", AbortSignal.timeout(15_000)).then(
+    return searchEbay(
+      isbn13,
+      title,
+      "CA",
+      AbortSignal.timeout(15_000),
+      held,
+    ).then(
       (offers) => ({ offers }),
       () => "failed" as const,
     );
@@ -163,11 +171,11 @@ async function askEbay(
     buying_format: "BIN",
   });
   return typeof r === "object"
-    ? { offers: ebayCaOffers(r.data.organic_results ?? [], title) }
+    ? { offers: ebayCaOffers(r.data.organic_results ?? [], title, held) }
     : r;
 }
 
-async function askShopping(title: string): Promise<Asked> {
+async function askShopping(title: string, held: Held | null): Promise<Asked> {
   const r = await search<{
     error?: string;
     shopping_results?: CaShoppingResult[];
@@ -180,7 +188,7 @@ async function askShopping(title: string): Promise<Asked> {
     location: "Canada",
   });
   return typeof r === "object"
-    ? { offers: shoppingOffers(r.data.shopping_results ?? [], title) }
+    ? { offers: shoppingOffers(r.data.shopping_results ?? [], title, held) }
     : r;
 }
 
@@ -244,11 +252,12 @@ async function runCheck(
   const book = await priceQueries.getBook(isbn13);
   if (!book || !(await priceQueries.isKnownVolume(isbn13))) return "unknown";
 
+  const held = await heldIn(book);
   const answers = await Promise.all(
     due.map((group) =>
       group === "ebay"
-        ? askEbay(isbn13, book.title, background)
-        : askShopping(book.title),
+        ? askEbay(isbn13, book.title, background, held)
+        : askShopping(book.title, held),
     ),
   );
   const fresh = new Map<string, Offer[]>();
