@@ -292,7 +292,7 @@ type SavedList = {
 // series whose books couldn't be read isn't empty for another half day.
 // Always a moment already past. Not Google's: its lookups a day are few, and
 // Open Library has these books
-export const TITLES_READ_FROM = Date.UTC(2026, 11, 24, 7, 17);
+export const TITLES_READ_FROM = Date.UTC(2026, 11, 24, 7, 22);
 const emptyFromBefore = (saved: SavedList, google: boolean) =>
   !google && !saved.volumes.length && saved.at < TITLES_READ_FROM;
 // whether a saved answer can be used as it is: young enough, and not such
