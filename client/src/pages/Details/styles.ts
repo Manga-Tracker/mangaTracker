@@ -46,6 +46,8 @@ export const detailsStyles = {
   titleRow:
     "flex items-end justify-between gap-x-8 gap-y-5 max-[1099px]:flex-col max-[1099px]:items-stretch upto-720:contents",
   titleRowLong: "min-[1100px]:flex-wrap",
+  // (its own class: the loading page's head, in a column, keeps its room)
+  headLong: "min-[1100px]:basis-[min(100%,var(--title-w))]",
   // under the shelf: "9 of 113", halves and specials, and how it works
   // until they've tried it
   // "· reading vol. 12" in the caption, in the shelf marker's red
@@ -66,7 +68,7 @@ export const detailsStyles = {
   // ("Berser / k" when it could shrink to nothing). A word wider than that
   // breaks inside itself (title: wrap-anywhere) rather than push the strip
   // to a sliver
-  head: "flex min-w-[min(18rem,100%)] flex-[1_1_18rem] min-[1100px]:basis-[min(100%,var(--title-w,18rem))] flex-col gap-[0.7rem] upto-720:gap-2 upto-720:self-center",
+  head: "flex min-w-[min(18rem,100%)] flex-[1_1_18rem] flex-col gap-[0.7rem] upto-720:gap-2 upto-720:self-center",
   title:
     "text-[clamp(2.2rem,4.6vw,3.4rem)] leading-[1.02] font-medium tracking-[-0.025em] text-balance wrap-anywhere upto-720:text-[clamp(1.6rem,7vw,2.2rem)]",
   meta: "flex flex-wrap gap-[0.4rem]",

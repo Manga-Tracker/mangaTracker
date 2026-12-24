@@ -635,7 +635,7 @@ function SeriesDetails() {
             className={`${styles.titleRow} ${longTitle ? styles.titleRowLong : ""}`}
           >
             <header
-              className={styles.head}
+              className={`${styles.head} ${longTitle ? styles.headLong : ""}`}
               style={
                 longTitle
                   ? ({ "--title-w": longTitle } as CSSProperties)
