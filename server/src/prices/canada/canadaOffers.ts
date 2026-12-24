@@ -5,6 +5,7 @@ import {
   fitsFoundByIsbn,
   listingMatches,
   type Held,
+  type Whole,
 } from "../stores/match.js";
 import {
   CAD_SCALE,
@@ -55,13 +56,14 @@ export function shoppingOffers(
   results: CaShoppingResult[],
   title: string,
   held?: Held | null,
+  whole?: Whole | null,
 ): Offer[] {
   const offers: Offer[] = [];
   for (const item of results) {
     if (!item.source || !(item.extracted_price && item.extracted_price > 0))
       continue;
     const name = item.title ?? "";
-    if (!listingMatches(name, title, held)) continue;
+    if (!listingMatches(name, title, held, whole)) continue;
     const text = [name, item.snippet, ...(item.extensions ?? [])].join(" ");
     if (JAPANESE_EDITION.test(`${text} ${item.source}`)) continue;
     if (!fitsFoundByIsbn(name, title, held)) continue;

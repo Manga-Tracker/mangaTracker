@@ -2,11 +2,13 @@
 // A false match shows a wrong price, so these cases are worth pinning down
 import {
   bookNumberOf,
-  omnibusVolumes,
+  fitsFoundByIsbn,
   listingMatches,
+  omnibusVolumes,
   sameVolume,
   seriesName,
   seriesOf,
+  shoppingQuery,
   slugify,
   volumeOf,
 } from "../../prices/stores/match.js";
@@ -120,4 +122,106 @@ test("a long name's address doesn't end in a dash where it's cut", async () => {
   expect(slug.length).toBeLessThanOrEqual(80);
   expect(slug.endsWith("-")).toBe(false);
   expect(siteSlugify(name)).toBe(slug);
+});
+
+// A page that is itself an omnibus: its own listings say "omnibus" or the
+// volumes inside, which read as a set, so shops' exact titles were dropped
+describe("an omnibus page's own listings, in shops", () => {
+  const AOT = "Attack on Titan Omnibus 9 (Vol. 25-27)";
+  const NARUTO = "Naruto (3-in-1 Edition), Vol. 3";
+  const ONE_PIECE = "One Piece (Omnibus Edition), Vol. 1";
+
+  test.each([
+    [AOT, "Attack on Titan Omnibus 9 (Vol. 25-27)"],
+    [AOT, "Attack on Titan Omnibus 9 (Vol. 25-27) by Hajime Isayama Paperback"],
+    [AOT, "Attack on Titan Omnibus Vol. 9"],
+    [NARUTO, "Naruto (3-in-1 Edition), Vol. 3: Includes vols. 7, 8 & 9"],
+    [NARUTO, "Naruto 3-in-1 Vol 3 (7-8-9)"],
+    [ONE_PIECE, "One Piece (Omnibus Edition), Vol. 1: Includes vols. 1, 2 & 3"],
+    [ONE_PIECE, "One Piece Omnibus Vol 1"],
+  ])("%s: %s", (page, listing) => {
+    expect(listingMatches(listing, page)).toBe(true);
+    expect(fitsFoundByIsbn(listing, page)).toBe(true);
+  });
+
+  test.each([
+    [AOT, "Attack on Titan Omnibus 8 (Vol. 22-24)"],
+    [AOT, "Attack on Titan Omnibus 19"],
+    [AOT, "Attack on Titan Omnibus 9-10"],
+    [AOT, "Attack on Titan Omnibus Vol 1-9 lot"],
+    [NARUTO, "Naruto (3-in-1 Edition), Vol. 4"],
+    [NARUTO, "Naruto 3-in-1 Edition Vol. 3 Box Set"],
+    [NARUTO, "Naruto 3-in-1 Vol 4 (10-11-12)"],
+  ])("not %s: %s", (page, listing) => {
+    expect(listingMatches(listing, page)).toBe(false);
+    expect(fitsFoundByIsbn(listing, page)).toBe(false);
+  });
+
+  test("from a shop it has to be this series' and this kind of book", () => {
+    expect(listingMatches("Boruto 3-in-1 Edition Vol. 3", NARUTO)).toBe(false);
+    expect(
+      listingMatches("Attack on Titan: Before the Fall Omnibus 9", AOT),
+    ).toBe(false);
+    expect(listingMatches("Attack on Titan Colossal Edition 9", AOT)).toBe(
+      false,
+    );
+    expect(listingMatches("Attack on Titan 9", AOT)).toBe(false);
+  });
+
+  test("a plain volume's page is read as it always was", () => {
+    expect(listingMatches("Naruto Omnibus 3", "Naruto, Vol. 3")).toBe(false);
+    expect(fitsFoundByIsbn("Naruto Omnibus 3", "Naruto, Vol. 3")).toBe(false);
+  });
+});
+
+// "Look Back" is the whole manga in one book; its page is "Look Back, Vol. 1"
+describe("a manga sold whole in one book, in shops", () => {
+  const page = "Look Back, Vol. 1";
+  const whole = { authors: "Tatsuki Fujimoto" };
+  const fits = (listing: string) => listingMatches(listing, page, null, whole);
+
+  test.each([
+    "Look Back",
+    "Look Back by Tatsuki Fujimoto",
+    "Look Back Manga by Fujimoto, Tatsuki",
+    "Look Back (Paperback)",
+    "Look Back - VIZ Media",
+    "Look Back, Vol. 1",
+  ])("%s is it", (listing) => expect(fits(listing)).toBe(true));
+
+  test.each([
+    "Look Back in Anger",
+    "Don't Look Back",
+    "Look Back and Laugh",
+    "Look Back by Someone Else",
+    "Look Back: The Novel",
+    "Look Back Box Set",
+    "Look Back Vol. 2",
+    "Look Back Blu-ray",
+    "Look Back Poster",
+  ])("%s isn't", (listing) => expect(fits(listing)).toBe(false));
+
+  test("a listing naming an author needs the manga's to be known", () => {
+    expect(
+      listingMatches("Look Back by Tatsuki Fujimoto", page, null, {
+        authors: null,
+      }),
+    ).toBe(false);
+  });
+
+  test("only a page known to be such a book is read this way", () => {
+    expect(listingMatches("Look Back", page)).toBe(false);
+    expect(listingMatches("Naruto", "Naruto, Vol. 1")).toBe(false);
+  });
+
+  test("two volumes in the one book, and its search", () => {
+    const solanin = { authors: "Inio Asano" };
+    expect(listingMatches("Solanin", "Solanin, Book 1", null, solanin)).toBe(
+      true,
+    );
+    expect(
+      listingMatches("Solanin: The Novel", "Solanin, Book 1", null, solanin),
+    ).toBe(false);
+    expect(shoppingQuery(page, null, whole)).toBe("Look Back manga");
+  });
 });

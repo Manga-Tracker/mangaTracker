@@ -1,32 +1,56 @@
-// The volumes a book holds, for one that holds several under a number of its
-// own ("Vinland Saga, Book 9": vols 17 and 18; "Booty Royale …, Book 2": 3
-// and 4), as its series' saved list has them. A price check passes them to
-// the stores' matching (stores/match.ts Held): a store may name such a book
-// by its volumes alone ("… Vols. 3-4"), which without them reads as a set
+// What a price check has to know about a book stores don't name as its page
+// does, from its series' saved list (stores/match.ts has the rules):
+//   held: the volumes it holds, for one holding several under a number of
+//     its own ("Vinland Saga, Book 9": vols 17 and 18; "Booty Royale …,
+//     Book 2": 3 and 4). A store may name it by them alone ("… Vols. 3-4"),
+//     which without them reads as a set
+//   whole: a short manga sold whole in this one book ("Look Back, Vol. 1",
+//     "Solanin, Book 1"), which stores list under its bare name
 import priceQueries from "../models/priceQueries.js";
-import { bookNumberOf, type Held } from "./stores/match.js";
+import {
+  bookNumberOf,
+  volumeOf,
+  type Held,
+  type Whole,
+} from "./stores/match.js";
 
 // more in one book is a box set or an edition (bookTitles.ts reads up to 3)
 const MOST_IN_A_BOOK = 4;
 
-// (a failed lookup fails the check: one run without them would find no
+export type AsStoresNameIt = { held: Held | null; whole: Whole | null };
+
+// (a failed lookup fails the check: one run without this would find no
 // prices, and save that over the ones the book has)
-export async function heldIn(book: {
+export async function asStoresNameIt(book: {
   isbn13: string;
   title: string;
-}): Promise<Held | null> {
-  // only such a book's title ends "Book N": no lookup for any other
-  if (bookNumberOf(book.title) === null) return null;
+  authors?: string | null;
+}): Promise<AsStoresNameIt> {
+  // only a title ending "Book N", or a first volume, can be either: no
+  // lookup for any other
+  const ofBook = bookNumberOf(book.title) !== null;
+  if (!ofBook && volumeOf(book.title) !== 1) return { held: null, whole: null };
   const saved = await priceQueries.getSavedVolume(book.isbn13.trim());
-  const held = saved?.inBook;
-  if (!held || held.to <= held.from || held.to - held.from >= MOST_IN_A_BOOK)
-    return null;
-  return {
-    from: held.from,
-    to: held.to,
-    book: held.book,
-    // (standIn: read from a title naming only its volumes, bookTitles.ts;
-    // not a whole manga in one book, which goes by its bare name)
-    byRun: saved.standIn === true && saved.whole !== true,
-  };
+  // (standIn: read from a title with no volume number, bookTitles.ts)
+  const whole =
+    saved?.standIn === true && (saved.whole === true || !saved.inBook)
+      ? { authors: book.authors ?? saved.authors ?? null }
+      : null;
+  const inBook = ofBook ? saved?.inBook : undefined;
+  const held =
+    inBook &&
+    inBook.to > inBook.from &&
+    inBook.to - inBook.from < MOST_IN_A_BOOK
+      ? {
+          from: inBook.from,
+          to: inBook.to,
+          book: inBook.book,
+          // its publisher names it by its volumes alone
+          byRun: saved?.standIn === true && saved.whole !== true,
+        }
+      : null;
+  return { held, whole };
 }
+
+export const heldIn = async (book: { isbn13: string; title: string }) =>
+  (await asStoresNameIt(book)).held;

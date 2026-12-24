@@ -24,8 +24,8 @@ import {
 import { searchSerpApi, serpApiEnabled } from "../providers/serpapiClient.js";
 import { SearchesUsedUp } from "../providers/serpapiKeys.js";
 import { mayPay } from "../spender.js";
-import { shoppingQuery, type Held } from "../stores/match.js";
-import { heldIn } from "../heldVolumes.js";
+import { shoppingQuery, type Held, type Whole } from "../stores/match.js";
+import { asStoresNameIt } from "../heldVolumes.js";
 import { isWellKnown } from "../volumeNames.js";
 import {
   canadaOfferLink,
@@ -175,20 +175,31 @@ async function askEbay(
     : r;
 }
 
-async function askShopping(title: string, held: Held | null): Promise<Asked> {
+async function askShopping(
+  title: string,
+  held: Held | null,
+  whole: Whole | null,
+): Promise<Asked> {
   const r = await search<{
     error?: string;
     shopping_results?: CaShoppingResult[];
   }>({
     engine: "google_shopping",
-    q: shoppingQuery(title, held),
+    q: shoppingQuery(title, held, whole),
     gl: "ca",
     hl: "en",
     google_domain: "google.ca",
     location: "Canada",
   });
   return typeof r === "object"
-    ? { offers: shoppingOffers(r.data.shopping_results ?? [], title, held) }
+    ? {
+        offers: shoppingOffers(
+          r.data.shopping_results ?? [],
+          title,
+          held,
+          whole,
+        ),
+      }
     : r;
 }
 
@@ -252,12 +263,12 @@ async function runCheck(
   const book = await priceQueries.getBook(isbn13);
   if (!book || !(await priceQueries.isKnownVolume(isbn13))) return "unknown";
 
-  const held = await heldIn(book);
+  const { held, whole } = await asStoresNameIt(book);
   const answers = await Promise.all(
     due.map((group) =>
       group === "ebay"
         ? askEbay(isbn13, book.title, background, held)
-        : askShopping(book.title, held),
+        : askShopping(book.title, held, whole),
     ),
   );
   const fresh = new Map<string, Offer[]>();

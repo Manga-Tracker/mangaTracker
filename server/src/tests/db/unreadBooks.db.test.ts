@@ -13,7 +13,7 @@ import {
   TITLES_READ_FROM,
 } from "../../prices/seriesService.js";
 import priceQueries from "../../models/priceQueries.js";
-import { heldIn } from "../../prices/heldVolumes.js";
+import { asStoresNameIt, heldIn } from "../../prices/heldVolumes.js";
 import { fetchProviders, getOrCreateBook } from "../../prices/volumeService.js";
 import type { CatalogBook, Provider } from "../../prices/types.js";
 import { finalKey, seriesVolumesCache } from "../../prices/seriesCache.js";
@@ -163,4 +163,15 @@ test("only a book its publisher names by its volumes is searched for by them", a
   expect(await held("9781648274954")).toEqual({ ...two, byRun: false });
   expect(await held("9781648275074")).toBeNull();
   expect(await held("9781638587385")).toBeNull();
+  // and the whole manga is known for one, with its author
+  const whole = async (isbn13: string) =>
+    (
+      await asStoresNameIt({
+        isbn13,
+        title: `${PAIRS}, Book 1`,
+        authors: "Jo Author",
+      })
+    ).whole;
+  expect(await whole("9781648274954")).toEqual({ authors: "Jo Author" });
+  expect(await whole("9781648274916")).toBeNull();
 }, 60_000);

@@ -949,6 +949,14 @@ describe("a page for a book named by the volumes it holds", () => {
     ).toEqual(["print"]);
     // by its own number, as an omnibus
     expect(kept(`${NAME} Manga Omnibus Volume 2`, "isbn")).toEqual(["print"]);
+    // its own number before its volumes
+    expect(kept(`${NAME} Omnibus 2 - Vol 3-4`, "isbn")).toEqual(["print"]);
+    expect(listingMatches(`${NAME} Omnibus 2 - Vol 3-4`, page, held)).toBe(
+      true,
+    );
+    expect(listingMatches(`${NAME} Omnibus 3 - Vol 3-4`, page, held)).toBe(
+      false,
+    );
     // a hyphen a keyboard hasn't got, and a distributor's code
     expect(kept(`${NAME} Vols. 3‐4`, "isbn")).toEqual(["print"]);
     expect(

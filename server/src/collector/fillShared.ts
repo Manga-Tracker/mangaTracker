@@ -24,7 +24,7 @@ import {
   titleVolume,
 } from "../prices/service.js";
 import { listKnownSeries } from "../prices/sources/anilist.js";
-import { slugify } from "../prices/stores/match.js";
+import { bookNumberOf, slugify } from "../prices/stores/match.js";
 import { editionsKey, VOLUMES_KEY_VERSION } from "../prices/volumesKey.js";
 import { FINAL } from "../prices/seriesCache.js";
 import type { EditionLine } from "../prices/editionLines.js";
@@ -252,7 +252,12 @@ export async function popularVolumes(now = new Date()): Promise<string[]> {
   for (const series of mostPopular) {
     const known = [...(bySeries.get(slugify(series.name))?.values() ?? [])];
     const volumes = known
-      .map((volume) => ({ ...volume, number: titleVolume(volume.title) }))
+      // (a book holding several volumes goes in its books' order: "Vinland
+      // Saga, Book 9")
+      .map((volume) => ({
+        ...volume,
+        number: titleVolume(volume.title) ?? bookNumberOf(volume.title),
+      }))
       .filter(
         (volume) =>
           volume.number != null &&
