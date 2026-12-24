@@ -709,8 +709,8 @@ function SeriesDetails() {
               />
             </div>
             {editionWaits ? (
-              // where the shelf goes, at its width
-              <div className={styles.shelf}>
+              // where the shelf goes
+              <div className={`${styles.shelf} ${styles.shelfOffline}`}>
                 <p className={styles.shelfCaption}>
                   Your{" "}
                   {editions.line

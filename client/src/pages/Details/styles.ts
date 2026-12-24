@@ -41,22 +41,29 @@ export const detailsStyles = {
   // the title, and their volumes on a shelf beside it. Under it below 1100px,
   // where beside it would squeeze the title; on phones, its own row under the cover and title
   // the title beside the shelf's spines. A title too long to sit there in a
-  // couple of lines (detailsWords.ts isLongTitle) takes the whole row, and
-  // under it the tags are on the left and the spines on the right, where
-  // they always are: the row becomes a grid, the head gives its children to
-  // it, and what's under the title is one cell (desktop only: never where
-  // upto-720 lays the page out, a phone or a tablet)
+  // couple of lines (detailsWords.ts isLongTitle) takes the whole row; right
+  // under it the tags and the edition are on the left and the spines on the
+  // right, where they always are, level with the tags. The row wraps: the
+  // head gives its children to it (the title a whole line, what's under it
+  // one item, never narrower than its own words), and the shelf keeps the
+  // width its spines ask for, as beside a short title, so nothing its caption
+  // says can squeeze the tags; a shelf too wide for that line has the next,
+  // still on the right. Desktop only: never where upto-720 lays the page
+  // out (a phone or a tablet)
   titleRow:
     "flex items-end justify-between gap-x-8 gap-y-5 max-[1099px]:flex-col max-[1099px]:items-stretch upto-720:contents",
   titleRowLong:
-    "from-721:min-[1100px]:grid from-721:min-[1100px]:grid-cols-[minmax(0,1fr)_auto] from-721:min-[1100px]:gap-y-[0.7rem] from-721:min-[1100px]:[&>:last-child]:justify-self-end",
+    "from-721:min-[1100px]:flex-wrap from-721:min-[1100px]:items-start from-721:min-[1100px]:gap-y-[0.7rem] from-721:min-[1100px]:[&>:last-child]:ml-auto",
   headLong: "from-721:min-[1100px]:contents",
-  titleLong: "from-721:min-[1100px]:col-span-full",
+  titleLong: "from-721:min-[1100px]:shrink-0 from-721:min-[1100px]:basis-full",
   // the tags and the edition under the title: the head's own children
   // everywhere else
   headUnder: "contents",
   headUnderLong:
-    "from-721:min-[1100px]:flex from-721:min-[1100px]:min-w-0 from-721:min-[1100px]:flex-col from-721:min-[1100px]:gap-[0.7rem]",
+    "from-721:min-[1100px]:flex from-721:min-[1100px]:min-w-max from-721:min-[1100px]:flex-[1_1_0] from-721:min-[1100px]:flex-col from-721:min-[1100px]:gap-[0.7rem]",
+  // "…show once you're back online", where the shelf goes: a few lines, not
+  // one as wide as its words
+  shelfOffline: "max-w-[22rem]",
   // under the shelf: "9 of 113", halves and specials, and how it works
   // until they've tried it
   // "· reading vol. 12" in the caption, in the shelf marker's red

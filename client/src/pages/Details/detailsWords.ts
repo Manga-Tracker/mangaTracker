@@ -2,15 +2,13 @@
 import { formatCents } from "../../lib/prices";
 
 // A title too long to sit beside the shelf's spines in two lines, in the
-// room it has there (18rem). Measured in the page: a letter of it is near
-// 1.55rem wide at its full size, so half the title is 0.78rem a letter, and
-// a little over for where the words break. Such a title takes the row, the
-// tags and the spines under it; "Berserk", "Fullmetal Alchemist" stay
-// beside the spines
-const BESIDE_REM = 18;
-const REM_A_LETTER = 0.84;
+// room it has there (18rem). Measured in the page, a letter of it is near
+// 1.55rem wide at its full size: about eleven to a line, so twenty-two fit
+// two lines when the words break kindly ("Delicious in Dungeon!!"). Past
+// that it takes the row, the tags and the spines under it
+const BESIDE_LETTERS = 22;
 export const isLongTitle = (name: string) =>
-  Math.round(name.trim().length * REM_A_LETTER) > BESIDE_REM;
+  name.trim().length > BESIDE_LETTERS;
 
 type Priced = { knownPriceCents?: number | null; usedCents?: number | null };
 

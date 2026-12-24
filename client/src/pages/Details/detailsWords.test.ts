@@ -16,6 +16,11 @@ test("a title too long for two lines beside the spines is a long one", () => {
   expect(isLongTitle("Berserk")).toBe(false);
   expect(isLongTitle("Fullmetal Alchemist")).toBe(false);
   expect(isLongTitle("  Delicious in Dungeon  ")).toBe(false);
+  // the last that stays beside the spines, and the first that doesn't
+  expect(isLongTitle("Delicious in Dungeon!!")).toBe(false);
+  expect(isLongTitle("x".repeat(22))).toBe(false);
+  expect(isLongTitle("x".repeat(23))).toBe(true);
+  expect(isLongTitle("Neon Genesis Evangelion")).toBe(true);
   expect(isLongTitle("Frieren: Beyond Journey's End")).toBe(true);
   expect(isLongTitle("Booty Royale: Never Go Down Without a Fight!")).toBe(
     true,
