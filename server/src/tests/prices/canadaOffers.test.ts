@@ -260,3 +260,34 @@ describe("Canadian links", () => {
     ).toBe("https://shop.example/x");
   });
 });
+
+// a book its publisher names by its volumes ("…, Book 2" holds 3 and 4)
+describe("a book named by the volumes it holds, in Canada", () => {
+  const page = "Booty Royale: Never Go Down Without a Fight!, Book 2";
+  const held = { from: 3, to: 4, book: 2, byRun: true };
+  const own = "Booty Royale: Never Go Down Without a Fight! Vols. 3-4";
+  const shop = (title: string, h?: typeof held) =>
+    shoppingOffers(
+      [{ source: "Indigo Books & Music", title, extracted_price: 24.99 }],
+      page,
+      h,
+    ).length;
+  const ebay = (title: string, h?: typeof held) =>
+    ebayCaOffers(
+      [{ title, product_id: "1", price: { extracted: 24.99 } }],
+      page,
+      h,
+    ).length;
+
+  test("its own listing is its price", () => {
+    expect([shop(own, held), ebay(own, held)]).toEqual([1, 1]);
+  });
+  test("another book's, and its own without its volumes known, aren't", () => {
+    const other = own.replace("3-4", "5-6");
+    expect([shop(other, held), ebay(other, held)]).toEqual([0, 0]);
+    expect([shop(own), ebay(own)]).toEqual([0, 0]);
+  });
+  test("nor the novel's", () => {
+    expect(shop(`${own} (Light Novel)`, held)).toBe(0);
+  });
+});

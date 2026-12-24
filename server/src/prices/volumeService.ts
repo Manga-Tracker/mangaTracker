@@ -221,7 +221,7 @@ export async function fetchProviders(
   }: { background?: boolean; onlyThese?: boolean } = {},
 ) {
   // (a book of several volumes: which, so its listings are known for its own)
-  const asked = { ...book, held: await heldIn(book) };
+  const asked = { ...book, held: due.length ? await heldIn(book) : null };
   const first = due.filter((p) => p.id !== GOOGLE_SHOPPING);
   const shopping = due.find((p) => p.id === GOOGLE_SHOPPING);
   const groups = new Map<string, Offer[]>();

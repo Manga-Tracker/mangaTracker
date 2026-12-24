@@ -167,3 +167,22 @@ test("a book named by its volumes is its page's own, found by its ISBN", async (
   // its volumes not known: as before
   expect(kept(own)).toBe(0);
 });
+
+test("Amazon's listing of a book named by its volumes is its price", async () => {
+  const { amazonOffers } = await load();
+  const page = "Booty Royale: Never Go Down Without a Fight!, Book 2";
+  const held = { from: 3, to: 4, book: 2, byRun: true };
+  const found = (title: string, h?: typeof held) =>
+    amazonOffers(
+      [{ asin: "B000000001", title, extracted_price: 17.99 }],
+      "9781648274954",
+      page,
+      h,
+    ).length;
+  const own = "Booty Royale: Never Go Down Without a Fight! Vols. 3-4";
+  expect(found(own, held)).toBe(1);
+  expect(found(own)).toBe(0);
+  for (const not of ["3-6", "1-4", "3-4 & 7-8", "5-6"])
+    expect(found(own.replace("3-4", not), held)).toBe(0);
+  expect(found(`${own} pick your volume`, held)).toBe(0);
+});
