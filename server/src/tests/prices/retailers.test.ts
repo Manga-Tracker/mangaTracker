@@ -176,7 +176,14 @@ describe("overpriced new copies", () => {
     expect(
       stores([offer("Amazon", 26999), offer("Walmart", 999)]),
     ).toHaveLength(2);
-    expect(stores([used("eBay", 9000), offer("Amazon", 999)])).toContain(
+    // (a used copy; a reseller's new one that dear is judged, below)
+    expect(
+      stores([
+        offer("eBay", 9000, { condition: "used" }),
+        offer("Amazon", 999),
+      ]),
+    ).toContain("eBay");
+    expect(stores([used("eBay", 7000), offer("Amazon", 999)])).toContain(
       "eBay",
     );
   });
@@ -244,5 +251,28 @@ describe("Canadian dollars", () => {
     expect(dropUnlikelyNew(offers)).toEqual(offers);
     // the same number in US dollars is over $35 with nothing to vouch for it
     expect(dropUnlikelyNew([{ ...offers[0]!, currency: "USD" }])).toEqual([]);
+  });
+});
+
+describe("a reseller's copy above any new copy's ceiling", () => {
+  const dear = offer("eBay", 10_000, { condition: "marketplace" });
+  test("stays where nobody sells the book new", () => {
+    expect(dropUnlikelyNew([dear])).toEqual([dear]);
+    const used = offer("eBay", 6499, { condition: "used" });
+    expect(dropUnlikelyNew([dear, used])).toEqual([dear, used]);
+    // and is never the new price
+    expect(lowestBelievableNew([dear])).toBeNull();
+  });
+  test("goes beside a new copy at a normal price", () => {
+    const store = offer("Barnes & Noble", 1999);
+    expect(dropUnlikelyNew([dear, store])).toEqual([store]);
+    // (an out-of-stock one sells nothing)
+    const gone = offer("Barnes & Noble", 1999, { inStock: false });
+    expect(dropUnlikelyNew([dear, gone])).toContain(dear);
+  });
+  test("a resold copy at a normal price is left alone", () => {
+    const resold = offer("Mercari", 3000, { condition: "marketplace" });
+    const store = offer("Barnes & Noble", 1999);
+    expect(dropUnlikelyNew([resold, store])).toEqual([resold, store]);
   });
 });

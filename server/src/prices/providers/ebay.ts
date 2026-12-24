@@ -428,10 +428,24 @@ export function browseOffers(
     if (!fits) continue;
 
     const priceCents = toCents(Number(item.price.value));
-    const condition = item.conditionId === "1000" ? "new" : "used";
+    const asSold = item.conditionId === "1000" ? "new" : "used";
     const scale = market === "CA" ? CAD_SCALE : 1;
-    if (!priceIsPlausible(priceCents, condition, isSet, rest, by, scale))
-      continue;
+    let condition: Offer["condition"] = asSold;
+    if (!priceIsPlausible(priceCents, asSold, isSet, rest, by, scale)) {
+      // a new copy above the usual ceiling, found by this book's own ISBN:
+      // what a reseller asks for a book gone out of print (Booty Royale
+      // Book 6, new at $100 and nothing else anywhere). Kept as a resold
+      // copy, as dear as a used one may be, so it's never the "new from"
+      // price; dropped where a store still sells the book new
+      // (retailers.ts unlikelyNewTest)
+      const dearNew =
+        by === "isbn" &&
+        !isSet &&
+        asSold === "new" &&
+        plausibleUsedByIsbn(priceCents, scale);
+      if (!dearNew) continue;
+      condition = "marketplace";
+    }
 
     let format: Offer["format"] = "print";
     if (isSet) format = isOmnibus ? "omnibus" : "set";

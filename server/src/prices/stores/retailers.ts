@@ -150,10 +150,23 @@ export function unlikelyNewTest(offers: Offer[], usualCents?: number | null) {
       o.priceCents > median(others) * MAX_TIMES
     );
   };
+  // a reseller's copy above any new copy's ceiling (eBay's, found by the
+  // book's ISBN: providers/ebay.ts) is news only for a book no one sells
+  // new any more: beside a new copy at a normal price it's only noise
+  const soldNew = offers.some(
+    (o) => isNewPrint(o) && o.inStock && plausiblePrice(o.priceCents, scale),
+  );
+  const dearResale = (o: Offer) =>
+    o.condition === "marketplace" &&
+    o.format === "print" &&
+    !plausiblePrice(o.priceCents, scale) &&
+    o.priceCents > 200 * scale &&
+    soldNew;
   return (o: Offer) =>
-    isNewPrint(o) &&
-    !isRetailer(o.store) &&
-    (o.priceCents < floor(o) || tooDear(o));
+    dearResale(o) ||
+    (isNewPrint(o) &&
+      !isRetailer(o.store) &&
+      (o.priceCents < floor(o) || tooDear(o)));
 }
 
 // the lowest new print copy in one check that we believe

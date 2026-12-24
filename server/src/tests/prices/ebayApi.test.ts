@@ -435,7 +435,7 @@ test("accents, apostrophes and a cut-off format don't decide a match", () => {
   ).toEqual([]);
 });
 
-test("an out-of-print used copy found by its ISBN keeps its price; a new one or a title match doesn't", () => {
+test("an out-of-print copy found by its ISBN keeps its price (a new one as a resold copy); a title match doesn't", () => {
   const rare = (conditionId: string) =>
     item({
       title: "xxxHolic, Vol. 19 - paperback CLAMP",
@@ -445,8 +445,13 @@ test("an out-of-print used copy found by its ISBN keeps its price; a new one or 
   expect(formats([rare("3000")], "xxxHOLiC 19", "isbn")).toEqual([
     "print 9106",
   ]);
-  expect(formats([rare("1000")], "xxxHOLiC 19", "isbn")).toEqual([]);
+  expect(
+    browseOffers([rare("1000")], "xxxHOLiC 19", "US", "isbn").map(
+      (o) => `${o.condition} ${o.priceCents}`,
+    ),
+  ).toEqual(["marketplace 9106"]);
   expect(formats([rare("3000")], "xxxHOLiC 19", "title")).toEqual([]);
+  expect(formats([rare("1000")], "xxxHOLiC 19", "title")).toEqual([]);
 });
 
 test("a listing whose shipping eBay works out at checkout is kept at its own price", () => {
@@ -1020,4 +1025,34 @@ describe("a page for a book named by the volumes it holds", () => {
     expect(fits(`${NAME} Manga Omnibus Volume 2`)).toBe(true);
     expect(fits(`${NAME} Vols. 1-16`)).toBe(false);
   });
+});
+
+test("a new copy far above the ceiling, found by the ISBN, is a resold one", () => {
+  const book = "Booty Royale: Never Go Down Without a Fight!, Book 6";
+  const held = { from: 11, to: 12, book: 6, byRun: true };
+  const listing = (value: string, conditionId = "1000") =>
+    item({
+      title: "Booty Royale Omnibus Vol 11-12 Eng Manga Martial Arts",
+      conditionId,
+      price: { value, currency: "USD" },
+    });
+  const found = (value: string, by: "isbn" | "title" = "isbn") =>
+    browseOffers([listing(value)], book, "US", by, held).map(
+      (o) => `${o.condition} ${o.priceCents}`,
+    );
+  expect(found("100.00")).toEqual(["marketplace 10000"]);
+  // a normal price is a new copy, as ever
+  expect(found("19.99")).toEqual(["new 1999"]);
+  // as dear as a used copy may be, and no dearer
+  expect(found("600.00")).toEqual([]);
+  // an ordinary volume's too, by its ISBN; never from a title search
+  const plain = (by: "isbn" | "title") =>
+    browseOffers(
+      [item({ price: { value: "100.00", currency: "USD" } })],
+      title,
+      "US",
+      by,
+    ).map((o) => `${o.condition} ${o.priceCents}`);
+  expect(plain("isbn")).toEqual(["marketplace 10000"]);
+  expect(plain("title")).toEqual([]);
 });
