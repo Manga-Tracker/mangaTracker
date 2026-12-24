@@ -9,6 +9,7 @@ import {
   fitsFoundByIsbn,
   listingMatches,
   type Held,
+  type Whole,
 } from "../stores/match.js";
 import { plausiblePrice } from "../stores/retailers.js";
 import type { Offer, Provider } from "../types.js";
@@ -130,6 +131,7 @@ export function amazonOffers(
   isbn13: string,
   title: string,
   held?: Held | null,
+  whole?: Whole | null,
 ): Offer[] {
   const offers: Offer[] = [];
   for (const item of results) {
@@ -137,7 +139,7 @@ export function amazonOffers(
     if (!asin || !price) continue;
     const name = item.title ?? "";
     const exact = asin === isbn10Of(isbn13);
-    if (!exact && !listingMatches(name, title, held)) continue;
+    if (!exact && !listingMatches(name, title, held, whole)) continue;
     const priceCents = toCents(price);
     if (!plausiblePrice(priceCents)) continue;
     offers.push({
@@ -170,6 +172,7 @@ export const amazonSearch: Provider = {
       isbn13,
       book.title,
       book.held,
+      book.whole,
     );
   },
 };

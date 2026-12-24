@@ -58,7 +58,7 @@ import {
   titleVolume,
 } from "../prices/service.js";
 import { scanIfNeverScanned } from "../prices/boxSetScan.js";
-import { slugify } from "../prices/stores/match.js";
+import { bookNumberOf, slugify } from "../prices/stores/match.js";
 import { fillSeries } from "../prices/seriesFiller.js";
 import { readAnimeStops } from "../prices/afterAnime/animeLines.js";
 import { afterAnimeNumbers } from "../prices/afterAnime/nextVolume.js";
@@ -253,8 +253,15 @@ async function impactRoom(now: number) {
 // whole-numbered volumes out now with an English ISBN, in order: the ones
 // the site prices. A series with none of these is skipped (its list is
 // unsure: specials only, or another language)
-type PricedVolume = { isbn13: string; title: string; volume: number };
-function pricedVolumesOf(
+// (ofBook: its number is its book's, a book holding several volumes:
+// "Vinland Saga, Book 9". Priced in that order, but never a volume number)
+type PricedVolume = {
+  isbn13: string;
+  title: string;
+  volume: number;
+  ofBook?: true;
+};
+export function pricedVolumesOf(
   known: { isbn13: string; title: string; published?: string | null }[],
   today: string,
 ): PricedVolume[] {
@@ -262,7 +269,8 @@ function pricedVolumesOf(
     .map((v) => ({
       isbn13: v.isbn13.trim(),
       title: v.title,
-      number: titleVolume(v.title),
+      number: titleVolume(v.title) ?? bookNumberOf(v.title),
+      ofBook: bookNumberOf(v.title) !== null,
       published: v.published,
     }))
     .filter(
@@ -274,7 +282,12 @@ function pricedVolumesOf(
         outOn(v.published, today),
     )
     .sort((a, b) => a.number! - b.number!)
-    .map((v) => ({ isbn13: v.isbn13, title: v.title, volume: v.number! }));
+    .map((v) => ({
+      isbn13: v.isbn13,
+      title: v.title,
+      volume: v.number!,
+      ...(v.ofBook ? { ofBook: true as const } : {}),
+    }));
 }
 
 const POPULAR_SERIES = 150;
@@ -343,9 +356,12 @@ async function afterAnimeVolumes(
     const numbers = afterAnimeNumbers(
       readAnimeStops(answer.startLine, answer.endLine),
     );
-    return (bySlug.get(answer.slug) ?? [])
-      .filter((v) => numbers.has(v.volume))
-      .map((v) => v.isbn13);
+    return (
+      (bySlug.get(answer.slug) ?? [])
+        // (a book's number isn't a volume's: Book 2 is not vol. 2)
+        .filter((v) => !v.ofBook && numbers.has(v.volume))
+        .map((v) => v.isbn13)
+    );
   });
 }
 

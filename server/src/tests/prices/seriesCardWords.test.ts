@@ -30,9 +30,10 @@ test("a coming book: a preorder, or with prices hidden not out yet", () => {
   expect(oneVolumeSubtitle(coming, true)).not.toMatch(/Preorder/);
 });
 
-test("a book of several volumes keeps its volumes, drops 'See price'", () => {
+// (the card shows which volumes: "5–6", "Book 3")
+test("a book of several volumes has only its price note under it", () => {
   const inBook = { book: 1, from: 1, to: 2 };
   const card = [vol({ inBook }), vol({ volume: 2, inBook })];
-  expect(bookSubtitle(card)).toBe("Vols. 1 & 2 in one book · See price");
-  expect(bookSubtitle(card, true)).toBe("Vols. 1 & 2 in one book");
+  expect(bookSubtitle(card)).toBe("See price");
+  expect(bookSubtitle(card, true)).toBeUndefined();
 });

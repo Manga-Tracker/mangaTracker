@@ -156,8 +156,9 @@ const NOVEL_PAGES = 230;
 // book. Only from a manga publisher, and never by another author (the record
 // may name none in English: "藤本タツキ"), since other books share such names.
 // It's given a number in its title, as every volume has: the rest of the site
-// reads a volume's number from there, and a store listing then has to match
-// by ISBN or say the number, so another "Look Back" is never its price
+// reads a volume's number from there. A store lists it under its bare name,
+// so its price check is told it is such a book (heldVolumes.ts), and takes a
+// listing only when it is that name and nothing more (match.ts isWholeBook)
 export function wholeSeriesBook(
   found: CatalogBook[],
   name: string,

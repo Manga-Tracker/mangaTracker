@@ -64,14 +64,10 @@ export function oneVolumeSubtitle(volume: SeriesVolume, pricesHidden = false) {
   return parts.join(" · ") || undefined;
 }
 
-// under a card for one book holding several volumes
+// under a card for one book holding several volumes: the card itself says
+// which ("5–6", "Book 3"), so only its price note goes here
 export function bookSubtitle(card: Card, pricesHidden = false) {
-  const volumes = card.map((v) => v.volume).join(" & ");
-  const parts = [
-    `Vols. ${volumes} in one book`,
-    priceNote(card[0]!, pricesHidden),
-  ];
-  return parts.filter(Boolean).join(" · ");
+  return priceNote(card[0]!, pricesHidden) || undefined;
 }
 
 // a card's mark for someone with the series on their shelf: "yours" when

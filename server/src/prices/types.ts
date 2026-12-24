@@ -30,6 +30,9 @@ type BookRef = {
   isbn13: string;
   title: string;
   held?: { from: number; to: number; book?: number; byRun?: boolean } | null;
+  // a short manga sold whole in this one book, under its bare name
+  // (stores/match.ts Whole)
+  whole?: { authors: string | null } | null;
 };
 
 // a price source. Each switches itself on when its keys are in .env

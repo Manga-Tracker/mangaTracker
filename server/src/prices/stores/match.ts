@@ -221,10 +221,13 @@ export const isNovelBook = (bookTitle: string) =>
 export const shoppingQuery = (
   bookTitle: string,
   held?: { from: number; to: number; byRun?: boolean } | null,
+  whole?: Whole | null,
 ) => {
   if (held?.byRun)
     return `${searchName(bookTitle)} Vol. ${held.from}-${held.to} manga`;
-  return isNovelBook(bookTitle) ? bookTitle : `${bookTitle} manga`;
+  if (isNovelBook(bookTitle)) return bookTitle;
+  // (a whole manga in one book goes by its name alone)
+  return whole ? `${searchName(bookTitle)} manga` : `${bookTitle} manga`;
 };
 // the series as matching compares it. With "Vol. N" in the title, a number
 // before it is part of the name ("Kaiju No. 8, Vol. 3", "Mob Psycho 100,
@@ -347,8 +350,19 @@ const asRead = (title: string) =>
 // "both", "pair", "x2"
 const TWO_BOOKS =
   /\bbooks\s*\d|\bbook\s*\d+\s*(?:-|–|&|and)\s*\d|\b(both|pair|x\s?2|(2|two)\s*(books|copies|volumes))\b/i;
+// "Omnibus 2" then its volumes ("- Vol 3-4", ": Vols. 3-4"); not "Omnibus
+// 3-4", whose numbers are the volumes
+const OMNIBUS_NUMBER = /\bomnibus\s*#?0*(\d{1,3})\s*[-–:,(]\s*(?=vol)/i;
 export const isBookOfRun = (listingTitle: string, held: Held) => {
-  const bare = asRead(listingTitle);
+  // its own number before its volumes ("Omnibus 2 - Vol 3-4") isn't the
+  // start of a run, and has to be this book's
+  const numbered = listingTitle.match(OMNIBUS_NUMBER);
+  if (numbered && held.book !== undefined && Number(numbered[1]) !== held.book)
+    return false;
+  const own = numbered
+    ? listingTitle.replace(OMNIBUS_NUMBER, " ")
+    : listingTitle;
+  const bare = asRead(own);
   if (SEVERAL_BOOKS.test(bare) || PICK_ONE.test(bare)) return false;
   if (TWO_BOOKS.test(bare) || ONE_OF_RUN.test(bare)) return false;
   const runs = mergedRuns(bare);
@@ -374,7 +388,9 @@ export const fitsFoundByIsbn = (
 ) => {
   if (!held)
     return (
-      isSingleVolume(listingTitle) && !namesOtherVolume(listingTitle, bookTitle)
+      (isSingleVolume(listingTitle) &&
+        !namesOtherVolume(listingTitle, bookTitle)) ||
+      isThisOmnibus(listingTitle, bookTitle, "isbn")
     );
   if (isBookOfRun(listingTitle, held)) return true;
   const bare = withoutOmnibusWord(listingTitle);
@@ -409,6 +425,159 @@ const heldListingMatches = (
   return Number(statedVolume(bare)) === bookNumberOf(bookTitle);
 };
 
+// A short manga sold whole in one book ("Look Back", "Solanin": the page is
+// "Look Back, Vol. 1", bookTitles.ts) is listed under its bare name, with no
+// number for the rules below to hold it to, and other books share such names
+// ("Look Back in Anger"). So its listing has to be the name and nothing
+// more: only words for what kind of book it is, a "Vol. 1", and its author,
+// who then has to be this manga's
+export type Whole = { authors: string | null };
+const KIND_OF_BOOK =
+  /\b(manga|paperback|hardcover|softcover|graphic novel|gn|tp|tpb|english|eng|new|book|books|comics?|one shot|complete|edition|viz|media|llc|signature|kodansha|seven seas|yen press|vertical|dark horse|tokyopop|vol(ume)? 1|used|like|brand|sealed|very|good|acceptable|condition|97[89]\d{10})\b/g;
+const tidy = (text: string) =>
+  text.replace(KIND_OF_BOOK, " ").replace(/\s+/g, " ").trim();
+export const isWholeBook = (
+  listingTitle: string,
+  bookTitle: string,
+  whole: Whole,
+) => {
+  if (otherFormat(listingTitle, bookTitle)) return false;
+  if (SEVERAL_BOOKS.test(listingTitle)) return false;
+  // (its Japanese book: the script is gone once a title is tidied)
+  if (JAPANESE_EDITION.test(listingTitle)) return false;
+  // One of its authors (a record can credit several: "Tatsuki Fujimoto,
+  // Judit Moreno"), whichever name comes first, and nobody and nothing else
+  const authors = (whole.authors ?? "")
+    .split(/,|&|\band\b/)
+    .map((one) => normalize(one).split(" ").filter(Boolean))
+    .filter((words) => words.length > 0);
+  const theirs = new Set(authors.flat());
+  const isAnAuthor = (text: string) => {
+    const said = text.split(" ").filter(Boolean);
+    return (
+      authors.some((words) => words.every((word) => said.includes(word))) &&
+      said.every((word) => theirs.has(word))
+    );
+  };
+  // (what a bracket holds is read too: "(Blu-ray)", "(Spanish Edition)")
+  const flat = ` ${normalize(listingTitle)} `;
+  const series = seriesWords(bookTitle);
+  const at = flat.indexOf(` ${series} `);
+  if (!series || at < 0) return false;
+  const [after = "", ...by] = flat.slice(at + series.length + 1).split(/ by /);
+  // around the name: only words for what kind of book it is, or its author
+  // ("Look Back - Tatsuki Fujimoto - Paperback"); after "by", its author
+  const around = [tidy(flat.slice(0, at)), tidy(after)];
+  if (!around.every((part) => part === "" || isAnAuthor(part))) return false;
+  return !by.length || isAnAuthor(tidy(by.join(" ")));
+};
+
+// A page that is itself an omnibus ("Attack on Titan Omnibus 9 (Vol.
+// 25-27)", "One Piece (Omnibus Edition), Vol. 1"): its own listings say
+// "omnibus" or the volumes inside, which the rules below take for a set, so
+// even its publisher's exact title was dropped. One naming this omnibus (its
+// kind, its number, volumes that fit the page's) is the page's own. Only
+// ever adds to what the rules below accept
+const ITS_CONTENTS =
+  /[:,]?\s*\bincludes\s+vol.*$|\(\s*(?:vols?|volumes?)\.?\s*[\d\s,&–-]+\)|(?<![\d-])\d{1,3}(?:\s*-\s*\d{1,3}){2,}(?![\d-])/gi;
+const ITS_NUMBER =
+  /\b(?:omnibus|vizbig|in\s*-?\s*1|edition)\)?\s*,?\s*(?:vol(?:ume)?\.?\s*)?#?0*(\d{1,3})\b(?!\s*-?\s*in\s*-?\s*1\b)/i;
+// several of them, by their own numbers: "Omnibus 1-2", "Omnibus 9 + 10"
+const SEVERAL_NUMBERED =
+  /\b(?:omnibus|vizbig|in\s*-?\s*1|edition)\)?\s*,?\s*(?:vol(?:ume)?s?\.?\s*)?#?\d{1,3}(?:\s*(?:-|–|&|\+|\/|,|\band\b|\bthru\b|\bto\b)\s*|\s+)(?:(?:omnibus|vol(?:ume)?\.?)\s*)?#?\d{1,3}\b(?!\s*-?\s*in\s*-?\s*1\b)/i;
+// two numbers joined: never one book's own number
+const A_RUN =
+  /\d{1,3}\s*(?:-|–|&|,|\+|\/|\band\b|\bthru\b|\bto\b)\s*(?:(?:omnibus|vol(?:ume)?\.?)\s*)?#?\d{1,3}(?!\d|\s*(?:st|nd|rd|th)\b)/gi;
+const omnibusNumber = (title: string, runsAreNumbers = false) => {
+  const kept = title.replace(ITS_CONTENTS, " ");
+  const bare = runsAreNumbers ? kept.replace(A_RUN, " ") : kept;
+  const said = statedVolume(bare);
+  const own = bare.match(ITS_NUMBER)?.[1];
+  // two numbers that disagree ("Omnibus 3 Vol. 9") name no one book
+  if (said !== undefined && own !== undefined && Number(said) !== Number(own))
+    return NaN;
+  const n = said ?? own;
+  return n === undefined ? null : Number(n);
+};
+export const isThisOmnibus = (
+  asListed: string,
+  bookTitle: string,
+  by: "isbn" | "title",
+) => {
+  if (!isOmnibusBook(bookTitle)) return false;
+  return isOmnibusOf(
+    // (a distributor's code reads as volumes: "(C: 0-1-1)")
+    asListed.replace(/\(\s*c\s*:\s*[\d-]+\s*\)/gi, " "),
+    bookTitle,
+    by,
+  );
+};
+const isOmnibusOf = (
+  listingTitle: string,
+  bookTitle: string,
+  by: "isbn" | "title",
+) => {
+  if (otherFormat(listingTitle, bookTitle)) return false;
+  if (SEVERAL_BOOKS.test(listingTitle) || PICK_ONE.test(listingTitle))
+    return false;
+  if (SEVERAL_NUMBERED.test(listingTitle.replace(ITS_CONTENTS, " ")))
+    return false;
+  if (TWO_BOOKS.test(listingTitle) || ONE_OF_RUN.test(listingTitle))
+    return false;
+  if (/\b[2-9]\s*(books|copies)\b/i.test(listingTitle)) return false;
+  // (a page whose volumes can't be told: any one short run, however it's
+  // written out, "Includes vols. 1, 2 & 3")
+  const runs = mergedRuns(listingTitle);
+  const oneShortRun =
+    pageVolumes(bookTitle) === null &&
+    runs.length === 1 &&
+    runs[0]![1] - runs[0]![0] < 4;
+  if (!fitsOmnibusPage(listingTitle, bookTitle) && !oneShortRun) return false;
+  // (its volumes unknown: "Vol. 1 & 2" with no word for one book is two)
+  if (
+    pageVolumes(bookTitle) === null &&
+    runs.length &&
+    !OMNIBUS.test(listingTitle)
+  )
+    return false;
+  const wanted = omnibusNumber(bookTitle);
+  const stated = omnibusNumber(listingTitle);
+  // (its volumes unknown, but an omnibus holds two to four: omnibus 1 never
+  // "includes vols. 4, 5 & 6")
+  if (oneShortRun && wanted !== null && !isNaN(wanted)) {
+    const from = runs[0]![0];
+    if (from < 2 * (wanted - 1) + 1 || from > 4 * (wanted - 1) + 1)
+      return false;
+  }
+  if (by === "isbn") return stated === null || stated === wanted;
+  return (
+    wanted !== null &&
+    stated === wanted &&
+    // (its volumes unknown, a run may be several books' numbers)
+    (pageVolumes(bookTitle) !== null ||
+      omnibusNumber(listingTitle, true) === wanted) &&
+    OMNIBUS.test(listingTitle) &&
+    !otherEdition(listingTitle, bookTitle) &&
+    opensWithSeries(listingTitle, bookTitle.replace(ITS_CONTENTS, " ")) &&
+    !moreNameFollows(listingTitle, bookTitle.replace(ITS_CONTENTS, " "))
+  );
+};
+// the series' name goes on after it: a spin-off's ("One Piece Party Omnibus
+// 1" for One Piece's). A word for the book itself may follow, or its number
+const ABOUT_THE_BOOK =
+  /^(omnibus|vizbig|black|ultimate|perfect|deluxe|edition|manga|comics?|graphic|vols?|volumes?|v|books?|paperback|hardcover|english|eng|the|by|\d+)$/;
+const moreNameFollows = (listingTitle: string, bookTitle: string) => {
+  const series = seriesWords(bookTitle);
+  const listing = ` ${normalize(listingTitle)} `;
+  const at = listing.indexOf(` ${series} `);
+  if (!series || at < 0) return false;
+  const next = listing
+    .slice(at + series.length + 2)
+    .trim()
+    .split(" ")[0];
+  return Boolean(next) && !ABOUT_THE_BOOK.test(next!);
+};
+
 // looser match for shop listings, which pad titles ("Jujutsu Kaisen, Vol. 24
 // (24) Paperback - by Gege Akutami"): the series words must all appear and
 // the volume number must match
@@ -416,8 +585,11 @@ export const listingMatches = (
   listingTitle: string,
   bookTitle: string,
   held?: Held | null,
+  whole?: Whole | null,
 ) => {
   if (held?.byRun) return heldListingMatches(listingTitle, bookTitle, held);
+  if (whole && isWholeBook(listingTitle, bookTitle, whole)) return true;
+  if (isThisOmnibus(listingTitle, bookTitle, "title")) return true;
   if (MULTI_VOLUME.test(listingTitle)) return false;
   if (otherFormat(listingTitle, bookTitle)) return false;
   const series = seriesWords(bookTitle);
