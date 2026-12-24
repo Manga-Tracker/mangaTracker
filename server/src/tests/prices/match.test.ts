@@ -162,6 +162,10 @@ describe("an omnibus page's own listings, in shops", () => {
     ["One Piece (Omnibus Edition), Vol. 10", "One Piece Omnibus 4 Vol. 10-12"],
     // loose volumes, found by the ISBN
     [ONE_PIECE, "One Piece Vol. 1 & 2"],
+    [AOT, "Attack on Titan Omnibus 9 each"],
+    [AOT, "Attack on Titan Omnibus 9 10 11"],
+    [AOT, "Attack on Titan Omnibus 9 x2"],
+    [AOT, "Attack on Titan Omnibus Vol 1-27 pick your volume"],
   ])("not %s: %s", (page, listing) => {
     expect(listingMatches(listing, page)).toBe(false);
     expect(fitsFoundByIsbn(listing, page)).toBe(false);
@@ -176,6 +180,14 @@ describe("an omnibus page's own listings, in shops", () => {
       false,
     );
     expect(listingMatches("Attack on Titan 9", AOT)).toBe(false);
+    // a spin-off: more of a name after the series'
+    expect(listingMatches("One Piece Party Omnibus 1", ONE_PIECE)).toBe(false);
+    expect(
+      listingMatches("One Piece: Ace's Story Omnibus Vol. 1", ONE_PIECE),
+    ).toBe(false);
+    expect(
+      listingMatches("Naruto 3-in-1 Edition Vol. 3 (Light Novel)", NARUTO),
+    ).toBe(false);
   });
 
   test("a plain volume's page is read as it always was", () => {
@@ -220,6 +232,10 @@ describe("a manga sold whole in one book, in shops", () => {
     // and what follows the author
     "Look Back by Tatsuki Fujimoto [Blu-ray]",
     "Look Back by Tatsuki Fujimoto and Someone Else",
+    "Look Back by Tatsuki Fujimoto Vol 2",
+    "Look Back by Tatsuki Fujimoto and Goodbye Eri",
+    "Look Back by Tatsuki",
+    "",
   ])("%s isn't", (listing) => expect(fits(listing)).toBe(false));
 
   test("one of several credited authors is enough", () => {
@@ -266,5 +282,8 @@ describe("a manga sold whole in one book, in shops", () => {
       listingMatches("Solanin: The Novel", "Solanin, Book 1", null, solanin),
     ).toBe(false);
     expect(shoppingQuery(page, null, whole)).toBe("Look Back manga");
+    expect(shoppingQuery("X Light Novel, Vol. 1", null, whole)).toBe(
+      "X Light Novel, Vol. 1",
+    );
   });
 });

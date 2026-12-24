@@ -174,4 +174,23 @@ test("only a book its publisher names by its volumes is searched for by them", a
     ).whole;
   expect(await whole("9781648274954")).toEqual({ authors: "Jo Author" });
   expect(await whole("9781648274916")).toBeNull();
+  // a one-volume manga's page is "…, Vol. 1": known for whole from there
+  // too, with the catalog's author when the book's row has none
+  await priceQueries.saveSeriesVolumes(finalKey(ODD), [
+    {
+      isbn13: "9781638583241",
+      title: `${ODD}, Vol. 1`,
+      volume: 1,
+      authors: "Catalog Author",
+      standIn: true,
+    } as CatalogBook,
+  ]);
+  const first = (title: string) =>
+    asStoresNameIt({ isbn13: "9781638583241", title });
+  expect(await first(`${ODD}, Vol. 1`)).toEqual({
+    held: null,
+    whole: { authors: "Catalog Author" },
+  });
+  // (no other volume is ever looked up)
+  expect(await first(`${ODD}, Vol. 2`)).toEqual({ held: null, whole: null });
 }, 60_000);

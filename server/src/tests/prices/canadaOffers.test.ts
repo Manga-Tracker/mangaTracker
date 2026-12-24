@@ -291,3 +291,17 @@ describe("a book named by the volumes it holds, in Canada", () => {
     expect(shop(`${own} (Light Novel)`, held)).toBe(0);
   });
 });
+
+test("a manga sold whole in one book is found under its bare name, in Canada", () => {
+  const whole = { authors: "Tatsuki Fujimoto" };
+  const shop = (title: string, w?: typeof whole) =>
+    shoppingOffers(
+      [{ source: "Indigo Books & Music", title, extracted_price: 15 }],
+      "Look Back, Vol. 1",
+      null,
+      w,
+    ).length;
+  expect(shop("Look Back by Tatsuki Fujimoto", whole)).toBe(1);
+  expect(shop("Look Back by Tatsuki Fujimoto")).toBe(0);
+  expect(shop("Look Back in Anger", whole)).toBe(0);
+});

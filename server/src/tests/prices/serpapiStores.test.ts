@@ -186,3 +186,22 @@ test("Amazon's listing of a book named by its volumes is its price", async () =>
     expect(found(own.replace("3-4", not), held)).toBe(0);
   expect(found(`${own} pick your volume`, held)).toBe(0);
 });
+
+test("Amazon's listing of a manga sold whole in one book, under its bare name", async () => {
+  const { amazonOffers } = await load();
+  const page = "Look Back, Vol. 1";
+  const whole = { authors: "Tatsuki Fujimoto" };
+  const found = (title: string, w?: typeof whole) =>
+    amazonOffers(
+      [{ asin: "B000000002", title, extracted_price: 9.99 }],
+      "9781974734641",
+      page,
+      null,
+      w,
+    ).length;
+  expect(found("Look Back", whole)).toBe(1);
+  expect(found("Look Back by Tatsuki Fujimoto (Paperback)", whole)).toBe(1);
+  expect(found("Look Back")).toBe(0);
+  expect(found("Look Back in Anger", whole)).toBe(0);
+  expect(found("Look Back [Blu-ray]", whole)).toBe(0);
+});

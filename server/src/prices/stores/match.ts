@@ -225,9 +225,9 @@ export const shoppingQuery = (
 ) => {
   if (held?.byRun)
     return `${searchName(bookTitle)} Vol. ${held.from}-${held.to} manga`;
+  if (isNovelBook(bookTitle)) return bookTitle;
   // (a whole manga in one book goes by its name alone)
-  if (whole) return `${searchName(bookTitle)} manga`;
-  return isNovelBook(bookTitle) ? bookTitle : `${bookTitle} manga`;
+  return whole ? `${searchName(bookTitle)} manga` : `${bookTitle} manga`;
 };
 // the series as matching compares it. With "Vol. N" in the title, a number
 // before it is part of the name ("Kaiju No. 8, Vol. 3", "Mob Psycho 100,
@@ -479,7 +479,7 @@ const ITS_NUMBER =
   /\b(?:omnibus|vizbig|in\s*-?\s*1|edition)\)?\s*,?\s*(?:vol(?:ume)?\.?\s*)?#?0*(\d{1,3})\b(?!\s*-?\s*in\s*-?\s*1\b)/i;
 // several of them, by their own numbers: "Omnibus 1-2", "Omnibus 9 + 10"
 const SEVERAL_NUMBERED =
-  /\b(?:omnibus|vizbig|in\s*-?\s*1|edition)\)?\s*,?\s*(?:vol(?:ume)?s?\.?\s*)?#?\d{1,3}\s*(?:-|–|&|\+|\/|,|\band\b|\bthru\b|\bto\b)\s*(?:(?:omnibus|vol(?:ume)?\.?)\s*)?#?\d{1,3}\b(?!\s*-?\s*in\s*-?\s*1\b)/i;
+  /\b(?:omnibus|vizbig|in\s*-?\s*1|edition)\)?\s*,?\s*(?:vol(?:ume)?s?\.?\s*)?#?\d{1,3}(?:\s*(?:-|–|&|\+|\/|,|\band\b|\bthru\b|\bto\b)\s*|\s+)(?:(?:omnibus|vol(?:ume)?\.?)\s*)?#?\d{1,3}\b(?!\s*-?\s*in\s*-?\s*1\b)/i;
 // two numbers joined: never one book's own number
 const A_RUN =
   /\d{1,3}\s*(?:-|–|&|,|\+|\/|\band\b|\bthru\b|\bto\b)\s*(?:(?:omnibus|vol(?:ume)?\.?)\s*)?#?\d{1,3}(?!\d|\s*(?:st|nd|rd|th)\b)/gi;
@@ -505,11 +505,9 @@ export const isThisOmnibus = (
     return false;
   if (SEVERAL_NUMBERED.test(listingTitle.replace(ITS_CONTENTS, " ")))
     return false;
-  if (
-    TWO_BOOKS.test(listingTitle) ||
-    /\b[2-9]\s*(books|copies)\b/i.test(listingTitle)
-  )
+  if (TWO_BOOKS.test(listingTitle) || ONE_OF_RUN.test(listingTitle))
     return false;
+  if (/\b[2-9]\s*(books|copies)\b/i.test(listingTitle)) return false;
   // (a page whose volumes can't be told: any one short run, however it's
   // written out, "Includes vols. 1, 2 & 3")
   const runs = mergedRuns(listingTitle);
@@ -536,8 +534,24 @@ export const isThisOmnibus = (
       omnibusNumber(listingTitle, true) === wanted) &&
     OMNIBUS.test(listingTitle) &&
     !otherEdition(listingTitle, bookTitle) &&
-    opensWithSeries(listingTitle, bookTitle.replace(ITS_CONTENTS, " "))
+    opensWithSeries(listingTitle, bookTitle.replace(ITS_CONTENTS, " ")) &&
+    !moreNameFollows(listingTitle, bookTitle.replace(ITS_CONTENTS, " "))
   );
+};
+// the series' name goes on after it: a spin-off's ("One Piece Party Omnibus
+// 1" for One Piece's). A word for the book itself may follow, or its number
+const ABOUT_THE_BOOK =
+  /^(omnibus|vizbig|black|ultimate|perfect|deluxe|edition|manga|comics?|graphic|vols?|volumes?|v|books?|paperback|hardcover|english|eng|the|by|\d+)$/;
+const moreNameFollows = (listingTitle: string, bookTitle: string) => {
+  const series = seriesWords(bookTitle);
+  const listing = ` ${normalize(listingTitle)} `;
+  const at = listing.indexOf(` ${series} `);
+  if (!series || at < 0) return false;
+  const next = listing
+    .slice(at + series.length + 2)
+    .trim()
+    .split(" ")[0];
+  return Boolean(next) && !ABOUT_THE_BOOK.test(next!);
 };
 
 // looser match for shop listings, which pad titles ("Jujutsu Kaisen, Vol. 24
