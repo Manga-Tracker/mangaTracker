@@ -1045,6 +1045,41 @@ test("a new copy far above the ceiling, found by the ISBN, is a resold one", () 
   expect(found("19.99")).toEqual(["new 1999"]);
   // as dear as a used copy may be, and no dearer
   expect(found("600.00")).toEqual([]);
+  expect(found("500.00")).toEqual(["marketplace 50000"]);
+  expect(found("500.01")).toEqual([]);
+  expect(found("75.00")).toEqual(["new 7500"]);
+  expect(found("75.01")).toEqual(["marketplace 7501"]);
+  expect(found("1.50")).toEqual([]);
+  // a plain copy still; a normal one beside it comes back too, to be judged
+  const both = browseOffers(
+    [listing("19.99"), listing("100.00")],
+    book,
+    "US",
+    "isbn",
+    held,
+  );
+  expect(both.map((o) => `${o.format} ${o.condition} ${o.priceCents}`)).toEqual(
+    ["print new 1999", "print marketplace 10000"],
+  );
+  // eBay.ca's, in Canadian dollars
+  const ca = (value: string) =>
+    browseOffers(
+      [
+        item({
+          title: "Booty Royale Omnibus Vol 11-12",
+          price: { value, currency: "CAD" },
+          itemWebUrl: "https://www.ebay.ca/itm/1",
+        }),
+      ],
+      book,
+      "CA",
+      "isbn",
+      held,
+    ).map((o) => `${o.condition} ${o.priceCents}`);
+  expect(ca("105.00")).toEqual(["new 10500"]);
+  expect(ca("105.01")).toEqual(["marketplace 10501"]);
+  expect(ca("700.00")).toEqual(["marketplace 70000"]);
+  expect(ca("700.01")).toEqual([]);
   // an ordinary volume's too, by its ISBN; never from a title search
   const plain = (by: "isbn" | "title") =>
     browseOffers(
@@ -1054,5 +1089,27 @@ test("a new copy far above the ceiling, found by the ISBN, is a resold one", () 
       by,
     ).map((o) => `${o.condition} ${o.priceCents}`);
   expect(plain("isbn")).toEqual(["marketplace 10000"]);
+  // dear for being signed or graded, or for what comes with it: not kept
+  for (const why of [
+    "SIGNED by author",
+    "CGC 9.8 graded",
+    "Exclusive Variant Cover",
+    "Collector's Edition",
+    "with Figure",
+    "1st Print",
+  ])
+    expect(
+      browseOffers(
+        [
+          item({
+            title: `Jujutsu Kaisen, Vol. 1 ${why}`,
+            price: { value: "100.00", currency: "USD" },
+          }),
+        ],
+        title,
+        "US",
+        "isbn",
+      ),
+    ).toEqual([]);
   expect(plain("title")).toEqual([]);
 });

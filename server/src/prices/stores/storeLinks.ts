@@ -20,7 +20,7 @@ import {
   walmartAffiliate,
   notShownYet,
 } from "./affiliates.js";
-import { isRetailer } from "./retailers.js";
+import { isDearResale, isRetailer } from "./retailers.js";
 import { deliveredCents } from "../shipping.js";
 import type { Offer } from "../types.js";
 
@@ -220,7 +220,10 @@ export const directStoreLink = (link: string | undefined) => {
 export const buyableNow = (o: Offer) => o.inStock && deliveredCents(o) !== null;
 
 export const knownShopsFirst = <
-  T extends Pick<Offer, "store" | "format" | "condition">,
+  T extends Pick<
+    Offer,
+    "store" | "format" | "condition" | "priceCents" | "currency"
+  >,
 >(
   offers: T[],
   isKnown: (store: string) => boolean = isKnownShop,
@@ -234,7 +237,14 @@ export const knownShopsFirst = <
   const trusted = (store: string) => isKnown(store) || isRetailer(store);
   const known = new Set(
     offers
-      .filter((o) => o.format === "print" && trusted(o.store) && counts(o))
+      .filter(
+        (o) =>
+          o.format === "print" &&
+          trusted(o.store) &&
+          counts(o) &&
+          // (a reseller's dear copy hides nobody's cheaper one)
+          !isDearResale(o),
+      )
       .map(kind),
   );
   return offers.filter(

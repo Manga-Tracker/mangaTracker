@@ -7,6 +7,9 @@ import {
   lowestBelievableNew,
   plausiblePrice,
 } from "../../prices/stores/retailers.js";
+import { knownShopsFirst } from "../../prices/stores/storeLinks.js";
+import { needsGoogleShopping } from "../../prices/volumeService.js";
+import { isDearResale } from "../../prices/stores/retailers.js";
 import type { Offer } from "../../prices/types.js";
 
 const offer = (
@@ -270,9 +273,83 @@ describe("a reseller's copy above any new copy's ceiling", () => {
     const gone = offer("Barnes & Noble", 1999, { inStock: false });
     expect(dropUnlikelyNew([dear, gone])).toContain(dear);
   });
+  test("a new copy we don't believe doesn't hide it", () => {
+    expect(dropUnlikelyNew([dear, offer("Green Cosmetics OÜ", 400)])).toEqual([
+      dear,
+    ]);
+    expect(dropUnlikelyNew([dear, offer("eBay", 500)], 3000)).toEqual([dear]);
+    // (one we do believe, from any seller, does)
+    const real = offer("eBay", 1999);
+    expect(dropUnlikelyNew([dear, real])).toEqual([real]);
+  });
+  test("it vouches for nobody's dear new copy", () => {
+    const used = offer("eBay", 5000, { condition: "used" });
+    expect(
+      dropUnlikelyNew([dear, offer("Third Eye Comics", 6000), used]),
+    ).toEqual([dear, used]);
+  });
+  test("only a new print copy at a normal price hides it", () => {
+    const beside = (other: Offer) => dropUnlikelyNew([dear, other]);
+    expect(beside(offer("Barnes & Noble", 8000))).toContain(dear);
+    expect(beside(offer("Kindle", 699, { format: "ebook" }))).toContain(dear);
+    expect(beside(offer("eBay", 2000, { format: "omnibus" }))).toContain(dear);
+    // a dear set, and a copy at the ceiling, aren't it
+    const store = offer("Barnes & Noble", 1999);
+    const set = offer("eBay", 10_000, {
+      condition: "marketplace",
+      format: "set",
+    });
+    expect(dropUnlikelyNew([set, store])).toEqual([set, store]);
+    const atTop = offer("eBay", 7500, { condition: "marketplace" });
+    expect(dropUnlikelyNew([atTop, store])).toEqual([atTop, store]);
+    const over = offer("eBay", 7501, { condition: "marketplace" });
+    expect(dropUnlikelyNew([over, store])).toEqual([store]);
+  });
+  test("in Canadian dollars, the ceiling is CA$105", () => {
+    const cad = (store: string, cents: number, extra: Partial<Offer> = {}) =>
+      offer(store, cents, { currency: "CAD", ...extra });
+    const indigo = cad("Indigo", 1500);
+    const at = cad("eBay.ca", 10_500, { condition: "marketplace" });
+    const over = cad("eBay.ca", 10_600, { condition: "marketplace" });
+    expect(dropUnlikelyNew([at, indigo])).toEqual([at, indigo]);
+    expect(dropUnlikelyNew([over, indigo])).toEqual([indigo]);
+    const dearNew = cad("Indigo", 9000);
+    expect(dropUnlikelyNew([over, dearNew])).toEqual([dearNew]);
+  });
   test("a resold copy at a normal price is left alone", () => {
     const resold = offer("Mercari", 3000, { condition: "marketplace" });
     const store = offer("Barnes & Noble", 1999);
     expect(dropUnlikelyNew([resold, store])).toEqual([resold, store]);
+  });
+});
+
+describe("a reseller's dear copy is a price and nothing more", () => {
+  const dear = offer("eBay", 10_000, { condition: "marketplace" });
+  test("it hides nobody's cheaper copy", () => {
+    const mercari = offer("Mercari", 3500, { condition: "marketplace" });
+    expect(knownShopsFirst([dear, mercari])).toEqual([dear, mercari]);
+    // (a used eBay copy still does, as ever)
+    const used = offer("eBay", 9000, { condition: "used" });
+    expect(knownShopsFirst([used, mercari])).toEqual([used]);
+  });
+  test("Google Shopping is still asked: a store may sell it for less", () => {
+    const found = [dear].filter((o) => !isDearResale(o));
+    expect(needsGoogleShopping(found)).toBe(true);
+    const used = offer("eBay", 9000, { condition: "used" });
+    expect(needsGoogleShopping([used].filter((o) => !isDearResale(o)))).toBe(
+      false,
+    );
+  });
+  test("which copies it is", () => {
+    expect(isDearResale(dear)).toBe(true);
+    expect(
+      isDearResale(offer("eBay", 7500, { condition: "marketplace" })),
+    ).toBe(false);
+    expect(isDearResale(offer("eBay", 10_000, { condition: "used" }))).toBe(
+      false,
+    );
+    const cad = { condition: "marketplace", currency: "CAD" };
+    expect(isDearResale(offer("eBay.ca", 10_500, cad))).toBe(false);
+    expect(isDearResale(offer("eBay.ca", 10_501, cad))).toBe(true);
   });
 });

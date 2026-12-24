@@ -123,6 +123,19 @@ const median = (values: number[]) => {
 
 const isNewPrint = (o: Offer) => o.condition === "new" && o.format === "print";
 
+// A reseller's copy above any new copy's ceiling: eBay's, listed new, found
+// by the book's own ISBN (providers/ebay.ts). It's a price for a book no
+// one sells new any more, and nothing more: it never stands for "a copy is
+// found" (Google Shopping is still asked, volumeService.ts) and never
+// pushes another shop's copy out (storeLinks.ts knownShopsFirst)
+export const isDearResale = (
+  o: Pick<Offer, "condition" | "format" | "priceCents" | "currency">,
+  scale = priceScale([o]),
+) =>
+  o.condition === "marketplace" &&
+  o.format === "print" &&
+  o.priceCents > 7500 * scale;
+
 // for one check's offers: whether a given offer is a new copy we don't believe, for
 // being too cheap or too dear. `usualCents` is the volume's median new price from
 // earlier checks. It's only used against low prices: a $42 listing's own history
@@ -137,36 +150,40 @@ export function unlikelyNewTest(offers: Offer[], usualCents?: number | null) {
   const yardstick = bigStore.length ? Math.min(...bigStore) : usualCents;
   const floor = (o: Offer) =>
     yardstick ? yardstick * minShareOf(o.store) : MIN_UNKNOWN_CENTS * scale;
+  // a reseller's copy above any new copy's ceiling (eBay's, found by the
+  // book's ISBN: providers/ebay.ts)
+  const dearResale = (o: Offer) => isDearResale(o, scale);
   const tooDear = (o: Offer) => {
     if (bigStore.length)
       return o.priceCents > Math.min(...bigStore) * MAX_TIMES;
     // a normal volume's price is fine, however cheap the used copies are
     if (o.priceCents <= MAX_NORMAL_CENTS * scale) return false;
+    // (a reseller's dear copy vouches for nobody's price)
     const others = offers
-      .filter((other) => other !== o && other.format === "print")
+      .filter(
+        (other) =>
+          other !== o && other.format === "print" && !dearResale(other),
+      )
       .map((other) => other.priceCents);
     return (
       others.length < MIN_TO_COMPARE ||
       o.priceCents > median(others) * MAX_TIMES
     );
   };
-  // a reseller's copy above any new copy's ceiling (eBay's, found by the
-  // book's ISBN: providers/ebay.ts) is news only for a book no one sells
-  // new any more: beside a new copy at a normal price it's only noise
+  const unlikelyNew = (o: Offer) =>
+    isNewPrint(o) &&
+    !isRetailer(o.store) &&
+    (o.priceCents < floor(o) || tooDear(o));
+  // that dear copy is news only for a book no one sells new any more:
+  // beside a new copy at a normal price, one we believe, it's only noise
   const soldNew = offers.some(
-    (o) => isNewPrint(o) && o.inStock && plausiblePrice(o.priceCents, scale),
+    (o) =>
+      isNewPrint(o) &&
+      o.inStock &&
+      plausiblePrice(o.priceCents, scale) &&
+      !unlikelyNew(o),
   );
-  const dearResale = (o: Offer) =>
-    o.condition === "marketplace" &&
-    o.format === "print" &&
-    !plausiblePrice(o.priceCents, scale) &&
-    o.priceCents > 200 * scale &&
-    soldNew;
-  return (o: Offer) =>
-    dearResale(o) ||
-    (isNewPrint(o) &&
-      !isRetailer(o.store) &&
-      (o.priceCents < floor(o) || tooDear(o)));
+  return (o: Offer) => (dearResale(o) && soldNew) || unlikelyNew(o);
 }
 
 // the lowest new print copy in one check that we believe

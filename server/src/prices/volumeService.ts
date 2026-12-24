@@ -36,7 +36,7 @@ import {
   storeLinks,
   storeName,
 } from "./stores/storeLinks.js";
-import { unlikelyNewTest } from "./stores/retailers.js";
+import { isDearResale, unlikelyNewTest } from "./stores/retailers.js";
 import { isNovelName } from "./lightNovel.js";
 import { type Offer, type Provider } from "./types.js";
 import { notOutYet } from "./preorder.js";
@@ -270,8 +270,9 @@ export async function fetchProviders(
     const others = kept.filter((o) => o.source !== groupOf(shopping));
     const buyable = [...fresh, ...others].filter((o) => o.inStock);
     const unbelievable = unlikelyNewTest(buyable, usual);
-    if (needsGoogleShopping(buyable.filter((o) => !unbelievable(o))))
-      await ask([shopping]);
+    // (nor does a reseller's dear copy: the stores may sell it for less)
+    const found = buyable.filter((o) => !unbelievable(o) && !isDearResale(o));
+    if (needsGoogleShopping(found)) await ask([shopping]);
     else groups.set(groupOf(shopping), []);
   }
   // nothing answered and nothing decided (an outage, searches out): nothing is
