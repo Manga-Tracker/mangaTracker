@@ -139,6 +139,8 @@ describe("an omnibus page's own listings, in shops", () => {
     [NARUTO, "Naruto 3-in-1 Vol 3 (7-8-9)"],
     [ONE_PIECE, "One Piece (Omnibus Edition), Vol. 1: Includes vols. 1, 2 & 3"],
     [ONE_PIECE, "One Piece Omnibus Vol 1"],
+    [AOT, "Attack on Titan Omnibus 9 (Vol. 25-27) (C: 0-1-1)"],
+    ["Gantz Omnibus Volume 2", "Gantz Omnibus 2 (Vol. 4-6)"],
   ])("%s: %s", (page, listing) => {
     expect(listingMatches(listing, page)).toBe(true);
     expect(fitsFoundByIsbn(listing, page)).toBe(true);
@@ -163,6 +165,9 @@ describe("an omnibus page's own listings, in shops", () => {
     // loose volumes, found by the ISBN
     [ONE_PIECE, "One Piece Vol. 1 & 2"],
     [AOT, "Attack on Titan Omnibus 9 each"],
+    // volumes an omnibus of that number can't hold
+    [ONE_PIECE, "One Piece Omnibus Edition Vol. 1: Includes vols. 4, 5 & 6"],
+    ["Fairy Tail Omnibus 2", "Fairy Tail Omnibus 2 (Vol. 2-3)"],
     [AOT, "Attack on Titan Omnibus 9 10 11"],
     [AOT, "Attack on Titan Omnibus 9 x2"],
     [AOT, "Attack on Titan Omnibus Vol 1-27 pick your volume"],
@@ -209,6 +214,12 @@ describe("a manga sold whole in one book, in shops", () => {
     "Look Back (Paperback)",
     "Look Back - VIZ Media",
     "Look Back, Vol. 1",
+    // its author without a "by", and a seller's words
+    "Look Back - Tatsuki Fujimoto - Paperback",
+    "LOOK BACK Manga VIZ Tatsuki Fujimoto English NEW",
+    "Tatsuki Fujimoto Look Back Manga English",
+    "Look Back (Used - Like New)",
+    "Look Back (Paperback) by Tatsuki Fujimoto, 9781974734641",
   ])("%s is it", (listing) => expect(fits(listing)).toBe(true));
 
   test.each([
@@ -236,6 +247,8 @@ describe("a manga sold whole in one book, in shops", () => {
     "Look Back by Tatsuki Fujimoto and Goodbye Eri",
     "Look Back by Tatsuki",
     "",
+    "Look Back ルックバック 藤本タツキ",
+    "Look Back - Someone Else - Paperback",
   ])("%s isn't", (listing) => expect(fits(listing)).toBe(false));
 
   test("one of several credited authors is enough", () => {

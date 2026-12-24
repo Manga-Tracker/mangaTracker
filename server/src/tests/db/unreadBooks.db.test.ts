@@ -203,6 +203,19 @@ test("only a book its publisher names by its volumes is searched for by them", a
     authors: "Catalog Author, Series Author",
   });
   await prisma.seriesInfo.deleteMany({ where: { slug } });
+  // (a name ending in a number is looked up whole: "… 21, Vol. 1")
+  const numbered = `${ODD} 21`;
+  await prisma.seriesInfo.deleteMany({ where: { slug: slugify(numbered) } });
+  await prisma.seriesInfo.create({
+    data: {
+      slug: slugify(numbered),
+      info: { name: numbered, authors: ["Numbered Author"] },
+    },
+  });
+  expect((await first(`${numbered}, Vol. 1`)).whole).toEqual({
+    authors: "Catalog Author, Numbered Author",
+  });
+  await prisma.seriesInfo.deleteMany({ where: { slug: slugify(numbered) } });
   // (no other volume is ever looked up)
   expect(await first(`${ODD}, Vol. 2`)).toEqual({ held: null, whole: null });
 }, 60_000);

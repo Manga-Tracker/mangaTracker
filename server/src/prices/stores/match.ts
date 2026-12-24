@@ -433,7 +433,7 @@ const heldListingMatches = (
 // who then has to be this manga's
 export type Whole = { authors: string | null };
 const KIND_OF_BOOK =
-  /\b(manga|paperback|hardcover|softcover|graphic novel|gn|tp|tpb|english|eng|new|book|comics?|one shot|complete|edition|viz|media|llc|signature|kodansha|seven seas|yen press|vertical|dark horse|tokyopop|vol(ume)? 1)\b/g;
+  /\b(manga|paperback|hardcover|softcover|graphic novel|gn|tp|tpb|english|eng|new|book|books|comics?|one shot|complete|edition|viz|media|llc|signature|kodansha|seven seas|yen press|vertical|dark horse|tokyopop|vol(ume)? 1|used|like|brand|sealed|very|good|acceptable|condition|97[89]\d{10})\b/g;
 const tidy = (text: string) =>
   text.replace(KIND_OF_BOOK, " ").replace(/\s+/g, " ").trim();
 export const isWholeBook = (
@@ -443,28 +443,33 @@ export const isWholeBook = (
 ) => {
   if (otherFormat(listingTitle, bookTitle)) return false;
   if (SEVERAL_BOOKS.test(listingTitle)) return false;
+  // (its Japanese book: the script is gone once a title is tidied)
+  if (JAPANESE_EDITION.test(listingTitle)) return false;
+  // One of its authors (a record can credit several: "Tatsuki Fujimoto,
+  // Judit Moreno"), whichever name comes first, and nobody and nothing else
+  const authors = (whole.authors ?? "")
+    .split(/,|&|\band\b/)
+    .map((one) => normalize(one).split(" ").filter(Boolean))
+    .filter((words) => words.length > 0);
+  const theirs = new Set(authors.flat());
+  const isAnAuthor = (text: string) => {
+    const said = text.split(" ").filter(Boolean);
+    return (
+      authors.some((words) => words.every((word) => said.includes(word))) &&
+      said.every((word) => theirs.has(word))
+    );
+  };
   // (what a bracket holds is read too: "(Blu-ray)", "(Spanish Edition)")
   const flat = ` ${normalize(listingTitle)} `;
   const series = seriesWords(bookTitle);
   const at = flat.indexOf(` ${series} `);
   if (!series || at < 0) return false;
-  if (tidy(flat.slice(0, at)) !== "") return false;
-  const [after, ...by] = flat.slice(at + series.length + 1).split(/ by /);
-  if (tidy(after ?? "") !== "") return false;
-  if (!by.length) return true;
-  // "by Tatsuki Fujimoto", whichever name comes first: one of its authors
-  // (a record can credit several: "Tatsuki Fujimoto, Judit Moreno"), and
-  // nobody and nothing else
-  const authors = (whole.authors ?? "")
-    .split(/,|&|\band\b/)
-    .map((one) => normalize(one).split(" ").filter(Boolean))
-    .filter((words) => words.length > 0);
-  const said = tidy(by.join(" ")).split(" ").filter(Boolean);
-  const theirs = new Set(authors.flat());
-  return (
-    authors.some((words) => words.every((word) => said.includes(word))) &&
-    said.every((word) => theirs.has(word))
-  );
+  const [after = "", ...by] = flat.slice(at + series.length + 1).split(/ by /);
+  // around the name: only words for what kind of book it is, or its author
+  // ("Look Back - Tatsuki Fujimoto - Paperback"); after "by", its author
+  const around = [tidy(flat.slice(0, at)), tidy(after)];
+  if (!around.every((part) => part === "" || isAnAuthor(part))) return false;
+  return !by.length || isAnAuthor(tidy(by.join(" ")));
 };
 
 // A page that is itself an omnibus ("Attack on Titan Omnibus 9 (Vol.
@@ -495,11 +500,23 @@ const omnibusNumber = (title: string, runsAreNumbers = false) => {
   return n === undefined ? null : Number(n);
 };
 export const isThisOmnibus = (
-  listingTitle: string,
+  asListed: string,
   bookTitle: string,
   by: "isbn" | "title",
 ) => {
   if (!isOmnibusBook(bookTitle)) return false;
+  return isOmnibusOf(
+    // (a distributor's code reads as volumes: "(C: 0-1-1)")
+    asListed.replace(/\(\s*c\s*:\s*[\d-]+\s*\)/gi, " "),
+    bookTitle,
+    by,
+  );
+};
+const isOmnibusOf = (
+  listingTitle: string,
+  bookTitle: string,
+  by: "isbn" | "title",
+) => {
   if (otherFormat(listingTitle, bookTitle)) return false;
   if (SEVERAL_BOOKS.test(listingTitle) || PICK_ONE.test(listingTitle))
     return false;
@@ -525,6 +542,13 @@ export const isThisOmnibus = (
     return false;
   const wanted = omnibusNumber(bookTitle);
   const stated = omnibusNumber(listingTitle);
+  // (its volumes unknown, but an omnibus holds two to four: omnibus 1 never
+  // "includes vols. 4, 5 & 6")
+  if (oneShortRun && wanted !== null && !isNaN(wanted)) {
+    const from = runs[0]![0];
+    if (from < 2 * (wanted - 1) + 1 || from > 4 * (wanted - 1) + 1)
+      return false;
+  }
   if (by === "isbn") return stated === null || stated === wanted;
   return (
     wanted !== null &&

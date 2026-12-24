@@ -27,8 +27,12 @@ async function authorsOf(
   book: { title: string; authors?: string | null },
   catalogs: string | null,
 ) {
+  // the name as its page has it, whole ("Dementia 21, Vol. 1" is Dementia
+  // 21's), then as a title is usually read
+  const whole = book.title.replace(/,\s*(?:vol\.|book)\s*\d+\s*$/i, "");
   const name = seriesOfBook(book.title);
-  const info = (await savedSeriesInfos([name]).catch(() => null))?.get(name);
+  const infos = await savedSeriesInfos([whole, name]);
+  const info = infos.get(whole) ?? infos.get(name);
   const all = [book.authors, catalogs, ...(info?.authors ?? [])]
     .map((one) => one?.trim())
     .filter(Boolean);
