@@ -443,17 +443,28 @@ export const isWholeBook = (
 ) => {
   if (otherFormat(listingTitle, bookTitle)) return false;
   if (SEVERAL_BOOKS.test(listingTitle)) return false;
-  const [name, ...by] = normalize(listingTitle.replace(/[([].*?[)\]]/g, " "))
-    .split(/ by /)
-    .map(tidy);
-  if (name !== tidy(seriesWords(bookTitle))) return false;
+  // (what a bracket holds is read too: "(Blu-ray)", "(Spanish Edition)")
+  const flat = ` ${normalize(listingTitle)} `;
+  const series = seriesWords(bookTitle);
+  const at = flat.indexOf(` ${series} `);
+  if (!series || at < 0) return false;
+  if (tidy(flat.slice(0, at)) !== "") return false;
+  const [after, ...by] = flat.slice(at + series.length + 1).split(/ by /);
+  if (tidy(after ?? "") !== "") return false;
   if (!by.length) return true;
-  // "by Tatsuki Fujimoto", whichever name comes first
-  const said = new Set(by.join(" ").split(" "));
-  const author = normalize(whole.authors ?? "")
-    .split(" ")
-    .filter(Boolean);
-  return author.length > 0 && author.every((word) => said.has(word));
+  // "by Tatsuki Fujimoto", whichever name comes first: one of its authors
+  // (a record can credit several: "Tatsuki Fujimoto, Judit Moreno"), and
+  // nobody and nothing else
+  const authors = (whole.authors ?? "")
+    .split(/,|&|\band\b/)
+    .map((one) => normalize(one).split(" ").filter(Boolean))
+    .filter((words) => words.length > 0);
+  const said = tidy(by.join(" ")).split(" ").filter(Boolean);
+  const theirs = new Set(authors.flat());
+  return (
+    authors.some((words) => words.every((word) => said.includes(word))) &&
+    said.every((word) => theirs.has(word))
+  );
 };
 
 // A page that is itself an omnibus ("Attack on Titan Omnibus 9 (Vol.
@@ -465,10 +476,22 @@ export const isWholeBook = (
 const ITS_CONTENTS =
   /[:,]?\s*\bincludes\s+vol.*$|\(\s*(?:vols?|volumes?)\.?\s*[\d\s,&–-]+\)|(?<![\d-])\d{1,3}(?:\s*-\s*\d{1,3}){2,}(?![\d-])/gi;
 const ITS_NUMBER =
-  /\b(?:omnibus|vizbig|in\s*-?\s*1|edition)\)?\s*,?\s*(?:vol(?:ume)?\.?\s*)?#?0*(\d{1,3})\b/i;
-const omnibusNumber = (title: string) => {
-  const bare = title.replace(ITS_CONTENTS, " ");
-  const n = statedVolume(bare) ?? bare.match(ITS_NUMBER)?.[1];
+  /\b(?:omnibus|vizbig|in\s*-?\s*1|edition)\)?\s*,?\s*(?:vol(?:ume)?\.?\s*)?#?0*(\d{1,3})\b(?!\s*-?\s*in\s*-?\s*1\b)/i;
+// several of them, by their own numbers: "Omnibus 1-2", "Omnibus 9 + 10"
+const SEVERAL_NUMBERED =
+  /\b(?:omnibus|vizbig|in\s*-?\s*1|edition)\)?\s*,?\s*(?:vol(?:ume)?s?\.?\s*)?#?\d{1,3}\s*(?:-|–|&|\+|\/|,|\band\b|\bthru\b|\bto\b)\s*(?:(?:omnibus|vol(?:ume)?\.?)\s*)?#?\d{1,3}\b(?!\s*-?\s*in\s*-?\s*1\b)/i;
+// two numbers joined: never one book's own number
+const A_RUN =
+  /\d{1,3}\s*(?:-|–|&|,|\+|\/|\band\b|\bthru\b|\bto\b)\s*(?:(?:omnibus|vol(?:ume)?\.?)\s*)?#?\d{1,3}(?!\d|\s*(?:st|nd|rd|th)\b)/gi;
+const omnibusNumber = (title: string, runsAreNumbers = false) => {
+  const kept = title.replace(ITS_CONTENTS, " ");
+  const bare = runsAreNumbers ? kept.replace(A_RUN, " ") : kept;
+  const said = statedVolume(bare);
+  const own = bare.match(ITS_NUMBER)?.[1];
+  // two numbers that disagree ("Omnibus 3 Vol. 9") name no one book
+  if (said !== undefined && own !== undefined && Number(said) !== Number(own))
+    return NaN;
+  const n = said ?? own;
   return n === undefined ? null : Number(n);
 };
 export const isThisOmnibus = (
@@ -480,6 +503,13 @@ export const isThisOmnibus = (
   if (otherFormat(listingTitle, bookTitle)) return false;
   if (SEVERAL_BOOKS.test(listingTitle) || PICK_ONE.test(listingTitle))
     return false;
+  if (SEVERAL_NUMBERED.test(listingTitle.replace(ITS_CONTENTS, " ")))
+    return false;
+  if (
+    TWO_BOOKS.test(listingTitle) ||
+    /\b[2-9]\s*(books|copies)\b/i.test(listingTitle)
+  )
+    return false;
   // (a page whose volumes can't be told: any one short run, however it's
   // written out, "Includes vols. 1, 2 & 3")
   const runs = mergedRuns(listingTitle);
@@ -488,12 +518,22 @@ export const isThisOmnibus = (
     runs.length === 1 &&
     runs[0]![1] - runs[0]![0] < 4;
   if (!fitsOmnibusPage(listingTitle, bookTitle) && !oneShortRun) return false;
+  // (its volumes unknown: "Vol. 1 & 2" with no word for one book is two)
+  if (
+    pageVolumes(bookTitle) === null &&
+    runs.length &&
+    !OMNIBUS.test(listingTitle)
+  )
+    return false;
   const wanted = omnibusNumber(bookTitle);
   const stated = omnibusNumber(listingTitle);
   if (by === "isbn") return stated === null || stated === wanted;
   return (
     wanted !== null &&
     stated === wanted &&
+    // (its volumes unknown, a run may be several books' numbers)
+    (pageVolumes(bookTitle) !== null ||
+      omnibusNumber(listingTitle, true) === wanted) &&
     OMNIBUS.test(listingTitle) &&
     !otherEdition(listingTitle, bookTitle) &&
     opensWithSeries(listingTitle, bookTitle.replace(ITS_CONTENTS, " "))

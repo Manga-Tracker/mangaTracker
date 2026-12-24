@@ -152,6 +152,16 @@ describe("an omnibus page's own listings, in shops", () => {
     [NARUTO, "Naruto (3-in-1 Edition), Vol. 4"],
     [NARUTO, "Naruto 3-in-1 Edition Vol. 3 Box Set"],
     [NARUTO, "Naruto 3-in-1 Vol 4 (10-11-12)"],
+    // two of them
+    [ONE_PIECE, "One Piece Omnibus 1-2"],
+    [ONE_PIECE, "One Piece Omnibus Edition Vol. 1 & 2"],
+    [ONE_PIECE, "One Piece Omnibus Vol. 1, 2, 3 (3 books)"],
+    [AOT, "Attack on Titan Omnibus 9 + 10"],
+    [AOT, "Attack on Titan Omnibus Vol. 9 & Vol. 10"],
+    // another omnibus whose volumes start at this one's number
+    ["One Piece (Omnibus Edition), Vol. 10", "One Piece Omnibus 4 Vol. 10-12"],
+    // loose volumes, found by the ISBN
+    [ONE_PIECE, "One Piece Vol. 1 & 2"],
   ])("not %s: %s", (page, listing) => {
     expect(listingMatches(listing, page)).toBe(false);
     expect(fitsFoundByIsbn(listing, page)).toBe(false);
@@ -199,7 +209,40 @@ describe("a manga sold whole in one book, in shops", () => {
     "Look Back Vol. 2",
     "Look Back Blu-ray",
     "Look Back Poster",
+    // what a bracket holds counts too
+    "Look Back (Blu-ray)",
+    "Look Back [DVD]",
+    "Look Back (Vol. 2)",
+    "Look Back (2 Books)",
+    "Look Back (Spanish Edition)",
+    "Look Back (in Anger)",
+    "Look Back (Art Book)",
+    // and what follows the author
+    "Look Back by Tatsuki Fujimoto [Blu-ray]",
+    "Look Back by Tatsuki Fujimoto and Someone Else",
   ])("%s isn't", (listing) => expect(fits(listing)).toBe(false));
+
+  test("one of several credited authors is enough", () => {
+    const two = { authors: "Tatsuki Fujimoto, Judit Moreno" };
+    const by = (listing: string) => listingMatches(listing, page, null, two);
+    expect(by("Look Back by Tatsuki Fujimoto")).toBe(true);
+    expect(by("Look Back by Fujimoto, Tatsuki (Paperback)")).toBe(true);
+    expect(by("Look Back by Judit Fujimoto Smith")).toBe(false);
+  });
+
+  test("a name made of kind-of-book words is still held to", () => {
+    const any = { authors: null };
+    expect(listingMatches("Game", "New Game!, Vol. 1", null, any)).toBe(false);
+    expect(listingMatches("New Game!", "New Game!, Vol. 1", null, any)).toBe(
+      true,
+    );
+    expect(listingMatches("Paperback", "Complete, Vol. 1", null, any)).toBe(
+      false,
+    );
+    expect(
+      listingMatches("Stand by Me", "Stand by Me, Vol. 1", null, any),
+    ).toBe(true);
+  });
 
   test("a listing naming an author needs the manga's to be known", () => {
     expect(
