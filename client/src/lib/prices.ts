@@ -192,11 +192,14 @@ export function timeAgo(date: string | Date) {
   return rtf.format(Math.round(hours / 24), "day");
 }
 
-// "Jujutsu Kaisen, Vol. 24 (Shonen Jump)" -> "Jujutsu Kaisen", for the shelf
+// "Jujutsu Kaisen, Vol. 24 (Shonen Jump)" -> "Jujutsu Kaisen", for the shelf.
+// A book holding several volumes is "…, Book 6" (after a comma, as our own
+// titles put it; a name's own "Book" stays: "My Comic Book 2")
 export const seriesName = (title: string) =>
   title
     .replace(/\(.*?\)/g, " ")
     .replace(/,?\s*\bvol(?:ume)?\.?\s*\d+.*$/i, "")
+    .replace(/,\s*book\s+\d+\s*$/i, "")
     .replace(/\s+\d+\s*$/, "")
     .replace(/\s+/g, " ")
     .trim();

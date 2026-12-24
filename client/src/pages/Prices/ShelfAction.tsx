@@ -58,6 +58,11 @@ type Props = {
   // the series' name as its catalog has it, when that differs ("Dragon Ball
   // Z" beside AniList's "Dragon Ball"): a scan may have used it on the shelf
   alsoCalled?: string;
+  // the series' cover and genre, for a To read entry made here: only when
+  // the series is the one `title` names (a "Dragon Ball Z" volume's series
+  // can be AniList's "Dragon Ball", with that one's cover)
+  seriesCover?: string | null;
+  seriesGenre?: string;
 };
 
 export default function ShelfAction({
@@ -67,6 +72,8 @@ export default function ShelfAction({
   volume,
   editionBook,
   alsoCalled,
+  seriesCover = null,
+  seriesGenre,
 }: Props) {
   const isSignedIn = useAuth((s) => s.isSignedIn);
   const { pathname } = useLocation();
@@ -142,7 +149,7 @@ export default function ShelfAction({
     if (volume != null) params.set("ownedVolume", String(volume));
     return (
       <div className={styles.shelfChoices}>
-        <ToReadButton name={title} cover={null} />
+        <ToReadButton name={title} cover={seriesCover} genre={seriesGenre} />
         {volume != null && !editionBook && (
           <NavLink
             to={`/add?${params}`}

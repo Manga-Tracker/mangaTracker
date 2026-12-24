@@ -55,6 +55,7 @@ import { isUnknownBook, volumeMeta } from "./pageMeta";
 import { useVolumeReviews } from "./reviews/useVolumeReviews";
 import VolumeReviews from "./reviews/VolumeReviews";
 import ShelfAction from "./ShelfAction";
+import { titleKey } from "../../lib/titleKey";
 import { PRICE_FRESH_DAYS } from "../../lib/priceAge";
 import { useVolumeLoad } from "./useVolumeLoad";
 import { NotAnIsbn, VolumeNotOpened, VolumeSkeleton } from "./VolumePageStates";
@@ -167,6 +168,18 @@ export default function PriceVolume() {
   // a light novel's are named "Overlord Light Novel, Vol. 3": shown as the
   // series' own name, tagged
   const shownSeries = novelParts(seriesLabel).title;
+  // the name a shelf entry made here gets, and whether the series we know
+  // (its cover, its genre) goes by it
+  const shelfTitle = edition ? seriesLabel : seriesOfTitle(book.title);
+  const isTheSeries = [
+    series.info?.name,
+    ...(series.info?.altNames ?? []),
+  ].some(
+    (name) =>
+      name &&
+      titleKey(novelParts(name).title) ===
+        titleKey(novelParts(shelfTitle).title),
+  );
   // its heading ("Series, Vol. N" when the stored title has no number)
   const shownBook = novelParts(page.data.heading ?? book.title);
   // set in settings: they only want physical copies
@@ -362,7 +375,9 @@ export default function PriceVolume() {
                 series={seriesLabel}
                 alsoCalled={series.name}
                 // a book of an edition goes on its series' own entry
-                title={edition ? seriesLabel : seriesOfTitle(book.title)}
+                title={shelfTitle}
+                seriesCover={isTheSeries ? series.info?.coverUrl : null}
+                seriesGenre={isTheSeries ? series.info?.genre : undefined}
                 volume={volume}
                 editionBook={
                   edition && volume != null
