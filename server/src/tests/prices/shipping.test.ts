@@ -69,6 +69,17 @@ test("eBay's API: the cheapest fixed option, and calculated is unknown", () => {
     shippingFromOptions([{ shippingCostType: "CALCULATED" }], "USD"),
   ).toBeNull();
   expect(shippingFromOptions(undefined, "USD")).toBeNull();
+  // a calculated one, worked out for the place the search named
+  const calculated = (value?: string) => ({
+    shippingCostType: "CALCULATED",
+    ...(value && { shippingCost: { value, currency: "USD" } }),
+  });
+  expect(shippingFromOptions([calculated("10.13")], "USD")).toBe(1013);
+  expect(shippingFromOptions([calculated()], "USD")).toBeNull();
+  expect(shippingFromOptions([calculated("10.13"), fixed("3.99")], "USD")).toBe(
+    399,
+  );
+  expect(shippingFromOptions([calculated(), fixed("3.99")], "USD")).toBe(399);
   // a cost in another currency isn't this market's
   expect(shippingFromOptions([fixed("4.00", "GBP")], "USD")).toBeNull();
 });

@@ -228,10 +228,35 @@ export type ItemSummary = {
   shippingOptions?: ShippingOption[];
 };
 
+// `near`: a buyer's postal code, in the middle of the country (Kansas City;
+// Toronto, where most Canadians are nearest). eBay only works out a
+// listing's "calculated" shipping for a place it's told: without one,
+// nearly half its prices came back with no shipping, and a book whose only
+// copy was one of those showed no price on a card (2026-12-24). The cost is
+// that place's; for a book it's the same most places (Media Mail)
 const MARKETS = {
-  US: { id: "EBAY_US", currency: "USD", store: "eBay", country: "US" },
-  CA: { id: "EBAY_CA", currency: "CAD", store: "eBay.ca", country: "CA" },
+  US: {
+    id: "EBAY_US",
+    currency: "USD",
+    store: "eBay",
+    country: "US",
+    near: "66101",
+  },
+  CA: {
+    id: "EBAY_CA",
+    currency: "CAD",
+    store: "eBay.ca",
+    country: "CA",
+    near: "M5V2T6",
+  },
 } as const;
+// the filter a search is made with (its own function: tested)
+export const searchFilter = (market: EbayMarket) => {
+  const { country, near } = MARKETS[market];
+  return `buyingOptions:{FIXED_PRICE},deliveryCountry:${country},deliveryPostalCode:${near}${
+    market === "US" ? ",itemLocationCountry:US" : ""
+  }`;
+};
 type EbayMarket = keyof typeof MARKETS;
 
 // How a search was made decides how much a title must prove:
@@ -530,13 +555,11 @@ async function browse(
     ))
   )
     throw new SearchesUsedUp(`eBay calls used up for ${day}`);
-  const { id, country } = MARKETS[market];
+  const { id } = MARKETS[market];
   const params = new URLSearchParams({
     q,
     ...(category && { category_ids: category }),
-    filter: `buyingOptions:{FIXED_PRICE},deliveryCountry:${country}${
-      market === "US" ? ",itemLocationCountry:US" : ""
-    }`,
+    filter: searchFilter(market),
     sort: "price",
     limit: "50",
   });

@@ -42,8 +42,10 @@ export function shippingFromText(text: string | null | undefined) {
   return cost ? Math.round(Number(cost[1]) * 100) : null;
 }
 
-// eBay's own API: the cheapest of a listing's fixed shipping options, in the
-// listing's currency. Only "calculated" ones, or none at all, is unknown
+// eBay's own API: the cheapest of a listing's shipping options that has a
+// cost, in the listing's currency. A "calculated" one has a cost only when
+// the search named a place to ship to (providers/ebay.ts MARKETS `near`);
+// one without, or no options at all, is unknown
 export type ShippingOption = {
   shippingCostType?: string;
   shippingCost?: { value?: string; currency?: string };
@@ -53,7 +55,6 @@ export function shippingFromOptions(
   currency: string,
 ): number | null {
   const fixed = (options ?? [])
-    .filter((o) => o.shippingCostType !== "CALCULATED")
     .map((o) => o.shippingCost)
     .filter((cost) => cost?.value != null && cost.currency === currency)
     .map((cost) => Math.round(Number(cost!.value) * 100))
