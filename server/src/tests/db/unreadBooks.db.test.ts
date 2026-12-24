@@ -82,6 +82,7 @@ test("books of two volumes each are the page's volumes", async () => {
   expect(await heldIn(second)).toEqual({
     from: 3,
     to: 4,
+    book: 2,
     byRun: true,
   });
   expect(await heldIn({ ...second, title: `${PAIRS}, Vol. 3` })).toBeNull();

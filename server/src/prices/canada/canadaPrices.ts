@@ -181,7 +181,7 @@ async function askShopping(title: string, held: Held | null): Promise<Asked> {
     shopping_results?: CaShoppingResult[];
   }>({
     engine: "google_shopping",
-    q: shoppingQuery(title),
+    q: shoppingQuery(title, held),
     gl: "ca",
     hl: "en",
     google_domain: "google.ca",

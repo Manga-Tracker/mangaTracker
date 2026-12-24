@@ -1,6 +1,10 @@
 // eBay's own API: searched by the ISBN as a keyword, and by title when that
 // finds nothing; box sets holding the volume are kept and labelled
-import { isSingleVolume, listingMatches } from "../../prices/stores/match.js";
+import {
+  isSingleVolume,
+  listingMatches,
+  shoppingQuery,
+} from "../../prices/stores/match.js";
 import {
   browseOffers,
   titleQueries,
@@ -924,15 +928,13 @@ test("a named edition the page doesn't have, or a Japanese book, isn't kept by t
 // volumes; its page ("…, Book 2") knows which it holds and passes them along
 describe("a page for a book named by the volumes it holds", () => {
   const page = "Booty Royale: Never Go Down Without a Fight!, Book 2";
-  const held = { from: 3, to: 4 };
-  const own = "Booty Royale: Never Go Down Without a Fight! Vols. 3-4";
+  const held = { from: 3, to: 4, book: 2, byRun: true };
+  const NAME = "Booty Royale: Never Go Down Without a Fight!";
+  const own = `${NAME} Vols. 3-4`;
   const price = { value: "19.99", currency: "USD" };
-  const kept = (
-    title: string,
-    by: "isbn" | "title",
-    h = held as typeof held | null,
-  ) =>
-    browseOffers([item({ title, price })], page, "US", by, h).map(
+  type H = typeof held | { from: number; to: number; book: number } | null;
+  const kept = (title: string, by: "isbn" | "title", h: H = held, on = page) =>
+    browseOffers([item({ title, price })], on, "US", by, h).map(
       (o) => o.format,
     );
 
@@ -945,51 +947,69 @@ describe("a page for a book named by the volumes it holds", () => {
         "title",
       ),
     ).toEqual(["print"]);
+    // by its own number, as an omnibus
+    expect(kept(`${NAME} Manga Omnibus Volume 2`, "isbn")).toEqual(["print"]);
+    // a hyphen a keyboard hasn't got, and a distributor's code
+    expect(kept(`${NAME} Vols. 3‐4`, "isbn")).toEqual(["print"]);
+    expect(
+      listingMatches(
+        `${NAME} GN Vol 02 (Vols 3-4) (MR) (C: 0-1-0)`,
+        page,
+        held,
+      ),
+    ).toBe(true);
   });
 
-  test("another book's, a lot's and another series' aren't", () => {
-    const other = "Booty Royale: Never Go Down Without a Fight! Vols. 5-6";
-    expect(kept(other, "title")).toEqual([]);
-    expect(kept(`${own} lot`, "title")).toEqual([]);
-    expect(kept("Some Other Manga Vols. 3-4", "title")).toEqual([]);
+  test.each([
+    ["another book's", `${NAME} Vols. 5-6`],
+    ["a lot", `${own} lot`],
+    ["two books", `${NAME} Vol 3-4 both books`],
+    ["one of them", `${NAME} Vols 3-4 each`],
+    ["another series'", "Some Other Manga Vols. 3-4"],
+    ["a spin-off's", `Tales of ${NAME} Vols 3-4`],
+    ["another edition's", `${NAME} Deluxe Vol 3-4`],
+    [
+      "another volume's, with the run elsewhere",
+      `${NAME} Vol 7 ships in 3-4 days`,
+    ],
+    ["another omnibus", `${NAME} Omnibus Volume 3`],
+  ])("%s isn't", (_, title) => {
+    expect(kept(title, "title")).toEqual([]);
+    expect(listingMatches(title, page, held)).toBe(false);
   });
 
   test("without its volumes known, nothing changes", () => {
     expect(kept(own, "title", null)).toEqual([]);
+    expect(listingMatches(own, page)).toBe(false);
+  });
+
+  // Vinland Saga's books go by their numbers: "Vol 1-2" from a search is as
+  // likely its first two books, so only its ISBN vouches for such a listing
+  test("a book stores name by its number takes such a listing only by its ISBN", () => {
+    const vinland = "Vinland Saga, Book 1";
+    const its = { from: 1, to: 2, book: 1 };
+    const two = "Vinland Saga Vol 1-2 Hardcover Kodansha Manga";
+    expect(kept(two, "title", its, vinland)).toEqual([]);
+    expect(listingMatches(two, vinland, its)).toBe(false);
+    expect(kept(two, "isbn", its, vinland)).toEqual(["print"]);
+    expect(kept("Vinland Saga Books 1-2", "isbn", its, vinland)).toEqual([]);
+    // and its own name works as it always has
+    expect(kept("Vinland Saga Book 1", "title", its, vinland)).toEqual([
+      "print",
+    ]);
+    expect(titleQueries(vinland, its).volume).toBe("Vinland Saga vol 1");
   });
 
   test("it's searched for by its volumes", () => {
-    expect(titleQueries(page, { ...held, byRun: true }).volume).toBe(
-      "Booty Royale: Never Go Down Without a Fight! vol 3-4",
-    );
-    // one stores name by its own number ("Vinland Saga Book 2") keeps that
-    expect(titleQueries(page, held).volume).toBe(
-      "Booty Royale: Never Go Down Without a Fight! vol 2",
-    );
-    expect(titleQueries(page).volume).toBe(
-      "Booty Royale: Never Go Down Without a Fight! vol 2",
-    );
+    expect(titleQueries(page, held).volume).toBe(`${NAME} vol 3-4`);
+    expect(shoppingQuery(page, held)).toBe(`${NAME} Vol. 3-4 manga`);
+    expect(shoppingQuery(page)).toBe(`${page} manga`);
   });
 
   test("shops' listings match by its volumes or its own number", () => {
     const fits = (listing: string) => listingMatches(listing, page, held);
     expect(fits(`${own} by Rui Takato (Paperback)`)).toBe(true);
-    expect(
-      fits(
-        "Booty Royale: Never Go Down Without a Fight! Manga Omnibus Volume 2",
-      ),
-    ).toBe(true);
-    expect(fits("Booty Royale: Never Go Down Without a Fight! Vols. 5-6")).toBe(
-      false,
-    );
-    expect(
-      fits("Booty Royale: Never Go Down Without a Fight! Vols. 1-16"),
-    ).toBe(false);
-    expect(
-      fits("Booty Royale: Never Go Down Without a Fight! Omnibus Volume 3"),
-    ).toBe(false);
-    expect(fits("Another Manga Vols. 3-4")).toBe(false);
-    // and as ever without them
-    expect(listingMatches(own, page)).toBe(false);
+    expect(fits(`${NAME} Manga Omnibus Volume 2`)).toBe(true);
+    expect(fits(`${NAME} Vols. 1-16`)).toBe(false);
   });
 });

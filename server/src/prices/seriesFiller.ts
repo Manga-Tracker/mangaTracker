@@ -18,6 +18,7 @@
 //
 // Runs where the price filler runs (collector/filler.ts: production, or
 // PRICE_FILL=on; PRICE_FILL=off stops both)
+import { finalKey } from "./seriesCache.js";
 import { prisma } from "../config/prisma.js";
 import { googleBackgroundLeft } from "./callLog.js";
 import { priceName } from "./lightNovel.js";
@@ -144,7 +145,11 @@ async function listedSeries(): Promise<Listed[]> {
   ]);
   const listed = series.filter((s) => bySeries.get(slugify(s.name))?.size);
   const rows = await prisma.seriesVolumes.findMany({
-    where: { key: { in: listed.map((s) => volumesKey(s.name)) } },
+    where: {
+      key: {
+        in: listed.flatMap((s) => [volumesKey(s.name), finalKey(s.name)]),
+      },
+    },
     select: { key: true, fetchedAt: true },
   });
   const lookedAt = new Map(rows.map((r) => [r.key, r.fetchedAt.getTime()]));
@@ -157,7 +162,12 @@ async function listedSeries(): Promise<Listed[]> {
     onShelf: [s.name, ...(s.altNames ?? [])].some((name) =>
       onShelves.has(slugify(name)),
     ),
-    listAt: lookedAt.get(volumesKey(s.name)) ?? null,
+    // (the page's own list when the search's isn't saved: a series whose
+    // books only stand in for its volumes, which would look due every day)
+    listAt:
+      lookedAt.get(volumesKey(s.name)) ??
+      lookedAt.get(finalKey(s.name)) ??
+      null,
   }));
 }
 

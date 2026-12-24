@@ -71,7 +71,7 @@ const serpapi: Provider = {
     const data = await searchSerpApi<SearchResults>(
       {
         engine: "google_shopping",
-        q: shoppingQuery(book.title),
+        q: shoppingQuery(book.title, book.held),
         gl: "us",
         hl: "en",
       },

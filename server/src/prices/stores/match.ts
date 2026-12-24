@@ -216,8 +216,16 @@ export const isNovelBook = (bookTitle: string) =>
 // what a shopping search is asked: "manga" steers it off novels and art books
 // of the same name, so a light novel's own title ("… Light Novel, Vol. 3")
 // goes without it
-export const shoppingQuery = (bookTitle: string) =>
-  isNovelBook(bookTitle) ? bookTitle : `${bookTitle} manga`;
+// A book its publisher names by its volumes is asked for that way ("… Vol.
+// 3-4"): no store calls it "Book 2"
+export const shoppingQuery = (
+  bookTitle: string,
+  held?: { from: number; to: number; byRun?: boolean } | null,
+) => {
+  if (held?.byRun)
+    return `${searchName(bookTitle)} Vol. ${held.from}-${held.to} manga`;
+  return isNovelBook(bookTitle) ? bookTitle : `${bookTitle} manga`;
+};
 // the series as matching compares it. With "Vol. N" in the title, a number
 // before it is part of the name ("Kaiju No. 8, Vol. 3", "Mob Psycho 100,
 // Vol. 2"); only without one is a trailing number the volume ("Blue Lock 4")
@@ -315,51 +323,88 @@ export const namesOtherVolume = (listingTitle: string, bookTitle: string) => {
 
 // The volumes a page's book holds, when it holds several under a number of
 // its own ("…, Book 2" is vols 3 and 4: CatalogBook.inBook). Stores name
-// such a book either way: by its number ("Vinland Saga Book 2", "… Omnibus
-// Volume 2") or by its volumes ("Booty Royale … Vols. 3-4", the only name
-// Seven Seas gives it). Every rule below drops a listing naming several
-// volumes as a set, so a page knowing its book's volumes passes them along,
-// and a listing naming exactly those, as one book, is the page's own
-// byRun: its publisher names it by its volumes alone (it has no other name
-// to be searched by)
-export type Held = { from: number; to: number; byRun?: boolean };
+// such a book either way: by its number ("Vinland Saga Book 2") or by its
+// volumes ("Booty Royale … Vols. 3-4", the only name Seven Seas gives it).
+// Every rule below drops a listing naming several volumes as a set, so a
+// page knowing its book's volumes passes them along, and a listing naming
+// exactly those, as one book, is the page's own.
+//   book: its own number
+//   byRun: its publisher names it by its volumes alone. Only then is such a
+//     listing taken from a search by title or a shop's results: where a
+//     series' books go by their numbers, "Vol 1-2" from a search is as
+//     likely two of them. Found by the book's ISBN, either kind is trusted
+export type Held = { from: number; to: number; book?: number; byRun?: boolean };
 const SAYS_OMNIBUS = /\(?\bomnibus\b\)?/gi;
+export const withoutOmnibusWord = (title: string) =>
+  title.replace(SAYS_OMNIBUS, " ");
+// a distributor's code ("(C: 0-1-0)") and hyphens a keyboard hasn't got
+// would read as other volumes, or as none
+const asRead = (title: string) =>
+  withoutOmnibusWord(title)
+    .replace(/\(\s*c\s*:\s*[\d-]+\s*\)/gi, " ")
+    .replace(/[‐‑‒—−]/g, "-");
+// two books sold together, or one of them: "Books 1-2", "Book 1 & 2",
+// "both", "pair", "x2"
+const TWO_BOOKS =
+  /\bbooks\s*\d|\bbook\s*\d+\s*(?:-|–|&|and)\s*\d|\b(both|pair|x\s?2|(2|two)\s*(books|copies|volumes))\b/i;
 export const isBookOfRun = (listingTitle: string, held: Held) => {
-  const bare = listingTitle.replace(SAYS_OMNIBUS, " ");
+  const bare = asRead(listingTitle);
   if (SEVERAL_BOOKS.test(bare) || PICK_ONE.test(bare)) return false;
+  if (TWO_BOOKS.test(bare) || ONE_OF_RUN.test(bare)) return false;
   const runs = mergedRuns(bare);
+  if (runs.length !== 1 || runs[0]![0] !== held.from || runs[0]![1] !== held.to)
+    return false;
+  // a number it gives as its own is the book's ("Book 2, Vols. 3-4") or the
+  // run's first ("Vol. 3-4"): "Vol 7, ships in 3-4 days" is volume 7
+  const stated = statedVolume(bare);
   return (
-    runs.length === 1 && runs[0]![0] === held.from && runs[0]![1] === held.to
+    stated === undefined ||
+    Number(stated) === held.from ||
+    Number(stated) === held.book
   );
 };
 // found by this book's ISBN, where a title can be worded any way: dropped
 // only for saying it's something else (a set, another volume). With the
-// page's volumes known, naming exactly those is naming this book
+// page's volumes known, naming exactly those is naming this book, and
+// "Omnibus Volume 2" is its number, not a collection
 export const fitsFoundByIsbn = (
   listingTitle: string,
   bookTitle: string,
   held?: Held | null,
 ) => {
-  if (held && isBookOfRun(listingTitle, held)) return true;
+  if (!held)
+    return (
+      isSingleVolume(listingTitle) && !namesOtherVolume(listingTitle, bookTitle)
+    );
+  if (isBookOfRun(listingTitle, held)) return true;
+  const bare = withoutOmnibusWord(listingTitle);
+  return isSingleVolume(bare) && !namesOtherVolume(bare, bookTitle);
+};
+// the series opens the listing (after a seller's few words): not another
+// book ending in its name, or a spin-off
+export const opensWithSeries = (listingTitle: string, bookTitle: string) => {
+  const series = seriesWords(bookTitle);
   return (
-    isSingleVolume(listingTitle) && !namesOtherVolume(listingTitle, bookTitle)
+    Boolean(series) &&
+    new RegExp(`^${LEADING}${seriesPattern(series)}( |$)`).test(
+      normalize(listingTitle),
+    )
   );
 };
-// a shop's listing for such a page: of this series and format, and naming
-// either the book's volumes or (with none named) its own number
+// a shop's listing for a book its publisher names by its volumes: of this
+// series, format and edition, and naming either those volumes or (with none
+// named) the book's own number
 const heldListingMatches = (
   listingTitle: string,
   bookTitle: string,
   held: Held,
 ) => {
   if (otherFormat(listingTitle, bookTitle)) return false;
-  const words = seriesWords(bookTitle)
-    .split(" ")
-    .filter((w) => w.length > 1);
-  const listing = normalize(listingTitle);
-  if (!words.every((w) => listing.includes(w))) return false;
+  // ("omnibus" is what stores call such a book, not another edition of it)
+  const bare = withoutOmnibusWord(listingTitle);
+  if (otherEdition(bare, bookTitle)) return false;
+  if (!opensWithSeries(listingTitle, bookTitle)) return false;
   if (isBookOfRun(listingTitle, held)) return true;
-  const bare = listingTitle.replace(SAYS_OMNIBUS, " ");
   if (MULTI_VOLUME.test(bare)) return false;
   return Number(statedVolume(bare)) === bookNumberOf(bookTitle);
 };
@@ -372,7 +417,7 @@ export const listingMatches = (
   bookTitle: string,
   held?: Held | null,
 ) => {
-  if (held) return heldListingMatches(listingTitle, bookTitle, held);
+  if (held?.byRun) return heldListingMatches(listingTitle, bookTitle, held);
   if (MULTI_VOLUME.test(listingTitle)) return false;
   if (otherFormat(listingTitle, bookTitle)) return false;
   const series = seriesWords(bookTitle);

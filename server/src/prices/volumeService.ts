@@ -398,7 +398,9 @@ export async function getOrCreateBook(isbn13: string, now = Date.now()) {
       // a book holding several volumes stored before it was known as one
       // ("Vinland Saga, Vol. 18" for Book 9): searched and scanned by its
       // book name from now on
-      (saved.inBook && stored.title !== saved.title))
+      // (or a short manga's one book, stored under its bare name before it
+      // was listed: "Look Back, Vol. 1")
+      ((saved.inBook || saved.standIn) && stored.title !== saved.title))
   ) {
     await priceQueries.upsertBook({ ...stored, title: saved.title });
     return priceQueries.getBook(isbn13);

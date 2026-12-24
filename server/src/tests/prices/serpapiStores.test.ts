@@ -160,6 +160,10 @@ test("a book named by its volumes is its page's own, found by its ISBN", async (
     0,
   );
   expect(kept("Booty Royale Vols. 5-6", { from: 3, to: 4 })).toBe(0);
+  expect(kept("Booty Royale Manga Omnibus Volume 2", { from: 3, to: 4 })).toBe(
+    1,
+  );
+  expect(kept("Booty Royale Omnibus Volume 3", { from: 3, to: 4 })).toBe(0);
   // its volumes not known: as before
   expect(kept(own)).toBe(0);
 });

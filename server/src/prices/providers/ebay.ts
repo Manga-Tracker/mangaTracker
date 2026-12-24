@@ -14,6 +14,8 @@ import {
   REBOUND,
   fitsOmnibusPage,
   isBookOfRun,
+  opensWithSeries,
+  withoutOmnibusWord,
   type Held,
   normalize,
   otherEdition,
@@ -387,18 +389,39 @@ export function browseOffers(
       fitsOmnibusPage(rest, title) &&
       (isOmnibus || foundByIsbnAsOneBook);
     // a box set or an omnibus holding this volume among others
-    // the page's own book of several volumes, named by them ("Vols. 3-4")
-    const isThePagesBook = held !== null && isBookOfRun(rest, held);
+    // The page's own book of several volumes (match.ts Held): named by
+    // them ("Vols. 3-4"), or by its number as an omnibus ("Omnibus Volume
+    // 2"), which then reads as any single copy does. From a title search
+    // only for a book its publisher names by its volumes
+    const heldApplies = held !== null && (by === "isbn" || held.byRun === true);
+    const isThePagesBook = heldApplies && isBookOfRun(rest, held);
+    const byItsNumber =
+      heldApplies &&
+      !isThePagesBook &&
+      isOmnibus &&
+      isSingleVolume(withoutOmnibusWord(rest));
     const isSet =
       !isThePagesOmnibus &&
       !isThePagesBook &&
+      !byItsNumber &&
       (isOmnibus || !isSingleVolume(rest));
 
     let fits: boolean;
     if (isThePagesBook)
       fits =
         by === "isbn" ||
-        (namesSeries(name, title) && formatFits(name, title, bothFormats));
+        (opensWithSeries(name, title) &&
+          !otherEdition(withoutOmnibusWord(name), title) &&
+          formatFits(name, title, bothFormats));
+    else if (byItsNumber)
+      fits = singleFits(
+        {
+          ...listing,
+          name: withoutOmnibusWord(name),
+          rest: withoutOmnibusWord(rest),
+        },
+        { ...asked, omnibusPage: false },
+      );
     else if (isThePagesOmnibus) fits = ownOmnibusFits(listing, asked);
     else if (isSet) fits = setFits(listing, isOmnibus, asked);
     else fits = singleFits(listing, asked);
