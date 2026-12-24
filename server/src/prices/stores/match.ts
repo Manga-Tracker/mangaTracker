@@ -320,7 +320,9 @@ export const namesOtherVolume = (listingTitle: string, bookTitle: string) => {
 // Seven Seas gives it). Every rule below drops a listing naming several
 // volumes as a set, so a page knowing its book's volumes passes them along,
 // and a listing naming exactly those, as one book, is the page's own
-export type Held = { from: number; to: number };
+// byRun: its publisher names it by its volumes alone (it has no other name
+// to be searched by)
+export type Held = { from: number; to: number; byRun?: boolean };
 const SAYS_OMNIBUS = /\(?\bomnibus\b\)?/gi;
 export const isBookOfRun = (listingTitle: string, held: Held) => {
   const bare = listingTitle.replace(SAYS_OMNIBUS, " ");

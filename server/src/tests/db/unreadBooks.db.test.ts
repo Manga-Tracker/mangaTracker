@@ -79,7 +79,11 @@ test("books of two volumes each are the page's volumes", async () => {
   expect(saved!.volumes.map((v) => v.volume)).toEqual([1, 2, 3, 4]);
   // a price check learns from it which volumes a book holds
   const second = saved!.volumes.find((v) => v.volume === 3)!;
-  expect(await heldIn(second)).toEqual({ from: 3, to: 4 });
+  expect(await heldIn(second)).toEqual({
+    from: 3,
+    to: 4,
+    byRun: true,
+  });
   expect(await heldIn({ ...second, title: `${PAIRS}, Vol. 3` })).toBeNull();
   seriesVolumesCache.clear();
   forgetFailedLookups();

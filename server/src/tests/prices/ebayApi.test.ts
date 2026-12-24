@@ -959,8 +959,12 @@ describe("a page for a book named by the volumes it holds", () => {
   });
 
   test("it's searched for by its volumes", () => {
-    expect(titleQueries(page, held).volume).toBe(
+    expect(titleQueries(page, { ...held, byRun: true }).volume).toBe(
       "Booty Royale: Never Go Down Without a Fight! vol 3-4",
+    );
+    // one stores name by its own number ("Vinland Saga Book 2") keeps that
+    expect(titleQueries(page, held).volume).toBe(
+      "Booty Royale: Never Go Down Without a Fight! vol 2",
     );
     expect(titleQueries(page).volume).toBe(
       "Booty Royale: Never Go Down Without a Fight! vol 2",

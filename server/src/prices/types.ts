@@ -29,7 +29,7 @@ export type Offer = {
 type BookRef = {
   isbn13: string;
   title: string;
-  held?: { from: number; to: number } | null;
+  held?: { from: number; to: number; byRun?: boolean } | null;
 };
 
 // a price source. Each switches itself on when its keys are in .env

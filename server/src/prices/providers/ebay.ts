@@ -447,8 +447,10 @@ export function titleQueries(bookTitle: string, held: Held | null = null) {
   const kind = isNovelBook(title) ? " light novel" : "";
   const n = volumeOf(title);
   return {
-    // (a book of several volumes: by them, as its listings name it)
-    volume: held
+    // (a book its publisher names by its volumes: by them, as its
+    // listings do. One named by its own number, "Vinland Saga Book 2",
+    // is still searched by that)
+    volume: held?.byRun
       ? `${series}${kind} vol ${held.from}-${held.to}`
       : isNaN(n)
         ? null

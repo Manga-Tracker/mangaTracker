@@ -16,5 +16,7 @@ export async function heldIn(book: {
     .getSavedVolume(book.isbn13.trim())
     .catch(() => null);
   const held = saved?.inBook;
-  return held && held.to > held.from ? { from: held.from, to: held.to } : null;
+  if (!held || held.to <= held.from) return null;
+  // (standIn: read from a title naming only its volumes, bookTitles.ts)
+  return { from: held.from, to: held.to, byRun: saved.standIn === true };
 }
