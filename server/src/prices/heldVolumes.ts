@@ -7,8 +7,10 @@
 //   whole: a short manga sold whole in this one book ("Look Back, Vol. 1",
 //     "Solanin, Book 1"), which stores list under its bare name
 import priceQueries from "../models/priceQueries.js";
+import { savedSeriesInfos } from "./sources/anilist.js";
 import {
   bookNumberOf,
+  seriesOfBook,
   volumeOf,
   type Held,
   type Whole,
@@ -16,6 +18,22 @@ import {
 
 // more in one book is a box set or an edition (bookTitles.ts reads up to 3)
 const MOST_IN_A_BOOK = 4;
+
+// A whole manga's authors, for a listing that says "by …": the catalog's,
+// and the series' own as saved (a catalog's record can name its author in
+// Japanese only, "藤本タツキ", or not at all, and then every such listing
+// would be refused). Any one of them is enough (match.ts isWholeBook)
+async function authorsOf(
+  book: { title: string; authors?: string | null },
+  catalogs: string | null,
+) {
+  const name = seriesOfBook(book.title);
+  const info = (await savedSeriesInfos([name]).catch(() => null))?.get(name);
+  const all = [book.authors, catalogs, ...(info?.authors ?? [])]
+    .map((one) => one?.trim())
+    .filter(Boolean);
+  return all.length ? [...new Set(all)].join(", ") : null;
+}
 
 export type AsStoresNameIt = { held: Held | null; whole: Whole | null };
 
@@ -32,10 +50,11 @@ export async function asStoresNameIt(book: {
   if (!ofBook && volumeOf(book.title) !== 1) return { held: null, whole: null };
   const saved = await priceQueries.getSavedVolume(book.isbn13.trim());
   // (standIn: read from a title with no volume number, bookTitles.ts)
-  const whole =
-    saved?.standIn === true && (saved.whole === true || !saved.inBook)
-      ? { authors: book.authors ?? saved.authors ?? null }
-      : null;
+  const isWhole =
+    saved?.standIn === true && (saved.whole === true || !saved.inBook);
+  const whole = isWhole
+    ? { authors: await authorsOf(book, saved?.authors ?? null) }
+    : null;
   const inBook = ofBook ? saved?.inBook : undefined;
   const held =
     inBook &&

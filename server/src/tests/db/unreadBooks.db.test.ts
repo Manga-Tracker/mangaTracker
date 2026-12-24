@@ -17,6 +17,7 @@ import { asStoresNameIt, heldIn } from "../../prices/heldVolumes.js";
 import { fetchProviders, getOrCreateBook } from "../../prices/volumeService.js";
 import type { CatalogBook, Provider } from "../../prices/types.js";
 import { finalKey, seriesVolumesCache } from "../../prices/seriesCache.js";
+import { slugify } from "../../prices/stores/match.js";
 import { volumesKey } from "../../prices/volumesKey.js";
 import { closeDb, emptyDb } from "./testDb.js";
 
@@ -191,6 +192,17 @@ test("only a book its publisher names by its volumes is searched for by them", a
     held: null,
     whole: { authors: "Catalog Author" },
   });
+  // and the series' own author beside it: a catalog's record can name the
+  // author in Japanese only, and most shops say "by Tatsuki Fujimoto"
+  const slug = slugify(ODD);
+  await prisma.seriesInfo.deleteMany({ where: { slug } });
+  await prisma.seriesInfo.create({
+    data: { slug, info: { name: ODD, authors: ["Series Author"] } },
+  });
+  expect((await first(`${ODD}, Vol. 1`)).whole).toEqual({
+    authors: "Catalog Author, Series Author",
+  });
+  await prisma.seriesInfo.deleteMany({ where: { slug } });
   // (no other volume is ever looked up)
   expect(await first(`${ODD}, Vol. 2`)).toEqual({ held: null, whole: null });
 }, 60_000);
