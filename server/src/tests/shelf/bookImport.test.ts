@@ -193,6 +193,28 @@ test("Book Catalogue: the read shelf counts as read, and don't-own isn't owned",
   expect([wanted!.read, wanted!.planned]).toEqual([false, true]);
 });
 
+test("Book Catalogue: a shelf that says it isn't read isn't read", () => {
+  const shelves = [
+    "to-be-read",
+    "not-read",
+    "un-read",
+    "not-yet-read",
+    "partially-read",
+    "to-read",
+  ];
+  const books = bookCatalogue(
+    shelves.map((shelf, i) => `Berserk Vol. ${i + 1},,"${shelf},",0,0`),
+  );
+  expect(books.map((b) => b.read)).toEqual(shelves.map(() => false));
+  // ones that do say read
+  const read = ["read", "re-read", "already-read", "don-t-own-read"];
+  expect(
+    bookCatalogue(
+      read.map((shelf, i) => `Berserk Vol. ${i + 1},,"${shelf},",0,0`),
+    ).map((b) => b.read),
+  ).toEqual(read.map(() => true));
+});
+
 test("the Bookshelf app: its shelf, wishlist, series and volume columns", () => {
   const books = readBooks(
     parseCsv(
