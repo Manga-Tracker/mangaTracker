@@ -670,7 +670,7 @@ function SeriesDetails() {
                           value: "singles",
                           label: "Single volumes",
                           hint: editions.noSingles
-                            ? "not sold singly in English"
+                            ? "none sold in English"
                             : "one a book",
                         },
                         ...editions.lines.map((l) => ({

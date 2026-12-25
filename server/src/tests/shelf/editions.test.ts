@@ -385,11 +385,11 @@ describe("a series with no single volumes to collect", () => {
     expect(soldOnlyInBooks(["9781974700001", "9781974700002"])).toBe(false);
   });
 
-  test("its line is the only way to collect it, once it holds every book", () => {
+  test("its line is found once it holds every book", () => {
     expect(onlyBooksLine([twoInOne(8)], listed(8))).toBe("2in1");
-    // the line two books short (6 of 8): singles stay on offer
+    // the line two books short (6 of 8): not yet
     expect(onlyBooksLine([twoInOne(6)], listed(8))).toBeNull();
-    // nine of ten is enough to default to it, not to take singles away
+    // nine of ten is enough to default to it, not to call it books-only
     expect(onlyLineInEnglish([twoInOne(9)], listed(10))).toBe("2in1");
     expect(onlyBooksLine([twoInOne(9)], listed(10))).toBeNull();
     // singles exist, or no line yet
@@ -425,16 +425,23 @@ describe("a series with no single volumes to collect", () => {
     });
   });
 
-  test("a tick never turns the shelf into another kind", () => {
-    // owning 0, 1, 2, 3, 4 volumes: half a book is still the same shelf
-    for (let n = 0; n <= 4; n++) {
+  test("what they picked never changes with a tick", () => {
+    // owning 0 to 8 volumes, with a Deluxe book recorded all the while
+    const recorded = [{ edition: "deluxe", volumes: [1, 2, 3] }] as Parameters<
+      typeof editionChoice
+    >[2];
+    for (let n = 0; n <= 8; n++) {
       const owned = Array.from({ length: n }, (_, i) => i + 1);
-      expect(pick(null, owned).key).toBe("2in1");
-      expect(pick("singles", owned).key).toBe("singles");
+      const of = (chosen: string) =>
+        pick(chosen, owned, undefined, undefined, recorded).key;
+      expect(of("singles")).toBe("singles");
+      expect(of("2in1")).toBe("2in1");
+      // a line the series no longer has: its books, whatever they own
+      expect(of("3in1")).toBe("2in1");
     }
   });
 
-  test("another line they picked, or their books point to, is kept", () => {
+  test("another line they picked is kept", () => {
     const deluxe = {
       key: "deluxe",
       kind: "deluxe" as const,
@@ -452,20 +459,16 @@ describe("a series with no single volumes to collect", () => {
     expect(chose).toMatchObject({ key: "deluxe", noSingles: true });
     // not the series' own books: no count of them under that shelf
     expect(chose.booksOnly).toBe(false);
-    // a line it no longer has, with Deluxe 1 recorded: their books say Deluxe
-    const recorded = [{ edition: "deluxe", volumes: [1, 2, 3] }] as Parameters<
-      typeof editionChoice
-    >[2];
-    expect(pick("3in1", [1, 2, 3], lines, listed(8), recorded).key).toBe(
-      "deluxe",
-    );
-    expect(pick("singles", [1, 2, 3], lines, listed(8), recorded).key).toBe(
-      "singles",
-    );
+    expect(pick("singles", [1, 2, 3], lines).key).toBe("singles");
   });
 
   test("a line the series no longer has gives way to its books", () => {
     expect(pick("3in1")).toMatchObject({ key: "2in1", booksOnly: true });
+    // only on a books-only series with its whole line: elsewhere the key
+    // is kept, and drawn as singles, as it always was
+    expect(pick("3in1", [], [twoInOne(6)]).key).toBe("3in1");
+    expect(pick("3in1", [], []).key).toBe("3in1");
+    expect(pick("2in1", [], []).key).toBe("2in1");
   });
 
   test("a series with singles, or a line two books short, is left as picked", () => {

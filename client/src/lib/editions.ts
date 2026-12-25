@@ -254,9 +254,9 @@ export function onlyBooksLine(
 // the books they've recorded, or the one line a books-only series is sold
 // as. What they picked is kept, "singles" too: someone with Japanese or
 // out-of-print singles of a series now sold only as books counts volumes.
-// Only a line the series no longer has gives way, to what their books
-// point to or that line. Never decided from how many volumes they own just
-// now: a tick mustn't turn the shelf into another kind
+// Only a line the series no longer has gives way, to that line. What they
+// picked never changes with how many volumes they own (only the guess,
+// with nothing picked, goes by their books)
 export function editionChoice(
   chosen: string | null | undefined,
   lines: EditionLine[],
@@ -275,10 +275,7 @@ export function editionChoice(
     chosen != null &&
     chosen !== "singles" &&
     !lines.some((l) => l.key === chosen);
-  const key =
-    noSingles && noSuchChoice
-      ? (guessEdition(lines, books, owned) ?? booksKey)
-      : (chosen ?? guessed);
+  const key = noSingles && noSuchChoice ? booksKey : (chosen ?? guessed);
   return {
     key: key ?? null,
     // picked for them, not by them

@@ -83,7 +83,7 @@ type Props = {
   // the edition they collect, and its books on this shelf; null for single
   // volumes
   edition?: EditionShelf | null;
-  // the series is sold only as this edition's books (useEditions noSingles):
+  // the series is sold only as this edition's books (useEditions booksOnly):
   // the caption counts them
   booksOnly?: boolean;
   // single volumes ordered and on their way: drawn as such
