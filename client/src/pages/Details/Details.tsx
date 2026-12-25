@@ -665,16 +665,14 @@ function SeriesDetails() {
                       onSort={(edition) => saveReading({ edition })}
                       options={[
                         // each says what one of its books holds
-                        // (none to pick for a series sold only as books)
-                        ...(editions.noSingles
-                          ? []
-                          : [
-                              {
-                                value: "singles",
-                                label: "Single volumes",
-                                hint: "one a book",
-                              },
-                            ]),
+                        // (a series sold only as books says so here)
+                        {
+                          value: "singles",
+                          label: "Single volumes",
+                          hint: editions.noSingles
+                            ? "none sold in English"
+                            : "one a book",
+                        },
                         ...editions.lines.map((l) => ({
                           value: l.key,
                           label: l.label,

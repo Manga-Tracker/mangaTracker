@@ -272,9 +272,7 @@ export default function BuyStrip({
                 label: "See all editions →",
               }}
               options={[
-                ...(editions.noSingles
-                  ? []
-                  : [{ value: "singles", label: "Single" }]),
+                { value: "singles", label: "Single" },
                 ...editions.lines.map((l) => ({
                   value: l.key,
                   label: l.label,

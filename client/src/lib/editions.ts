@@ -234,10 +234,9 @@ export const soldOnlyInBooks = (listedIsbns: (string | null)[]) => {
 };
 
 // The line such a series is sold as, when it holds every one of those
-// books: then "single volumes" is no way to collect it, whatever was picked
-// (a shelf saved as singles before its line was whole stayed on 16 spines
-// for 8 books). null with a single volume listed, a book missing from the
-// line, or no line
+// books: no single volume of it is sold in English, and the pickers say so.
+// null with a single volume listed, a book missing from the line, or no
+// line
 export function onlyBooksLine(
   lines: EditionLine[],
   listedIsbns: (string | null)[],
@@ -253,11 +252,11 @@ export function onlyBooksLine(
 // Which edition a shelf entry is drawn as. `chosen`: what they picked (a
 // line's key, "singles"), or null. With nothing picked it's guessed: from
 // the books they've recorded, or the one line a books-only series is sold
-// as. And a series with no single volumes (onlyBooksLine) is never drawn as
-// singles: "singles", or a line it no longer has, gives way to what their
-// books point to, or that line. Decided from the series and their recorded
-// books alone, never from how many volumes they own just now: a tick
-// mustn't turn the shelf into another kind
+// as. What they picked is kept, "singles" too: someone with Japanese or
+// out-of-print singles of a series now sold only as books counts volumes.
+// Only a line the series no longer has gives way, to that line. What they
+// picked never changes with how many volumes they own (only the guess,
+// with nothing picked, goes by their books)
 export function editionChoice(
   chosen: string | null | undefined,
   lines: EditionLine[],
@@ -273,17 +272,15 @@ export function editionChoice(
         onlyLineInEnglish(lines, listedIsbns))
       : null;
   const noSuchChoice =
-    chosen === "singles" ||
-    (chosen != null && !lines.some((l) => l.key === chosen));
-  const key =
-    noSingles && noSuchChoice
-      ? (guessEdition(lines, books, owned) ?? booksKey)
-      : (chosen ?? guessed);
+    chosen != null &&
+    chosen !== "singles" &&
+    !lines.some((l) => l.key === chosen);
+  const key = noSingles && noSuchChoice ? booksKey : (chosen ?? guessed);
   return {
     key: key ?? null,
     // picked for them, not by them
     guessed: chosen == null && key != null,
-    // "single volumes" isn't a way to collect it
+    // no single volume of it is sold in English: said beside that choice
     noSingles,
     // the shelf is that line's own books (not another line of the series')
     booksOnly: noSingles && key === booksKey,
