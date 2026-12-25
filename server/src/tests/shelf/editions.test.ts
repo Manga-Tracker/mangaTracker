@@ -402,7 +402,7 @@ describe("a series with no single volumes to collect", () => {
   const pick = (
     chosen: string | null,
     owned: number[] = [],
-    lines = [twoInOne(8)],
+    lines: EditionLine[] = [twoInOne(8)],
     isbns = listed(8),
     books: Parameters<typeof editionChoice>[2] = [],
   ) => editionChoice(chosen, lines, books, owned, isbns);
