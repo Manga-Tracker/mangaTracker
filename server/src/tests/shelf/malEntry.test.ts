@@ -231,9 +231,12 @@ test("a book file that says they read to an ended series' last volume: finished"
   expect(
     toMangaInput(book({ readVolumes: 27, restore: true }), ended).status,
   ).toBe(false);
-  // owning the whole set with nothing said about reading is still only asked
-  expect(
-    toMangaInput(book({ ownedVolumes: 27, readingUnknown: true }), ended)
-      .status,
-  ).toBe(false);
+  // past the total (an omnibus's last book reaching further): finished
+  expect(toMangaInput(book({ readVolumes: 28 }), ended).status).toBe(true);
+  // a whole set owned with nothing said about reading is only asked about,
+  // and the two never meet: nothing read there
+  const set = book({ ownedVolumes: 27, readingUnknown: true });
+  expect(readWholeSeries(set, ended)).toBe(false);
+  expect(ownsWholeSeries(set, ended)).toBe(true);
+  expect(ownsWholeSeries(all, ended)).toBe(false);
 });

@@ -111,6 +111,11 @@ const shelvesOf = (value: string) =>
     .map((s) => s.trim())
     .filter(Boolean);
 
+// a shelf whose name ends in "read" but means it isn't: "to-read",
+// "to-be-read", "not-read", "not-yet-read", "un-read", "partially-read"
+const UNREAD_SHELF =
+  /(^|-)(to|be|un|not|yet|never|half|partly|partially)-?read$/;
+
 export function bookCatalogueBook(h: string[], row: string[]): Book | null {
   const title = cell(row, header(h, /^title$/));
   if (!title) return null;
@@ -120,7 +125,7 @@ export function bookCatalogueBook(h: string[], row: string[]): Book | null {
   const read =
     yes(cell(row, header(h, /^read$/))) ||
     shelves.some(
-      (s) => s === "read" || (/(^|-)read$/.test(s) && !/to.?read$/.test(s)),
+      (s) => s === "read" || (/(^|-)read$/.test(s) && !UNREAD_SHELF.test(s)),
     );
   // it's a catalogue of the books they have, unless a shelf says otherwise
   const wanted = /wish|to.?buy|to.?read|want/i.test(shelf);
