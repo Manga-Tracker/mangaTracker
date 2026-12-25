@@ -30,7 +30,7 @@ import DealsStrip from "../../components/deals/DealsStrip";
 import { marginColumn } from "../../components/whatsNew/styles";
 import RangePager from "../../components/rangePager/RangePager";
 import ToReadButton from "../../components/toRead/ToReadButton";
-import { lineFor, type EditionLine } from "../../lib/editions";
+import { lineFor, otherLines, type EditionLine } from "../../lib/editions";
 import {
   countsInRun,
   finishCost,
@@ -248,10 +248,14 @@ export default function PriceSeries() {
   );
   const rangeStart = pageIndex * PAGE_SIZE + 1;
   const rangeEnd = rangeStart + PAGE_SIZE - 1;
-  // what goes beside the title: box sets when one is priced, else an edition
-  const editionLines = editions.name === name ? linesNow : [];
+  // every line the series has, its own books' too: the box sets go by
+  // these, so a book of a line is never taken for a set
+  const allLines = editions.name === name ? linesNow : [];
+  // and the ones that are another way to own it (lib/editions.ts
+  // otherLines): the Editions tab, the cheaper way, the spines
+  const editionLines = otherLines(allLines, volumes, askedEdition);
   const boxSets = scannedSets ?? data.boxSets ?? [];
-  const hasSets = shownSets(boxSets, editionLines.length > 0).length > 0;
+  const hasSets = shownSets(boxSets, allLines.length > 0).length > 0;
   // the one to buy next, by Buy next's own rule (buyNextOf). A preorder
   // isn't next to buy, nor part of what finishing costs
   const next = mine
@@ -511,7 +515,7 @@ export default function PriceSeries() {
             <SetsBox
               sets={boxSets}
               links={data.boxSetLinks ?? []}
-              lines={editionLines}
+              lines={allLines}
             />
           )}
         </header>
@@ -764,6 +768,7 @@ export default function PriceSeries() {
         <OtherEditions
           name={name}
           asked={askedEdition}
+          volumes={volumes}
           owned={mine ? ownedOf(mine) : []}
           recorded={recordedBooks}
           onLines={(lines) => setEditions({ name, lines })}

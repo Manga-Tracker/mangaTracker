@@ -21,7 +21,9 @@ import { getJson } from "../../lib/api";
 import {
   editionBookLabel,
   lineFor,
+  otherLines,
   type EditionLine,
+  type ListedVolume,
 } from "../../lib/editions";
 import { formatCents, wholeMoney } from "../../lib/prices";
 import { notOutYet, releaseDayText } from "../../lib/releaseDate";
@@ -37,6 +39,9 @@ type Props = {
   // the edition shown, from the address (?edition=deluxe): a search and the
   // edition buttons here both set it, so they never disagree
   asked: string | null;
+  // the series' own volume list: a line that is only those books over
+  // again isn't shown here unless asked for (lib/editions.ts otherLines)
+  volumes: ListedVolume[];
   // the volumes they own, when the series is on their shelf
   owned: number[];
   // the edition books they've recorded (useRecordedBooks): a book is "Yours"
@@ -56,6 +61,7 @@ export default function OtherEditions({
   recorded = [],
   name,
   asked,
+  volumes,
   owned,
   onLines,
   singles,
@@ -108,7 +114,11 @@ export default function OtherEditions({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [name]);
 
-  const lines = (state.name === name ? state.lines : []).map((line) => ({
+  const lines = otherLines(
+    state.name === name ? state.lines : [],
+    volumes,
+    asked,
+  ).map((line) => ({
     ...line,
     books: pricedNow(line.books, checked),
   }));

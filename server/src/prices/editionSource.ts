@@ -134,7 +134,7 @@ async function searchEditions(name: string): Promise<EditionDoc[]> {
 
 // the books a series' own list already knows hold several volumes, as
 // records the builder reads: "Vinland Saga #17-18"
-const docsFromVolumes = (name: string, volumes: CatalogBook[]) => {
+export const docsFromVolumes = (name: string, volumes: CatalogBook[]) => {
   const seen = new Set<string>();
   return volumes.flatMap((v): EditionDoc[] => {
     if (!v.inBook || seen.has(v.isbn13)) return [];
@@ -143,6 +143,10 @@ const docsFromVolumes = (name: string, volumes: CatalogBook[]) => {
       {
         title: `${name} #${v.inBook.from}-${v.inBook.to}`,
         isbn13: v.isbn13.trim(),
+        // the series' own printed book, whatever its ISBN's prefix: every
+        // recent Seven Seas book is a 979-8, and without this the line
+        // stopped short of them (Booty Royale's ended at book 6 of 8)
+        vouched: true,
       },
     ];
   });
