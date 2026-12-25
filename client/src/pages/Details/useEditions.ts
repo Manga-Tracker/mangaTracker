@@ -182,7 +182,7 @@ export function useEditions(
   const booksOnly = soldOnlyInBooks(listedIsbns);
   const needsLines =
     (chosen != null && chosen !== "singles") ||
-    (booksOnly && (chosen == null || chosen === "singles")) ||
+    (booksOnly && chosen == null) ||
     (booksKnown && mostlyInEditionBooks(books, owned));
   const choice = editionChoice(chosen, lines, books, owned, listedIsbns);
   const line = lines.find((l) => l.key === choice.key) ?? null;
@@ -200,7 +200,8 @@ export function useEditions(
     loaded: loadedNow || (mangaId != null && drawnFor === mangaId),
     lines,
     line,
-    // "single volumes" isn't offered: the series has none
+    // no single volume of the series is sold in English: the pickers say
+    // so beside "Single volumes", which stays theirs to pick
     noSingles: choice.noSingles,
     // and the shelf shown is that line's own books, so they can be counted
     // under it ("You own 0 of 8 books")

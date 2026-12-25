@@ -407,24 +407,30 @@ describe("a series with no single volumes to collect", () => {
     books: Parameters<typeof editionChoice>[2] = [],
   ) => editionChoice(chosen, lines, books, owned, isbns);
 
-  test("saved as singles, it's drawn as its books", () => {
-    expect(pick("singles")).toEqual({
+  test("nothing picked, it's drawn as its books; singles picked is kept", () => {
+    expect(pick(null)).toEqual({
       key: "2in1",
-      guessed: false,
+      guessed: true,
       noSingles: true,
       booksOnly: true,
     });
-    // nothing picked: the same line, guessed
-    expect(pick(null)).toMatchObject({ key: "2in1", guessed: true });
     expect(pick("2in1")).toMatchObject({ key: "2in1", noSingles: true });
+    // theirs to pick still (Japanese or out-of-print singles): kept, and
+    // the picker says none is sold singly
+    expect(pick("singles")).toEqual({
+      key: "singles",
+      guessed: false,
+      noSingles: true,
+      booksOnly: false,
+    });
   });
 
   test("a tick never turns the shelf into another kind", () => {
-    // owning 0, 1, 2, 3, 4 volumes: half a book is still the books' shelf
+    // owning 0, 1, 2, 3, 4 volumes: half a book is still the same shelf
     for (let n = 0; n <= 4; n++) {
       const owned = Array.from({ length: n }, (_, i) => i + 1);
-      expect(pick("singles", owned).key).toBe("2in1");
-      expect(pick("singles", owned).noSingles).toBe(true);
+      expect(pick(null, owned).key).toBe("2in1");
+      expect(pick("singles", owned).key).toBe("singles");
     }
   });
 
@@ -446,12 +452,15 @@ describe("a series with no single volumes to collect", () => {
     expect(chose).toMatchObject({ key: "deluxe", noSingles: true });
     // not the series' own books: no count of them under that shelf
     expect(chose.booksOnly).toBe(false);
-    // saved as singles, with Deluxe 1 recorded: their books say Deluxe
+    // a line it no longer has, with Deluxe 1 recorded: their books say Deluxe
     const recorded = [{ edition: "deluxe", volumes: [1, 2, 3] }] as Parameters<
       typeof editionChoice
     >[2];
-    expect(pick("singles", [1, 2, 3], lines, listed(8), recorded).key).toBe(
+    expect(pick("3in1", [1, 2, 3], lines, listed(8), recorded).key).toBe(
       "deluxe",
+    );
+    expect(pick("singles", [1, 2, 3], lines, listed(8), recorded).key).toBe(
+      "singles",
     );
   });
 
