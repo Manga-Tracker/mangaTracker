@@ -7,6 +7,7 @@ import {
   editionLinesOf,
   editionsKey,
   halfAnswerKey,
+  OWN_BOOKS_FROM,
 } from "../../prices/editionSource.js";
 import { editionQueue } from "../../collector/editionFiller.js";
 import { slugify } from "../../prices/stores/match.js";
@@ -146,4 +147,54 @@ test("the daily job picks up a half answer an hour on", async () => {
   expect(await waiting()).toBe(false);
   await age(halfAnswerKey(NAME), HOUR + 60_000);
   expect(await waiting()).toBe(true);
+});
+
+// A line saved before the series' own books were vouched for lacks its
+// 979-8 ones (editionSource.ts missesOwnBooks): built again, and only once
+describe("a line that lacks the series' own 979-8 books", () => {
+  const own = [1, 2, 3, 4].map((volume) => {
+    const book = Math.ceil(volume / 2);
+    return {
+      volume,
+      title: `${NAME}, Book ${book}`,
+      isbn13: `979888843054${book}`,
+      inBook: { book, from: book * 2 - 1, to: book * 2 },
+    };
+  }) as unknown as Parameters<typeof editionLinesOf>[1];
+  const savedBefore = () =>
+    prisma.seriesVolumes.update({
+      where: { key: editionsKey(NAME) },
+      data: { fetchedAt: new Date(OWN_BOOKS_FROM - 60_000) },
+    });
+
+  test("is built again on the next visit, then left alone", async () => {
+    openLibraryUp = true;
+    await editionLinesOf(NAME, []);
+    await savedBefore();
+    // without the series' own books nothing is missing: nothing asked
+    calls = 0;
+    await editionLinesOf(NAME, []);
+    expect(calls).toBe(0);
+    // with them it's asked about, and saved anew
+    await editionLinesOf(NAME, own);
+    expect(calls).toBeGreaterThan(0);
+    const at = (await saved(editionsKey(NAME)))!.fetchedAt.getTime();
+    expect(at).toBeGreaterThanOrEqual(OWN_BOOKS_FROM);
+    calls = 0;
+    await editionLinesOf(NAME, own);
+    expect(calls).toBe(0);
+  });
+
+  test("with a catalog down it waits its hour, not asked on every visit", async () => {
+    openLibraryUp = true;
+    await editionLinesOf(NAME, []);
+    await savedBefore();
+    openLibraryUp = false;
+    await editionLinesOf(NAME, own);
+    expect(calls).toBeGreaterThan(0);
+    calls = 0;
+    await editionLinesOf(NAME, own);
+    await editionLinesOf(NAME, own);
+    expect(calls).toBe(0);
+  });
 });

@@ -97,6 +97,28 @@ export const editionLinesFresh = (
   now - savedAt < FRESH_MS &&
   (halfAt == null || now - halfAt < RETRY_MS);
 
+// Lines saved before a series' own books were vouched for (docsFromVolumes,
+// 2026-12-25) stop short of its 979-8 ones: Booty Royale's ended at book 6
+// of 8. Such a line is built again, once: the next save is past this
+// moment, whatever it holds. Always a moment already past, as RULES_FROM
+export const OWN_BOOKS_FROM = Date.UTC(2026, 11, 25, 0, 45);
+export const missesOwnBooks = (
+  savedAt: number,
+  lines: Pick<EditionLine, "books">[],
+  volumes: Pick<CatalogBook, "isbn13" | "inBook">[],
+) => {
+  if (savedAt >= OWN_BOOKS_FROM) return false;
+  const held = new Set(
+    lines.flatMap((line) => line.books.map((book) => book.isbn13?.trim())),
+  );
+  return volumes.some(
+    (v) =>
+      Boolean(v.inBook) &&
+      /^9798/.test(v.isbn13?.trim() ?? "") &&
+      !held.has(v.isbn13.trim()),
+  );
+};
+
 type OpenLibraryDoc = {
   title?: string;
   isbn?: string[];
@@ -342,7 +364,10 @@ async function savedOrBuiltLines(
       Date.now() - saved.at < RETRY_MS
     : saved !== null &&
       !storeDue &&
-      (wholeWaiting || editionLinesFresh(saved.at, Date.now(), half?.at));
+      (wholeWaiting ||
+        (editionLinesFresh(saved.at, Date.now(), half?.at) &&
+          // (a whole answer kept through an outage waits its hour first)
+          !missesOwnBooks(saved.at, lines as EditionLine[], volumes)));
   if (fresh) return failed ? [] : (lines as EditionLine[]);
   // old or missing, and not to be looked up: what's saved, however old
   if (!lookUp) return failed || !lines ? [] : (lines as EditionLine[]);
