@@ -194,6 +194,9 @@ test("the server's guess at the edition matches the page's", () => {
 
 import {
   isOwnBooksLine,
+  onlyBooksLine,
+  ownsPartOfABook,
+  soldOnlyInBooks,
   onlyLineInEnglish,
   otherLines,
 } from "../../../../client/src/lib/editions.js";
@@ -352,5 +355,55 @@ describe("a line that is only the series' own books over again", () => {
     expect(
       otherLines([own, deluxe], singles(6), null).map((l) => l.key),
     ).toEqual(["2in1", "deluxe"]);
+  });
+});
+
+describe("a series with no single volumes to collect", () => {
+  const isbn = (n: number) => `978164827${String(4900 + n)}`;
+  // `books` 2-in-1 books: two volumes a book, the ISBN each volume lists
+  const listed = (books: number) =>
+    Array.from({ length: books * 2 }, (_, i) => isbn(Math.floor(i / 2) + 1));
+  const twoInOne = (books: number) => ({
+    key: "2in1",
+    kind: "omnibus" as const,
+    label: "2-in-1",
+    books: Array.from({ length: books }, (_, i) => ({
+      number: i + 1,
+      volumes: [i * 2 + 1, i * 2 + 2],
+      isbn13: isbn(i + 1),
+      title: null,
+      listed: true,
+    })),
+  });
+
+  test("every volume shares its book with another", () => {
+    expect(soldOnlyInBooks(listed(8))).toBe(true);
+    // one volume of its own, one with no ISBN, or nothing listed yet
+    expect(soldOnlyInBooks([...listed(3), "9781974700001"])).toBe(false);
+    expect(soldOnlyInBooks([...listed(3), null])).toBe(false);
+    expect(soldOnlyInBooks([])).toBe(false);
+    expect(soldOnlyInBooks(["9781974700001", "9781974700002"])).toBe(false);
+  });
+
+  test("its line is the only way to collect it, once it holds every book", () => {
+    expect(onlyBooksLine([twoInOne(8)], listed(8))).toBe("2in1");
+    // the line two books short (6 of 8): singles stay on offer
+    expect(onlyBooksLine([twoInOne(6)], listed(8))).toBeNull();
+    // nine of ten is enough to default to it, not to take singles away
+    expect(onlyLineInEnglish([twoInOne(9)], listed(10))).toBe("2in1");
+    expect(onlyBooksLine([twoInOne(9)], listed(10))).toBeNull();
+    // singles exist, or no line yet
+    expect(
+      onlyBooksLine([twoInOne(3)], [...listed(3), "9781974700001"]),
+    ).toBeNull();
+    expect(onlyBooksLine([], listed(8))).toBeNull();
+  });
+
+  test("half a book owned is volumes ticked one by one", () => {
+    expect(ownsPartOfABook(twoInOne(3), [])).toBe(false);
+    expect(ownsPartOfABook(twoInOne(3), [1, 2, 3, 4])).toBe(false);
+    expect(ownsPartOfABook(twoInOne(3), [1, 2, 3])).toBe(true);
+    // a volume past the line's books is no half of one
+    expect(ownsPartOfABook(twoInOne(3), [1, 2, 9])).toBe(false);
   });
 });

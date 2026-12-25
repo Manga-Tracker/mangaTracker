@@ -8,7 +8,10 @@ import {
   editionPlan,
   guessEdition,
   mostlyInEditionBooks,
+  onlyBooksLine,
   onlyLineInEnglish,
+  ownsPartOfABook,
+  soldOnlyInBooks,
   type EditionLine,
 } from "../../lib/editions";
 import type { OwnedBook } from "../../lib/books";
@@ -176,15 +179,27 @@ export function useEditions(
     () => (shown && name ? [...shown.books, ...shown.hiddenBoxes] : NO_BOOKS),
     [shown, name],
   );
+  // sold only as books holding several volumes: its shelf is drawn from
+  // that line, so it waits for the lines too, rather than as single
+  // volumes first
+  const booksOnly = soldOnlyInBooks(listedIsbns);
   const needsLines =
     (chosen != null && chosen !== "singles") ||
+    (booksOnly && (chosen == null || chosen === "singles")) ||
     (booksKnown && mostlyInEditionBooks(books, owned));
   const guessed =
     chosen == null
       ? (guessEdition(lines, books, owned) ??
         onlyLineInEnglish(lines, listedIsbns))
       : null;
-  const key = chosen ?? guessed;
+  // no single volumes to collect (onlyBooksLine): "singles", picked before
+  // its line was whole, gives way to the books. Not while they own half a
+  // book: those are volumes, ticked one by one
+  const booksKey = onlyBooksLine(lines, listedIsbns);
+  const booksLine = lines.find((l) => l.key === booksKey);
+  const noSingles = Boolean(booksLine && !ownsPartOfABook(booksLine, owned));
+  const key =
+    chosen === "singles" && noSingles ? booksKey : (chosen ?? guessed);
   const line = lines.find((l) => l.key === key) ?? null;
   return {
     // their recorded books are known (or there's nothing to ask: no name
@@ -194,6 +209,8 @@ export function useEditions(
     loaded: !name || !mangaId || (booksKnown && (!needsLines || linesKnown)),
     lines,
     line,
+    // "single volumes" isn't offered: the series has none
+    noSingles,
     // the books they've recorded, for the names over the shelf's spines
     books,
     // and with a light novel's, for the list of what they own (Your books)

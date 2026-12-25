@@ -10,6 +10,7 @@ import {
   hasBooksOfTheirOwn,
   isBoxSlot,
   isSingleSlot,
+  booksOnlyCaption,
   ownedCaption,
   ownsEveryBook,
   placeInSlots,
@@ -480,4 +481,15 @@ describe("a recorded book they don't own doesn't collide", () => {
     const seen = slotsOf(definitive, 37, undefined, kept, unticked);
     expect(named(seen)[4]).toBe("VIZBIG 5");
   });
+});
+
+test("a series sold only as its books counts them under the shelf", () => {
+  // the edition covers the whole series: every spine is one of its books
+  const whole = slotsOf(VIZBIG, 36);
+  expect(booksOnlyCaption(whole, [])).toBe("You own 0 of 12 books");
+  expect(booksOnlyCaption(whole, upTo(12))).toBe("You own 4 of 12 books");
+  expect(booksOnlyCaption(whole, upTo(36))).toBe("All 12 yours");
+  // a volume with no book of the line stands as a single: no such count
+  expect(booksOnlyCaption(slots, upTo(12))).toBeNull();
+  expect(booksOnlyCaption([], [])).toBeNull();
 });
