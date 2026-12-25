@@ -221,6 +221,49 @@ export function onlyLineInEnglish(
   return null;
 }
 
+// A line that is only the series' own books over again: every book it
+// lists is one the volume list already shows (Vinland Saga's 2-in-1 books
+// are its volumes), and any it doesn't list holds volumes sold that way. On
+// the series' page those are under Volumes, so it isn't an "other" edition
+// there. A series with singles has no such rows, so its lines all stay
+type ListedVolume = {
+  volume: number | null;
+  isbn13: string | null;
+  inBook?: unknown;
+};
+export function isOwnBooksLine(
+  line: Pick<EditionLine, "books">,
+  volumes: ListedVolume[],
+) {
+  const inBooks = volumes.filter((v) => v.inBook);
+  const own = new Set(inBooks.map((v) => v.isbn13?.trim()));
+  const held = new Set(inBooks.map((v) => v.volume));
+  const listed = line.books.filter((book) => book.isbn13);
+  return (
+    listed.length > 0 &&
+    line.books.every((book) =>
+      book.isbn13
+        ? own.has(book.isbn13.trim())
+        : book.volumes.length > 0 && book.volumes.every((v) => held.has(v)),
+    )
+  );
+}
+
+// the lines a series' page shows as other editions: not its own books over
+// again, unless the address asks for that line by name (a search for
+// "vinland saga 2-in-1", the editions index)
+export const otherLines = <L extends Pick<EditionLine, "key" | "books">>(
+  lines: L[],
+  volumes: ListedVolume[],
+  asked: string | null,
+) => {
+  // (the line a word like "omnibus" lands on counts as asked for: lineFor)
+  const wanted = lineFor(lines as unknown as EditionLine[], asked);
+  return lines.filter(
+    (l) => (l as unknown) === wanted || !isOwnBooksLine(l, volumes),
+  );
+};
+
 // ---------- asking for an edition by name ----------
 
 // the words a search uses for an edition, and the line they mean

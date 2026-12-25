@@ -1,3 +1,4 @@
+import { docsFromVolumes } from "../../prices/editionSource.js";
 import {
   buildEditionLines,
   withoutBundles,
@@ -630,4 +631,39 @@ test("Rurouni Kenshin's ninth 3-in-1, read as a 4-in-1, leaves no 4-in-1 line of
   expect(lines.find((l) => l.key === "3in1")!.books[8]!.isbn13).toBe(
     "9781421592534",
   );
+});
+
+test("a series' own books make its line, the 979-8 ones too", () => {
+  // Booty Royale: eight 2-in-1 books, the last two with the newer prefix.
+  // Its line stopped at book 6 while those two were nobody's to vouch for
+  const isbns = [
+    "9781648274916",
+    "9781648274954",
+    "9781648275074",
+    "9781638583240",
+    "9781638587385",
+    "9781685795030",
+    "9798888430545",
+    "9798888434109",
+  ];
+  const name = "Booty Royale: Never Go Down Without a Fight!";
+  const volumes = Array.from({ length: 16 }, (_, i) => {
+    const book = Math.floor(i / 2) + 1;
+    return {
+      volume: i + 1,
+      title: `${name}, Book ${book}`,
+      isbn13: isbns[book - 1]!,
+      inBook: { book, from: book * 2 - 1, to: book * 2 },
+    };
+  }) as unknown as Parameters<typeof docsFromVolumes>[1];
+  const docs = docsFromVolumes(name, volumes);
+  // one record a book, not one a volume
+  expect(docs).toHaveLength(8);
+  const [line] = buildEditionLines(name, docs, 16);
+  expect(line!.books.map((b) => b.isbn13)).toEqual(isbns);
+  expect(line!.books.every((b) => b.listed)).toBe(true);
+  // (without the vouching the last two are worked out, not listed)
+  const bare = docs.map(({ title, isbn13 }) => ({ title, isbn13 }));
+  const [short] = buildEditionLines(name, bare, 16);
+  expect(short!.books.filter((b) => b.listed)).toHaveLength(6);
 });

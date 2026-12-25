@@ -192,7 +192,11 @@ test("the server's guess at the edition matches the page's", () => {
 
 // ---------- a series sold only in an edition ----------
 
-import { onlyLineInEnglish } from "../../../../client/src/lib/editions.js";
+import {
+  isOwnBooksLine,
+  onlyLineInEnglish,
+  otherLines,
+} from "../../../../client/src/lib/editions.js";
 
 test("volumes listed under shared books default to that line", () => {
   const book = (number: number, isbn13: string) => ({
@@ -254,4 +258,79 @@ test("collecting an edition, from recorded books alone: at least half of what th
   expect(mostlyInEditionBooks([deluxe([1, 2, 3])], upTo(6))).toBe(true);
   // nothing owned: not collecting anything
   expect(mostlyInEditionBooks(books, [])).toBe(false);
+});
+
+describe("a line that is only the series' own books over again", () => {
+  const book = (number: number, isbn13: string | null) => ({
+    number,
+    volumes: [number * 2 - 1, number * 2],
+    isbn13,
+    title: null,
+    listed: Boolean(isbn13),
+  });
+  const isbn = (n: number) => `978164827${String(4900 + n)}`;
+  const lineOf = (isbns: (string | null)[], key = "2in1") => ({
+    key,
+    kind: (key === "deluxe" ? "deluxe" : "omnibus") as "deluxe" | "omnibus",
+    label: key,
+    books: isbns.map((code, i) => book(i + 1, code)),
+  });
+  // the series sold as `books` 2-in-1 books: two rows a book
+  const inBooks = (books: number) =>
+    Array.from({ length: books * 2 }, (_, i) => ({
+      volume: i + 1,
+      isbn13: isbn(Math.floor(i / 2) + 1),
+      inBook: { book: Math.floor(i / 2) + 1 },
+    }));
+  const singles = (count: number) =>
+    Array.from({ length: count }, (_, i) => ({
+      volume: i + 1,
+      isbn13: `978197470${String(1000 + i)}`,
+    }));
+
+  test("every book is one of the list's: it's the series' own", () => {
+    expect(isOwnBooksLine(lineOf([1, 2, 3].map(isbn)), inBooks(3))).toBe(true);
+    // short of the list (6 of 8 books) it's still only own books
+    expect(
+      isOwnBooksLine(lineOf([1, 2, 3, 4, 5, 6].map(isbn)), inBooks(8)),
+    ).toBe(true);
+    // a middle book no catalog lists, holding volumes sold that way
+    expect(isOwnBooksLine(lineOf([isbn(1), null, isbn(3)]), inBooks(3))).toBe(
+      true,
+    );
+  });
+
+  test("a series with singles keeps its lines", () => {
+    expect(isOwnBooksLine(lineOf([1, 2, 3].map(isbn)), singles(6))).toBe(false);
+    expect(isOwnBooksLine(lineOf([1, 2, 3].map(isbn)), [])).toBe(false);
+  });
+
+  test("a line with a book of its own, or none listed, stays", () => {
+    // book 3 is another printing
+    expect(
+      isOwnBooksLine(lineOf([isbn(1), isbn(2), "9781506711980"]), inBooks(3)),
+    ).toBe(false);
+    // past what the list holds
+    expect(
+      isOwnBooksLine(lineOf([isbn(1), isbn(2), isbn(3), null]), inBooks(3)),
+    ).toBe(false);
+    expect(isOwnBooksLine(lineOf([null, null]), inBooks(2))).toBe(false);
+  });
+
+  test("the series' page leaves it out unless the address asks for it", () => {
+    const own = lineOf([1, 2, 3].map(isbn));
+    const deluxe = lineOf(["9781506711980", "9781506711997"], "deluxe");
+    const keys = (asked: string | null) =>
+      otherLines([own, deluxe], inBooks(3), asked).map((l) => l.key);
+    expect(keys(null)).toEqual(["deluxe"]);
+    expect(keys("deluxe")).toEqual(["deluxe"]);
+    expect(keys("2in1")).toEqual(["2in1", "deluxe"]);
+    // a word for its kind lands on it too (lineFor)
+    expect(keys("omnibus")).toEqual(["2in1", "deluxe"]);
+    expect(otherLines([own], inBooks(3), null)).toEqual([]);
+    // singles: nothing is left out
+    expect(
+      otherLines([own, deluxe], singles(6), null).map((l) => l.key),
+    ).toEqual(["2in1", "deluxe"]);
+  });
 });
