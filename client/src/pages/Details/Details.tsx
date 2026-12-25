@@ -665,11 +665,16 @@ function SeriesDetails() {
                       onSort={(edition) => saveReading({ edition })}
                       options={[
                         // each says what one of its books holds
-                        {
-                          value: "singles",
-                          label: "Single volumes",
-                          hint: "one a book",
-                        },
+                        // (none to pick for a series sold only as books)
+                        ...(editions.noSingles
+                          ? []
+                          : [
+                              {
+                                value: "singles",
+                                label: "Single volumes",
+                                hint: "one a book",
+                              },
+                            ]),
                         ...editions.lines.map((l) => ({
                           value: l.key,
                           label: l.label,
@@ -729,6 +734,7 @@ function SeriesDetails() {
                 ownedVolumes={ownedVolumes}
                 place={shelfPlace}
                 edition={spinesShelf}
+                booksOnly={editions.booksOnly}
                 ordered={ordered}
                 books={editions.withHiddenBoxes}
                 // (one with a box set or big books of theirs also waits to

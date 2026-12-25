@@ -29,6 +29,7 @@ import {
   type EditionShelf,
   runLabelOf,
   SINGLES_LINE,
+  booksOnlyCaption,
 } from "../../lib/editionShelf";
 import { rangesText } from "../../lib/ownedVolumes";
 import { readLocal, writeLocal } from "../../lib/prefs";
@@ -82,6 +83,9 @@ type Props = {
   // the edition they collect, and its books on this shelf; null for single
   // volumes
   edition?: EditionShelf | null;
+  // the series is sold only as this edition's books (useEditions noSingles):
+  // the caption counts them
+  booksOnly?: boolean;
   // single volumes ordered and on their way: drawn as such
   ordered?: number[];
   // the app's "Your shelf" heading; the Volumes tab's rows have their own
@@ -107,6 +111,7 @@ export default function ShelfBox({
   ownedVolumes,
   place = null,
   edition = null,
+  booksOnly = false,
   ordered = [],
   heading = true,
   opensAt = null,
@@ -240,7 +245,14 @@ export default function ShelfBox({
   const asSingles = edition?.line.key === SINGLES_LINE.key;
   // seen as an edition: no count, only where they are (a count of books
   // across two editions, "6 of 12", read as 6 of that edition's 12)
-  const ownCount = edition && !asSingles ? null : singlesCount;
+  // (but a series sold only as these books has no other count to mistake
+  // it for: "You own 0 of 8 books")
+  const ownCount =
+    edition && !asSingles
+      ? booksOnly
+        ? booksOnlyCaption(slots, owned)
+        : null
+      : singlesCount;
 
   const books = edition ? slots.length : total;
   // a tablet's page is drawn bigger (index.css): its books and room too

@@ -194,6 +194,9 @@ test("the server's guess at the edition matches the page's", () => {
 
 import {
   isOwnBooksLine,
+  onlyBooksLine,
+  editionChoice,
+  soldOnlyInBooks,
   onlyLineInEnglish,
   otherLines,
 } from "../../../../client/src/lib/editions.js";
@@ -352,5 +355,128 @@ describe("a line that is only the series' own books over again", () => {
     expect(
       otherLines([own, deluxe], singles(6), null).map((l) => l.key),
     ).toEqual(["2in1", "deluxe"]);
+  });
+});
+
+describe("a series with no single volumes to collect", () => {
+  const isbn = (n: number) => `978164827${String(4900 + n)}`;
+  // `books` 2-in-1 books: two volumes a book, the ISBN each volume lists
+  const listed = (books: number) =>
+    Array.from({ length: books * 2 }, (_, i) => isbn(Math.floor(i / 2) + 1));
+  const twoInOne = (books: number) => ({
+    key: "2in1",
+    kind: "omnibus" as const,
+    label: "2-in-1",
+    books: Array.from({ length: books }, (_, i) => ({
+      number: i + 1,
+      volumes: [i * 2 + 1, i * 2 + 2],
+      isbn13: isbn(i + 1),
+      title: null,
+      listed: true,
+    })),
+  });
+
+  test("every volume shares its book with another", () => {
+    expect(soldOnlyInBooks(listed(8))).toBe(true);
+    // one volume of its own, one with no ISBN, or nothing listed yet
+    expect(soldOnlyInBooks([...listed(3), "9781974700001"])).toBe(false);
+    expect(soldOnlyInBooks([...listed(3), null])).toBe(false);
+    expect(soldOnlyInBooks([])).toBe(false);
+    expect(soldOnlyInBooks(["9781974700001", "9781974700002"])).toBe(false);
+  });
+
+  test("its line is the only way to collect it, once it holds every book", () => {
+    expect(onlyBooksLine([twoInOne(8)], listed(8))).toBe("2in1");
+    // the line two books short (6 of 8): singles stay on offer
+    expect(onlyBooksLine([twoInOne(6)], listed(8))).toBeNull();
+    // nine of ten is enough to default to it, not to take singles away
+    expect(onlyLineInEnglish([twoInOne(9)], listed(10))).toBe("2in1");
+    expect(onlyBooksLine([twoInOne(9)], listed(10))).toBeNull();
+    // singles exist, or no line yet
+    expect(
+      onlyBooksLine([twoInOne(3)], [...listed(3), "9781974700001"]),
+    ).toBeNull();
+    expect(onlyBooksLine([], listed(8))).toBeNull();
+  });
+
+  const pick = (
+    chosen: string | null,
+    owned: number[] = [],
+    lines: EditionLine[] = [twoInOne(8)],
+    isbns = listed(8),
+    books: Parameters<typeof editionChoice>[2] = [],
+  ) => editionChoice(chosen, lines, books, owned, isbns);
+
+  test("saved as singles, it's drawn as its books", () => {
+    expect(pick("singles")).toEqual({
+      key: "2in1",
+      guessed: false,
+      noSingles: true,
+      booksOnly: true,
+    });
+    // nothing picked: the same line, guessed
+    expect(pick(null)).toMatchObject({ key: "2in1", guessed: true });
+    expect(pick("2in1")).toMatchObject({ key: "2in1", noSingles: true });
+  });
+
+  test("a tick never turns the shelf into another kind", () => {
+    // owning 0, 1, 2, 3, 4 volumes: half a book is still the books' shelf
+    for (let n = 0; n <= 4; n++) {
+      const owned = Array.from({ length: n }, (_, i) => i + 1);
+      expect(pick("singles", owned).key).toBe("2in1");
+      expect(pick("singles", owned).noSingles).toBe(true);
+    }
+  });
+
+  test("another line they picked, or their books point to, is kept", () => {
+    const deluxe = {
+      key: "deluxe",
+      kind: "deluxe" as const,
+      label: "Deluxe",
+      books: [1, 2].map((n) => ({
+        number: n,
+        volumes: [n * 3 - 2, n * 3 - 1, n * 3],
+        isbn13: `978150671${String(1000 + n)}`,
+        title: null,
+        listed: true,
+      })),
+    };
+    const lines = [twoInOne(8), deluxe];
+    const chose = pick("deluxe", [], lines);
+    expect(chose).toMatchObject({ key: "deluxe", noSingles: true });
+    // not the series' own books: no count of them under that shelf
+    expect(chose.booksOnly).toBe(false);
+    // saved as singles, with Deluxe 1 recorded: their books say Deluxe
+    const recorded = [{ edition: "deluxe", volumes: [1, 2, 3] }] as Parameters<
+      typeof editionChoice
+    >[2];
+    expect(pick("singles", [1, 2, 3], lines, listed(8), recorded).key).toBe(
+      "deluxe",
+    );
+  });
+
+  test("a line the series no longer has gives way to its books", () => {
+    expect(pick("3in1")).toMatchObject({ key: "2in1", booksOnly: true });
+  });
+
+  test("a series with singles, or a line two books short, is left as picked", () => {
+    const withSingle = [...listed(3), "9781974700001"];
+    expect(pick("singles", [], [twoInOne(3)], withSingle)).toEqual({
+      key: "singles",
+      guessed: false,
+      noSingles: false,
+      booksOnly: false,
+    });
+    expect(pick("singles", [], [twoInOne(6)])).toMatchObject({
+      key: "singles",
+      noSingles: false,
+    });
+    // the list not in yet, or the lines: nothing is taken away
+    expect(pick("singles", [], [twoInOne(8)], [])).toMatchObject({
+      key: "singles",
+      noSingles: false,
+    });
+    expect(pick("singles", [], [])).toMatchObject({ noSingles: false });
+    expect(pick(null, [], [])).toMatchObject({ key: null, guessed: false });
   });
 });

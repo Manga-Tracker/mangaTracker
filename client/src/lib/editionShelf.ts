@@ -455,6 +455,15 @@ export function ownedCaption(slots: Slot[], owned: number[]) {
   return `${all}, and ${volumes.length === 1 ? "vol." : "vols."} ${rangesText(volumes)}`;
 }
 
+// The same for a series sold only as that line's books, where it's said
+// under the shelf itself: "You own 0 of 8 books" (no other edition's books
+// to be taken for these). null when the shelf holds anything else
+export function booksOnlyCaption(slots: Slot[], owned: number[]) {
+  if (!slots.length || !slots.every((slot) => slot.book)) return null;
+  const text = ownedCaption(slots, owned);
+  return text.startsWith("You own") ? `${text} books` : text;
+}
+
 // A book's spine on the shelf: the edition it really is when they've
 // recorded it ("Definitive", though the shelf is being looked at as VIZBIG),
 // or else the edition picked. A single volume is "Singles". Its kind says

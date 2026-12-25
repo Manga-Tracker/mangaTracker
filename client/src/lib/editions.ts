@@ -221,6 +221,75 @@ export function onlyLineInEnglish(
   return null;
 }
 
+// Every volume the catalog lists is inside a book it shares with another:
+// there is no single volume of this series to buy
+export const soldOnlyInBooks = (listedIsbns: (string | null)[]) => {
+  if (listedIsbns.length < 2) return false;
+  const shared = new Map<string, number>();
+  for (const isbn of listedIsbns) {
+    if (!isbn) return false;
+    shared.set(isbn, (shared.get(isbn) ?? 0) + 1);
+  }
+  return [...shared.values()].every((count) => count >= 2);
+};
+
+// The line such a series is sold as, when it holds every one of those
+// books: then "single volumes" is no way to collect it, whatever was picked
+// (a shelf saved as singles before its line was whole stayed on 16 spines
+// for 8 books). null with a single volume listed, a book missing from the
+// line, or no line
+export function onlyBooksLine(
+  lines: EditionLine[],
+  listedIsbns: (string | null)[],
+): string | null {
+  if (!soldOnlyInBooks(listedIsbns)) return null;
+  const key = onlyLineInEnglish(lines, listedIsbns);
+  const line = lines.find((l) => l.key === key);
+  if (!line) return null;
+  const held = new Set(line.books.map((book) => book.isbn13));
+  return listedIsbns.every((isbn) => held.has(isbn)) ? line.key : null;
+}
+
+// Which edition a shelf entry is drawn as. `chosen`: what they picked (a
+// line's key, "singles"), or null. With nothing picked it's guessed: from
+// the books they've recorded, or the one line a books-only series is sold
+// as. And a series with no single volumes (onlyBooksLine) is never drawn as
+// singles: "singles", or a line it no longer has, gives way to what their
+// books point to, or that line. Decided from the series and their recorded
+// books alone, never from how many volumes they own just now: a tick
+// mustn't turn the shelf into another kind
+export function editionChoice(
+  chosen: string | null | undefined,
+  lines: EditionLine[],
+  books: RecordedBook[],
+  owned: number[],
+  listedIsbns: (string | null)[],
+) {
+  const booksKey = onlyBooksLine(lines, listedIsbns);
+  const noSingles = booksKey != null;
+  const guessed =
+    chosen == null
+      ? (guessEdition(lines, books, owned) ??
+        onlyLineInEnglish(lines, listedIsbns))
+      : null;
+  const noSuchChoice =
+    chosen === "singles" ||
+    (chosen != null && !lines.some((l) => l.key === chosen));
+  const key =
+    noSingles && noSuchChoice
+      ? (guessEdition(lines, books, owned) ?? booksKey)
+      : (chosen ?? guessed);
+  return {
+    key: key ?? null,
+    // picked for them, not by them
+    guessed: chosen == null && key != null,
+    // "single volumes" isn't a way to collect it
+    noSingles,
+    // the shelf is that line's own books (not another line of the series')
+    booksOnly: noSingles && key === booksKey,
+  };
+}
+
 // A line that is only the series' own books over again: every book it
 // lists is one the volume list already shows (Vinland Saga's 2-in-1 books
 // are its volumes), and any it doesn't list holds volumes sold that way. On

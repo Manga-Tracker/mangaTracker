@@ -6,9 +6,9 @@ import { keepWhenAnswered, recalled } from "../../lib/seriesMemory";
 import { getRecordedBooks } from "../../lib/booksApi";
 import {
   editionPlan,
-  guessEdition,
+  editionChoice,
   mostlyInEditionBooks,
-  onlyLineInEnglish,
+  soldOnlyInBooks,
   type EditionLine,
 } from "../../lib/editions";
 import type { OwnedBook } from "../../lib/books";
@@ -176,24 +176,35 @@ export function useEditions(
     () => (shown && name ? [...shown.books, ...shown.hiddenBoxes] : NO_BOOKS),
     [shown, name],
   );
+  // sold only as books holding several volumes: its shelf is drawn from
+  // that line, so it waits for the lines too, rather than as single
+  // volumes first
+  const booksOnly = soldOnlyInBooks(listedIsbns);
   const needsLines =
     (chosen != null && chosen !== "singles") ||
+    (booksOnly && (chosen == null || chosen === "singles")) ||
     (booksKnown && mostlyInEditionBooks(books, owned));
-  const guessed =
-    chosen == null
-      ? (guessEdition(lines, books, owned) ??
-        onlyLineInEnglish(lines, listedIsbns))
-      : null;
-  const key = chosen ?? guessed;
-  const line = lines.find((l) => l.key === key) ?? null;
+  const choice = editionChoice(chosen, lines, books, owned, listedIsbns);
+  const line = lines.find((l) => l.key === choice.key) ?? null;
+  // once drawn, a shelf isn't hidden again to wait: the series' list can
+  // answer after their books do, and say only then that it's sold as books
+  const loadedNow =
+    !name || !mangaId || (booksKnown && (!needsLines || linesKnown));
+  const [drawnFor, setDrawnFor] = useState<number | null>(null);
+  if (loadedNow && mangaId && drawnFor !== mangaId) setDrawnFor(mangaId);
   return {
     // their recorded books are known (or there's nothing to ask: no name
     // yet, a light novel): until then the shelf waits, rather than drawing
     // as single volumes and jumping to their box set or big books a moment
     // later
-    loaded: !name || !mangaId || (booksKnown && (!needsLines || linesKnown)),
+    loaded: loadedNow || (mangaId != null && drawnFor === mangaId),
     lines,
     line,
+    // "single volumes" isn't offered: the series has none
+    noSingles: choice.noSingles,
+    // and the shelf shown is that line's own books, so they can be counted
+    // under it ("You own 0 of 8 books")
+    booksOnly: choice.booksOnly && line != null,
     // the books they've recorded, for the names over the shelf's spines
     books,
     // and with a light novel's, for the list of what they own (Your books)
@@ -216,7 +227,7 @@ export function useEditions(
         ? chosen !== "singles"
         : mostlyInEditionBooks(books, owned),
     // picked for them from their books, until they choose
-    guessed: Boolean(line && guessed),
+    guessed: Boolean(line && choice.guessed),
     plan: line ? editionPlan(line, owned, readingFrom) : null,
   };
 }
