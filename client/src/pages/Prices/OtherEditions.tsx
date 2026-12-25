@@ -23,6 +23,7 @@ import {
   lineFor,
   otherLines,
   type EditionLine,
+  type ListedVolume,
 } from "../../lib/editions";
 import { formatCents, wholeMoney } from "../../lib/prices";
 import { notOutYet, releaseDayText } from "../../lib/releaseDate";
@@ -40,7 +41,7 @@ type Props = {
   asked: string | null;
   // the series' own volume list: a line that is only those books over
   // again isn't shown here unless asked for (lib/editions.ts otherLines)
-  volumes: Parameters<typeof otherLines>[1];
+  volumes: ListedVolume[];
   // the volumes they own, when the series is on their shelf
   owned: number[];
   // the edition books they've recorded (useRecordedBooks): a book is "Yours"

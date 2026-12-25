@@ -315,6 +315,24 @@ describe("a line that is only the series' own books over again", () => {
       isOwnBooksLine(lineOf([isbn(1), isbn(2), isbn(3), null]), inBooks(3)),
     ).toBe(false);
     expect(isOwnBooksLine(lineOf([null, null]), inBooks(2))).toBe(false);
+    expect(isOwnBooksLine(lineOf([]), inBooks(2))).toBe(false);
+    // singles for 1–4, books from 5: a line whose first books hold the
+    // singles is another way to own those
+    const mixed = [...singles(4), ...inBooks(4).slice(4)];
+    expect(isOwnBooksLine(lineOf([null, null, isbn(3), isbn(4)]), mixed)).toBe(
+      false,
+    );
+  });
+
+  test("an ISBN is the same book with a space around it", () => {
+    const spaced = inBooks(2).map((v) => ({ ...v, isbn13: ` ${v.isbn13} ` }));
+    expect(isOwnBooksLine(lineOf([1, 2].map(isbn)), spaced)).toBe(true);
+    expect(isOwnBooksLine(lineOf([`${isbn(1)} `, isbn(2)]), inBooks(2))).toBe(
+      true,
+    );
+    // a row with no ISBN names no book
+    const blank = inBooks(2).map((v) => ({ ...v, isbn13: null }));
+    expect(isOwnBooksLine(lineOf([1, 2].map(isbn)), blank)).toBe(false);
   });
 
   test("the series' page leaves it out unless the address asks for it", () => {
@@ -328,6 +346,8 @@ describe("a line that is only the series' own books over again", () => {
     // a word for its kind lands on it too (lineFor)
     expect(keys("omnibus")).toEqual(["2in1", "deluxe"]);
     expect(otherLines([own], inBooks(3), null)).toEqual([]);
+    // a word that names no line of its own or its kind leaves it out
+    expect(otherLines([own], inBooks(3), "deluxe")).toEqual([]);
     // singles: nothing is left out
     expect(
       otherLines([own, deluxe], singles(6), null).map((l) => l.key),

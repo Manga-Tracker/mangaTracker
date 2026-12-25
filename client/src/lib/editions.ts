@@ -226,7 +226,7 @@ export function onlyLineInEnglish(
 // are its volumes), and any it doesn't list holds volumes sold that way. On
 // the series' page those are under Volumes, so it isn't an "other" edition
 // there. A series with singles has no such rows, so its lines all stay
-type ListedVolume = {
+export type ListedVolume = {
   volume: number | null;
   isbn13: string | null;
   inBook?: unknown;
@@ -252,16 +252,16 @@ export function isOwnBooksLine(
 // the lines a series' page shows as other editions: not its own books over
 // again, unless the address asks for that line by name (a search for
 // "vinland saga 2-in-1", the editions index)
-export const otherLines = <L extends Pick<EditionLine, "key" | "books">>(
+export const otherLines = <
+  L extends Pick<EditionLine, "key" | "kind" | "books">,
+>(
   lines: L[],
   volumes: ListedVolume[],
   asked: string | null,
 ) => {
   // (the line a word like "omnibus" lands on counts as asked for: lineFor)
-  const wanted = lineFor(lines as unknown as EditionLine[], asked);
-  return lines.filter(
-    (l) => (l as unknown) === wanted || !isOwnBooksLine(l, volumes),
-  );
+  const wanted = lineFor(lines, asked);
+  return lines.filter((l) => l === wanted || !isOwnBooksLine(l, volumes));
 };
 
 // ---------- asking for an edition by name ----------
@@ -344,7 +344,10 @@ const KIND_OF: Record<string, EditionLine["kind"]> = {
 };
 export const askedKindOf = (key: string): EditionLine["kind"] =>
   KIND_OF[key] ?? "omnibus";
-export function lineFor(lines: EditionLine[], asked: string | null) {
+export function lineFor<L extends Pick<EditionLine, "key" | "kind">>(
+  lines: L[],
+  asked: string | null,
+): L | null {
   if (!asked) return null;
   const itsOwn = lines.find((line) => line.key === asked);
   if (itsOwn) return itsOwn;

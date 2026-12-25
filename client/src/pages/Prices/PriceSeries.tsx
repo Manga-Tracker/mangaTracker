@@ -248,7 +248,6 @@ export default function PriceSeries() {
   );
   const rangeStart = pageIndex * PAGE_SIZE + 1;
   const rangeEnd = rangeStart + PAGE_SIZE - 1;
-  // what goes beside the title: box sets when one is priced, else an edition
   // every line the series has, its own books' too: the box sets go by
   // these, so a book of a line is never taken for a set
   const allLines = editions.name === name ? linesNow : [];
