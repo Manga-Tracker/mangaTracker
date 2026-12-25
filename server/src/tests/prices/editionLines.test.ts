@@ -1,6 +1,7 @@
 import {
   docsFromVolumes,
   missesOwnBooks,
+  noWorseThan,
   OWN_BOOKS_FROM,
 } from "../../prices/editionSource.js";
 import {
@@ -713,4 +714,29 @@ describe("a line saved before the series' own books were vouched for", () => {
   test("the moment is already past", () => {
     expect(OWN_BOOKS_FROM).toBeLessThan(Date.now());
   });
+});
+
+test("a build is no worse than what's kept when every line has as many listed books", () => {
+  const line = (key: string, listed: number, unlisted = 0) =>
+    ({
+      key,
+      books: Array.from({ length: listed + unlisted }, (_, i) => ({
+        listed: i < listed,
+      })),
+    }) as Parameters<typeof noWorseThan>[0][number];
+  expect(noWorseThan([line("2in1", 8)], [line("2in1", 6, 2)])).toBe(true);
+  expect(
+    noWorseThan([line("2in1", 8), line("deluxe", 3)], [line("2in1", 6)]),
+  ).toBe(true);
+  // a line gone, or a book of one
+  expect(
+    noWorseThan([line("2in1", 8)], [line("2in1", 6), line("deluxe", 9)]),
+  ).toBe(false);
+  expect(
+    noWorseThan(
+      [line("2in1", 8), line("deluxe", 8, 1)],
+      [line("2in1", 6), line("deluxe", 9)],
+    ),
+  ).toBe(false);
+  expect(noWorseThan([], [])).toBe(true);
 });

@@ -19,6 +19,7 @@ const realFetch = globalThis.fetch;
 const savedConfig = { GOOGLE_BOOKS_API_KEY: config.GOOGLE_BOOKS_API_KEY };
 
 let openLibraryUp = false;
+let googleUp = true;
 let calls = 0;
 // Google: two omnibus books. Open Library: down, or one more book
 function fakeCatalogs() {
@@ -36,6 +37,7 @@ function fakeCatalogs() {
       return new Response(JSON.stringify({ docs }));
     }
     if (u.hostname === "www.googleapis.com") {
+      if (!googleUp) return new Response("down", { status: 500 });
       const items = [1, 2].map((n) => ({
         volumeInfo: {
           title: `${NAME} Omnibus, Vol. ${n}`,
@@ -70,6 +72,7 @@ const booksIn = (lines: { books: unknown[] }[]) =>
 beforeEach(async () => {
   await clean();
   openLibraryUp = false;
+  googleUp = true;
   calls = 0;
   // a key, so Google is one of the catalogs asked
   Object.assign(config, { GOOGLE_BOOKS_API_KEY: "test-key" });
@@ -152,7 +155,8 @@ test("the daily job picks up a half answer an hour on", async () => {
 // A line saved before the series' own books were vouched for lacks its
 // 979-8 ones (editionSource.ts missesOwnBooks): built again, and only once
 describe("a line that lacks the series' own 979-8 books", () => {
-  const own = [1, 2, 3, 4].map((volume) => {
+  // (past the catalogs' three books, which hold vols 1–6)
+  const own = [7, 8, 9, 10].map((volume) => {
     const book = Math.ceil(volume / 2);
     return {
       volume,
@@ -161,6 +165,16 @@ describe("a line that lacks the series' own 979-8 books", () => {
       inBook: { book, from: book * 2 - 1, to: book * 2 },
     };
   }) as unknown as Parameters<typeof editionLinesOf>[1];
+  const OWN_ISBNS = ["9798888430544", "9798888430545"];
+  const ownIn = (lines: { books: { isbn13?: string | null }[] }[]) =>
+    lines
+      .flatMap((line) => line.books.map((book) => book.isbn13))
+      .filter((isbn) => isbn?.startsWith("9798"))
+      .sort();
+  const savedLines = async () =>
+    ((await saved(editionsKey(NAME)))?.volumes ?? []) as unknown as {
+      books: { isbn13?: string | null }[];
+    }[];
   const savedBefore = () =>
     prisma.seriesVolumes.update({
       where: { key: editionsKey(NAME) },
@@ -181,20 +195,58 @@ describe("a line that lacks the series' own 979-8 books", () => {
     const at = (await saved(editionsKey(NAME)))!.fetchedAt.getTime();
     expect(at).toBeGreaterThanOrEqual(OWN_BOOKS_FROM);
     calls = 0;
+    // and it has them now, as what's saved does
+    expect(ownIn(await editionLinesOf(NAME, own))).toEqual(OWN_ISBNS);
+    expect(calls).toBe(0);
+    expect(ownIn(await savedLines())).toEqual(OWN_ISBNS);
+    // a crawler's visit reads the same, nothing asked
+    expect(ownIn(await editionLinesOf(NAME, own, false))).toEqual(OWN_ISBNS);
+    expect(calls).toBe(0);
+  });
+
+  test("a crawler's visit never builds it: what's saved, as it is", async () => {
+    openLibraryUp = true;
+    await editionLinesOf(NAME, []);
+    await savedBefore();
+    calls = 0;
+    expect(ownIn(await editionLinesOf(NAME, own, false))).toEqual([]);
+    expect(calls).toBe(0);
+  });
+
+  test("a half answer that has them and all it had is taken over the whole one", async () => {
+    openLibraryUp = true;
+    await editionLinesOf(NAME, []);
+    await savedBefore();
+    // Google down: Open Library's three books again, and the series' own
+    googleUp = false;
+    const lines = await editionLinesOf(NAME, own);
+    expect(ownIn(lines)).toEqual(OWN_ISBNS);
+    expect(booksIn(lines)).toBeGreaterThanOrEqual(3 + OWN_ISBNS.length);
+    expect(ownIn(await savedLines())).toEqual(OWN_ISBNS);
+    // still a half answer: asked again in an hour, not before
+    expect(await saved(halfAnswerKey(NAME))).not.toBeNull();
+    calls = 0;
     await editionLinesOf(NAME, own);
     expect(calls).toBe(0);
   });
 
-  test("with a catalog down it waits its hour, not asked on every visit", async () => {
+  test("a half answer with fewer of its books leaves the whole one, and waits its hour", async () => {
     openLibraryUp = true;
     await editionLinesOf(NAME, []);
     await savedBefore();
+    // Open Library down: Google has two of its three books
     openLibraryUp = false;
-    await editionLinesOf(NAME, own);
+    const kept = await editionLinesOf(NAME, own);
     expect(calls).toBeGreaterThan(0);
+    expect(booksIn(kept)).toBe(3);
+    expect(ownIn(kept)).toEqual([]);
     calls = 0;
     await editionLinesOf(NAME, own);
     await editionLinesOf(NAME, own);
     expect(calls).toBe(0);
+    // the hour up and Open Library back: built with them
+    await age(halfAnswerKey(NAME), HOUR + 60_000);
+    openLibraryUp = true;
+    expect(ownIn(await editionLinesOf(NAME, own))).toEqual(OWN_ISBNS);
   });
 });

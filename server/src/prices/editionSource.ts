@@ -119,6 +119,20 @@ export const missesOwnBooks = (
   );
 };
 
+// every line of `kept` is in `built`, with as many listed books or more:
+// nothing would be lost by taking `built` in its place
+export const noWorseThan = (
+  built: Pick<EditionLine, "key" | "books">[],
+  kept: Pick<EditionLine, "key" | "books">[],
+) => {
+  const listed = (line: Pick<EditionLine, "books">) =>
+    line.books.filter((book) => book.listed).length;
+  return kept.every((line) => {
+    const now = built.find((other) => other.key === line.key);
+    return now !== undefined && listed(now) >= listed(line);
+  });
+};
+
 type OpenLibraryDoc = {
   title?: string;
   isbn?: string[];
@@ -403,11 +417,21 @@ async function savedOrBuiltLines(
         answered.trusted;
       // the lines saved are a whole answer: none marked, or the marker says
       // a whole one was kept
+      // (not one to keep when it lacks the series' own books, missesOwnBooks,
+      // and this build has them and every book it had: those need no
+      // catalog, so the half answer is the better of the two)
+      const ownBooksFound =
+        !failed &&
+        saved !== null &&
+        missesOwnBooks(saved.at, lines as EditionLine[], volumes) &&
+        !missesOwnBooks(0, built, volumes) &&
+        noWorseThan(built, lines as EditionLine[]);
       const hadWhole =
         !failed &&
         Boolean(lines?.length) &&
         saved !== null &&
-        (!half || keptWhole);
+        (!half || keptWhole) &&
+        !ownBooksFound;
       if (!everyoneAnswered) {
         if (!hadWhole)
           await priceQueries
