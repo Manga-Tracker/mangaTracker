@@ -117,6 +117,18 @@ export function ownsWholeSeries(entry: MalEntry, listing: MalListing | null) {
   );
 }
 
+// a book app's file that says they've read to the last volume of a series
+// that has ended: finished. Only an ended series has a total (AniList gives
+// none while it's coming out), so one still running is never finished here;
+// and a series whose English volumes stop short of that total stays Reading.
+// Not a backup (it says finished itself) or a MyAnimeList list (its own status)
+export function readWholeSeries(entry: MalEntry, listing: MalListing | null) {
+  const total = listing?.totalVolumes;
+  if (!entry.ownedFromFile || entry.restore || entry.planned || !total)
+    return false;
+  return entry.readVolumes >= total;
+}
+
 export function toMangaInput(entry: MalEntry, listing: MalListing | null) {
   const name =
     listing?.name && listing.name.length <= MAX_TITLE
@@ -127,7 +139,8 @@ export function toMangaInput(entry: MalEntry, listing: MalListing | null) {
     genre: (entry.restore && entry.genre?.trim()) || listing?.genre || null,
     image: listing?.cover ?? entry.cover ?? null,
     description: notesOf(entry),
-    status: entry.finished && !entry.planned,
+    status:
+      (entry.finished || readWholeSeries(entry, listing)) && !entry.planned,
     planned: Boolean(entry.planned),
     lightNovel: entryIsLightNovel(entry, listing),
     // (a backup says where they'd got to in one put back on To read)
