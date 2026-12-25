@@ -734,7 +734,7 @@ function SeriesDetails() {
                 ownedVolumes={ownedVolumes}
                 place={shelfPlace}
                 edition={spinesShelf}
-                booksOnly={editions.noSingles}
+                booksOnly={editions.booksOnly}
                 ordered={ordered}
                 books={editions.withHiddenBoxes}
                 // (one with a box set or big books of theirs also waits to

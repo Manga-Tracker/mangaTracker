@@ -418,6 +418,7 @@ function SeriesShelf({
           ownedVolumes={ownedVolumes}
           place={placeOnShelf(manga, tracksOf(manga, trackBy), [])}
           edition={edition}
+          booksOnly={editions.booksOnly}
           heading={false}
           opensAt={opensAt}
           books={editions.withHiddenBoxes}

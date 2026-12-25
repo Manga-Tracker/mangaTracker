@@ -250,19 +250,45 @@ export function onlyBooksLine(
   return listedIsbns.every((isbn) => held.has(isbn)) ? line.key : null;
 }
 
-// they own some of a book's volumes and not the rest: recorded one by one,
-// as singles are
-export const ownsPartOfABook = (
-  line: Pick<EditionLine, "books">,
+// Which edition a shelf entry is drawn as. `chosen`: what they picked (a
+// line's key, "singles"), or null. With nothing picked it's guessed: from
+// the books they've recorded, or the one line a books-only series is sold
+// as. And a series with no single volumes (onlyBooksLine) is never drawn as
+// singles: "singles", or a line it no longer has, gives way to what their
+// books point to, or that line. Decided from the series and their recorded
+// books alone, never from how many volumes they own just now: a tick
+// mustn't turn the shelf into another kind
+export function editionChoice(
+  chosen: string | null | undefined,
+  lines: EditionLine[],
+  books: RecordedBook[],
   owned: number[],
-) => {
-  const mine = new Set(owned);
-  return line.books.some(
-    (book) =>
-      book.volumes.some((v) => mine.has(v)) &&
-      !book.volumes.every((v) => mine.has(v)),
-  );
-};
+  listedIsbns: (string | null)[],
+) {
+  const booksKey = onlyBooksLine(lines, listedIsbns);
+  const noSingles = booksKey != null;
+  const guessed =
+    chosen == null
+      ? (guessEdition(lines, books, owned) ??
+        onlyLineInEnglish(lines, listedIsbns))
+      : null;
+  const noSuchChoice =
+    chosen === "singles" ||
+    (chosen != null && !lines.some((l) => l.key === chosen));
+  const key =
+    noSingles && noSuchChoice
+      ? (guessEdition(lines, books, owned) ?? booksKey)
+      : (chosen ?? guessed);
+  return {
+    key: key ?? null,
+    // picked for them, not by them
+    guessed: chosen == null && key != null,
+    // "single volumes" isn't a way to collect it
+    noSingles,
+    // the shelf is that line's own books (not another line of the series')
+    booksOnly: noSingles && key === booksKey,
+  };
+}
 
 // A line that is only the series' own books over again: every book it
 // lists is one the volume list already shows (Vinland Saga's 2-in-1 books
