@@ -97,6 +97,42 @@ export const editionLinesFresh = (
   now - savedAt < FRESH_MS &&
   (halfAt == null || now - halfAt < RETRY_MS);
 
+// Lines saved before a series' own books were vouched for (docsFromVolumes,
+// 2026-12-25) stop short of its 979-8 ones: Booty Royale's ended at book 6
+// of 8. Such a line is built again, once: the next save is past this
+// moment, whatever it holds. Always a moment already past, as RULES_FROM
+export const OWN_BOOKS_FROM = Date.UTC(2026, 11, 25, 0, 45);
+export const missesOwnBooks = (
+  savedAt: number,
+  lines: Pick<EditionLine, "books">[],
+  volumes: Pick<CatalogBook, "isbn13" | "inBook">[],
+) => {
+  if (savedAt >= OWN_BOOKS_FROM) return false;
+  const held = new Set(
+    lines.flatMap((line) => line.books.map((book) => book.isbn13?.trim())),
+  );
+  return volumes.some(
+    (v) =>
+      Boolean(v.inBook) &&
+      /^9798/.test(v.isbn13?.trim() ?? "") &&
+      !held.has(v.isbn13.trim()),
+  );
+};
+
+// every line of `kept` is in `built`, with as many listed books or more:
+// nothing would be lost by taking `built` in its place
+export const noWorseThan = (
+  built: Pick<EditionLine, "key" | "books">[],
+  kept: Pick<EditionLine, "key" | "books">[],
+) => {
+  const listed = (line: Pick<EditionLine, "books">) =>
+    line.books.filter((book) => book.listed).length;
+  return kept.every((line) => {
+    const now = built.find((other) => other.key === line.key);
+    return now !== undefined && listed(now) >= listed(line);
+  });
+};
+
 type OpenLibraryDoc = {
   title?: string;
   isbn?: string[];
@@ -342,7 +378,10 @@ async function savedOrBuiltLines(
       Date.now() - saved.at < RETRY_MS
     : saved !== null &&
       !storeDue &&
-      (wholeWaiting || editionLinesFresh(saved.at, Date.now(), half?.at));
+      (wholeWaiting ||
+        (editionLinesFresh(saved.at, Date.now(), half?.at) &&
+          // (a whole answer kept through an outage waits its hour first)
+          !missesOwnBooks(saved.at, lines as EditionLine[], volumes)));
   if (fresh) return failed ? [] : (lines as EditionLine[]);
   // old or missing, and not to be looked up: what's saved, however old
   if (!lookUp) return failed || !lines ? [] : (lines as EditionLine[]);
@@ -378,11 +417,21 @@ async function savedOrBuiltLines(
         answered.trusted;
       // the lines saved are a whole answer: none marked, or the marker says
       // a whole one was kept
+      // (not one to keep when it lacks the series' own books, missesOwnBooks,
+      // and this build has them and every book it had: those need no
+      // catalog, so the half answer is the better of the two)
+      const ownBooksFound =
+        !failed &&
+        saved !== null &&
+        missesOwnBooks(saved.at, lines as EditionLine[], volumes) &&
+        !missesOwnBooks(0, built, volumes) &&
+        noWorseThan(built, lines as EditionLine[]);
       const hadWhole =
         !failed &&
         Boolean(lines?.length) &&
         saved !== null &&
-        (!half || keptWhole);
+        (!half || keptWhole) &&
+        !ownBooksFound;
       if (!everyoneAnswered) {
         if (!hadWhole)
           await priceQueries

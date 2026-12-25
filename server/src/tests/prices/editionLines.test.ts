@@ -1,4 +1,9 @@
-import { docsFromVolumes } from "../../prices/editionSource.js";
+import {
+  docsFromVolumes,
+  missesOwnBooks,
+  noWorseThan,
+  OWN_BOOKS_FROM,
+} from "../../prices/editionSource.js";
 import {
   buildEditionLines,
   withoutBundles,
@@ -666,4 +671,72 @@ test("a series' own books make its line, the 979-8 ones too", () => {
   const bare = docs.map(({ title, isbn13 }) => ({ title, isbn13 }));
   const [short] = buildEditionLines(name, bare, 16);
   expect(short!.books.filter((b) => b.listed)).toHaveLength(6);
+});
+
+describe("a line saved before the series' own books were vouched for", () => {
+  const row = (isbn13: string, book: number | null = 1) => ({
+    isbn13,
+    ...(book ? { inBook: { book, from: book * 2 - 1, to: book * 2 } } : {}),
+  });
+  const lines = [
+    { books: [{ isbn13: "9781648274916" }, { isbn13: null }] },
+  ] as Parameters<typeof missesOwnBooks>[1];
+  const before = OWN_BOOKS_FROM - 1;
+  const own = [row("9781648274916"), row("9798888430545", 2)];
+
+  test("is built again when it lacks a 979-8 book of the series' own", () => {
+    expect(missesOwnBooks(before, lines, own)).toBe(true);
+    // no lines at all: an all-979-8 series had none
+    expect(missesOwnBooks(before, [], [row("9798888430545")])).toBe(true);
+  });
+
+  test("once only: a save past that moment is never asked again", () => {
+    expect(missesOwnBooks(OWN_BOOKS_FROM, lines, own)).toBe(false);
+    expect(missesOwnBooks(OWN_BOOKS_FROM + 1, [], own)).toBe(false);
+  });
+
+  test("not for a line that has them, an older prefix, or singles", () => {
+    const whole = [
+      { books: [{ isbn13: "9781648274916" }, { isbn13: " 9798888430545" }] },
+    ] as Parameters<typeof missesOwnBooks>[1];
+    expect(missesOwnBooks(before, whole, own)).toBe(false);
+    // a 978 book the line lacks was never the trouble
+    expect(missesOwnBooks(before, lines, [row("9781648274954", 2)])).toBe(
+      false,
+    );
+    // a single volume with the newer prefix is no book of a line
+    expect(missesOwnBooks(before, lines, [row("9798888430545", null)])).toBe(
+      false,
+    );
+    expect(missesOwnBooks(before, lines, [])).toBe(false);
+  });
+
+  test("the moment is already past", () => {
+    expect(OWN_BOOKS_FROM).toBeLessThan(Date.now());
+  });
+});
+
+test("a build is no worse than what's kept when every line has as many listed books", () => {
+  const line = (key: string, listed: number, unlisted = 0) =>
+    ({
+      key,
+      books: Array.from({ length: listed + unlisted }, (_, i) => ({
+        listed: i < listed,
+      })),
+    }) as Parameters<typeof noWorseThan>[0][number];
+  expect(noWorseThan([line("2in1", 8)], [line("2in1", 6, 2)])).toBe(true);
+  expect(
+    noWorseThan([line("2in1", 8), line("deluxe", 3)], [line("2in1", 6)]),
+  ).toBe(true);
+  // a line gone, or a book of one
+  expect(
+    noWorseThan([line("2in1", 8)], [line("2in1", 6), line("deluxe", 9)]),
+  ).toBe(false);
+  expect(
+    noWorseThan(
+      [line("2in1", 8), line("deluxe", 8, 1)],
+      [line("2in1", 6), line("deluxe", 9)],
+    ),
+  ).toBe(false);
+  expect(noWorseThan([], [])).toBe(true);
 });
