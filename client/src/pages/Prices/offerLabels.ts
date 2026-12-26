@@ -1,5 +1,6 @@
 // What kind of copy a price is for, and how store links are marked: shared by
 // the price list and the price history
+import { paidOrOwn } from "../../lib/shipping";
 import { isCollection, type Offer } from "../../lib/types";
 import { pricesStyles as styles } from "./styles";
 
@@ -33,4 +34,15 @@ export const awardsOf = (offers: Offer[]) => {
         )
       : undefined;
   return { lowest, newLow, marketLow, knownLow };
+};
+
+// the stamp the cheapest used or resold copy gets, by its own kind (a
+// reseller's copy may be new). None when a new copy costs no more: it won
+// nothing, and the line under the store says what kind it is
+export const resaleAward = (
+  o: Offer,
+  newLow: Offer | undefined,
+): "usedLow" | "resoldLow" | null => {
+  if (newLow && paidOrOwn(newLow) <= paidOrOwn(o)) return null;
+  return o.condition === "used" ? "usedLow" : "resoldLow";
 };
