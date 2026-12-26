@@ -18,6 +18,7 @@ import {
   fullSetsOf,
   joinedOf,
   milestoneOf,
+  stillHere,
   type BookRef,
   type CoverOf,
 } from "./yearCollector.js";
@@ -54,7 +55,7 @@ export type SharedAs = { reading: boolean };
 
 // The history a year is added up from. Books of a series since deleted from
 // the shelf didn't stay: they never count as joining it (its reading still
-// counts on their own page: it was read). The shelf keeps a deleted series'
+// counts in their own page's totals, unnamed: yearRules.ts isGone). The shelf keeps a deleted series'
 // history, its manga_id cleared and its name kept. On their shared page a
 // deleted series isn't shown at all, and with their reading kept private
 // (shareProgress off) none of it is used: not hidden after the title is
@@ -111,7 +112,12 @@ export async function yearOf(
     }),
     prisma.ownedBook.findMany({
       where: { manga: { userId }, boughtOn: { gte: from, lt: to } },
-      select: { paidCents: true, boughtOn: true },
+      select: {
+        paidCents: true,
+        boughtOn: true,
+        mangaId: true,
+        volumes: true,
+      },
     }),
     prisma.volumeReview.findMany({
       where: { userId, createdAt: { gte: from, lt: to } },
@@ -148,10 +154,19 @@ export async function yearOf(
   // only the books they still have: one with a volume unticked is kept in
   // the database but is on no list (isShown), so it isn't in their year
   const seriesOfId = new Map(shelf.map((m) => [m.id, m]));
-  const bigBooks = recordedBooks.filter((b) => {
+  const isKept = (b: { mangaId: number; volumes: number[] }) => {
     const manga = seriesOfId.get(b.mangaId);
     return manga !== undefined && isShown(b, manga);
-  });
+  };
+  const bigBooks = recordedBooks.filter(isKept);
+  const ownedByName = new Map<string, ReadonlySet<number>>();
+  for (const m of shelf)
+    ownedByName.set(
+      m.name,
+      new Set([...(ownedByName.get(m.name) ?? []), ...ownedSet(m)]),
+    );
+  const ownedOf = (series: string) =>
+    ownedByName.get(series) ?? new Set<number>();
   const kept = currentNames(keptEvents(since, shared), shelf);
   const events: YearEvent[] = kept.filter(
     (e) => e.at.getUTCFullYear() === year,
@@ -241,10 +256,13 @@ export async function yearOf(
           });
     }
   }
-  const joined = joinedOf(events, (mangaId, volume) =>
-    mangaId != null && volume != null
-      ? (bookByVolume.get(`${mangaId}:${volume}`) ?? null)
-      : null,
+  const joined = stillHere(
+    joinedOf(events, (mangaId, volume) =>
+      mangaId != null && volume != null
+        ? (bookByVolume.get(`${mangaId}:${volume}`) ?? null)
+        : null,
+    ),
+    ownedOf,
   );
   const perSeries = new Map<string, number>();
   for (const j of joined)
@@ -259,6 +277,10 @@ export async function yearOf(
       shelf.reduce((n, m) => n + ownedSet(m).size, 0),
       kept,
       coverOf,
+      (series, volume) =>
+        volume === null
+          ? ownedOf(series).size > 0
+          : ownedOf(series).has(volume),
     ),
     editions: editionsOf(
       year,
@@ -311,7 +333,9 @@ export async function yearOf(
     // series added with a volume owned (one only on a list isn't new to
     // the shelf, as the shelf counts it)
     newSeries: events
-      .filter((e) => e.kind === "added" && e.amount > 0)
+      .filter(
+        (e) => e.kind === "added" && e.amount > 0 && ownedOf(e.series).size > 0,
+      )
       .sort((a, b) => a.at.getTime() - b.at.getTime())
       .map((e) => e.series),
     firstVolume: first
@@ -328,7 +352,7 @@ export async function yearOf(
     year,
     events,
     // what they spent stays theirs
-    shared ? [] : books,
+    shared ? [] : books.filter(isKept),
     reviews.map((r) => r.createdAt),
     shelf.map((m) => ({
       name: m.name,

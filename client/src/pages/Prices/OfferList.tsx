@@ -248,7 +248,7 @@ export default function OfferList({
       </ul>
       {/* eBay's is beside its price; the others' depends on the basket */}
       {shown.some((o) => o.format === "print" && !isEbayStore(o.store)) && (
-        <p className={styles.costNote}>
+        <p className={`mt-2 ${styles.costNote}`}>
           Shipping may be extra where it isn't shown.
         </p>
       )}

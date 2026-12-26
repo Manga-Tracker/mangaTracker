@@ -436,7 +436,7 @@ export default function SharedShelfPage() {
               </span>
               <input
                 type="search"
-                className={styles.searchInput}
+                className={`${styles.searchInput} text-ellipsis`}
                 placeholder={`Search ${shelf.displayName}'s shelf`}
                 value={query}
                 onChange={(e) => setQuery(e.target.value)}

@@ -46,9 +46,10 @@ export const editionsStyles = {
   tileInside: "mt-0.5 font-mono text-[0.68rem] whitespace-nowrap text-accent",
   tilesKey: "mt-2 font-mono text-[0.72rem] text-muted",
   // the page
-  list: "flex flex-col",
+  // (a letter keeps clear of the series above it, closer to its own)
+  list: "flex flex-col gap-8",
   letter:
-    "mt-6 border-b-[3px] border-double border-line pb-1 font-brand text-[1.8rem] leading-none text-accent first:mt-0",
+    "border-b-[3px] border-double border-line pb-1 font-brand text-[1.8rem] leading-none text-accent",
   // a line between series, none under a letter's last (or only) one
   series: "border-b border-dashed border-line-soft last:border-b-0",
   seriesSummary:

@@ -148,6 +148,16 @@ export function yearInManga(
   collector: YearCollector = NO_COLLECTOR,
 ): YearInManga {
   const theYear = events.filter((e) => inYear(e.at, year));
+  // A series since deleted is named nowhere: it's off their shelf, so it
+  // isn't under Read most, in the title or on the cover. What was read of it
+  // still counts in the totals (unless it's back on the shelf by its name:
+  // then it's that series)
+  const names = new Set(shelf.map((s) => s.name));
+  const isGone = (e: YearEvent) => e.mangaId === null && !names.has(e.series);
+  // still listed, with every volume taken off: not new to the shelf
+  const emptied = new Set(
+    shelf.filter((s) => s.owned === 0).map((s) => s.name),
+  );
   const sum = (kind: string) =>
     theYear.filter((e) => e.kind === kind).reduce((n, e) => n + e.amount, 0);
 
@@ -155,6 +165,7 @@ export function yearInManga(
   const read = new Map<string, { chapters: number; volumes: number }>();
   for (const e of theYear) {
     if (e.kind !== "chapters" && e.kind !== "volumes") continue;
+    if (isGone(e)) continue;
     const had = read.get(e.series) ?? { chapters: 0, volumes: 0 };
     had[e.kind] += e.amount;
     read.set(e.series, had);
@@ -197,7 +208,7 @@ export function yearInManga(
   for (const e of theYear) {
     if ((e.kind === "chapters" || e.kind === "volumes") && e.amount > 0)
       readDays.add(dayOf(e.at));
-    if (e.kind !== "chapters") continue;
+    if (e.kind !== "chapters" || isGone(e)) continue;
     const day = perDay.get(dayOf(e.at)) ?? new Map<string, number>();
     day.set(e.series, (day.get(e.series) ?? 0) + e.amount);
     perDay.set(dayOf(e.at), day);
@@ -218,8 +229,12 @@ export function yearInManga(
     longestStreak = Math.max(longestStreak, run);
   }
   const inOrder = [...theYear].sort((x, y) => x.at.getTime() - y.at.getTime());
-  const firstOwned = inOrder.find((e) => e.kind === "owned" && e.amount > 0);
-  const finished = inOrder.filter((e) => e.kind === "finished" && e.amount > 0);
+  const joined = joinedOf(theYear);
+  // (one ticked and taken off again didn't join)
+  const firstOwned = joinedOf(theYear.filter((e) => e.kind === "owned"))[0];
+  const finished = inOrder.filter(
+    (e) => e.kind === "finished" && e.amount > 0 && !isGone(e),
+  );
   const last = finished.at(-1);
 
   const summary = {
@@ -227,11 +242,11 @@ export function yearInManga(
     since: first ? first.toISOString().slice(0, 10) : null,
     // what joined the shelf (yearCollector.ts joinedOf): the same count the
     // haul and the busiest month are taken from
-    volumesAdded:
-      collector.joined ?? joinedOf(theYear).reduce((n, j) => n + j.amount, 0),
+    volumesAdded: collector.joined ?? joined.reduce((n, j) => n + j.amount, 0),
     // with a volume owned: one only on a list isn't new to the shelf
-    seriesAdded: theYear.filter((e) => e.kind === "added" && e.amount > 0)
-      .length,
+    seriesAdded: theYear.filter(
+      (e) => e.kind === "added" && e.amount > 0 && !emptied.has(e.series),
+    ).length,
     chaptersRead: atLeast0(sum("chapters")),
     volumesRead: atLeast0(sum("volumes")),
     seriesFinished: atLeast0(sum("finished")),
@@ -383,7 +398,10 @@ export function titleOf(
   if (y.chaptersRead >= 300 || (y.biggestDay?.chapters ?? 0) >= 30)
     return titled(
       "The Binge Reader",
-      `This year, ${say(theirs)} owe you some sleep.`,
+      // (what was read may all be off the shelf since: none to name)
+      theirs.length
+        ? `This year, ${say(theirs)} owe you some sleep.`
+        : "You owe yourself some sleep.",
       theirs,
     );
   if (

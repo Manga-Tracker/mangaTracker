@@ -73,9 +73,13 @@ function apply({
   setMeta("property", "og:url", url);
   setMeta("property", "og:type", "website");
   setMeta("property", "og:site_name", SITE_NAME);
-  if (image) setMeta("property", "og:image", image);
-  else document.head.querySelector('meta[property="og:image"]')?.remove();
-  setMeta("name", "twitter:card", image ? "summary_large_image" : "summary");
+  // none of its own: the site's (as the site server's SHARE_IMAGE)
+  setMeta(
+    "property",
+    "og:image",
+    image || new URL("/share.png", location.origin).href,
+  );
+  setMeta("name", "twitter:card", "summary_large_image");
 
   if (noindex) setMeta("name", "robots", "noindex");
   else document.head.querySelector('meta[name="robots"]')?.remove();

@@ -224,7 +224,14 @@ export async function sendDueDigests(
   // other rule holds (theirs on, a week since the last, 20 hours from our
   // other emails, the day's share, their daytime)
   only?: number,
+  // the owner's "send it anyway", for that one reader: the rules about
+  // when don't hold (night their time, a weekly email in the last 5 days,
+  // another of our emails in the last 20 hours). The rest do: their weekly
+  // email on and their address confirmed (their yes to email), the account
+  // open, and the day's share of the mail
+  force = false,
 ) {
+  const timed = !(force && only !== undefined);
   const due = await prisma.user.findMany({
     where: {
       ...(only !== undefined ? { id: only } : {}),
@@ -239,18 +246,22 @@ export async function sendDueDigests(
           OR: [{ suspendedUntil: null }, { suspendedUntil: { lt: now } }],
         },
       ],
-      OR: [
-        { digestSentAt: null },
-        { digestSentAt: { lt: new Date(now.getTime() - SINCE_LAST_MS) } },
-      ],
-      // not too soon after one of the other emails (lifeRules.ts
-      // MAILS_APART_MS): one on Saturday morning still leaves Sunday
-      digestItems: {
-        none: {
-          OR: OTHER_MAILS.map((prefix) => ({ item: { startsWith: prefix } })),
-          sentAt: { gte: new Date(now.getTime() - MAILS_APART_MS) },
+      ...(timed && {
+        OR: [
+          { digestSentAt: null },
+          { digestSentAt: { lt: new Date(now.getTime() - SINCE_LAST_MS) } },
+        ],
+        // not too soon after one of the other emails (lifeRules.ts
+        // MAILS_APART_MS): one on Saturday morning still leaves Sunday
+        digestItems: {
+          none: {
+            OR: OTHER_MAILS.map((prefix) => ({
+              item: { startsWith: prefix },
+            })),
+            sentAt: { gte: new Date(now.getTime() - MAILS_APART_MS) },
+          },
         },
-      },
+      }),
     },
     // whoever has waited longest first
     orderBy: [{ digestSentAt: { sort: "asc", nulls: "first" } }, { id: "asc" }],
@@ -277,9 +288,10 @@ export async function sendDueDigests(
     // not their Saturday (or Sunday) morning to evening yet (sent now: any
     // day, still never at night)
     if (
-      only === undefined
+      timed &&
+      (only === undefined
         ? !weeklyEmailHour(timeZone, now)
-        : !isAwake(timeZone, now)
+        : !isAwake(timeZone, now))
     ) {
       if (only !== undefined) asleep++;
       continue;
@@ -347,14 +359,16 @@ export async function sendDueDigests(
           recoveryEmail: user.recoveryEmail,
           emailCode: user.emailCode,
           // (nor one of the other emails, or one of the owner's own)
-          digestItems: {
-            none: {
-              OR: OTHER_MAILS.map((prefix) => ({
-                item: { startsWith: prefix },
-              })),
-              sentAt: { gte: new Date(now.getTime() - MAILS_APART_MS) },
+          ...(timed && {
+            digestItems: {
+              none: {
+                OR: OTHER_MAILS.map((prefix) => ({
+                  item: { startsWith: prefix },
+                })),
+                sentAt: { gte: new Date(now.getTime() - MAILS_APART_MS) },
+              },
             },
-          },
+          }),
         },
         data: { digestSentAt: now },
       });

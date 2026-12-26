@@ -24,8 +24,8 @@ export const genreOf = (manga: Manga) =>
 
 // a cover card's one line: their place ("ch. 38", or "vol. 5" for one read
 // by the volume), else what they own ("own vols. 1–10"), or "to read" for
-// one they haven't started, after "light novel" for one. The name and the
-// stars say the rest, and the line keeps its room so cards line up
+// one they haven't started. The name, the stars and a light novel's band
+// on its cover say the rest, and the line keeps its room so cards line up
 export function coverLine(
   manga: Manga,
   placeText: string | null,
@@ -34,17 +34,14 @@ export function coverLine(
   // "not started" as the row says it: never begun, nothing owned, not
   // finished (a collector's books say where they are on the row)
   const notStarted = !placeText && !ownedText && !manga.status;
-  const place = manga.planned
-    ? "to read"
-    : (placeText ?? ownedText ?? (notStarted ? "not started" : null));
-  const parts = [manga.lightNovel && "light novel", place];
-  return parts.filter(Boolean).join(" · ");
+  if (manga.planned) return "to read";
+  return placeText ?? ownedText ?? (notStarted ? "not started" : "");
 }
 
-// a row's second line: what it is
+// a row's second line: its genre. A light novel says so on its cover
+// (the band across its foot), so the line doesn't say it again
 export function rowKindLine(manga: Manga) {
-  const parts = [manga.lightNovel && "light novel", genreOf(manga)];
-  return parts.filter(Boolean).join(" · ");
+  return genreOf(manga) ?? "";
 }
 
 // how far through they are, for a row's bar: chapters when they count them,

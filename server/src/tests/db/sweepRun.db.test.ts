@@ -123,6 +123,13 @@ const clean = async () => {
     await prisma.seriesVolumes.deleteMany({
       where: { key: { startsWith: volumesKey(series) } },
     });
+  // and any list another file left holding one of these ISBNs under its own
+  // series' name: a volume in two lists is known by either title, so some of
+  // these would count as that series' volumes, not these two's
+  for (const isbn13 of ALL)
+    await prisma.$executeRaw`
+      DELETE FROM series_volumes
+      WHERE volumes @> ${JSON.stringify([{ isbn13 }])}::jsonb`;
   await prisma.seriesInfo.deleteMany({
     where: { slug: { in: ["zzsweep-alpha", "zzsweep-beta"] } },
   });

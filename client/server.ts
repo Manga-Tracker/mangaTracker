@@ -1189,6 +1189,9 @@ function shelfTags(
   };
 }
 
+// the site's own picture for a shared link, 1200 by 630
+const SHARE_IMAGE = "/share.png";
+
 // swaps the default tags in index.html for the page's own
 function render(
   {
@@ -1206,6 +1209,10 @@ function render(
 ) {
   const fullTitle = asIs ? title : `${title} | ${SITE_NAME}`;
   const url = origin + path;
+  // a page with no picture of its own shows the site's (public/share.png,
+  // drawn by server scripts/shareCard.html): a link on Reddit or Discord is
+  // never bare text
+  const shown = image || `${origin}${SHARE_IMAGE}`;
   const tags = [
     `<title>${escapeHtml(fullTitle)}</title>`,
     `<meta name="description" content="${escapeHtml(description)}" />`,
@@ -1215,8 +1222,12 @@ function render(
     `<meta property="og:title" content="${escapeHtml(fullTitle)}" />`,
     `<meta property="og:description" content="${escapeHtml(description)}" />`,
     `<meta property="og:url" content="${escapeHtml(url)}" />`,
-    image && `<meta property="og:image" content="${escapeHtml(image)}" />`,
-    `<meta name="twitter:card" content="${image && !smallImage ? "summary_large_image" : "summary"}" />`,
+    `<meta property="og:image" content="${escapeHtml(shown)}" />`,
+    // (its size said for the site's own, so the first share shows it wide
+    // before the picture has been fetched)
+    !image && `<meta property="og:image:width" content="1200" />`,
+    !image && `<meta property="og:image:height" content="630" />`,
+    `<meta name="twitter:card" content="${smallImage && image ? "summary" : "summary_large_image"}" />`,
     noindex && `<meta name="robots" content="noindex" />`,
     // "<" escaped so a title can never close the script early
     jsonLd &&

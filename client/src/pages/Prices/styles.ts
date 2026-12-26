@@ -79,6 +79,9 @@ export const pricesStyles = {
   // the card has no empty space to fill)
   trackGets:
     "mt-auto grid gap-1.5 border-t border-dashed border-line-soft pt-4 text-[0.95rem] text-ink-soft upto-860:hidden [&>li]:flex [&>li]:items-center [&>li]:gap-2",
+  // "Get the app", under the buttons: a link, so the three stay the choice
+  getApp:
+    "tap self-start pt-1 text-left text-[0.9rem] font-medium text-ink-soft underline decoration-accent decoration-2 underline-offset-3",
   halfButton:
     "half-button min-w-0 px-[0.75rem] upto-720:h-11 upto-720:px-[0.7rem] upto-720:text-[0.875rem]",
   searchHead:
@@ -207,7 +210,7 @@ export const pricesStyles = {
   // signed out on a volume page: the button and what tracking gets them
   // on a phone the button is as wide as the column it sits in
   trackPitch:
-    "flex max-w-[34rem] flex-col items-start gap-2 upto-720:items-stretch",
+    "flex max-w-[34rem] flex-col items-start gap-2 upto-720:items-stretch upto-720:[&>.btn]:h-auto upto-720:[&>.btn]:min-h-11 upto-720:[&>.btn]:py-2 upto-720:[&>.btn]:whitespace-normal",
   // the button says enough on a phone, where the prices need the room
   trackWhy: "text-[0.85rem] leading-snug text-ink-soft upto-720:hidden",
   // what collecting the whole series costs: a printed receipt-like slip with
@@ -380,7 +383,7 @@ export const pricesStyles = {
 
   // ---------- empty and error states ----------
   empty:
-    "mx-auto my-4 flex max-w-[460px] flex-col items-center gap-[0.6rem] border-[1.5px] border-dashed border-line-soft p-8 text-center text-ink-soft",
+    "mx-auto my-4 flex max-w-[460px] flex-col items-center gap-[0.6rem] border-[1.5px] border-dashed border-line-soft p-8 text-center text-ink-soft [&>.btn]:mt-2",
   emptyActions: "mt-2 flex flex-wrap justify-center gap-3",
   emptyTitle: "font-display text-[1.5rem] font-semibold text-ink",
   // the same pointer, slimmed down for the margin above what's new
@@ -431,7 +434,7 @@ export const pricesStyles = {
   // the same words, opening how old each store's price is (PriceAges.tsx)
   ages: "relative",
   agesToggle:
-    "cursor-pointer list-none text-[0.8rem] text-muted underline decoration-dotted decoration-1 underline-offset-[3px] transition-colors duration-120 hover:text-ink focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent [&::-webkit-details-marker]:hidden [[open]>&]:text-ink",
+    "cursor-pointer list-none text-[0.8rem] whitespace-nowrap text-muted underline decoration-dotted decoration-1 underline-offset-[3px] transition-colors duration-120 hover:text-ink focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent [&::-webkit-details-marker]:hidden [[open]>&]:text-ink",
   agesBox:
     "absolute top-[calc(100%+0.45rem)] right-0 z-20 w-max min-w-[13.5rem] max-w-[min(18rem,calc(100vw-2rem))] border-[1.5px] border-line bg-card px-3.5 pt-2.5 pb-3 shadow-ink upto-720:right-auto upto-720:left-0",
   agesTitle:
@@ -489,7 +492,7 @@ export const pricesStyles = {
   // "Show N more": one centered button across the row
   moreRow: "grid justify-center py-1",
   // the price list's filters: big stores only, new only
-  filterRow: "flex flex-wrap justify-center gap-x-6 gap-y-1 py-1",
+  filterRow: "flex flex-wrap justify-center gap-x-6 gap-y-1 py-2.5",
   // a volume not out yet: when it's out and where to preorder it
   preorder:
     "flex flex-col gap-3 border-[1.5px] border-line bg-card px-4 py-4 text-[0.95rem] text-ink-soft shadow-ink scroll-mt-24 [&_b]:font-semibold [&_b]:text-ink",
@@ -503,7 +506,7 @@ export const pricesStyles = {
   history:
     "mb-[0.4rem] border-[1.5px] border-line-soft bg-card [&>div+div]:border-t [&>div+div]:border-dashed [&>div+div]:border-line-soft",
   historyRow:
-    "grid grid-cols-[10.5rem_minmax(0,1fr)] items-center gap-4 px-[0.85rem] py-[0.7rem] upto-720:grid-cols-1 upto-720:gap-2 [&>span]:justify-self-start",
+    "grid grid-cols-[10.5rem_minmax(0,1fr)] items-center gap-4 px-[0.85rem] py-[0.7rem] upto-980:grid-cols-1 upto-980:gap-2 [&>span]:justify-self-start",
   historyStats:
     "grid grid-cols-3 gap-3 [&_dd]:font-mono [&_dd]:text-[1.05rem] [&_dd]:tabular-nums [&_dt]:font-mono [&_dt]:text-[0.75rem] [&_dt]:text-muted",
   // the date and store under a price; a long store name is cut short
@@ -602,9 +605,9 @@ export const pricesStyles = {
   setsList:
     "relative flex flex-col gap-2 upto-980:flex-row upto-980:overflow-x-auto upto-980:pb-1 upto-980:[scrollbar-width:none] upto-560:flex-col upto-560:overflow-visible",
   setTicket:
-    "grid min-h-11 grid-cols-[minmax(0,1fr)_auto] gap-x-2 rounded-ink border-[1.5px] border-dashed border-line bg-paper px-3 py-[0.45rem] text-[0.92rem] font-semibold transition-[background-color,border-color] duration-120 ease-[ease] [a&]:hover:border-accent [a&]:hover:bg-accent-wash upto-980:w-[11rem] upto-980:shrink-0 upto-560:w-auto",
+    "grid min-h-11 grid-cols-[minmax(0,1fr)_auto] gap-x-2 rounded-ink border-[1.5px] border-dashed border-line bg-paper px-3 py-[0.45rem] text-[0.92rem] font-semibold transition-[background-color,border-color] duration-120 ease-[ease] [a&]:hover:border-accent [a&]:hover:bg-accent-wash upto-980:min-w-[11rem] upto-980:shrink-0 upto-560:w-auto",
   setTicketFirst:
-    "grid min-h-11 grid-cols-[minmax(0,1fr)_auto] gap-x-2 rounded-ink border-2 border-accent bg-accent-wash px-3 py-[0.45rem] text-[0.92rem] font-semibold shadow-[3px_3px_0_var(--hard-shadow)] transition-[translate,box-shadow] duration-120 ease-[ease] [a&]:hover:-translate-y-px [a&]:hover:shadow-[4px_4px_0_var(--hard-shadow)] upto-980:w-[11rem] upto-980:shrink-0 upto-560:w-auto",
+    "grid min-h-11 grid-cols-[minmax(0,1fr)_auto] gap-x-2 rounded-ink border-2 border-accent bg-accent-wash px-3 py-[0.45rem] text-[0.92rem] font-semibold shadow-[3px_3px_0_var(--hard-shadow)] transition-[translate,box-shadow] duration-120 ease-[ease] [a&]:hover:-translate-y-px [a&]:hover:shadow-[4px_4px_0_var(--hard-shadow)] upto-980:min-w-[11rem] upto-980:shrink-0 upto-560:w-auto",
   setKind:
     "col-span-full font-mono text-[0.72rem] font-normal tracking-[0.06em] whitespace-nowrap text-muted uppercase",
   setKindFirst:

@@ -167,7 +167,7 @@ export default function SettingsMenu({ isSignedIn, onLogOut }: Props) {
     <div className="relative" ref={wrapRef}>
       <button
         ref={buttonRef}
-        className={isSignedIn ? "tap rounded-full" : styles_guestMenu}
+        className={isSignedIn ? "tap block rounded-full" : styles_guestMenu}
         aria-expanded={open}
         aria-controls="settings-menu"
         aria-label="Menu"

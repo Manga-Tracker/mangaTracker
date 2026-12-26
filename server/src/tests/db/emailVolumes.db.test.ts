@@ -34,6 +34,11 @@ const ALL = Array.from({ length: 40 }, (_, i) => ISBN(i + 1));
 const clean = async () => {
   await prisma.toBuy.deleteMany({ where: { isbn13: { in: ALL } } });
   await prisma.book.deleteMany({ where: { isbn13: { in: ALL } } });
+  // the series' saved list too: left behind, its volumes stay known under
+  // this name, and another file's series with the same ISBNs loses them
+  await prisma.seriesVolumes.deleteMany({
+    where: { key: { startsWith: volumesKey(SERIES) } },
+  });
 };
 
 // a reader the weekly email goes to, with this series on their shelf

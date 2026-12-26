@@ -97,8 +97,8 @@ export default function NextWeekly({ readerId }: { readerId: number }) {
       : next.empty
         ? "Nothing new for them this week, so it won't go. Add a note and it will."
         : next.readyAt
-          ? `Goes on the first Saturday or Sunday morning (their time) after ${day(next.readyAt)}.`
-          : "Goes Saturday or Sunday morning, their time.";
+          ? `Goes on the first Saturday or Sunday after ${day(next.readyAt)}, between 9am and 8pm their time.`
+          : "Goes Saturday or Sunday, between 9am and 8pm their time.";
 
   return (
     <section className={styles.panel} aria-labelledby="next-weekly">
@@ -217,16 +217,32 @@ export default function NextWeekly({ readerId }: { readerId: number }) {
                   Send it now
                 </button>
               ) : (
-                <Reasoned
-                  label="Send it now"
-                  doing="Sending…"
-                  summary="Sends this email to them now, in place of this weekend's. It can't be unsent; their next one comes a week later."
-                  run={(reason) => sendNextWeekly(readerId, reason)}
-                  onDone={() => {
-                    setSaid("Sent.");
-                    void load().catch(() => {});
-                  }}
-                />
+                <>
+                  <Reasoned
+                    label="Send it now"
+                    doing="Sending…"
+                    summary="Sends this email to them now, in place of this weekend's. It can't be unsent; their next one comes a week later."
+                    run={(reason) => sendNextWeekly(readerId, reason)}
+                    onDone={() => {
+                      setSaid("Sent.");
+                      void load().catch(() => {});
+                    }}
+                  />
+                  {/* past the rules about when: for the owner's own call */}
+                  {!next.blocked && (
+                    <Reasoned
+                      label="Send it anyway"
+                      doing="Sending…"
+                      danger
+                      summary="Sends this email to them right now, even if it's night where they are or they had an email from us in the last few days. It can't be unsent; their next one comes a week later."
+                      run={(reason) => sendNextWeekly(readerId, reason, true)}
+                      onDone={() => {
+                        setSaid("Sent.");
+                        void load().catch(() => {});
+                      }}
+                    />
+                  )}
+                </>
               ))}
             <button
               type="button"

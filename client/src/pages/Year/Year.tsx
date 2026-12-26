@@ -68,6 +68,8 @@ function YearPage() {
   const params = useParams();
   const [year, setYear] = useState<YearInManga | null>(null);
   const [failed, setFailed] = useState("");
+  // Try again, pressed: asks once more
+  const [tries, setTries] = useState(0);
   // their shared shelf's link, the year's page on it (null: not shared)
   const [shareCode, setShareCode] = useState<string | null>(null);
   usePrivatePage("Your year in manga");
@@ -80,11 +82,11 @@ function YearPage() {
     const which = params.year ?? String(season);
     getJson<YearInManga>(`/api/history/year?year=${encodeURIComponent(which)}`)
       .then(setYear)
-      .catch(() => setFailed(orOffline("Your year didn't load. Try again.")));
+      .catch(() => setFailed(orOffline("Your year didn't load.")));
     getAccount()
       .then((a) => setShareCode(a.shareEnabled ? a.shareCode : null))
       .catch(() => {});
-  }, [params.year, season]);
+  }, [params.year, season, tries]);
 
   if (season === null)
     return (
@@ -96,7 +98,24 @@ function YearPage() {
       </p>
     );
   if (failed)
-    return <p className={`${styles.page} py-16 text-accent`}>{failed}</p>;
+    return (
+      <div
+        className={`${styles.page} flex flex-col items-start gap-4 py-16`}
+        role="alert"
+      >
+        <p className="text-accent">{failed}</p>
+        <button
+          type="button"
+          className="btn btn-secondary"
+          onClick={() => {
+            setFailed("");
+            setTries((n) => n + 1);
+          }}
+        >
+          Try again
+        </button>
+      </div>
+    );
   if (!year) return <div className="min-h-[70dvh]" aria-busy />;
   return (
     <article className={`${styles.page} fade-in`}>

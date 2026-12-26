@@ -56,7 +56,7 @@ export default function AfterAnimeIndex() {
         <SeriesSearchBox
           autoFocus
           goTo={afterAnimePath}
-          placeholder="Search an anime or manga"
+          placeholder="Anime or manga"
         />
       </header>
 
@@ -89,7 +89,9 @@ export default function AfterAnimeIndex() {
               </li>
             ))}
           </ul>
-          <RangePager {...pager} label="Show pages" />
+          <div className="mt-6">
+            <RangePager {...pager} label="Show pages" />
+          </div>
         </section>
       )}
     </div>

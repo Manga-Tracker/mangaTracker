@@ -121,3 +121,54 @@ test("a big book they unticked isn't in their year", async () => {
     { books: 1, from: 1, to: 1, firstVolume: 1, lastVolume: 3 },
   ]);
 });
+
+// Taken off the shelf, a book isn't shown anywhere in their year: a deleted
+// series was still under Read most, in the title's line and on the cover;
+// one emptied still counted as new; the milestone kept a volume since gone
+test("a series they deleted is named nowhere in their year", async () => {
+  const me = await reader("reader");
+  const add = (name: string, volumesOwned: number) =>
+    mangaQueries.addManga(me.id, { name, status: false, volumesOwned });
+  const gone = await add("Gone Series", 3);
+  const kept = await add("Blue Box", 2);
+  await mangaQueries.setBookmark(gone, 90);
+  await mangaQueries.setBookmark(kept, 12);
+  const before = await me.agent.get("/api/history/year");
+  expect(JSON.stringify(before.body)).toContain("Gone Series");
+
+  expect((await me.agent.delete(`/api/manga/${gone}`)).status).toBeLessThan(
+    300,
+  );
+  const { body } = await me.agent.get("/api/history/year");
+  expect(JSON.stringify(body)).not.toContain("Gone Series");
+  expect(body.topSeries).toMatchObject([{ name: "Blue Box", chapters: 12 }]);
+  // it was read all the same: the total keeps it
+  expect(body.chaptersRead).toBe(102);
+});
+
+test("volumes taken off leave the milestone and the new series too", async () => {
+  const me = await reader("reader");
+  await mangaQueries.addManga(me.id, {
+    name: "One Piece",
+    status: false,
+    volumesOwned: 49,
+  });
+  const id = await mangaQueries.addManga(me.id, {
+    name: "Blue Box",
+    status: false,
+    volumesOwned: 1,
+  });
+  const owning = (ownedList: number[]) =>
+    mangaQueries.setVolumesOwned(id, { volumesOwned: null, ownedList });
+  const year = async () => (await me.agent.get("/api/history/year")).body;
+  expect(await year()).toMatchObject({
+    seriesAdded: 2,
+    collector: { milestone: { number: 50, series: "Blue Box" } },
+  });
+  await owning([]);
+  const after = await year();
+  expect(after).toMatchObject({ seriesAdded: 1, volumesAdded: 49 });
+  expect(after.collector.newSeries).toEqual(["One Piece"]);
+  expect(after.collector.milestone).toBeNull();
+  expect(JSON.stringify(after)).not.toContain("Blue Box");
+});

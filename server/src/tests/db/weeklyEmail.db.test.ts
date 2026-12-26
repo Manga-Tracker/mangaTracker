@@ -386,6 +386,45 @@ test("only on their Saturday (or Sunday) morning to evening, their time", async 
   expect(await sendDueDigests(now)).toMatchObject({ sent: 1 });
 });
 
+test("the owner's send it anyway: past the rules about when, never past their yes", async () => {
+  const { agent, id } = await signedIn();
+  await switchOn(agent);
+  await request(app).post(`/api/email/confirm/${codeIn("confirm")}`);
+  sent.length = 0;
+  // 4am where they are, a weekly email yesterday, a welcome an hour ago
+  await prisma.user.update({
+    where: { id },
+    data: {
+      prefs: { timeZone: "Asia/Tokyo" },
+      digestSentAt: new Date(now.getTime() - DAY),
+    },
+  });
+  await prisma.digestItem.create({
+    data: {
+      userId: id,
+      item: "life:welcome",
+      sentAt: new Date(now.getTime() - 60 * 60 * 1000),
+    },
+  });
+  // sent now, as it was: not yet
+  expect(await sendDueDigests(now, 1, id)).toMatchObject({ sent: 0 });
+  // forced only counts for one reader: the hourly run is never forced
+  expect(await sendDueDigests(now, 1, undefined, true)).toMatchObject({
+    sent: 0,
+  });
+  expect(sent).toHaveLength(0);
+  // anyway: it goes
+  expect(await sendDueDigests(now, 1, id, true)).toMatchObject({ sent: 1 });
+  expect(lastMail().subject).toBe(`${SERIES} Vol. 3 is out`);
+  // switched off: not even forced
+  await userQueries.setWeeklyEmail(id, false);
+  expect(await sendDueDigests(now, 1, id, true)).toMatchObject({
+    due: 0,
+    sent: 0,
+  });
+  expect(sent).toHaveLength(1);
+});
+
 test("Resend's signed bounce notice stops the weekly email to that address", async () => {
   const { agent, id } = await signedIn();
   await switchOn(agent);

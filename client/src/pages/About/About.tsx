@@ -79,7 +79,8 @@ export function AboutPage() {
             Hello, I'm Shriyash. I am the solo developer behind Manga Tracker, I
             like to collect physical mangas. Keeping track of your bookmarks
             when you read multiple series concurrently can be difficult.
-            <br />
+          </p>
+          <p className={styles.lead}>
             It's also hard to keep track when new volumes come out for your
             favourite series. You can sign up for Shelf so you never have to
             manually look that up for every series you own.
@@ -183,11 +184,11 @@ export function AboutPage() {
         <TakeTourButton large>Try the demo first →</TakeTourButton>
       </div>
       {/* the stores, and installing the site where the browser can */}
-      <p className={styles.installLine}>
+      <div className={styles.installLine}>
         <InstallAppButton className={styles.installButton}>
           Install Manga Tracker as an app →
         </InstallAppButton>
-      </p>
+      </div>
 
       <ContactSection />
     </article>
