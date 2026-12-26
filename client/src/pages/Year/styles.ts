@@ -44,13 +44,14 @@ export const yearStyles = {
     "cursor-grab touch-pan-y select-none active:cursor-grabbing [&:hover>.year-drift]:[animation-play-state:paused] [&_img]:pointer-events-none",
   stripRow: "flex w-max gap-2.5 px-6 pr-3.5 upto-760:px-5",
   // the pile of spines and its words
-  pileRow: "flex items-end gap-5",
+  // (room above for Kenji, sat on top of a full pile)
+  pileRow: "flex items-end gap-5 pt-5",
   pile: "relative flex flex-col gap-[2px]",
   spine:
     "block h-[0.8rem] rounded-[2px] border-[1.5px] border-[var(--stamp-ink)]",
   pileKenji: "absolute -top-10 right-0 w-11 rotate-[8deg]",
   addedLine: "pt-4 text-[1rem] leading-[1.6] font-semibold",
-  addedNumber: "font-brand text-[2.75rem] leading-none tracking-[0.02em]",
+  addedNumber: "mr-1 font-brand text-[2.75rem] leading-none tracking-[0.02em]",
   // full sets
   fullRun: "flex flex-col gap-1.5",
   fullRunShelf: "relative flex items-end gap-3",

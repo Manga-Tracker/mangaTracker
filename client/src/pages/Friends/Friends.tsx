@@ -176,7 +176,7 @@ export default function Friends() {
           Follow by name
         </h2>
         <form onSubmit={find} className="flex flex-wrap items-end gap-2">
-          <label className={`${form.field} min-w-0 flex-1`}>
+          <label className={`${form.field} max-w-[26rem] min-w-0 flex-1`}>
             Their name
             <input
               className={form.input}

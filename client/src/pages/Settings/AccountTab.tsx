@@ -320,7 +320,8 @@ export function AccountTab({ account }: { account: Account }) {
           <div className={styles.actions}>
             <button
               type="button"
-              className="btn btn-ghost"
+              // (its words level with the text above, not its padding)
+              className="btn btn-ghost -ml-[1.1rem]"
               onClick={() => setConfirming(true)}
             >
               Delete my account

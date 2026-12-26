@@ -122,7 +122,7 @@ export const newReleasesStyles = {
   // between its sections, in the gap that was there (on the group above:
   // one on top would cut its legend)
   group:
-    "flex flex-col gap-1 border-0 p-0 not-last:-mb-3 not-last:border-b-[1.5px] not-last:border-line not-last:pb-3",
+    "flex flex-col gap-1 border-0 p-0 not-last-of-type:-mb-3 not-last-of-type:border-b-[1.5px] not-last-of-type:border-line not-last-of-type:pb-3",
   legend:
     "mb-1 font-brand text-[1.3rem] leading-[1.1] tracking-[0.02em] uppercase",
   groupNote: "mb-1 text-[0.9rem] text-ink-soft",

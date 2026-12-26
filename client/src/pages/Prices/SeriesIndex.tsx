@@ -215,18 +215,24 @@ export default function SeriesIndex() {
           {!shelfOnly && " Pick one to compare its volumes across US stores."}
         </p>
         {/* the omnibus and deluxe lines, which volumes each book holds */}
-        <NavLink to="/editions" className={styles.editionsMore} viewTransition>
-          Omnibus and deluxe editions →
-        </NavLink>
-        {offersBudgets() && !shelfOnly && (
+        <div className="flex flex-wrap gap-x-6 gap-y-3 [&>a]:mt-0">
           <NavLink
-            to={CHEAP_SERIES_PATH}
+            to="/editions"
             className={styles.editionsMore}
             viewTransition
           >
-            {CHEAP_SERIES_LINK} →
+            Omnibus and deluxe editions →
           </NavLink>
-        )}
+          {offersBudgets() && !shelfOnly && (
+            <NavLink
+              to={CHEAP_SERIES_PATH}
+              className={styles.editionsMore}
+              viewTransition
+            >
+              {CHEAP_SERIES_LINK} →
+            </NavLink>
+          )}
+        </div>
 
         <div className={styles.indexControls}>
           <div className={styles.segmented} role="group" aria-label="Sort">

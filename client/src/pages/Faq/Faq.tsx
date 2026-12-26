@@ -53,8 +53,6 @@ export function FaqPage() {
         </section>
       ))}
 
-      <ContactSection />
-
       <p className={styles.more}>
         Want the story behind Manga Tracker?{" "}
         <NavLink to="/about" viewTransition>
@@ -66,6 +64,8 @@ export function FaqPage() {
         </NavLink>
         .
       </p>
+
+      <ContactSection />
     </article>
   );
 }

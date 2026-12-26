@@ -21,7 +21,7 @@ export const formStyles = {
   pageHead:
     "mb-4 flex flex-wrap items-end justify-between gap-x-8 gap-y-2 short-laptop:mb-[0.85rem] short-laptop:[&>div]:flex short-laptop:[&>div]:items-baseline short-laptop:[&>div]:gap-5",
   backLink:
-    "tap mb-[0.15rem] inline-block text-[0.85rem] text-muted underline-offset-3 hover:text-ink hover:underline short-laptop:mb-0",
+    "tap mb-[0.4rem] inline-block text-[0.85rem] text-muted underline-offset-3 hover:text-ink hover:underline short-laptop:mb-0",
   formTitle:
     "font-brand font-normal uppercase tracking-[0.02em] text-[clamp(1.9rem,3.4vw,2.3rem)] leading-[1.05] font-medium",
   formSub:

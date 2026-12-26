@@ -39,6 +39,7 @@ import DealsStrip from "../../components/deals/DealsStrip";
 import { homeDeals } from "../../lib/dealsShown";
 import { useShelfDeals } from "./useShelfDeals";
 import WhyCollectors from "./WhyCollectors";
+import InstallAppButton from "../../components/installApp/InstallAppButton";
 import RangePager from "../../components/rangePager/RangePager";
 import { useUrlPages } from "../../components/rangePager/useUrlPages";
 
@@ -178,7 +179,8 @@ export default function PriceSearch() {
                 <h2 id="track-title" className={styles.halfTitle}>
                   Track what you read
                 </h2>
-                <p className={styles.sub}>
+                {/* (a tablet's card is wide: clear of Kenji in its corner) */}
+                <p className={`${styles.sub} upto-860:pr-16 upto-520:pr-0`}>
                   <span className="upto-720:hidden">
                     Save the last chapter you read, rate what you finish, and
                     see which series have a new volume out.
@@ -217,6 +219,11 @@ export default function PriceSearch() {
                     Sign in
                   </NavLink>
                 </div>
+                {/* the phone apps, for someone who came by a link: the App
+                    Store and Google Play (nothing inside the Play app) */}
+                <InstallAppButton className={styles.getApp}>
+                  On iPhone or Android? Get the app{"\u00a0"}→
+                </InstallAppButton>
               </section>
             )}
 

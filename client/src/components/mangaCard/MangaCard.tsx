@@ -138,7 +138,9 @@ const COVER_SIZES: Record<Shape, string> = {
   cover: "160px",
 };
 const TITLE_CLAMP: Record<Shape, string> = {
-  small: "line-clamp-1",
+  // (a phone's narrow column cut most names short: two lines there, beside
+  // a cover taller than both)
+  small: "line-clamp-1 upto-720:line-clamp-2",
   // (no line kept for a second: a short name's news sits right under it)
   news: "line-clamp-2 upto-720:line-clamp-1",
   // one line, cut short with "…": the full name is on hover and on its page
@@ -408,7 +410,7 @@ function RowProgress({
   // no chapter kept: how many books, not "0 of 143"
   if (!reading && ownedCount)
     return (
-      <span className="whitespace-nowrap pr-2.5">
+      <span className="whitespace-nowrap">
         {ownedCount} {ownedCount === 1 ? "vol" : "vols"}
       </span>
     );

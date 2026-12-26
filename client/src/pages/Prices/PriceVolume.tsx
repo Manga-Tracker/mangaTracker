@@ -279,7 +279,8 @@ export default function PriceVolume() {
           <p className={styles.volumeMeta}>
             {[book.authors, book.publisher, book.year]
               .filter(Boolean)
-              .join(" · ")}
+              // the dot stays at a line's end, never starts the next
+              .join("\u00a0· ")}
           </p>
           <p className={styles.isbn}>
             {/* the title says the number already: on a phone the room
