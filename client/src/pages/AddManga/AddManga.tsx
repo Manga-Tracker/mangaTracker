@@ -306,7 +306,12 @@ export function AddManga() {
           await saveBooks(id, [
             newBook(fromBook.title, bookVolumes, fromBook.isbn13 || undefined),
           ]).catch(() => {});
-        navigate(`/details/${id}`, { viewTransition: true, replace: true });
+        // (added: its page offers the next one, Details.tsx)
+        navigate(`/details/${id}`, {
+          viewTransition: true,
+          replace: true,
+          state: { added: true },
+        });
       } else {
         const messages = await errorMessages(response);
         setValidationError(messages.map((msg) => ({ msg })));

@@ -51,9 +51,9 @@ export function ShelfUnreachable({ onRetry }: { onRetry: () => void }) {
 
 // A new collector's first look: the ways to bring in what they own, all
 // drawn alike so none hides the others (Add by name was missed under a red
-// Import button), in the order that suits the device: a phone scans first, a
-// laptop adds by name. Then the tour for anyone not ready to start. The scan
-// sheet opens over it
+// Import button). By name first: it needs no camera and no books to hand. A
+// phone scans next, a laptop imports. Then the tour for anyone not ready to
+// start. The scan sheet opens over it
 export function EmptyShelf({
   onAdd,
   onScan,
@@ -106,9 +106,8 @@ export function EmptyShelf({
       </span>
     </li>
   );
-  // a phone has its camera to hand; adding by name before importing, on both
   const ways = hasBottomBar()
-    ? [scan, byName, importList]
+    ? [byName, scan, importList]
     : [byName, importList, scan];
 
   return (
