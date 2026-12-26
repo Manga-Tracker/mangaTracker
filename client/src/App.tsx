@@ -8,6 +8,7 @@ import Header from "./layouts/header/Header";
 import Footer from "./layouts/Footer/Footer";
 import { inApp } from "./lib/inApp";
 import DeletedNote from "./components/deletedNote/DeletedNote";
+import TopBar from "./components/topBar/TopBar";
 import StorePeek from "./components/storePeek/StorePeek";
 import SupportPeek from "./components/supportPeek/SupportPeek";
 import ImportPeek from "./components/importPeek/ImportPeek";
@@ -96,6 +97,7 @@ export default function App() {
         Skip to content
       </a>
       <Header />
+      <TopBar />
       <SiteNotice />
       <OfflineBar />
       <OfflineNudge />

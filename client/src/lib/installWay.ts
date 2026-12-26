@@ -40,6 +40,15 @@ export const isAppleMobile = (userAgent: string, maxTouchPoints: number) =>
   /iPhone|iPad|iPod/.test(userAgent) ||
   (/Macintosh/.test(userAgent) && maxTouchPoints > 1);
 
+// The store this phone or tablet gets its apps from; none for a computer
+export function storeOfDevice(
+  userAgent: string,
+  maxTouchPoints: number,
+): "apple" | "google" | null {
+  if (isAndroid(userAgent)) return "google";
+  return isAppleMobile(userAgent, maxTouchPoints) ? "apple" : null;
+}
+
 // The store to tell someone about who opens the site from their phone's home
 // screen (components/storePeek). Nothing in a browser tab, on a computer, or
 // inside the Google Play app, which also runs standalone
@@ -55,6 +64,5 @@ export function storeForHomeScreen({
   maxTouchPoints: number;
 }): "apple" | "google" | null {
   if (!runsAsApp || inPlayApp) return null;
-  if (isAndroid(userAgent)) return "google";
-  return isAppleMobile(userAgent, maxTouchPoints) ? "apple" : null;
+  return storeOfDevice(userAgent, maxTouchPoints);
 }

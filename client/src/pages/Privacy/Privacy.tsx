@@ -99,7 +99,7 @@ const ON_DEVICE: Entry[] = [
   },
   {
     name: "Small preferences",
-    body: "Things like light or dark mode and which tab you were on.",
+    body: "Things like light or dark mode, which tab you were on, when you first visited and which notes you've closed.",
   },
   {
     name: "The barcode scanner",

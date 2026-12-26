@@ -10,6 +10,12 @@ export type Update = {
   // how the phone app says it, when the website's words are about the
   // website ("On iPhone, they work in the app")
   phoneBody?: string;
+  // a few words, for the website's small spaces: the home page's list
+  // (components/whatsNew) and the phones' bar (components/topBar). The
+  // newest four there need one
+  line?: string;
+  // where to try it, for when it's the newest
+  go?: { label: string; to: string };
 };
 
 // the big features only, a line each. Add new ones here when they ship
@@ -24,10 +30,13 @@ export const UPDATES: Update[] = [
     body: "Switch them on in Settings: a volume for your shelf the day it's out, and price drops on your To buy list. On iPhone, they work in the app.",
     phoneBody:
       "Switch them on in Settings: a volume for your shelf the day it's out, and price drops on your To buy list.",
+    line: "Know the day a volume is out",
+    go: { label: "Switch them on", to: "/settings/new-releases" },
   },
   {
     name: "The app on your phone",
     only: "web",
+    line: "In the App Store and on Google Play, with the same shelf",
     body: "Get Manga Tracker in the App Store or on Google Play: same account, same shelf. It opens even with no signal, and the chapters and volumes you change offline save when you're back.",
   },
   {
@@ -37,10 +46,12 @@ export const UPDATES: Update[] = [
   },
   {
     name: "A weekly email",
+    line: "The volumes out or due soon for your shelf",
     body: "Switch it on in Settings for one email a week: volumes for your shelf that just came out or are due soon. Quiet weeks, no email. Price drops come as alerts on your phone.",
   },
   {
     name: "Your shelf, by edition",
+    line: "Your place, counted in VIZBIG or 3‑in‑1 books",
     body: "Collect a series as VIZBIG, Definitive or 3-in-1? Your shelf, your place and the New tab count in that edition's books, and say when its next one is out.",
   },
   {
@@ -118,6 +129,8 @@ export const updatesFor = (where: "web" | "phone") =>
     (update) => ({
       name: update.name,
       body: (where === "phone" && update.phoneBody) || update.body,
+      line: update.line,
+      go: update.go,
     }),
   );
 
