@@ -13,7 +13,13 @@ import SeriesPicture from "../../components/cover/SeriesPicture";
 import type { ShelfVolume } from "../../lib/reviews";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { isLongTitle } from "./detailsWords";
-import { NavLink, useNavigate, useParams, useSearchParams } from "react-router";
+import {
+  NavLink,
+  useLocation,
+  useNavigate,
+  useParams,
+  useSearchParams,
+} from "react-router";
 import { apiFetch } from "../../lib/api";
 import { getRecordedBooks, ownEditionBook } from "../../lib/booksApi";
 import {
@@ -103,6 +109,10 @@ function SeriesDetails() {
   const seriesId = Number(id);
   const savedLatest = useMemo(() => savedLatestVolume(seriesId), [seriesId]);
   const [searchParams] = useSearchParams();
+  // put on the shelf a moment ago (AddManga.tsx): the next one is a tap away
+  const justAdded = Boolean(
+    (useLocation().state as { added?: boolean } | null)?.added,
+  );
   // English unless they came from the shelf's In Japan tab
   const inJapan = searchParams.get("edition") === "japan";
 
@@ -613,13 +623,20 @@ function SeriesDetails() {
 
   return (
     <div className="fade-in">
-      <NavLink
-        to="/shelf"
-        className={`${styles.backLink} web-back`}
-        viewTransition
-      >
-        ← back to the shelf
-      </NavLink>
+      <div className={styles.topRow}>
+        <NavLink
+          to="/shelf"
+          className={`${styles.backLink} web-back`}
+          viewTransition
+        >
+          ← back to the shelf
+        </NavLink>
+        {justAdded && (
+          <NavLink to="/add" className={styles.addAnother} viewTransition>
+            + Add another
+          </NavLink>
+        )}
+      </div>
 
       <TwiceNote manga={mangaData} />
 

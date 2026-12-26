@@ -34,9 +34,10 @@ export const scanStyles = {
   barName: "line-clamp-2 min-w-0 text-[0.98rem] font-semibold",
   barNote: "text-[0.85rem]",
   blocked:
-    "mx-4 grid flex-none gap-2 text-center text-[0.95rem] text-balance text-ink-soft",
-  retry:
-    "tap mx-auto min-h-11 px-1 text-[0.95rem] font-medium text-ink underline decoration-line-soft underline-offset-3 hover:decoration-current",
+    "mx-4 grid flex-none gap-3 text-center text-[0.95rem] text-balance text-ink-soft",
+  // the camera's off: allowing it and adding by name, side by side
+  ways: "grid grid-cols-2 gap-3",
+  way: "btn min-h-12 min-w-0 px-2 text-[0.95rem]",
   typed: "mx-4 mt-3 grid flex-none grid-cols-[minmax(0,1fr)_auto] gap-2",
   input:
     "min-h-12 min-w-0 border-2 border-line bg-card px-3 font-mono text-[1rem] text-ink outline-none placeholder:text-muted focus-visible:border-accent",

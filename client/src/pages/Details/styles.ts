@@ -20,6 +20,12 @@ const ticket =
   "flex min-h-10 items-baseline gap-[0.45rem] rounded-ink border-[1.5px] px-3 py-[0.45rem] text-[0.92rem]";
 
 export const detailsStyles = {
+  // the way back and, just after adding a series, the next one opposite it.
+  // The button is taller than the words: it grows into the space around them,
+  // so the page below sits where it always does. (No margin of the row's own:
+  // in the app the way back is hidden, and the row takes no space)
+  topRow: "flow-root",
+  addAnother: "btn btn-secondary float-right mt-[-9px] mb-[19px]",
   backLink:
     "tap mb-8 inline-block text-[0.9rem] text-muted underline-offset-3 hover:text-ink hover:underline",
 

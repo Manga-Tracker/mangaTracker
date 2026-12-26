@@ -291,10 +291,13 @@ export default function ScanSheet({
   }, [blocked]);
   const showTyping = typing || camera.state === "blocked";
 
-  // typing opens with the box ready
+  // typing opens with the box ready. With the camera off it's one way of
+  // three, and a phone's keyboard would cover the page: only if asked for
   useEffect(() => {
-    if (showTyping) isbnField.current?.focus();
-  }, [showTyping]);
+    if (!showTyping) return;
+    if (typing || !window.matchMedia("(pointer: coarse)").matches)
+      isbnField.current?.focus();
+  }, [showTyping, typing]);
 
   const close = () => {
     // the shelf's cards say what they own, so it reloads once at the end,
@@ -366,14 +369,16 @@ export default function ScanSheet({
       return { undone: true };
     });
   };
+  const addByName = () => {
+    dialog.current?.close();
+    navigate("/add", { viewTransition: true });
+  };
   const act = (row: ScanRow, action: Action) => {
     if (action === "add") add(row);
     else if (action === "toBuy") keepToBuy(row);
     else if (action === "undo") undo(row);
-    else if (action === "byTitle") {
-      dialog.current?.close();
-      navigate("/add", { viewTransition: true });
-    } else if (action === "retry") {
+    else if (action === "byTitle") addByName();
+    else if (action === "retry") {
       setRows((now) => now.filter((r) => r.key !== row.key));
       known.current.delete(row.isbn);
       look(row.isbn, row.result !== undefined);
@@ -498,33 +503,46 @@ export default function ScanSheet({
               {camera.state !== "blocked"
                 ? "Type the 13 digits under the barcode."
                 : appCan("site-settings")
-                  ? "The camera's off for Manga Tracker. Allow it, or type the 13 digits under the barcode."
+                  ? "The camera's off for Manga Tracker. Allow it, add the book by name, or type the 13 digits under the barcode."
                   : inApp()
-                    ? "The camera's off. Allow it for Manga Tracker in your phone's settings, or type the 13 digits under the barcode."
-                    : "The camera's off for Manga Tracker. Allow it in the browser's site settings, or type the 13 digits under the barcode."}
+                    ? "The camera's off. Allow it in your phone's settings, add the book by name, or type the 13 digits under the barcode."
+                    : "The camera's off for Manga Tracker. Allow it in the browser's site settings, add the book by name, or type the 13 digits under the barcode."}
             </p>
-            {camera.state === "blocked" && appCan("site-settings") && (
-              // the app opens Chrome's settings for the site, at its camera
-              // switch; back here, the camera is tried again (below)
-              <button
-                type="button"
-                className={styles.retry}
-                onClick={() => askApp("site-settings")}
-              >
-                Allow camera
-              </button>
-            )}
-            {camera.state === "blocked" && !appCan("site-settings") && (
-              <button
-                type="button"
-                className={styles.retry}
-                onClick={() => {
-                  setTyping(false);
-                  setAttempt((n) => n + 1);
-                }}
-              >
-                Try the camera again
-              </button>
+            {camera.state === "blocked" && (
+              <div className={styles.ways}>
+                {appCan("site-settings") ? (
+                  // the app opens Chrome's settings for the site, at its
+                  // camera switch; back here, the camera is tried again
+                  // (above)
+                  <button
+                    type="button"
+                    className={styles.way}
+                    onClick={() => askApp("site-settings")}
+                  >
+                    Allow camera
+                  </button>
+                ) : (
+                  <button
+                    type="button"
+                    className={styles.way}
+                    onClick={() => {
+                      setTyping(false);
+                      setAttempt((n) => n + 1);
+                    }}
+                  >
+                    Try the camera
+                  </button>
+                )}
+                {/* no to the camera isn't no to adding: by name is right
+                    here */}
+                <button
+                  type="button"
+                  className={styles.way}
+                  onClick={addByName}
+                >
+                  Add by name
+                </button>
+              </div>
             )}
           </div>
           <form className={styles.typed} onSubmit={submitTyped} noValidate>
