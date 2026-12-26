@@ -1,27 +1,17 @@
 // The "what's new" list, out in the empty margin right of the page so the page
 // itself keeps its full width: the newest feature on top with a way to try
 // it, then the tour, then the last few by name. Only on screens with that
-// margin (1500px and wider); narrower ones get ReleaseTip.
+// margin (1500px and wider); narrower ones get ReleaseTip, and phones TopBar.
+// The words are lib/content/updates.ts's, the same as the Updates page.
 import type { ReactNode } from "react";
 import { NavLink } from "react-router";
+import { updatesFor } from "../../lib/content/updates";
 import TakeTourButton from "../tour/TakeTourButton";
 import { inkStamp, marginColumn } from "./styles";
 
 // the newest big ones only; the rest are on /updates
-const ITEMS = [
-  {
-    name: "Read by volume",
-    body: "Keep your place by chapter, by volume, or both.",
-  },
-  {
-    name: "Deluxe and omnibus editions",
-    body: "Pick the edition you collect and see the next book to buy.",
-  },
-  {
-    name: "What you've spent",
-    body: "Note what each book cost and see the total for your shelf.",
-  },
-];
+const [newest, ...items] = updatesFor("web").slice(0, 4);
+const go = newest.go ?? { label: "See it", to: "/updates" };
 
 // children sit above the list, in the same margin column (the stores'
 // sales placed in the margin)
@@ -47,18 +37,17 @@ export default function WhatsNew({ children }: { children?: ReactNode }) {
         </h2>
 
         <h3 className="mt-2 font-display text-[0.98rem] leading-[1.15] font-medium">
-          After the anime
+          {newest.name}
         </h3>
         <p className="mt-1 text-[0.82rem] leading-[1.35] text-ink-soft">
-          Finished a season? See which chapter and volume of the manga to start
-          from.
+          {newest.line}
         </p>
         <NavLink
-          to="/after-the-anime"
+          to={go.to}
           className="tap mt-1 inline-block py-1 text-[0.82rem] font-medium whitespace-nowrap text-ink underline decoration-accent decoration-2 underline-offset-3 hover:decoration-line"
           viewTransition
         >
-          Try it →
+          {go.label} →
         </NavLink>
 
         {/* just the names in a slim margin; wider ones have room to explain */}
@@ -76,7 +65,7 @@ export default function WhatsNew({ children }: { children?: ReactNode }) {
           </div>
         </div>
         <ul className="mt-2 border-t-[1.5px] border-line-soft">
-          {ITEMS.map((item) => (
+          {items.map((item) => (
             <li
               key={item.name}
               className="border-b border-dashed border-line-soft py-[0.4rem] text-[0.8rem] leading-[1.3] text-ink-soft last:border-b-0 last:pb-0"
@@ -85,7 +74,7 @@ export default function WhatsNew({ children }: { children?: ReactNode }) {
                 {item.name}
               </strong>
               <span className="mt-[0.1rem] hidden min-[1560px]:block">
-                {item.body}
+                {item.line}
               </span>
             </li>
           ))}
