@@ -16,11 +16,10 @@ const quoteOfTheDay = (date = new Date()): Quote => {
 const footerLink =
   "tap underline decoration-[rgba(127,127,127,0.6)] underline-offset-3 hover:decoration-current";
 
-// A "·" left at the end of a line, the next link wrapped onto the line under
-// it (a phone with its text set larger), separates nothing. It becomes the
-// line's break instead: unseen and the row's whole width, so the line ends
-// flush with the one under it and nothing is pulled back up. Checked again
-// whenever the footer's size changes
+// A "·" at the end of a line, or at the start of the next, where the links
+// wrap (a phone with its text set larger), separates nothing. It becomes the
+// line's break instead: unseen and the row's whole width, so nothing is
+// pulled back up. Checked again whenever the footer's size changes
 const BREAK = "basis-full h-0 overflow-hidden invisible";
 
 function useLineEndDots(box: RefObject<HTMLElement | null>) {
@@ -31,11 +30,12 @@ function useLineEndDots(box: RefObject<HTMLElement | null>) {
       const dots = [...footer.querySelectorAll<HTMLElement>("[data-dot]")];
       for (const dot of dots) dot.classList.remove(...BREAK.split(" "));
       for (const dot of dots) {
+        const before = dot.previousElementSibling;
         const after = dot.nextElementSibling;
-        if (!after) continue;
+        if (!before || !after) continue;
         const wrapped =
           after.getBoundingClientRect().top >=
-          dot.getBoundingClientRect().bottom - 2;
+          before.getBoundingClientRect().bottom - 2;
         if (wrapped) dot.classList.add(...BREAK.split(" "));
       }
     };
@@ -61,12 +61,12 @@ export default function Footer() {
     >
       {/* one slim strip on laptops, with equal side columns so the quote stays
           on the page's true center. Narrower, the quote gets a row of its own,
-          with the heading and links above it. On phones only the two links fit
-          beside the heading, so the rest signs off under the quote. The
-          heading keeps its own width there, and the links wrap whole when
-          the phone's text is set larger, rather than running under it */}
-      <div className="px-gutter mx-auto grid max-w-page grid-cols-[minmax(16.5rem,1fr)_minmax(0,auto)_minmax(16.5rem,1fr)] items-center gap-x-8 gap-y-4 py-[1.1rem] upto-980:grid-cols-[minmax(0,1fr)_auto] upto-760:grid-cols-[auto_minmax(0,1fr)] upto-760:gap-x-3 upto-760:gap-y-[0.6rem] upto-760:py-3">
-        <p className="-rotate-3 justify-self-start font-brand text-[1.7rem] leading-none tracking-[1.5px] whitespace-nowrap upto-760:text-[1.3rem]">
+          with the heading and links above it. On phones the
+          colophon sits beside the heading and the links go under the quote,
+          both at the right. The heading keeps its own width, a little
+          smaller on the narrowest, and with larger text the others wrap */}
+      <div className="px-gutter mx-auto grid max-w-page grid-cols-[minmax(16.5rem,1fr)_minmax(0,auto)_minmax(16.5rem,1fr)] items-center gap-x-8 gap-y-4 py-[1.1rem] upto-980:grid-cols-[minmax(0,1fr)_auto] upto-760:grid-cols-[auto_minmax(0,1fr)] upto-760:gap-x-2 upto-760:gap-y-[0.6rem] upto-760:py-3">
+        <p className="-rotate-3 justify-self-start font-brand text-[1.7rem] leading-none tracking-[1.5px] whitespace-nowrap upto-760:text-[clamp(1.1rem,5.6vw,1.3rem)]">
           Quote of the day
         </p>
 
@@ -84,9 +84,9 @@ export default function Footer() {
         </figure>
 
         {/* two short lines, so this column stays narrow enough to leave the
-            quote room */}
+            quote room (apart on phones: over the quote and under it) */}
         <div className="flex flex-col items-end gap-y-[0.3rem] justify-self-end font-mono text-[0.75rem] whitespace-nowrap upto-760:contents">
-          <p className="flex gap-[0.6rem] opacity-80 upto-760:col-start-2 upto-760:row-start-1 upto-760:flex-wrap upto-760:justify-end upto-760:gap-x-[0.45rem] upto-760:gap-y-0 upto-760:justify-self-end">
+          <p className="flex gap-[0.6rem] opacity-80 upto-760:col-span-full upto-760:row-start-3 upto-760:flex-wrap upto-760:justify-end upto-760:gap-y-0">
             <NavLink to="/updates" className={footerLink}>
               What's new
             </NavLink>
@@ -102,30 +102,19 @@ export default function Footer() {
             <NavLink to="/about" className={footerLink}>
               About
             </NavLink>
-            {/* phones have it on the line under the quote: this one sits
-                beside the heading, with no room for it */}
-            <span aria-hidden data-dot className="upto-760:hidden">
+            <span aria-hidden data-dot>
               ·
             </span>
-            <NavLink to="/privacy" className={`${footerLink} upto-760:hidden`}>
+            <NavLink to="/privacy" className={footerLink}>
               Privacy
             </NavLink>
           </p>
-          <p className="flex gap-[0.6rem] opacity-80 upto-760:col-span-full upto-760:row-start-3 upto-760:flex-wrap upto-760:justify-end upto-760:gap-x-[0.45rem] upto-760:gap-y-0 upto-760:justify-self-end">
+          <p className="flex gap-[0.6rem] opacity-80 upto-760:col-start-2 upto-760:row-start-1 upto-760:flex-wrap upto-760:justify-end upto-760:gap-x-[0.3rem] upto-760:gap-y-0 upto-760:text-right">
             <span>Vol. 2, {new Date().getFullYear()}</span>
             <span aria-hidden data-dot>
               ·
             </span>
             <span>© {new Date().getFullYear()} Manga Tracker</span>
-            <span aria-hidden data-dot className="hidden upto-760:inline">
-              ·
-            </span>
-            <NavLink
-              to="/privacy"
-              className={`${footerLink} hidden upto-760:inline`}
-            >
-              Privacy
-            </NavLink>
           </p>
         </div>
       </div>
