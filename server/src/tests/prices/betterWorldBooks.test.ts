@@ -1,11 +1,19 @@
 // Better World Books' feed items as prices (providers/betterWorldBooks.ts).
 // The items below are as Impact's catalog search returned them.
-import config from "../../config/config.js";
-import {
-  bestOffer,
-  bwbOffers,
-  offerFromItem,
-} from "../../prices/providers/betterWorldBooks.js";
+import { jest } from "@jest/globals";
+
+// the calls to Impact are counted here instead of in api_usage: the real
+// count is a database write nobody waits for (callLog.ts noteCall), and it
+// could still be going, and fail and say so, after this file was done
+let counted: string[] = [];
+jest.unstable_mockModule("../../prices/callLog.js", () => ({
+  noteCall: async (api: string) => {
+    counted.push(api);
+  },
+}));
+const config = (await import("../../config/config.js")).default;
+const { bestOffer, bwbOffers, offerFromItem } =
+  await import("../../prices/providers/betterWorldBooks.js");
 
 const item = {
   CampaignName: "Better World Books",
@@ -85,6 +93,7 @@ let asked: string[] = [];
 beforeEach(() => {
   Object.assign(config, { IMPACT_ACCOUNT_SID: "sid", IMPACT_AUTH_TOKEN: "t" });
   asked = [];
+  counted = [];
   globalThis.fetch = (async (url: string | URL) => {
     asked.push(String(url));
     const page = pages[asked.length - 1];
@@ -125,6 +134,8 @@ test("an answer longer than a page is read to its end", async () => {
   expect(asked[1]).toBe(
     "https://api.impact.com/Mediapartners/sid/Catalogs/ItemSearch?AfterId=abc",
   );
+  // each page is a request of the hour's allowance, and counted as one
+  expect(counted).toEqual(["impact", "impact"]);
 });
 
 test('a failed or endless answer is an error, never "they don\'t have it"', async () => {

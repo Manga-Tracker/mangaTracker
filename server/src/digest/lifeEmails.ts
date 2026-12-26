@@ -18,7 +18,7 @@ import {
 } from "../collector/fillShared.js";
 import { claimApiCall, releaseApiCall } from "../models/apiAllowance.js";
 import { isShelfOnly, type Prefs } from "../models/userQueries.js";
-import { isAwake } from "../push/readerTime.js";
+import { isAwake, readerClock } from "../push/readerTime.js";
 import { oneAtATime } from "../util/oneAtATime.js";
 import sendEmail from "../util/email/sendEmail.js";
 import { mailErrorCode } from "../util/email/mailError.js";
@@ -63,6 +63,8 @@ const pause = (ms: number) => new Promise((done) => setTimeout(done, ms));
 // (not a "life:" email, so nothing else waits on it), and left this long
 // before it's read again. Kept in the database, so restarts and other
 // servers don't read it again, and the next readers in line get their turn
+// Saturday and Sunday, the weekly email's days (0 is Sunday)
+const WEEKEND = new Set([6, 0]);
 const BACK_CHECKED = "checked:back";
 const BACK_CHECK_DAYS = 7;
 
@@ -216,6 +218,9 @@ export async function sendDueLifeEmails(
     if (only === undefined && !justJoined && !isAwake(prefs.timeZone, now))
       continue;
     const key = String(user.id);
+    // what's out is by their own day, as the app and the weekly email have
+    // it (`day`, the server's, only counts the day's mail)
+    const today = readerClock(prefs.timeZone, now).day;
     // (one just joined is looked at each run of their first hours: their
     // shelf is still filling)
     if (only === undefined && !justJoined && !looked.isDue(key, now.getTime()))
@@ -277,7 +282,7 @@ export async function sendDueLifeEmails(
       if (couldComeBack || (kind === "start" && series > 0))
         shelf = await shelfOf(user.id, prefs.trackBy);
       if (couldComeBack) {
-        facts.backlog = backlogOf(shelf, day);
+        facts.backlog = backlogOf(shelf, today);
         kind = lifeEmailFor(facts, now);
       }
       if (!kind) {
@@ -289,6 +294,19 @@ export async function sendDueLifeEmails(
             create: { userId: user.id, item: BACK_CHECKED, sentAt: now },
             update: { sentAt: now },
           });
+        quiet++;
+        continue;
+      }
+      // the nudge and the away email wait out their weekend: one then would
+      // take that week's weekly email's place (never two of ours within
+      // MAILS_APART_MS, and the weekly one only goes on Saturday or Sunday).
+      // The welcome goes whatever the day: it's for someone who just joined
+      if (
+        only === undefined &&
+        kind !== "welcome" &&
+        WEEKEND.has(readerClock(prefs.timeZone, now).weekday)
+      ) {
+        looked.mark(key, now.getTime());
         quiet++;
         continue;
       }
@@ -397,7 +415,13 @@ export async function sendDueLifeEmails(
         user.recoveryEmail!,
         welcome
           ? welcomeMail(reader, welcome, picks)
-          : mailOf(kind, reader, series, facts.backlog, nextToBuy(shelf, day)),
+          : mailOf(
+              kind,
+              reader,
+              series,
+              facts.backlog,
+              nextToBuy(shelf, today),
+            ),
       );
       undo = null;
       unspent = false;

@@ -12,6 +12,7 @@ import {
   useSendersForTests,
 } from "../../owner/pushRouter.js";
 import { closeDb, emptyDb, prisma } from "./testDb.js";
+import { todayInPacificAt } from "./testClock.js";
 
 const OWNER = "chiefowner";
 const saved = { owner: config.ADMIN_USERNAME, push: config.PUSH_ALERTS };
@@ -160,15 +161,29 @@ test("sending names the count, waits a few minutes between, and is the owner's a
   await send().expect(409);
   config.PUSH_ALERTS = "on";
   await send().expect(202);
-  // the run goes out (whoever is awake now gets it once)
-  await sendAnnouncements(new Date("2026-12-15T17:00:00Z"));
+  // the run goes out (whoever is awake now gets it once). Sending started a
+  // run of its own, on the real clock: if it's daytime in New York it
+  // reached Amy already, and if not this one does, at noon Pacific today
+  // (3pm in New York). Today, not a fixed date: when she got it decides
+  // who a second alert would reach
+  await sendAnnouncements(new Date(todayInPacificAt(12)));
   expect(sent).toEqual(["ExponentPushToken[amyreads-device-token]"]);
   const line = await prisma.ownerAction.findFirst({
     where: { action: "push.send" },
   });
   expect(line?.after).toMatchObject({ title: "Hello", readers: 1, reached: 1 });
-  // a second press: refused
+  // a second press: Amy has just had one, so nobody would get it
+  expect(
+    (await boss.post("/api/owner/push/count").send(to).expect(200)).body,
+  ).toEqual({ readers: 0, heardLately: 1, devices: 0 });
+  await send().expect(400);
+  // and with a reader who hasn't had one: refused, it's too soon
+  await account("gusjoined");
   await send().expect(429);
+  expect(sent).toHaveLength(1);
+  expect(
+    await prisma.ownerAction.count({ where: { action: "push.send" } }),
+  ).toBe(1);
 
   // a moderator can't send, or count
   await account("miamoderates", false);

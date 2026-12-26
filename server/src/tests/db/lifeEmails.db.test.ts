@@ -91,6 +91,34 @@ test("three days on with an empty shelf: the nudge to add a series", async () =>
   ]);
 });
 
+test("the nudge waits out their weekend, which is the weekly email's; a welcome doesn't", async () => {
+  // Saturday noon in New York
+  const saturday = new Date("2027-01-23T17:00:00Z");
+  const id = await reader("weekendstart", {
+    createdAt: new Date(saturday.getTime() - 4 * DAY),
+    prefs: { timeZone: "America/New_York" },
+  });
+  await prisma.digestItem.create({
+    data: {
+      userId: id,
+      item: "life:welcome",
+      sentAt: new Date(saturday.getTime() - 3 * DAY),
+    },
+  });
+  await reader("weekendjoiner", {
+    createdAt: new Date(saturday.getTime() - 60 * 60_000),
+    prefs: { timeZone: "America/New_York" },
+  });
+  await sendDueLifeEmails(saturday, 10, keep);
+  expect(outbox.map((o) => o.to)).toEqual(["weekendjoiner@example.com"]);
+  // Monday, and it goes
+  outbox.length = 0;
+  await sendDueLifeEmails(new Date(saturday.getTime() + 2 * DAY), 10, keep);
+  expect(outbox.map((o) => o.mail.subject)).toEqual([
+    "Already keep a manga list?",
+  ]);
+});
+
 test("asleep: nothing goes until their morning", async () => {
   await reader("sleeper", { prefs: { timeZone: "Asia/Tokyo" } });
   // 2am in Tokyo
@@ -164,6 +192,47 @@ test("away a month with no visit on record: what's waiting for their shelf", asy
     });
     await sendDueLifeEmails(now, 10, keep);
     expect(outbox).toEqual([]);
+  } finally {
+    await prisma.seriesVolumes.deleteMany({ where: { key } });
+  }
+});
+
+test("what's out is by the reader's own day, not the server's", async () => {
+  const NAME = "Zzlife Evening Manga";
+  const key = volumesKey(NAME);
+  // 5pm on the 20th in Los Angeles: the 21st already, by the server's clock
+  const evening = new Date("2027-01-21T01:00:00Z");
+  await prisma.seriesVolumes.deleteMany({ where: { key } });
+  await prisma.seriesVolumes.create({
+    data: {
+      key,
+      volumes: [
+        { volume: 1, published: "2026-06-01" },
+        { volume: 2, published: "2027-01-10" },
+        // tomorrow, where they are
+        { volume: 3, published: "2027-01-21" },
+      ].map((v) => ({
+        ...v,
+        isbn13: `979999997000${v.volume}`,
+        title: `${NAME}, Vol. ${v.volume}`,
+      })),
+    },
+  });
+  try {
+    const id = await reader("eveningreader", {
+      createdAt: new Date(evening.getTime() - 200 * DAY),
+      prefs: { timeZone: "America/Los_Angeles" },
+    });
+    await prisma.manga.create({
+      data: { userId: id, name: NAME, volumesOwned: 1 },
+    });
+    await prisma.userVisit.create({
+      data: { userId: id, day: new Date(evening.getTime() - 40 * DAY) },
+    });
+    await sendDueLifeEmails(evening, 10, keep);
+    expect(outbox).toHaveLength(1);
+    expect(outbox[0]!.mail.subject).toContain("Vol. 2");
+    expect(outbox[0]!.mail.subject).not.toContain("2-3");
   } finally {
     await prisma.seriesVolumes.deleteMany({ where: { key } });
   }

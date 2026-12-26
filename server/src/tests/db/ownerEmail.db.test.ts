@@ -37,6 +37,7 @@ const noon = new Date(`${new Date().toISOString().slice(0, 10)}T17:00:00Z`);
 const saved = {
   owner: config.ADMIN_USERNAME,
   digest: config.EMAIL_DIGEST,
+  smtp: config.SMTP_USER,
 };
 
 beforeEach(async () => {
@@ -44,6 +45,9 @@ beforeEach(async () => {
   await prisma.ownerAction.deleteMany();
   config.ADMIN_USERNAME = OWNER;
   config.EMAIL_DIGEST = "on";
+  // a mail account set, as where emails really go (the mailer is stood in
+  // for above: nothing leaves)
+  config.SMTP_USER = "test-mailer";
   applySetting("MAILING_ADDRESS", "PO Box 1, Testville");
   sent.length = 0;
   forgetLooked();
@@ -64,6 +68,7 @@ beforeEach(async () => {
 afterEach(() => {
   config.ADMIN_USERNAME = saved.owner;
   config.EMAIL_DIGEST = saved.digest;
+  config.SMTP_USER = saved.smtp;
   applySetting("MAILING_ADDRESS", "");
 });
 afterAll(async () => {
@@ -280,7 +285,23 @@ test("a reader's next weekly email: a note, a line out, skipped, sent now", asyn
     .put(`/api/owner/people/${amy}/weekly`)
     .send({ note: "And another." })
     .expect(204);
-  await boss.post(`/api/owner/people/${amy}/weekly/send`).send(why).expect(409);
+  const notYet = await boss
+    .post(`/api/owner/people/${amy}/weekly/send`)
+    .send(why)
+    .expect(409);
+  // (it says which rule, and until when)
+  expect(JSON.stringify(notYet.body)).toMatch(/their week was marked done/);
+  // switched off: said by name, not as "not yet"
+  await prisma.user.update({
+    where: { id: amy },
+    data: { weeklyEmail: false },
+  });
+  const off = await boss
+    .post(`/api/owner/people/${amy}/weekly/send`)
+    .send({ ...why, force: true })
+    .expect(409);
+  expect(JSON.stringify(off.body)).toMatch(/Their weekly email is off/);
+  await prisma.user.update({ where: { id: amy }, data: { weeklyEmail: true } });
   // skipped: the weekly job counts their week done, and the skip is used up
   await prisma.user.update({
     where: { id: amy },
@@ -291,6 +312,22 @@ test("a reader's next weekly email: a note, a line out, skipped, sent now", asyn
     .send({ skip: true })
     .expect(204);
   await boss.post(`/api/owner/people/${amy}/weekly/send`).send(why).expect(409);
+  // with emails switched off here, the button sends nothing either
+  await boss
+    .put(`/api/owner/people/${amy}/weekly`)
+    .send({ skip: false })
+    .expect(204);
+  config.EMAIL_DIGEST = "off";
+  const switchedOff = await boss
+    .post(`/api/owner/people/${amy}/weekly/send`)
+    .send(why)
+    .expect(409);
+  expect(JSON.stringify(switchedOff.body)).toMatch(/switched off/);
+  config.EMAIL_DIGEST = "on";
+  await boss
+    .put(`/api/owner/people/${amy}/weekly`)
+    .send({ skip: true })
+    .expect(204);
   const run = await sendDueDigests(new Date(), 10, amy);
   expect(run.sent).toBe(0);
   expect(to("amy@example.com")).toHaveLength(1);

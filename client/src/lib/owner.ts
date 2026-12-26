@@ -824,8 +824,13 @@ export const changeNextWeekly = (
 ) => ownerSend(weekly(id), "PUT", edit);
 export const undoNextWeekly = (id: number) =>
   ownerSend(weekly(id), "DELETE", {});
-export const sendNextWeekly = (id: number, reason: string) =>
-  ownerSend(`${weekly(id)}/send`, "POST", { reason });
+// `force`: whatever the hour where they are, and however lately they had
+// an email of ours (the server still keeps to their yes to email)
+export const sendNextWeekly = (id: number, reason: string, force = false) =>
+  ownerSend(`${weekly(id)}/send`, "POST", {
+    reason,
+    ...(force && { force: true }),
+  });
 
 // ---------- Stats and Health (server src/owner/ownerStats.ts, health.ts) ----------
 
