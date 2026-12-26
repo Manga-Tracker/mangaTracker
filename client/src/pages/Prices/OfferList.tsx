@@ -9,8 +9,8 @@ import { shopName } from "../../lib/prices";
 import { noteStoreClick } from "../../lib/support";
 import { isCollection, type Offer } from "../../lib/types";
 import { pricesStyles as styles } from "./styles";
-import { awardsOf, linkRel } from "./offerLabels";
-import { isEbayStore, paidOrOwn, shippingNote } from "../../lib/shipping";
+import { awardsOf, linkRel, resaleAward } from "./offerLabels";
+import { isEbayStore, shippingNote } from "../../lib/shipping";
 
 const VISIBLE_OFFERS = 5;
 
@@ -27,9 +27,8 @@ const AWARDS = {
   // the cheapest new copy at a store people know, when the cheapest new one
   // is a seller nobody has heard of
   knownLow: { label: "Cheapest big store", className: styles.awardNew },
-  marketLow: { label: "Cheapest resold", className: styles.awardMarket },
-  // when a new copy costs no more, "cheapest" would oversell a used one
-  market: { label: "Resold", className: styles.awardMarket },
+  usedLow: { label: "Cheapest used", className: styles.awardMarket },
+  resoldLow: { label: "Cheapest resold", className: styles.awardMarket },
   // every box set and omnibus gets one: it holds several volumes, never
   // just this one
   boxSet: { label: "Box set", className: styles.awardSet },
@@ -85,6 +84,7 @@ export default function OfferList({
   ];
   const shown = open ? listed : listed.slice(0, VISIBLE_OFFERS);
   const { lowest, newLow, marketLow, knownLow } = awardsOf(offers);
+  const resale = marketLow ? resaleAward(marketLow, newLow) : null;
   // one row stands out, and it's the one the headline names
   const highlighted = newLow ?? lowest;
   // stamps are awards only: what kind of copy it is is the line under the
@@ -101,13 +101,7 @@ export default function OfferList({
       : [
           ...(o === newLow ? [AWARDS.newLow] : []),
           ...(o === knownLow ? [AWARDS.knownLow] : []),
-          ...(o === marketLow
-            ? [
-                newLow && paidOrOwn(newLow) <= paidOrOwn(o)
-                  ? AWARDS.market
-                  : AWARDS.marketLow,
-              ]
-            : []),
+          ...(resale && o === marketLow ? [AWARDS[resale]] : []),
           ...(o.format === "set" ? [AWARDS.boxSet] : []),
           ...(o.format === "omnibus" ? [AWARDS.omnibus] : []),
         ];
