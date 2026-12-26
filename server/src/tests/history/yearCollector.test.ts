@@ -377,3 +377,27 @@ test("a series renamed since: its events carry the name it has now", async () =>
     ),
   ).toEqual(["Berserk Deluxe", "Berserk Deluxe", "Gone"]);
 });
+
+test("what left the shelf later leaves the year it joined", async () => {
+  const { stillHere } = await import("../../history/yearCollector.js");
+  const joined = joinedOf([
+    ev("A", "owned", 1, "2026-12-01", 1),
+    ev("A", "owned", 1, "2026-12-01", 2),
+    ev("B", "added", 5, "2026-12-02"),
+    ev("C", "added", 2, "2026-12-03"),
+  ]);
+  const now = new Map([
+    ["A", new Set([2])],
+    ["B", new Set([1, 2])],
+  ]);
+  expect(
+    stillHere(joined, (s) => now.get(s) ?? new Set()).map((j) => [
+      j.series,
+      j.volume,
+      j.amount,
+    ]),
+  ).toEqual([
+    ["A", 2, 1],
+    ["B", null, 2],
+  ]);
+});

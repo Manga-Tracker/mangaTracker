@@ -151,6 +151,21 @@ export function joinedOf(
   return joined.filter((j): j is Joined => j !== null);
 }
 
+// What joined, less what has left since, whenever that was (a volume sold in
+// January leaves last year's haul too). `ownedOf`: the volumes of a series
+// on the shelf now. Which ones a series came with isn't known, so that's
+// never more than it has
+export const stillHere = (
+  joined: Joined[],
+  ownedOf: (series: string) => ReadonlySet<number>,
+): Joined[] =>
+  joined.flatMap((j) => {
+    const owned = ownedOf(j.series);
+    if (j.volume !== null) return owned.has(j.volume) ? [j] : [];
+    const amount = Math.min(j.amount, owned.size);
+    return amount > 0 ? [{ ...j, amount }] : [];
+  });
+
 const shown = (joined: Joined[], coverOf: CoverOf): JoinedShown[] =>
   joined.map((j) =>
     j.book
@@ -235,12 +250,16 @@ export type Milestone = {
 // passed it. `ownedNow`: the volumes on the shelf today. `since`: every
 // event from the year's start until now (later ones too), so the count at
 // the start of the year is today's less all that changed since. An import
-// moves the count but never makes the milestone
+// moves the count but never makes the milestone. `isHere`: whether the volume
+// is still on the shelf (null: the series, with any volume): one taken off
+// since isn't shown as the one that made it, nor is a number the shelf is
+// under again
 export function milestoneOf(
   year: number,
   ownedNow: number,
   since: YearEvent[],
   coverOf: CoverOf,
+  isHere: (series: string, volume: number | null) => boolean = () => true,
 ): Milestone | null {
   const changes = since
     .filter(
@@ -254,9 +273,12 @@ export function milestoneOf(
     const before = count;
     count += e.amount;
     if (e.kind === "imported" || e.amount <= 0) continue;
-    const passed = stepsUpTo(count).filter((s) => s > before);
+    const passed = stepsUpTo(Math.min(count, ownedNow)).filter(
+      (s) => s > before,
+    );
     if (!passed.length) continue;
     const volume = e.kind === "owned" ? (e.volume ?? null) : null;
+    if (!isHere(e.series, volume)) continue;
     found = {
       number: passed.at(-1)!,
       series: e.series,
