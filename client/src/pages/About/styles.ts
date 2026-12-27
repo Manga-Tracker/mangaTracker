@@ -11,8 +11,9 @@ export const aboutStyles = {
     "relative max-w-[260px] justify-self-center pt-10 upto-760:max-w-[170px]",
   heroMascot:
     "block aspect-square rounded-full border-[2.5px] border-line bg-card px-4 pt-4 pb-1",
+  // (narrower up to 1200px, where the words beside it are close)
   heroBubble:
-    "absolute -top-2 left-[52%] w-max max-w-52 rounded-[50%] border-[2.5px] border-line bg-paper px-[0.9rem] py-[0.55rem] text-center font-letter text-[0.85rem] leading-[1.25] font-bold uppercase upto-860:left-[38%] upto-860:max-w-40 upto-860:text-[0.78rem] upto-760:left-[60%]",
+    "absolute -top-2 left-[52%] w-max max-w-52 rounded-[50%] border-[2.5px] border-line bg-paper px-[0.9rem] py-[0.55rem] text-center font-letter text-[0.85rem] leading-[1.25] font-bold uppercase max-[1200px]:max-w-40 upto-860:left-[38%] upto-860:text-[0.78rem] upto-760:left-[60%]",
   heroCopy: "flex flex-col gap-4",
   title:
     "font-brand text-[clamp(2.3rem,5.4vw,3.8rem)] leading-[0.98] font-normal tracking-[0.01em] text-balance uppercase",

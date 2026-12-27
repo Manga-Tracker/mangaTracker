@@ -971,6 +971,11 @@ export async function demoResponse(
       ? json(ANIME_SERIES)
       : json({ error: [{ msg: "Not found" }] }, 404);
   }
+  // nobody followed and nobody blocked, rather than "didn't load"
+  if (route === "/api/friends" && method === "GET")
+    return json({ friends: [], total: 0 });
+  if (route === "/api/blocks" && method === "GET")
+    return json({ blocks: [], total: 0 });
   // the practice account has no inbox to send to
   if (route === "/api/account/weekly-email")
     return json(

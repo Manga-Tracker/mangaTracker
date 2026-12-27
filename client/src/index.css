@@ -3126,6 +3126,11 @@ html.in-app dialog.app-dialog :is(.btn-danger, .btn-primary) {
     transform: translateY(calc(100% + 24px));
   }
 }
+/* Select's bar, or a note with its Undo, takes the bottom of the screen: the
+   tour's bar steps aside, or it covers their buttons */
+body:has([data-over-add-button]:not(.import-badge)) .tour-dock {
+  visibility: hidden;
+}
 /* a list of suggestions is open: Kenji steps aside until they've picked */
 body:has([role="listbox"]) :is(.tour-bubble, .tour-pointer),
 /* or a menu opened from what he points at ("Buy it as", "Sorted by"): he
