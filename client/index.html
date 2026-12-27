@@ -60,7 +60,17 @@
          affiliate links, and Walmart stays hidden until Impact approves us.
          Put it back from git history then (server/src/prices/stores/
          affiliates.ts, WALMART_AFFILIATE) -->
-    <!-- the fonts come with the app's own files (src/index.css, @font-face) -->
+    <!-- the fonts come with the app's own files (src/index.css, @font-face).
+         The titles' font is asked for at once: found only when the app draws
+         its first title, it came late, and the page jumped as the titles
+         changed from a wider font to it -->
+    <link
+      rel="preload"
+      href="/src/assets/fonts/bangers.woff2"
+      as="font"
+      type="font/woff2"
+      crossorigin
+    />
     <!-- the backdrop stays hidden until the stylesheet is in (styles/
          backdrop.css shows it): in development the CSS arrives after the
          first paint, and its "ドン" would show as bare text -->

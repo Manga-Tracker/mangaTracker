@@ -30,7 +30,7 @@ import { PHONE_LAYOUT } from "../../lib/bottomBar";
 import { claimNote, noteFree } from "../../lib/notes";
 import { inCanada } from "../../lib/country";
 import { CloseIcon } from "../icons/Icons";
-import { loadDeals } from "./loadDeals";
+import { dealsInPage, loadDeals } from "./loadDeals";
 import {
   dayName,
   type Deal,
@@ -93,7 +93,7 @@ type Props = {
 };
 
 export default function DealsStrip({ page, spot, className }: Props) {
-  const [deals, setDeals] = useState<Deal[]>([]);
+  const [deals, setDeals] = useState<Deal[]>(dealsInPage);
   const hidden = useSyncExternalStore(hiddenStore.subscribe, hiddenStore.get);
   // another note had this visit: the note's sale goes in the top strip
   const [noteTaken] = useState(() => !noteFree("sale"));

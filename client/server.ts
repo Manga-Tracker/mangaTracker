@@ -245,6 +245,9 @@ type Tags = {
   smallImage?: boolean;
   // the title as it is, without " | Manga Tracker" (the home page's own)
   fullTitle?: boolean;
+  // the stores' sales on now, for the app to draw at once (src/
+  // components/deals/loadDeals.ts dealsInPage)
+  sales?: unknown[];
 };
 
 // ---------- the page body, for crawlers ----------
@@ -1204,6 +1207,7 @@ function render(
     noindex,
     smallImage,
     fullTitle: asIs,
+    sales,
   }: Tags,
   origin: string,
 ) {
@@ -1233,6 +1237,10 @@ function render(
     jsonLd &&
       `<script id="page-jsonld" type="application/ld+json">${JSON.stringify(
         jsonLd,
+      ).replace(/</g, "\\u003c")}</script>`,
+    sales?.length &&
+      `<script id="sales-now" type="application/json">${JSON.stringify(
+        sales,
       ).replace(/</g, "\\u003c")}</script>`,
     body && BODY_STYLE,
   ].filter(Boolean);
@@ -1802,11 +1810,14 @@ app.get(
 app.get(
   "/",
   withTags(async (req) => {
-    const { data } = await summary<Highlights>(
-      "/api/prices/highlights",
-      ipOf(req),
-    ).catch(() => ({ data: null }));
-    return homeTags(data);
+    const none = () => ({ data: null });
+    const [highlights, sales] = await Promise.all([
+      summary<Highlights>("/api/prices/highlights", ipOf(req)).catch(none),
+      summary<{ deals: unknown[] }>("/api/collector/deals", ipOf(req)).catch(
+        none,
+      ),
+    ]);
+    return { ...homeTags(highlights.data), sales: sales.data?.deals };
   }),
 );
 
