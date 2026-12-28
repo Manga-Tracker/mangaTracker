@@ -15,6 +15,7 @@ import { startEvery, triedLately } from "../collector/fillShared.js";
 import { newsFor, PUSH_PREFIX } from "../digest/digestData.js";
 import { isShelfOnly, type Prefs } from "../models/userQueries.js";
 import {
+  ExpoRefused,
   expoTokensGone,
   isExpoToken,
   sendToExpo,
@@ -38,6 +39,7 @@ import {
   type TargetItem,
   withVia,
 } from "./pushRules.js";
+import { notePushTrouble } from "./pushTrouble.js";
 import { DROP_AGAIN_DAYS } from "../digest/digestRules.js";
 import { getCheapestCopies } from "../models/priceHistory.js";
 import { shopName } from "../prices/volumeNames.js";
@@ -167,6 +169,12 @@ async function deliver(
       else {
         failed++;
         console.error(`alert for user ${userId} failed:`, status ?? e);
+        notePushTrouble(
+          isExpoToken(device.endpoint) ? "expo" : "browser",
+          e instanceof ExpoRefused
+            ? e.code
+            : (status ?? (e instanceof Error ? e.name : "unknown")),
+        );
       }
     }
   }
@@ -286,6 +294,7 @@ export async function sendDueAlerts(
       ).count;
   } catch (e) {
     console.error("Expo receipts failed:", (e as Error).message);
+    notePushTrouble("expo receipt", "couldn't be read");
   }
   const byUser = await devicesByReader();
   const senders = { send, sendExpo };

@@ -9,7 +9,9 @@ import { getCheapestCopies } from "../models/priceHistory.js";
 import { getUsualPrices, usualAt } from "../models/priceLists.js";
 import { getSavedVolume } from "../models/savedVolumes.js";
 import { isShelfOnly, type Prefs } from "../models/userQueries.js";
+import { storedVolumeStartsOf } from "../util/releases/releaseCache.js";
 import { placeFor } from "../util/releases/releaseStatus.js";
+import { volumeOfChapter } from "../util/releases/volumeStarts.js";
 import { isNovelName, priceName } from "../prices/lightNovel.js";
 import { savedSeriesInfos } from "../prices/sources/anilist.js";
 import type { SeriesInfo } from "../prices/types.js";
@@ -21,12 +23,14 @@ import {
   alertFreshSince,
   arrivedBooks,
   targetHits,
+  waitingBooks,
   type PushNews,
   type ToBuyBook,
 } from "../push/pushRules.js";
 import {
   EMAIL_BEHIND_UP_TO,
   EMAIL_SOON_DAYS,
+  newestReleases,
   PRICES_TOLD,
   priceDrops,
   releaseNews,
@@ -92,6 +96,44 @@ export async function shelfOf(
     hiddenVolumes: m.hiddenVolumes,
     hiddenBooks: m.hiddenBooks,
   }));
+}
+
+// For the alerts: someone reading by the chapter, with no volume read or
+// owned, is placed by it, as their New tab does (util/releases/
+// releaseStatus.ts): on chapter 38, in vol. 5, vol. 4 is done and vol. 5 is
+// next. From what's saved only; a chapter we can't place says nothing
+async function withChapterPlaces(
+  userId: number,
+  shelf: DigestSeries[],
+  trackBy: unknown,
+): Promise<DigestSeries[]> {
+  const blank = shelf.filter(
+    (s) => !s.novel && s.readVolume == null && !s.owned.length,
+  );
+  if (!blank.length) return shelf;
+  const rows = await prisma.manga.findMany({
+    where: { userId, id: { in: blank.map((s) => s.mangaId) } },
+    select: { id: true, name: true, bookmark: true, byVolume: true },
+  });
+  const chapters = rows.flatMap((row) => {
+    const { bookmark } = placeFor(row, trackBy);
+    return bookmark ? [{ id: row.id, name: row.name, bookmark }] : [];
+  });
+  const starts = await storedVolumeStartsOf(chapters.map((c) => c.name));
+  const done = new Map(
+    chapters.flatMap(({ id, name, bookmark }) => {
+      const holdsNext = volumeOfChapter(
+        Math.floor(bookmark) + 1,
+        starts.get(name) ?? [],
+      );
+      return holdsNext != null && holdsNext > 1
+        ? [[id, holdsNext - 1] as const]
+        : [];
+    }),
+  );
+  return shelf.map((s) =>
+    done.has(s.mangaId) ? { ...s, readVolume: done.get(s.mangaId)! } : s,
+  );
 }
 
 // A volume's release day never changes once it's out, so it's asked of the
@@ -221,12 +263,14 @@ async function nextVolumesPriced(
   onToBuy: Set<string>,
   country: "us" | "ca",
   today: string,
+  // only copies asked about since then: an alert's, as for To buy
+  checkedSince: Date | null,
 ): Promise<PricedVolume[]> {
   const next = shelfNextVolumes(shelf, onToBuy, today);
   if (!next.length) return [];
   const isbns = next.map((n) => n.isbn13);
   const [copies, usual] = await Promise.all([
-    getCheapestCopies(isbns, undefined, country),
+    getCheapestCopies(isbns, undefined, country, checkedSince),
     getUsualPrices(isbns, country),
   ]);
   return next.flatMap(({ isbn13, title }) => {
@@ -288,6 +332,7 @@ export async function newsFor(
           new Set(toBuy.map((b) => b.isbn13)),
           country,
           today,
+          forAlerts ? alertFreshSince(now) : null,
         ).catch((e: unknown) => {
           console.error(`shelf price watch for user ${user.id}:`, e);
           return [];
@@ -310,13 +355,23 @@ export async function newsFor(
     drops: withPrices ? news.drops : [],
     targets: withPrices ? targetHits(toBuy, now) : [],
   };
+  const alertShelf = forAlerts
+    ? await withChapterPlaces(user.id, shelf, prefs.trackBy)
+    : shelf;
+  const onToBuy = new Set(toBuy.map((b) => b.isbn13));
   const alertNews: PushNews = {
-    ...news,
-    // every next book with a day, however far off
+    out: forAlerts ? newestReleases(alertShelf, today) : news.out,
+    soon: forAlerts ? releaseNews(alertShelf, today).soon : news.soon,
+    drops: news.drops.map((d) =>
+      onToBuy.has(d.isbn13) ? { ...d, toBuy: true } : d,
+    ),
+    // every next book with a day, however far off (never by a chapter: every
+    // one already known would be told as new)
     ahead: forAlerts ? releaseNews(shelf, today, Infinity).soon : [],
     // (kept while prices are hidden, never told alone: the shelf's "is out"
     // takes its key, so showing prices again doesn't say it twice)
     arrived: forAlerts ? arrivedBooks(toBuy, today) : [],
+    waiting: forAlerts ? waitingBooks(toBuy, today) : [],
     targets: forAlerts && !shelfOnly ? targetHits(toBuy, now) : [],
   };
   return { news, emailNews, alertNews, told };

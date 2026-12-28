@@ -9,6 +9,7 @@ import {
   payloadOf,
   targetAlert,
   targetHits,
+  waitingBooks,
   wantedKinds,
   withoutTold,
   type PushNews,
@@ -43,6 +44,7 @@ const empty: PushNews = {
   drops: [],
   ahead: [],
   arrived: [],
+  waiting: [],
   targets: [],
 };
 
@@ -468,4 +470,141 @@ test("prices hidden: a To buy volume alone is never its own alert", () => {
       true,
     ),
   ).toEqual([]);
+});
+
+// ---------- the week a book came out ----------
+test("a book out earlier this week is told by its day, older than a week never", () => {
+  const titles = [2, 6, 7].map((ago) =>
+    alertsFrom({ ...empty, out: [out({ day: dayFrom(-ago) })] }, today).map(
+      (a) => a.body,
+    ),
+  );
+  expect(titles).toEqual([
+    ["Out Nov 17. Tap to see where to buy it."],
+    ["Out Nov 13. Tap to see where to buy it."],
+    [],
+  ]);
+});
+
+test("a To buy volume coming within a week is told, only if it was put there before that week", () => {
+  const early = book({ published: dayFrom(5) });
+  expect(waitingBooks([early], today)).toEqual([
+    {
+      key: "waiting:9781421520544",
+      isbn13: "9781421520544",
+      title: "Vagabond, Vol. 12",
+      day: dayFrom(5),
+    },
+  ]);
+  // just added (they've read its day), too far off, out, or only a month
+  expect(
+    waitingBooks(
+      [
+        book({ published: dayFrom(5), addedAt: noon }),
+        book({ published: dayFrom(8) }),
+        book({ published: today }),
+        book({ published: today.slice(0, 7) }),
+      ],
+      today,
+    ),
+  ).toEqual([]);
+  const news = { ...empty, waiting: waitingBooks([early], today) };
+  expect(alertsFrom(news, today)).toMatchObject([
+    {
+      title: "Vagabond, Vol. 12 comes out in 5 days",
+      body: "Tuesday, Nov 24. It's on your To buy list.",
+      url: "/prices/9781421520544?via=push-soon",
+    },
+  ]);
+  const told = [{ item: "waiting:9781421520544", sentAt: noon }];
+  expect(alertsFrom(withoutTold(news, told, noon), today)).toEqual([]);
+});
+
+// ---------- one book, said once ----------
+const ISBN = "9781421520544";
+
+test("coming this week, on the shelf and To buy: one alert, told as both", () => {
+  const waiting = waitingBooks([book({ published: dayFrom(5) })], today);
+  const news = { ...empty, soon: [coming(5, { isbn13: ISBN })], waiting };
+  const alerts = alertsFrom(news, today);
+  expect(alerts).toHaveLength(1);
+  expect(alerts[0]!.keys).toEqual([
+    "push:soon:7:4",
+    "push:preorder:7:4",
+    `push:waiting:${ISBN}`,
+  ]);
+});
+
+test("told as a To buy book, then its series joins the shelf: not told again", () => {
+  const told = [
+    { item: `waiting:${ISBN}`, sentAt: noon },
+    { item: `arrived:${ISBN}`, sentAt: noon },
+  ];
+  const soon = [coming(5, { isbn13: ISBN })];
+  expect(withoutTold({ ...empty, soon }, told, noon).soon).toEqual([]);
+  const now = [out({ isbn13: ISBN })];
+  expect(withoutTold({ ...empty, out: now }, told, noon).out).toEqual([]);
+});
+
+test("a book just out and cheaper than usual is one line, not two", () => {
+  const news = { ...empty, out: [out({ isbn13: ISBN })], drops: [drop] };
+  const batch = batchOf(alertsFrom(news, today))!;
+  expect(batch).toMatchObject({
+    title: "Blue Box Vol. 3 is out",
+    body: "Out today. $10.99 at Books-A-Million, usually $14.99.",
+    url: `/prices/${ISBN}?via=push-out`,
+    keys: ["push:out:7:3", `push:drop:${ISBN}`],
+  });
+});
+
+test("a price for a book named second is left for tomorrow, not lost", () => {
+  const news = {
+    ...empty,
+    out: [out({}), out({ key: "out:8:1", mangaId: 8, isbn13: ISBN })],
+    drops: [drop],
+  };
+  const batch = batchOf(alertsFrom(news, today))!;
+  expect(batch.keys).toEqual(["push:out:7:3", "push:out:8:1"]);
+});
+
+// ---------- where a tap goes ----------
+test("several things at once open the page they're on", () => {
+  const other = { ...drop, key: "drop:9781421520551", isbn13: "9781421520551" };
+  const urlOf = (news: Partial<PushNews>) =>
+    batchOf(alertsFrom({ ...empty, ...news }, today))!.url;
+  // all on To buy
+  const mine = [drop, other].map((d) => ({ ...d, toBuy: true }));
+  expect(urlOf({ drops: mine })).toBe("/to-buy?via=push-today");
+  // prices of books on the shelf: the first one's
+  expect(urlOf({ drops: [drop, other] })).toBe(`/prices/${ISBN}?via=push-drop`);
+  // anything of the shelf's: New
+  expect(urlOf({ out: [out({})], drops: mine })).toBe(
+    "/new-releases?via=push-today",
+  );
+});
+
+test("a browser opens the New tab itself, not the page explaining it", () => {
+  const two = [out({}), out({ key: "out:8:1", mangaId: 8 })];
+  const batch = batchOf(alertsFrom({ ...empty, out: two }, today))!;
+  expect(JSON.parse(payloadOf(batch)).url).toBe(
+    "/shelf?tab=new&via=push-today",
+  );
+});
+
+test("prices hidden: several things never open To buy", () => {
+  const books = ["9781421520544", "9781421520551"];
+  const news = {
+    ...empty,
+    out: books.map((isbn13, i) =>
+      out({ key: `out:${i}:1`, mangaId: i, isbn13 }),
+    ),
+    arrived: arrivedBooks(
+      books.map((isbn13) => book({ isbn13, published: today })),
+      today,
+    ),
+  };
+  const kinds = wantedKinds({ shelfOnly: "on" });
+  const hidden = alertsFrom(news, today, "us", undefined, kinds, true);
+  expect(batchOf(hidden)!.url).toBe("/new-releases?via=push-today");
+  expect(batchOf(alertsFrom(news, today))!.url).toBe("/to-buy?via=push-today");
 });

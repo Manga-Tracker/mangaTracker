@@ -4,6 +4,7 @@
 // through Expo's push service, which hands it on to Google's or Apple's.
 // What is sent and when is the same as for a browser (pushSender.ts)
 import type { Alert } from "./pushRules.js";
+import { notePushTrouble } from "./pushTrouble.js";
 
 const EXPO_SEND = "https://exp.host/--/api/v2/push/send";
 
@@ -80,9 +81,21 @@ export const expoTokensGone: ExpoGone = async (now = new Date()) => {
     tickets.delete(id);
     if (receipt.details?.error === "DeviceNotRegistered")
       gone.push(ticket.token);
+    // Google or Apple refused it for another reason (a wrong key, say): the
+    // phone is kept, and the owner's Health page says so
+    else if (receipt.status === "error")
+      notePushTrouble("expo receipt", receipt.details?.error ?? "unknown");
   }
   return [...new Set(gone)];
 };
+
+// Expo didn't take it: `code` is safe to show (its own message can hold the
+// phone's token)
+export class ExpoRefused extends Error {
+  constructor(readonly code: string) {
+    super(`Expo push failed: ${code}`);
+  }
+}
 
 export const sendToExpo: ExpoSend = async (
   token,
@@ -104,10 +117,12 @@ export const sendToExpo: ExpoSend = async (
       channelId: channelFor(alert, priceChannel),
       ttl: keepForSeconds,
       priority: "normal",
+      // iPhone only, which is silent without it (Android's channel decides)
+      sound: "default",
     }),
     signal: AbortSignal.timeout(10_000),
   });
-  if (!res.ok) throw new Error(`Expo push answered ${res.status}`);
+  if (!res.ok) throw new ExpoRefused(String(res.status));
   const { data } = (await res.json()) as { data?: Ticket | Ticket[] };
   const ticket = Array.isArray(data) ? data[0] : data;
   if (ticket?.status === "ok") {
@@ -115,5 +130,5 @@ export const sendToExpo: ExpoSend = async (
     return "sent";
   }
   if (ticket?.details?.error === "DeviceNotRegistered") return "gone";
-  throw new Error(ticket?.message ?? "Expo push failed");
+  throw new ExpoRefused(ticket?.details?.error ?? "unknown");
 };

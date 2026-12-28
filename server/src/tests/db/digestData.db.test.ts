@@ -4,6 +4,7 @@
 import { applySetting } from "../../owner/siteSettings.js";
 import { digestFor, newsFor } from "../../digest/digestData.js";
 import { editionsKey } from "../../prices/editionSource.js";
+import { slugify } from "../../prices/stores/match.js";
 import { volumesKey } from "../../prices/volumesKey.js";
 import userQueries from "../../models/userQueries.js";
 import { closeDb, emptyDb, prisma } from "./testDb.js";
@@ -310,4 +311,81 @@ test("a dear reseller, or dear eBay copies, don't make an everyday price a drop"
     [expect.objectContaining({ cents: 800, usualCents: 1200 })],
     [expect.objectContaining({ cents: 800, usualCents: 1200 })],
   ]);
+});
+
+// ---------- the phone alerts' own ----------
+const alertNewsNow = async () =>
+  (await newsFor(await user(), now, true)).alertNews;
+
+test("alerts: a reader by the chapter hears of the volume their next chapter is in", async () => {
+  await prisma.manga.deleteMany({ where: { userId } });
+  await prisma.manga.create({ data: { userId, name: SINGLES, bookmark: 18 } });
+  const titles = async () =>
+    (await alertNewsNow()).out.map((i) => `${i.series} ${i.book}`);
+  // nothing saved of where its volumes start: nothing claimed
+  expect(await titles()).toEqual([]);
+  const slug = slugify(SINGLES);
+  const volumeStarts = [1, 2, 3, 4].map((volume) => ({
+    volume,
+    firstChapter: volume * 9 - 8,
+  }));
+  await prisma.releaseDates.create({ data: { slug, data: { volumeStarts } } });
+  try {
+    // ch. 18 ends vol. 2: vol. 3, just out, is next
+    expect(await titles()).toEqual([`${SINGLES} Vol. 3`]);
+    // the weekly email reads the shelf as it did
+    expect((await digestFor(await user(), now)).out).toEqual([]);
+    // reading on past it: not news
+    await prisma.manga.updateMany({
+      where: { userId },
+      data: { bookmark: 27 },
+    });
+    expect(await titles()).toEqual([]);
+  } finally {
+    await prisma.releaseDates.deleteMany({ where: { slug } });
+  }
+});
+
+test("alerts: an old cheaper copy doesn't hide a fresh drop on a shelf's next volume", async () => {
+  const next = "9799999912000";
+  const book = { isbn13: next, title: `${SINGLES}, Vol. 3` };
+  await prisma.book.upsert({
+    where: { isbn13: next },
+    create: book,
+    update: {},
+  });
+  const ago = (days: number) => new Date(now.getTime() - days * DAY);
+  const at = async (
+    store: string,
+    source: string,
+    priceCents: number,
+    days: number,
+  ) => {
+    const fetchedAt = ago(days);
+    await prisma.priceSample.create({
+      data: {
+        isbn13: next,
+        store,
+        source,
+        priceCents,
+        fetchedAt,
+      },
+    });
+    await prisma.priceSourceCheck.upsert({
+      where: { isbn13_source: { isbn13: next, source } },
+      create: { isbn13: next, source, checkedAt: fetchedAt },
+      update: { checkedAt: fetchedAt },
+    });
+  };
+  try {
+    for (const days of [20, 19, 18]) await at("Amazon", "amazon", 1299, days);
+    await at("Books-A-Million", "books-a-million", 850, 2);
+    await at("Amazon", "amazon", 899, 0.1);
+    const drops = (await alertNewsNow()).drops.filter((d) => d.isbn13 === next);
+    expect(drops).toMatchObject([{ cents: 899, store: "Amazon" }]);
+    // it's their shelf's, not their To buy list's
+    expect(drops[0]!.toBuy).toBeUndefined();
+  } finally {
+    await prisma.book.deleteMany({ where: { isbn13: next } });
+  }
 });
