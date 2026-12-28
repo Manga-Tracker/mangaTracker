@@ -72,6 +72,8 @@ export type Alert = {
   isbn13?: string | null;
   // about a book on their To buy list
   toBuy?: boolean;
+  // about a series on their shelf (it may be on To buy as well)
+  onShelf?: boolean;
   // its two halves, so a release and a price for one book can be said as one
   // (batchOf): "Out today.", "$8.99 at Amazon, usually $12.99."
   when?: string;
@@ -229,14 +231,29 @@ export function withoutTold(
   // told already as a To buy book, before its series was on their shelf
   const toldAs = (kind: "arrived" | "waiting", item: ReleaseItem) =>
     Boolean(item.isbn13) && sentAt.has(`${kind}:${item.isbn13}`);
+  // and the other way round: told by the shelf, before its alerts counted
+  // for the To buy list too
+  const toldByShelf = (items: ReleaseItem[]) =>
+    new Set(items.filter((i) => sentAt.has(i.key)).map((i) => i.isbn13));
   return {
     ...left,
     out: left.out.filter((item) => !toldAs("arrived", item)),
-    soon: left.soon.filter((item) => !toldAs("waiting", item)),
-    waiting: news.waiting.filter((item) => !sentAt.has(item.key)),
+    soon: left.soon.filter(
+      (item) => !toldAs("waiting", item) && !toldAs("arrived", item),
+    ),
+    // (nor one the shelf says is out: the two lists can differ by days)
+    waiting: news.waiting.filter(
+      (item) =>
+        !sentAt.has(item.key) &&
+        !toldByShelf(news.soon).has(item.isbn13) &&
+        !news.out.some((o) => o.isbn13 === item.isbn13),
+    ),
     drops: left.drops.filter((item) => !named.has(item.isbn13)),
     ahead: news.ahead.filter((item) => !sentAt.has(preorderKey(item))),
-    arrived: news.arrived.filter((item) => !sentAt.has(item.key)),
+    arrived: news.arrived.filter(
+      (item) =>
+        !sentAt.has(item.key) && !toldByShelf(news.out).has(item.isbn13),
+    ),
     targets: news.targets.filter(
       (item) => (sentAt.get(item.key) ?? -Infinity) < againAfter,
     ),
@@ -302,8 +319,14 @@ function releaseAlert(
   const when = outWhen(item.day, today);
   return {
     kind: "releases",
-    keys: [`push:${item.key}`],
+    // told as the To buy list's too, on it or not: that list can learn the
+    // day later, and the series can be added again under another id
+    keys: [
+      `push:${item.key}`,
+      ...(item.isbn13 ? [`push:arrived:${item.isbn13}`] : []),
+    ],
     isbn13: item.isbn13,
+    onShelf: true,
     when,
     title: `${item.series} ${item.book} is out`,
     body: `${when} ${tapTo(shelfOnly)}`,
@@ -403,8 +426,13 @@ function comingAlert(
     kind: "releases",
     // this close, "up for preorder" would be a second alert for one book:
     // it's told by this one
-    keys: [`push:${item.key}`, `push:${preorderKey(item)}`],
+    keys: [
+      `push:${item.key}`,
+      `push:${preorderKey(item)}`,
+      ...(item.isbn13 ? [`push:waiting:${item.isbn13}`] : []),
+    ],
     isbn13: item.isbn13,
+    onShelf: true,
     when: dayWords(item.day),
     title: `${item.series} ${item.book} comes out ${inDays(item.day, today)}`,
     body: `${dayWords(item.day)} ${tapTo(shelfOnly)}`,
@@ -419,6 +447,7 @@ function preorderAlert(item: ReleaseItem, shelfOnly = false): Alert {
     kind: "releases",
     keys: [`push:${preorderKey(item)}`],
     isbn13: item.isbn13,
+    onShelf: true,
     when: `Out ${dayWords(item.day)}`,
     title: shelfOnly
       ? `${item.series} ${item.book} comes out ${DAY_WORDS.format(new Date(`${item.day}T00:00:00Z`))}`
@@ -450,7 +479,11 @@ export function alertsFrom(
   );
   const daysTo = (item: ReleaseItem) => -daysAgo(item.day, today);
   const soon = news.soon.filter(
-    (item) => daysTo(item) >= 1 && daysTo(item) <= SOON_WITHIN_DAYS,
+    (item) =>
+      daysTo(item) >= 1 &&
+      daysTo(item) <= SOON_WITHIN_DAYS &&
+      // the To buy list says it's out: never both
+      (shelfOnly || !news.arrived.some((a) => a.isbn13 === item.isbn13)),
   );
   const preorders = news.ahead.filter(
     (item) => daysTo(item) > SOON_WITHIN_DAYS,
@@ -459,16 +492,10 @@ export function alertsFrom(
   const andToBuy = (
     alert: Alert,
     item: ReleaseItem,
-    theirs: { key: string; isbn13: string }[],
+    theirs: { isbn13: string }[],
   ): Alert => {
     const same = theirs.find((b) => b.isbn13 === item.isbn13);
-    return same
-      ? {
-          ...alert,
-          toBuy: !shelfOnly,
-          keys: [...alert.keys, `push:${same.key}`],
-        }
-      : alert;
+    return same ? { ...alert, toBuy: !shelfOnly } : alert;
   };
   const outAlerts = out.map((item) =>
     andToBuy(releaseAlert(item, today, shelfOnly), item, news.arrived),
@@ -503,38 +530,37 @@ export function alertsFrom(
   ].filter((alert) => kinds.has(alert.kind));
 }
 
-// One book is said once: its price drop joins its release alert ("Out
-// today. $8.99 at Amazon, usually $12.99."). Only the first alert's words
-// are shown, so a price for a later one is left untold, for tomorrow
+// The first alert is the one whose words are shown. When its book has both a
+// release and a price drop today, they're one line ("Out today. $8.99 at
+// Amazon, usually $12.99."). Every other alert stays in the batch: a price
+// held back for tomorrow would often be too old to send by then
 function oneABook(alerts: Alert[]): Alert[] {
-  const releases = new Set(
-    alerts.flatMap((a) => (a.kind === "releases" && a.isbn13 ? a.isbn13 : [])),
-  );
-  const [first, ...rest] = alerts.filter(
-    (a) => !(a.price && a.isbn13 && releases.has(a.isbn13)),
-  );
-  if (!first) return [];
-  const drop = alerts.find(
-    (a) => a !== first && a.price && a.isbn13 && a.isbn13 === first.isbn13,
-  );
-  if (!drop || !first.when) return [first, ...rest];
+  const isbn13 = alerts[0]?.isbn13;
+  if (!isbn13) return alerts;
+  const its = alerts.filter((a) => a.isbn13 === isbn13);
+  const release = its.find((a) => a.when);
+  const drop = its.find((a) => a.price);
+  if (!release || !drop) return alerts;
   return [
     {
-      ...first,
-      keys: [...first.keys, ...drop.keys],
-      body: `${first.when} ${drop.price}`,
+      ...release,
+      keys: [...release.keys, ...drop.keys],
+      body: `${release.when} ${drop.price}`,
     },
-    ...rest,
+    ...alerts.filter((a) => a !== release && a !== drop),
   ];
 }
 
 // Where a tap on several things at once goes: To buy when they're all on
-// that list, the first one's prices when they're all prices, else New
-const NEW_TAB = "/new-releases?via=push-today";
+// that list, or the first is only there; the first one's prices when they're
+// all prices; else New, on its volumes (a chapter reader's opens on chapters)
+const NEW_PAGE = "/new-releases";
 function batchUrl(alerts: Alert[]) {
+  const [first] = alerts;
   if (alerts.every((a) => a.toBuy)) return "/to-buy?via=push-today";
-  if (alerts.every((a) => a.kind === "prices")) return alerts[0]!.url;
-  return NEW_TAB;
+  if (alerts.every((a) => a.kind === "prices")) return first!.url;
+  if (first!.toBuy && !first!.onShelf) return "/to-buy?via=push-today";
+  return `${NEW_PAGE}?side=volumes&via=push-today`;
 }
 
 // The day's alerts as one: a phone buzzes once a day at most. One thing is
@@ -567,7 +593,9 @@ export const payloadOf = (alert: Alert) =>
   JSON.stringify({
     title: alert.title,
     body: alert.body,
-    url: alert.url === NEW_TAB ? "/shelf?tab=new&via=push-today" : alert.url,
+    url: alert.url.startsWith(`${NEW_PAGE}?`)
+      ? alert.url.replace(`${NEW_PAGE}?`, "/shelf?tab=new&")
+      : alert.url,
     tag: alert.tag,
   });
 
