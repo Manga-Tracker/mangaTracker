@@ -46,8 +46,8 @@ test("the limits hold only where they're switched on", () => {
 test("room: up to each limit, never past it, and always when not limited", () => {
   const free = (over: Partial<typeof used>) =>
     entitlements("free", true, { ...used, ...over });
-  expect(hasRoom(free({ series: 99 }), "series")).toBe(true);
-  expect(hasRoom(free({ series: 100 }), "series")).toBe(false);
+  expect(hasRoom(free({ series: 49 }), "series")).toBe(true);
+  expect(hasRoom(free({ series: 50 }), "series")).toBe(false);
   expect(hasRoom(free({ scans: 79 }), "scans")).toBe(true);
   expect(hasRoom(free({ scans: 80 }), "scans")).toBe(false);
   expect(hasRoom(free({ priceAlerts: 3 }), "priceAlerts")).toBe(false);
@@ -63,7 +63,7 @@ test("Collector's extras are open whenever nothing is limited", () => {
     soonAlerts: false,
     calendar: false,
     japan: false,
-    limits: { series: 100, scans: 80, priceAlerts: 3 },
+    limits: { series: 50, scans: 80, priceAlerts: 3 },
   });
   expect(entitlements("collector", false, used)).toMatchObject({
     soonAlerts: true,

@@ -4,7 +4,7 @@
 //
 // Free keeps what makes the app worth recommending: tracking, editions,
 // importing, prices, "out now" alerts, sharing, export. Collector is for
-// the people who lean on it: a shelf past 100 series, the scanner past 80
+// the people who lean on it: a shelf past 50 series, the scanner past 80
 // books, price alerts on more than 3 To buy books, alerts for what's coming
 // and for preorders, the whole release calendar, and In Japan.
 //
@@ -15,7 +15,7 @@
 export type Plan = "free" | "collector" | "early";
 export type Platform = "ios" | "android" | "web";
 
-export const LIMITS = { series: 100, scans: 80, priceAlerts: 3 } as const;
+export const LIMITS = { series: 50, scans: 80, priceAlerts: 3 } as const;
 export type Counted = keyof typeof LIMITS;
 
 // the plan an account is on today: a paid one that has run out is free
