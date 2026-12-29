@@ -210,6 +210,9 @@ const schema = z.object({
   // list of "ios", "android", "web". Empty (the default): nowhere, and
   // every account has everything. "ios" alone is the iPhone-first launch
   COLLECTOR_LIMITS_ON: optional,
+  // accounts made from this day on ("2027-01-15", Pacific) have a free shelf
+  // of 25 series; earlier ones keep 100. Empty: everyone has 100
+  FREE_SHELF_25_FROM: optional,
   // the app's Apple ID number (App Store Connect, App Information): needed
   // to check purchases made in the live App Store
   APPLE_APP_ID: z.preprocess(

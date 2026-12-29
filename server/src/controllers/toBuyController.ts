@@ -123,8 +123,8 @@ const addSeries = [
         owned: d.owned,
         bookmark: d.bookmark,
       },
-      // (it has answered, when there is none)
-      () => roomFor(req, res, "series"),
+      // (it has answered, when there is none). To read isn't counted
+      async () => d.planned || roomFor(req, res, "series"),
     );
     if (added === "full") return;
     if (added === "gone")

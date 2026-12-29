@@ -112,9 +112,10 @@ export const add = [
   ...mangaFields,
   rejectInvalid,
   async (req: Request, res: Response) => {
-    // a free shelf has room for so many (src/plan/); what's on it stays
-    if (!(await roomFor(req, res, "series"))) return;
     const input = toInput(req);
+    // a free shelf has room for so many (src/plan/); what's on it stays, and
+    // To read isn't counted
+    if (!input.planned && !(await roomFor(req, res, "series"))) return;
     // named the way AniList names it, if AniList lists it. If AniList can't be
     // reached the title they typed is fine. Not a light novel: that lookup finds
     // the manga, whose name could replace the novel's
@@ -197,7 +198,14 @@ export const update = [
   notPastTheNewest,
   async (req: Request, res: Response) => {
     const input = toInput(req);
-    const { id, lightNovel } = res.locals.manga as Manga;
+    const { id, lightNovel, planned } = res.locals.manga as Manga;
+    // off To read: it counts on a free shelf from now on
+    if (
+      planned &&
+      input.planned === false &&
+      !(await roomFor(req, res, "series"))
+    )
+      return;
     // sent without a list: the saved one stays unless "up to" changed
     if (matchedData(req).ownedList === undefined)
       Object.assign(
@@ -236,6 +244,12 @@ export const setStatus = [
   rejectInvalid,
   async (req: Request, res: Response) => {
     const { status } = matchedData(req);
+    // off To read: it counts on a free shelf from now on
+    if (
+      (res.locals.manga as Manga).planned &&
+      !(await roomFor(req, res, "series"))
+    )
+      return;
     await mangaQueries.setStatus(res.locals.manga.id, status);
     // finishing the series is finishing its last volume
     if (status)
@@ -248,10 +262,12 @@ export const setPlanned = [
   body("planned").isBoolean().toBoolean(),
   rejectInvalid,
   async (req: Request, res: Response) => {
-    await mangaQueries.setPlanned(
-      res.locals.manga.id,
-      matchedData(req).planned,
-    );
+    const planned = matchedData(req).planned as boolean;
+    const manga = res.locals.manga as Manga;
+    // started: it counts on a free shelf from now on
+    if (manga.planned && !planned && !(await roomFor(req, res, "series")))
+      return;
+    await mangaQueries.setPlanned(manga.id, planned);
     res.sendStatus(204);
   },
 ];

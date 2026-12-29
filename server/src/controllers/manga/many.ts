@@ -2,6 +2,8 @@
 // undo (restore one, restore many, put many back where they were).
 import { CEILING_MESSAGE, roomOnShelf } from "../../util/shelf/shelfCeiling.js";
 import type { Request, Response } from "express";
+import { prisma } from "../../config/prisma.js";
+import { roomFor } from "../../plan/plan.js";
 import { currentIsbn } from "../../prices/trustedBooks.js";
 import { body, matchedData, validationResult } from "express-validator";
 import { ROW_ID, rejectInvalid } from "../../middlewares/validate.js";
@@ -75,6 +77,14 @@ export const moveMany = [
   rejectInvalid,
   async (req: Request, res: Response) => {
     const { ids, to } = matchedData(req);
+    // those coming off To read count on a free shelf from now on. (Their
+    // undo, placeMany, is never held to it.)
+    if (to !== "planned") {
+      const starting = await prisma.manga.count({
+        where: { userId: req.session.userId!, id: { in: ids }, planned: true },
+      });
+      if (starting && !(await roomFor(req, res, "series", starting))) return;
+    }
     const was = await mangaQueries.moveManyManga(
       req.session.userId!,
       [...new Set(ids as number[])],
