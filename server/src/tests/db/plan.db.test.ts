@@ -8,6 +8,9 @@ import userQueries from "../../models/userQueries.js";
 import { closeDb, emptyDb, prisma } from "./testDb.js";
 
 const PASSWORD = "a good password";
+// a light novel with its genre given: adding it asks AniList nothing, so the
+// tests stay on this computer
+const NOVEL = { lightNovel: true, genre: "Action" };
 const before = config.COLLECTOR_LIMITS_ON;
 const fromBefore = config.FREE_SHELF_25_FROM;
 
@@ -77,14 +80,14 @@ test("a full free shelf can't take another series on the iPhone, and keeps what 
   const refused = await agent
     .post("/api/manga")
     .set("X-App", "ios")
-    .send({ name: "One More", status: false });
+    .send({ ...NOVEL, name: "One More", status: false });
   expect(refused.status).toBe(402);
   expect(refused.body).toMatchObject({ code: "collector", what: "series" });
   expect(await prisma.manga.count({ where: { userId } })).toBe(25);
   // the same account on the website: no limit
   await agent
     .post("/api/manga")
-    .send({ name: "One More", status: false })
+    .send({ ...NOVEL, name: "One More", status: false })
     .expect(201);
 });
 
@@ -101,7 +104,7 @@ test("a Collector and an early member have no limit", async () => {
     await agent
       .post("/api/manga")
       .set("X-App", "ios")
-      .send({ name: "One More", status: false })
+      .send({ ...NOVEL, name: "One More", status: false })
       .expect(201);
   }
 });
@@ -154,12 +157,12 @@ test("To read isn't counted: it's never refused, and doesn't fill the shelf", as
   await agent
     .post("/api/manga")
     .set("X-App", "ios")
-    .send({ name: "The Last One", status: false })
+    .send({ ...NOVEL, name: "The Last One", status: false })
     .expect(201);
   await agent
     .post("/api/manga")
     .set("X-App", "ios")
-    .send({ name: "For Later", status: false, planned: true })
+    .send({ ...NOVEL, name: "For Later", status: false, planned: true })
     .expect(201);
 });
 
@@ -229,17 +232,21 @@ test("an account made before the 25 began keeps 100", async () => {
   await agent
     .post("/api/manga")
     .set("X-App", "ios")
-    .send({ name: "One More", status: false })
+    .send({ ...NOVEL, name: "One More", status: false })
     .expect(201);
 });
 
 test("already on a full shelf: said so, not offered Premium", async () => {
   const { userId, agent } = await reader();
   await fillShelf(userId, 25);
+  await prisma.manga.updateMany({
+    where: { userId },
+    data: { lightNovel: true },
+  });
   const again = await agent
     .post("/api/manga")
     .set("X-App", "ios")
-    .send({ name: "Series 3", status: false })
+    .send({ ...NOVEL, name: "Series 3", status: false })
     .expect(409);
   expect(again.body.id).toBeTruthy();
 });
@@ -270,7 +277,7 @@ test("several at once can't share the last place", async () => {
       agent
         .post("/api/manga")
         .set("X-App", "ios")
-        .send({ name: `New ${name}`, status: false }),
+        .send({ ...NOVEL, name: `New ${name}`, status: false }),
     ),
   ]);
   expect(await counted()).toBe(25);
