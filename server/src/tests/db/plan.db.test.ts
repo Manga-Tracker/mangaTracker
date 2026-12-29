@@ -232,3 +232,108 @@ test("an account made before the 25 began keeps 100", async () => {
     .send({ name: "One More", status: false })
     .expect(201);
 });
+
+test("already on a full shelf: said so, not offered Premium", async () => {
+  const { userId, agent } = await reader();
+  await fillShelf(userId, 25);
+  const again = await agent
+    .post("/api/manga")
+    .set("X-App", "ios")
+    .send({ name: "Series 3", status: false })
+    .expect(409);
+  expect(again.body.id).toBeTruthy();
+});
+
+test("several at once can't share the last place", async () => {
+  const { userId, agent } = await reader();
+  await fillShelf(userId, 24);
+  await fillShelf(userId, 30, true);
+  const later = await prisma.manga.findMany({
+    where: { userId, planned: true },
+    orderBy: { id: "asc" },
+  });
+  const counted = () =>
+    prisma.manga.count({ where: { userId, planned: false } });
+  const ids = later.map((m) => m.id);
+  await Promise.all([
+    ...ids.slice(0, 5).map((id) =>
+      agent.patch(`/api/manga/${id}/planned`).set("X-App", "ios").send({
+        planned: false,
+      }),
+    ),
+    ...ids.slice(5, 10).map((id) =>
+      agent.patch(`/api/manga/${id}/status`).set("X-App", "ios").send({
+        status: true,
+      }),
+    ),
+    ...["A", "B", "C"].map((name) =>
+      agent
+        .post("/api/manga")
+        .set("X-App", "ios")
+        .send({ name: `New ${name}`, status: false }),
+    ),
+  ]);
+  expect(await counted()).toBe(25);
+  // and bulk moves, each of which would fit alone
+  await prisma.manga.deleteMany({ where: { userId, planned: false } });
+  await fillShelf(userId, 13);
+  await Promise.all(
+    [10, 16, 22].map((from) =>
+      agent
+        .post("/api/manga/move-many")
+        .set("X-App", "ios")
+        .send({ ids: ids.slice(from, from + 6), to: "reading" }),
+    ),
+  );
+  expect(await counted()).toBe(25);
+});
+
+test("a bulk move bigger than the room says how many would fit", async () => {
+  const { userId, agent } = await reader();
+  await fillShelf(userId, 20);
+  await fillShelf(userId, 10, true);
+  const later = await prisma.manga.findMany({
+    where: { userId, planned: true },
+  });
+  const refused = await agent
+    .post("/api/manga/move-many")
+    .set("X-App", "ios")
+    .send({ ids: later.map((m) => m.id), to: "reading" })
+    .expect(402);
+  expect(refused.body).toMatchObject({ what: "series", room: 5 });
+});
+
+test("finished with nothing said of To read: off that list, so it needs room", async () => {
+  const { userId, agent } = await reader();
+  await fillShelf(userId, 25);
+  await fillShelf(userId, 1, true);
+  const later = await prisma.manga.findFirst({
+    where: { userId, planned: true },
+  });
+  await agent
+    .put(`/api/manga/${later!.id}`)
+    .set("X-App", "ios")
+    .send({ name: later!.name, status: true })
+    .expect(402);
+  // only renamed: it stays on To read
+  await agent
+    .put(`/api/manga/${later!.id}`)
+    .set("X-App", "ios")
+    .send({ name: "Renamed", status: false })
+    .expect(204);
+  expect(
+    (await prisma.manga.findUnique({ where: { id: later!.id } }))?.planned,
+  ).toBe(true);
+});
+
+test("a scan for a new series on a full shelf is refused before it's used", async () => {
+  const { userId, agent } = await reader();
+  await fillShelf(userId, 25);
+  const refused = await agent
+    .get("/api/prices/scan/9781974700011?new=1")
+    .set("X-App", "ios")
+    .expect(402);
+  expect(refused.body).toMatchObject({ what: "series", room: 0 });
+  const user = await prisma.user.findUnique({ where: { id: userId } });
+  expect(user?.scansUsed).toBe(0);
+});

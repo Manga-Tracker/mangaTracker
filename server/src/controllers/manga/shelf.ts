@@ -113,9 +113,6 @@ export const add = [
   rejectInvalid,
   async (req: Request, res: Response) => {
     const input = toInput(req);
-    // a free shelf has room for so many (src/plan/); what's on it stays, and
-    // To read isn't counted
-    if (!input.planned && !(await roomFor(req, res, "series"))) return;
     // named the way AniList names it, if AniList lists it. If AniList can't be
     // reached the title they typed is fine. Not a light novel: that lookup finds
     // the manga, whose name could replace the novel's
@@ -131,6 +128,9 @@ export const add = [
         })
       )
         return;
+      // a free shelf has room for so many (src/plan/); what's on it stays,
+      // and To read isn't counted
+      if (!input.planned && !(await roomFor(req, res, "series"))) return;
       const id = await mangaQueries.addManga(userId, input);
       res.status(201).json({ id });
       // none given (a scan, a title with no match picked): AniList's
@@ -192,6 +192,18 @@ async function notPastTheNewest(
   next();
 }
 
+// One coming off To read counts on a free shelf from then on, so it needs
+// room (one already counted never does). Asked inside oneAtATime, with the
+// row as it is by then: several started at once can't share the last place.
+// False when there's none: it has answered
+async function roomToStart(req: Request, res: Response, id: number) {
+  const now = await prisma.manga.findUnique({
+    where: { id },
+    select: { planned: true },
+  });
+  return !now?.planned || roomFor(req, res, "series");
+}
+
 export const update = [
   ...mangaFields,
   rejectInvalid,
@@ -199,13 +211,9 @@ export const update = [
   async (req: Request, res: Response) => {
     const input = toInput(req);
     const { id, lightNovel, planned } = res.locals.manga as Manga;
-    // off To read: it counts on a free shelf from now on
-    if (
-      planned &&
-      input.planned === false &&
-      !(await roomFor(req, res, "series"))
-    )
-      return;
+    // finished, with nothing said of To read: it's off that list
+    if (planned && input.status && input.planned === undefined)
+      input.planned = false;
     // sent without a list: the saved one stays unless "up to" changed
     if (matchedData(req).ownedList === undefined)
       Object.assign(
@@ -225,6 +233,7 @@ export const update = [
         })
       )
         return;
+      if (input.planned === false && !(await roomToStart(req, res, id))) return;
       await mangaQueries.updateManga(id, input);
       // what was found for it as a manga (or a novel) doesn't belong to the other
       if (input.lightNovel !== undefined && input.lightNovel !== lightNovel)
@@ -244,17 +253,15 @@ export const setStatus = [
   rejectInvalid,
   async (req: Request, res: Response) => {
     const { status } = matchedData(req);
-    // off To read: it counts on a free shelf from now on
-    if (
-      (res.locals.manga as Manga).planned &&
-      !(await roomFor(req, res, "series"))
-    )
-      return;
-    await mangaQueries.setStatus(res.locals.manga.id, status);
-    // finishing the series is finishing its last volume
-    if (status)
-      await askAboutFinishedVolume(req.session.userId!, res.locals.manga.id);
-    res.sendStatus(204);
+    const { id } = res.locals.manga as Manga;
+    const userId = req.session.userId!;
+    await oneAtATime(userId, async () => {
+      if (!(await roomToStart(req, res, id))) return;
+      await mangaQueries.setStatus(id, status);
+      // finishing the series is finishing its last volume
+      if (status) await askAboutFinishedVolume(userId, id);
+      res.sendStatus(204);
+    });
   },
 ];
 
@@ -263,12 +270,12 @@ export const setPlanned = [
   rejectInvalid,
   async (req: Request, res: Response) => {
     const planned = matchedData(req).planned as boolean;
-    const manga = res.locals.manga as Manga;
-    // started: it counts on a free shelf from now on
-    if (manga.planned && !planned && !(await roomFor(req, res, "series")))
-      return;
-    await mangaQueries.setPlanned(manga.id, planned);
-    res.sendStatus(204);
+    const { id } = res.locals.manga as Manga;
+    await oneAtATime(req.session.userId!, async () => {
+      if (!planned && !(await roomToStart(req, res, id))) return;
+      await mangaQueries.setPlanned(id, planned);
+      res.sendStatus(204);
+    });
   },
 ];
 

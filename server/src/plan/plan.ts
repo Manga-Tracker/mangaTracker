@@ -65,13 +65,14 @@ export async function roomFor(
 ) {
   const plan = await planFor(req.session.userId!, platformOf(req));
   if (!plan || hasRoom(plan, what, adding)) return true;
-  res
-    .status(402)
-    .json({
-      error: [{ msg: FULL[what](plan.limits![what]) }],
-      code: "collector",
-      what,
-    });
+  res.status(402).json({
+    error: [{ msg: FULL[what](plan.limits![what]) }],
+    code: "collector",
+    what,
+    // how many more would fit: a bulk move can ask for more than that
+    // while the shelf isn't full
+    room: Math.max(0, plan.limits![what] - plan.used[what]),
+  });
   return false;
 }
 

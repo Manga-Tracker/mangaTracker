@@ -76,22 +76,22 @@ export const moveMany = [
   body("to").isIn(["finished", "planned", "reading"]),
   rejectInvalid,
   async (req: Request, res: Response) => {
-    const { ids, to } = matchedData(req);
-    // those coming off To read count on a free shelf from now on. (Their
-    // undo, placeMany, is never held to it.)
-    if (to !== "planned") {
-      const starting = await prisma.manga.count({
-        where: { userId: req.session.userId!, id: { in: ids }, planned: true },
-      });
-      if (starting && !(await roomFor(req, res, "series", starting))) return;
-    }
-    const was = await mangaQueries.moveManyManga(
-      req.session.userId!,
-      [...new Set(ids as number[])],
-      to,
-    );
-    // where they were: the undo puts each back there
-    res.json({ moved: was.length, was });
+    const { to } = matchedData(req);
+    const ids = [...new Set(matchedData(req).ids as number[])];
+    const userId = req.session.userId!;
+    await oneAtATime(userId, async () => {
+      // those coming off To read count on a free shelf from now on. (Their
+      // undo, placeMany, is never held to it.)
+      if (to !== "planned") {
+        const starting = await prisma.manga.count({
+          where: { userId, id: { in: ids }, planned: true },
+        });
+        if (starting && !(await roomFor(req, res, "series", starting))) return;
+      }
+      const was = await mangaQueries.moveManyManga(userId, ids, to);
+      // where they were: the undo puts each back there
+      res.json({ moved: was.length, was });
+    });
   },
 ];
 
