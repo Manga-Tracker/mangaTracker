@@ -3,13 +3,14 @@
 //
 // The weekly email's news (digest/digestRules.ts), sooner and shorter, and
 // three kinds that are only ever alerts:
-//   out       a volume or book out today or in the last two days, for a
-//             series they're caught up on
+//   out       the newest volume or book out today or in the last week, of a
+//             series they're no more than two books behind on
 //   coming    one coming within a week
 //   preorder  their next book has just been given a day, further off than
 //             that ("is up for preorder"): once a book
 //   drop      a To buy volume clearly under its usual price
 //   target    a To buy volume at or under the price they named
+//   waiting   a To buy volume they put there early comes out within a week
 //   arrived   a To buy volume they were waiting on is out
 //
 // No spam is the rule everything here bends to: each thing is said once (a
@@ -27,8 +28,10 @@ import {
 } from "../digest/digestRules.js";
 
 const DAY_MS = 24 * 60 * 60 * 1000;
-// a release this many days old is still worth an alert
-export const OUT_WITHIN_DAYS = 2;
+// a release this many days old is still worth an alert: the week it came
+// out, as a list can learn a book's day late, and a reader's one alert that
+// day may have gone already
+export const OUT_WITHIN_DAYS = 6;
 // a price is only an alert if its store was asked this lately: a phone alert
 // reads as "now", so a price from days ago may be gone when they tap it
 export const ALERT_PRICE_FRESH_MS = DAY_MS;
@@ -65,6 +68,16 @@ export type Alert = {
   url: string;
   // alerts with the same tag replace each other on the phone
   tag: string;
+  // the book it's about, when it's one we know
+  isbn13?: string | null;
+  // about a book on their To buy list
+  toBuy?: boolean;
+  // about a series on their shelf (it may be on To buy as well)
+  onShelf?: boolean;
+  // its two halves, so a release and a price for one book can be said as one
+  // (batchOf): "Out today.", "$8.99 at Amazon, usually $12.99."
+  when?: string;
+  price?: string;
 };
 
 // a To buy volume they were waiting on, out now
@@ -75,6 +88,9 @@ export type ArrivedItem = {
   // the day it came out
   day: string;
 };
+// a To buy volume they put there early, coming within a week (its key
+// "waiting:<isbn>")
+export type WaitingItem = ArrivedItem;
 // a To buy volume at or under the price they named
 export type TargetItem = {
   key: string;
@@ -94,6 +110,7 @@ export type PushNews = Digest & {
   // every next book of theirs with a day, however far off
   ahead: ReleaseItem[];
   arrived: ArrivedItem[];
+  waiting: WaitingItem[];
   targets: TargetItem[];
 };
 
@@ -125,6 +142,26 @@ export function arrivedBooks(books: ToBuyBook[], today: string): ArrivedItem[] {
     return [
       {
         key: `arrived:${book.isbn13}`,
+        isbn13: book.isbn13,
+        title: book.title,
+        day,
+      },
+    ];
+  });
+}
+
+// To buy volumes coming out within a week, put on the list before that week
+// began: someone who added it days before it's out has just read its day
+export function waitingBooks(books: ToBuyBook[], today: string): WaitingItem[] {
+  return books.flatMap((book) => {
+    const day = fullDay(book.published);
+    if (!day || day <= today) return [];
+    if (-daysAgo(day, today) > SOON_WITHIN_DAYS) return [];
+    const added = book.addedAt.toISOString().slice(0, 10);
+    if (-daysAgo(day, added) <= SOON_WITHIN_DAYS) return [];
+    return [
+      {
+        key: `waiting:${book.isbn13}`,
         isbn13: book.isbn13,
         title: book.title,
         day,
@@ -191,11 +228,32 @@ export function withoutTold(
   // alert is still on its way (claimed, not yet marked told)
   const named = new Set(news.targets.map((item) => item.isbn13));
   const left = withoutSent(news, told, now);
+  // told already as a To buy book, before its series was on their shelf
+  const toldAs = (kind: "arrived" | "waiting", item: ReleaseItem) =>
+    Boolean(item.isbn13) && sentAt.has(`${kind}:${item.isbn13}`);
+  // and the other way round: told by the shelf, before its alerts counted
+  // for the To buy list too
+  const toldByShelf = (items: ReleaseItem[]) =>
+    new Set(items.filter((i) => sentAt.has(i.key)).map((i) => i.isbn13));
   return {
     ...left,
+    out: left.out.filter((item) => !toldAs("arrived", item)),
+    soon: left.soon.filter(
+      (item) => !toldAs("waiting", item) && !toldAs("arrived", item),
+    ),
+    // (nor one the shelf says is out: the two lists can differ by days)
+    waiting: news.waiting.filter(
+      (item) =>
+        !sentAt.has(item.key) &&
+        !toldByShelf(news.soon).has(item.isbn13) &&
+        !news.out.some((o) => o.isbn13 === item.isbn13),
+    ),
     drops: left.drops.filter((item) => !named.has(item.isbn13)),
     ahead: news.ahead.filter((item) => !sentAt.has(preorderKey(item))),
-    arrived: news.arrived.filter((item) => !sentAt.has(item.key)),
+    arrived: news.arrived.filter(
+      (item) =>
+        !sentAt.has(item.key) && !toldByShelf(news.out).has(item.isbn13),
+    ),
     targets: news.targets.filter(
       (item) => (sentAt.get(item.key) ?? -Infinity) < againAfter,
     ),
@@ -236,6 +294,20 @@ export function isPushService(endpoint: string) {
 const daysAgo = (day: string, today: string) =>
   Math.round((Date.parse(today) - Date.parse(day)) / DAY_MS);
 
+// "Dec 22"
+const SHORT_DAY = new Intl.DateTimeFormat("en-US", {
+  month: "short",
+  day: "numeric",
+  timeZone: "UTC",
+});
+// how a book out lately is said: its day, once it isn't today or yesterday
+function outWhen(day: string, today: string) {
+  const ago = daysAgo(day, today);
+  if (ago === 0) return "Out today.";
+  if (ago === 1) return "Out yesterday.";
+  return `Out ${SHORT_DAY.format(new Date(`${day}T00:00:00Z`))}.`;
+}
+
 const money = (cents: number, country: "us" | "ca") =>
   `${country === "ca" ? "CA$" : "$"}${(cents / 100).toFixed(2)}`;
 
@@ -244,12 +316,18 @@ function releaseAlert(
   today: string,
   shelfOnly = false,
 ): Alert {
-  const ago = daysAgo(item.day, today);
-  const when =
-    ago === 0 ? "Out today." : ago === 1 ? "Out yesterday." : "Just out.";
+  const when = outWhen(item.day, today);
   return {
     kind: "releases",
-    keys: [`push:${item.key}`],
+    // told as the To buy list's too, on it or not: that list can learn the
+    // day later, and the series can be added again under another id
+    keys: [
+      `push:${item.key}`,
+      ...(item.isbn13 ? [`push:arrived:${item.isbn13}`] : []),
+    ],
+    isbn13: item.isbn13,
+    onShelf: true,
+    when,
     title: `${item.series} ${item.book} is out`,
     body: `${when} ${tapTo(shelfOnly)}`,
     url: bookUrl(item, shelfOnly),
@@ -260,6 +338,9 @@ function releaseAlert(
 function dropAlert(item: DropItem, country: "us" | "ca"): Alert {
   return {
     kind: "prices",
+    isbn13: item.isbn13,
+    toBuy: item.toBuy,
+    price: `${money(item.cents, country)} at ${item.store}, usually ${money(item.usualCents, country)}.`,
     keys: [`push:${item.key}`],
     title: `${item.title}: ${money(item.cents, country)}`,
     body: `At ${item.store}. Usually ${money(item.usualCents, country)}.`,
@@ -281,15 +362,38 @@ export function targetAlert(item: TargetItem, country: "us" | "ca"): Alert {
 }
 
 function arrivedAlert(item: ArrivedItem, today: string): Alert {
-  const ago = daysAgo(item.day, today);
-  const when =
-    ago === 0 ? "Out today." : ago === 1 ? "Out yesterday." : "Just out.";
+  const when = outWhen(item.day, today);
   return {
     kind: "releases",
     keys: [`push:${item.key}`],
+    isbn13: item.isbn13,
+    toBuy: true,
+    when,
     title: `${item.title} is out`,
     body: `${when} It's on your To buy list.`,
     url: `/prices/${item.isbn13}?via=push-arrived`,
+    tag: `out-${item.isbn13}`,
+  };
+}
+
+// "tomorrow", "in 5 days"
+const inDays = (day: string, today: string) => {
+  const days = -daysAgo(day, today);
+  return days === 1 ? "tomorrow" : `in ${days} days`;
+};
+const dayWords = (day: string) =>
+  `${DAY_WORDS.format(new Date(`${day}T00:00:00Z`))}.`;
+
+function waitingAlert(item: WaitingItem, today: string): Alert {
+  return {
+    kind: "releases",
+    keys: [`push:${item.key}`],
+    isbn13: item.isbn13,
+    toBuy: true,
+    when: dayWords(item.day),
+    title: `${item.title} comes out ${inDays(item.day, today)}`,
+    body: `${dayWords(item.day)} It's on your To buy list.`,
+    url: `/prices/${item.isbn13}?via=push-soon`,
     tag: `out-${item.isbn13}`,
   };
 }
@@ -318,15 +422,20 @@ function comingAlert(
   today: string,
   shelfOnly = false,
 ): Alert {
-  const days = -daysAgo(item.day, today);
-  const when = days === 1 ? "tomorrow" : `in ${days} days`;
   return {
     kind: "releases",
     // this close, "up for preorder" would be a second alert for one book:
     // it's told by this one
-    keys: [`push:${item.key}`, `push:${preorderKey(item)}`],
-    title: `${item.series} ${item.book} comes out ${when}`,
-    body: `${DAY_WORDS.format(new Date(`${item.day}T00:00:00Z`))}. ${tapTo(shelfOnly)}`,
+    keys: [
+      `push:${item.key}`,
+      `push:${preorderKey(item)}`,
+      ...(item.isbn13 ? [`push:waiting:${item.isbn13}`] : []),
+    ],
+    isbn13: item.isbn13,
+    onShelf: true,
+    when: dayWords(item.day),
+    title: `${item.series} ${item.book} comes out ${inDays(item.day, today)}`,
+    body: `${dayWords(item.day)} ${tapTo(shelfOnly)}`,
     url: bookUrl(item, shelfOnly),
     tag: `soon-${item.mangaId}`,
   };
@@ -337,6 +446,9 @@ function preorderAlert(item: ReleaseItem, shelfOnly = false): Alert {
   return {
     kind: "releases",
     keys: [`push:${preorderKey(item)}`],
+    isbn13: item.isbn13,
+    onShelf: true,
+    when: `Out ${dayWords(item.day)}`,
     title: shelfOnly
       ? `${item.series} ${item.book} comes out ${DAY_WORDS.format(new Date(`${item.day}T00:00:00Z`))}`
       : `${item.series} ${item.book} is up for preorder`,
@@ -367,20 +479,32 @@ export function alertsFrom(
   );
   const daysTo = (item: ReleaseItem) => -daysAgo(item.day, today);
   const soon = news.soon.filter(
-    (item) => daysTo(item) >= 1 && daysTo(item) <= SOON_WITHIN_DAYS,
+    (item) =>
+      daysTo(item) >= 1 &&
+      daysTo(item) <= SOON_WITHIN_DAYS &&
+      // the To buy list says it's out: never both
+      (shelfOnly || !news.arrived.some((a) => a.isbn13 === item.isbn13)),
   );
   const preorders = news.ahead.filter(
     (item) => daysTo(item) > SOON_WITHIN_DAYS,
   );
-  // the shelf's "is out" says it for the To buy list's copy of the book
-  const outAlerts = out.map((item) => {
-    const alert = releaseAlert(item, today, shelfOnly);
-    const same = news.arrived.find((a) => a.isbn13 === item.isbn13);
-    return same
-      ? { ...alert, keys: [...alert.keys, `push:${same.key}`] }
-      : alert;
-  });
+  // the shelf's alert says it for the To buy list's copy of the book
+  const andToBuy = (
+    alert: Alert,
+    item: ReleaseItem,
+    theirs: { isbn13: string }[],
+  ): Alert => {
+    const same = theirs.find((b) => b.isbn13 === item.isbn13);
+    return same ? { ...alert, toBuy: !shelfOnly } : alert;
+  };
+  const outAlerts = out.map((item) =>
+    andToBuy(releaseAlert(item, today, shelfOnly), item, news.arrived),
+  );
   const outIsbns = new Set(out.map((item) => item.isbn13));
+  const soonIsbns = new Set(soon.map((item) => item.isbn13));
+  const waiting = shelfOnly
+    ? []
+    : news.waiting.filter((item) => !soonIsbns.has(item.isbn13));
   // (prices hidden: a To buy volume is never told on its own, its link is
   // its prices)
   const arrived = shelfOnly
@@ -397,16 +521,53 @@ export function alertsFrom(
   return [
     ...outAlerts,
     ...arrived.map((item) => arrivedAlert(item, today)),
-    ...soon.map((item) => comingAlert(item, today, shelfOnly)),
+    ...soon.map((item) =>
+      andToBuy(comingAlert(item, today, shelfOnly), item, news.waiting),
+    ),
+    ...waiting.map((item) => waitingAlert(item, today)),
     ...drops.map((item) => dropAlert(item, country)),
     ...preorders.map((item) => preorderAlert(item, shelfOnly)),
   ].filter((alert) => kinds.has(alert.kind));
 }
 
+// The first alert is the one whose words are shown. When its book has both a
+// release and a price drop today, they're one line ("Out today. $8.99 at
+// Amazon, usually $12.99."). Every other alert stays in the batch: a price
+// held back for tomorrow would often be too old to send by then
+function oneABook(alerts: Alert[]): Alert[] {
+  const isbn13 = alerts[0]?.isbn13;
+  if (!isbn13) return alerts;
+  const its = alerts.filter((a) => a.isbn13 === isbn13);
+  const release = its.find((a) => a.when);
+  const drop = its.find((a) => a.price);
+  if (!release || !drop) return alerts;
+  return [
+    {
+      ...release,
+      keys: [...release.keys, ...drop.keys],
+      body: `${release.when} ${drop.price}`,
+    },
+    ...alerts.filter((a) => a !== release && a !== drop),
+  ];
+}
+
+// Where a tap on several things at once goes: To buy when they're all on
+// that list, or the first is only there; the first one's prices when they're
+// all prices; else New, on its volumes (a chapter reader's opens on chapters)
+const NEW_PAGE = "/new-releases";
+function batchUrl(alerts: Alert[]) {
+  const [first] = alerts;
+  if (alerts.every((a) => a.toBuy)) return "/to-buy?via=push-today";
+  if (alerts.every((a) => a.kind === "prices")) return first!.url;
+  if (first!.toBuy && !first!.onShelf) return "/to-buy?via=push-today";
+  return `${NEW_PAGE}?side=volumes&via=push-today`;
+}
+
 // The day's alerts as one: a phone buzzes once a day at most. One thing is
 // said as itself; more is the first, with the rest counted under it, and a
-// tap opens the New tab, where all of it is. Null with nothing to say
-export function batchOf(alerts: Alert[]): Alert | null {
+// tap opens where they are (batchUrl). Null with nothing to say
+export function batchOf(all: Alert[]): Alert | null {
+  const alerts = oneABook(all);
   const [first, ...rest] = alerts;
   if (!first) return null;
   if (!rest.length) return first;
@@ -420,18 +581,21 @@ export function batchOf(alerts: Alert[]): Alert | null {
     keys: alerts.flatMap((alert) => alert.keys),
     title: first.title,
     body: `${first.body} ${also}`,
-    url: "/new-releases?via=push-today",
+    url: batchUrl(alerts),
     tag: "today",
   };
 }
 
-// what the phone is sent: the alert, as its service worker reads it
-// (client public/sw.js "push")
+// what a browser is sent: the alert, as its service worker reads it
+// (client public/sw.js "push"). The New tab's address there is the shelf's;
+// "/new-releases", which the phone app opens it by, is a help page
 export const payloadOf = (alert: Alert) =>
   JSON.stringify({
     title: alert.title,
     body: alert.body,
-    url: alert.url,
+    url: alert.url.startsWith(`${NEW_PAGE}?`)
+      ? alert.url.replace(`${NEW_PAGE}?`, "/shelf?tab=new&")
+      : alert.url,
     tag: alert.tag,
   });
 

@@ -3,6 +3,7 @@ import {
   isEmpty,
   keysOf,
   priceDrops,
+  newestReleases,
   releaseNews,
   withoutSent,
   type DigestSeries,
@@ -451,4 +452,68 @@ test("a price drop alone isn't worth an email; one at their own price is", () =>
     used: false,
   };
   expect(isEmpty({ ...quiet, drops: [], targets: [target] })).toBe(false);
+});
+
+// ---------- what's out, for the phone alerts ----------
+const alertsOut = (s: DigestSeries) =>
+  newestReleases([s], today).map((i) => [i.key, i.book, i.isbn13]);
+
+test("alerts: a later volume with no day, or a month, doesn't hush the one out", () => {
+  for (const after of [null, "2099-03", day(30)])
+    expect(
+      alertsOut(series([day(-400), day(-1), after], { owned: [1] })),
+    ).toEqual([["out:7:2", "Vol. 2", "9780000000001"]]);
+});
+
+test("alerts: up to two books behind hears of the newest, named alone", () => {
+  const days = [day(-400), day(-90), day(-60), day(-1)];
+  // one behind, two behind: vol. 4, and its own book
+  for (const owned of [[1, 2], [1]])
+    expect(alertsOut(series(days, { owned }))).toEqual([
+      ["out:7:4", "Vol. 4", "9780000000003"],
+    ]);
+  // three behind: a backlog
+  const five = series([day(-400), ...days], { owned: [1] });
+  expect(alertsOut(five)).toEqual([]);
+  // the newest hidden: nothing older is told in its place
+  expect(
+    alertsOut(series(days, { owned: [1, 2], hiddenVolumes: [4] })),
+  ).toEqual([]);
+});
+
+test("alerts: whatever releaseNews says is out, they say too", () => {
+  const choices = [day(-400), day(-20), day(-1), day(9), "2099-03", null];
+  let said = 0;
+  for (const a of choices)
+    for (const b of choices)
+      for (const c of choices)
+        for (const owned of [[1], [1, 2], [1, 3]]) {
+          const s = series([day(-500), a, b, c], { owned });
+          const was = news(s).out.map((i) => i.key);
+          said += was.length;
+          const is = newestReleases([s], today).map((i) => i.key);
+          expect(is).toEqual(expect.arrayContaining(was));
+          const line = lineOf([day(-500), a, b, c]);
+          const e = series([], {
+            owned: owned.flatMap((n) => three(n)),
+            line,
+          });
+          const wasBooks = news(e).out.map((i) => i.key);
+          said += wasBooks.length;
+          expect(newestReleases([e], today).map((i) => i.key)).toEqual(
+            expect.arrayContaining(wasBooks),
+          );
+        }
+  expect(said).toBeGreaterThan(50);
+});
+
+test("alerts: an edition's book out is told though the next has no day, and one behind", () => {
+  const undated = lineOf([day(-900), day(-1), null]);
+  expect(alertsOut(series([], { owned: upTo(3), line: undated }))).toEqual([
+    ["out:7:vizbig2", "VIZBIG 2", "9781111111111"],
+  ]);
+  const behind = lineOf([day(-900), day(-90), day(-1)]);
+  expect(alertsOut(series([], { owned: upTo(3), line: behind }))).toEqual([
+    ["out:7:vizbig3", "VIZBIG 3", "9781111111112"],
+  ]);
 });

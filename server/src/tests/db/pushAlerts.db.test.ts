@@ -1001,3 +1001,25 @@ test("a named price that reached them also counts that book's plain drop as told
   });
   expect(drop?.sentAt.getTime()).toBe(now.getTime());
 });
+
+test("a reader two books behind hears of the newest, once", async () => {
+  const { agent, id } = await reader();
+  await prisma.manga.updateMany({
+    where: { userId: id, name: SERIES },
+    data: { volumesOwned: 1 },
+  });
+  await prisma.seriesVolumes.update({
+    where: { key: volumesKey(SERIES) },
+    data: { volumes: listOf([-400, -90, -60, 0]) },
+  });
+  await on(agent);
+  expect(await sendDueAlerts(now, 50, fakeSend)).toMatchObject({ sent: 1 });
+  expect(titles()).toEqual([`${SERIES} Vol. 4 is out`]);
+  // the days after, still in its week: not again
+  delivered = [];
+  forgetLookedForAlerts();
+  expect(await sendDueAlerts(tomorrow, 50, fakeSend)).toMatchObject({
+    sent: 0,
+  });
+  expect(delivered).toEqual([]);
+});

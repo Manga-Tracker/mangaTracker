@@ -130,6 +130,8 @@ export type DropItem = {
   store: string;
   // when its store was asked (an alert wants a fresher price than an email)
   checkedAt?: Date;
+  // it's on their To buy list, not only their shelf's next volume (alerts)
+  toBuy?: boolean;
   // its cover, found to be there just before the email goes (emailCovers.ts
   // withWorkingCovers); none, and it's drawn
   coverUrl?: string | null;
@@ -315,6 +317,8 @@ function pastEditionNews(
   place: ReturnType<typeof editionPlaceOf>,
   today: string,
   soonWithin: number,
+  // how the single volumes past it are read (the alerts have their own way)
+  singles = () => singleVolumeNews(series, today, soonWithin),
 ): ReleaseItem | null {
   const mine = new Set(series.owned);
   // the single volumes past their edition that they don't have and that
@@ -331,8 +335,7 @@ function pastEditionNews(
       : [],
   );
   const toBuy = pastTheEdition(wanted, place.others);
-  if (!toBuy.some((b) => b.book))
-    return singleVolumeNews(series, today, soonWithin);
+  if (!toBuy.some((b) => b.book)) return singles();
   const only = toBuy.length === 1 ? toBuy[0]! : null;
   if (!only?.book) return null;
   // its own day, in full: none, and nothing is claimed
@@ -389,6 +392,113 @@ export function releaseNews(
     out: items.filter((i) => i.kind === "out").sort((a, b) => byDay(b, a)),
     soon: items.filter((i) => i.kind === "soon").sort(byDay),
   };
+}
+
+// ---------- what's out, for the phone alerts ----------
+
+// The books out after their furthest, each by its full day come, unbroken:
+// the newest of them is the news. Where it stops (a day still to come, a
+// month alone, no day) nothing more is claimed, and nothing before it is
+// hushed. Null when there's none, when they're more than `ALERT_BEHIND`
+// behind already (a backlog, not news), or when the newest is an old one
+export const ALERT_BEHIND = EMAIL_BEHIND_UP_TO;
+function newestOut<T extends { published?: string | null }>(
+  after: Iterable<T | undefined>,
+  today: string,
+  // books they lack before their furthest (an edition's gaps)
+  gaps = 0,
+): { book: T; day: string } | null {
+  let newest: { book: T; day: string } | null = null;
+  let count = gaps;
+  for (const book of after) {
+    const day = fullDay(book?.published);
+    if (!book || !day || day > today) break;
+    newest = { book, day };
+    count++;
+  }
+  if (!newest || count > ALERT_BEHIND + 1) return null;
+  return daysBetween(newest.day, today) <= NEW_FOR_DAYS ? newest : null;
+}
+
+function singleOut(series: DigestSeries, today: string): ReleaseItem | null {
+  const whole = series.owned.filter((v) => Number.isInteger(v) && v >= 1);
+  const furthest = Math.max(0, series.readVolume ?? 0, ...whole);
+  if (furthest < 1) return null;
+  // (listed twice: the first, as releaseNews reads it)
+  const numbered = new Map(
+    [...series.volumes].reverse().map((v) => [v.volume, v]),
+  );
+  const after = [];
+  for (let n = furthest + 1; numbered.has(n); n++) after.push(numbered.get(n)!);
+  const newest = newestOut(after, today);
+  if (!newest) return null;
+  const volume = newest.book.volume!;
+  // said "Seen it" to, or hidden: nothing older is told in its place
+  if (dismissed(series, volume)) return null;
+  return {
+    key: `out:${series.mangaId}:${volume}`,
+    kind: "out",
+    mangaId: series.mangaId,
+    series: series.name,
+    book: `Vol. ${volume}`,
+    day: newest.day,
+    isbn13: newest.book.isbn13?.trim() || null,
+  };
+}
+
+function editionOut(
+  series: DigestSeries,
+  line: EditionLine,
+  today: string,
+): ReleaseItem | null {
+  const place = editionPlaceOf(line, series.readVolume, series.owned, today, {
+    others: series.others,
+    recorded: series.recorded,
+  });
+  if (place.upTo == null) return null;
+  if (place.next == null)
+    return place.behind === 0
+      ? pastEditionNews(series, place, today, 0, () => singleOut(series, today))
+      : null;
+  // the books they lack that are out, or may be (no day): real ones only
+  const lacking = new Set(place.toGet.map((b) => b.number));
+  const gaps = [...lacking].filter((n) => n < place.next!).length;
+  const after = line.books.filter(
+    (b) => b.number >= place.next! && lacking.has(b.number),
+  );
+  const newest = newestOut(after, today, gaps);
+  if (!newest) return null;
+  const { book, day } = newest;
+  const key = `${line.key}:${book.number}`;
+  if (bookDismissed(series, key, Math.min(...book.volumes))) return null;
+  return {
+    key: `out:${series.mangaId}:${line.key}${book.number}`,
+    kind: "out",
+    mangaId: series.mangaId,
+    series: series.name,
+    book: bookName(line.label, book.number),
+    day,
+    isbn13: book.isbn13?.trim() || null,
+  };
+}
+
+// The newest book out of each series on the shelf, for the phone alerts:
+// everything releaseNews calls out, and more. A book after it with no day
+// doesn't hush it, and a reader up to two books behind hears of it too.
+// Named alone ("Vol. 10", never "Vols. 9-10"), so its alert is about, and
+// opens, that one book. The newest first
+export function newestReleases(
+  shelf: DigestSeries[],
+  today: string,
+): ReleaseItem[] {
+  return shelf
+    .flatMap((series) => {
+      const item = series.line
+        ? editionOut(series, series.line, today)
+        : singleOut(series, today);
+      return item ? [withSeries(item, series)] : [];
+    })
+    .sort((a, b) => b.day.localeCompare(a.day));
 }
 
 // a volume on their To buy list, with its cheapest new copy on file
