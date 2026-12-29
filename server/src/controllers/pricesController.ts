@@ -277,13 +277,20 @@ const volume = [
 // GET /scan/:isbn  a scanned barcode: its series and volume, for the shelf.
 // Free sources only, never a price search. ?check=1: only to see whether
 // they have it, so it isn't one of a free account's scans, however many are
-// used. Apps from before that add what they scan, and send none
+// used. Apps from before that add what they scan, and send none. ?new=1: for
+// a series not on their shelf, so with no room for it the scan isn't used up
 const scan = [
   ...isbnParam,
   async (req: Request, res: Response) => {
     // a signed-in reader's scans are counted; a free account has so many
     const userId = req.session.userId;
     const counted = userId && req.query.check !== "1";
+    if (
+      counted &&
+      req.query.new === "1" &&
+      !(await roomFor(req, res, "series"))
+    )
+      return;
     if (counted && !(await roomFor(req, res, "scans"))) return;
     const book = await upstream(
       "barcode lookup",

@@ -124,6 +124,24 @@ export async function storedVolumeStarts(name: string) {
   return (row?.data as FormatedDates | undefined)?.volumeStarts ?? [];
 }
 
+// the same for many series at once, by the name asked for
+export async function storedVolumeStartsOf(names: string[]) {
+  const keyOf = (name: string) =>
+    (slugify(name) || name.trim().toLowerCase()).slice(0, 160);
+  const rows = names.length
+    ? await prisma.releaseDates
+        .findMany({ where: { slug: { in: [...new Set(names.map(keyOf))] } } })
+        .catch(() => [])
+    : [];
+  const bySlug = new Map(rows.map((row) => [row.slug, row]));
+  return new Map(
+    names.map((name) => {
+      const data = bySlug.get(keyOf(name))?.data as FormatedDates | undefined;
+      return [name, data?.volumeStarts ?? []] as const;
+    }),
+  );
+}
+
 export async function getCachedReleaseDates(
   name: string,
   match: SeriesMatch = {},

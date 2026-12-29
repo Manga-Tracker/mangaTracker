@@ -3,12 +3,14 @@
 import type { Request, Response } from "express";
 import config from "../config/config.js";
 import { prisma } from "../config/prisma.js";
+import { pacificDayOf } from "../owner/pacificDay.js";
 import {
   entitlements,
   FULL,
   hasRoom,
   isLimited,
   limitedPlatforms,
+  limitsFor,
   planOf,
   type Counted,
   type Entitlements,
@@ -30,7 +32,7 @@ export async function planFor(
 ): Promise<Entitlements | null> {
   const user = await prisma.user.findUnique({
     where: { id: userId },
-    select: { plan: true, planUntil: true, scansUsed: true, mangaCount: true },
+    select: { plan: true, planUntil: true, scansUsed: true, createdAt: true },
   });
   if (!user) return null;
   const plan = planOf(user);
@@ -39,14 +41,17 @@ export async function planFor(
     platform,
     limitedPlatforms(config.COLLECTOR_LIMITS_ON),
   );
-  const priceAlerts = await prisma.toBuy.count({
-    where: { userId, alertCents: { not: null } },
-  });
-  return entitlements(plan, limited, {
-    series: user.mangaCount,
-    scans: user.scansUsed,
-    priceAlerts,
-  });
+  const [series, priceAlerts] = await Promise.all([
+    // a series only on their To read list isn't counted
+    prisma.manga.count({ where: { userId, planned: false } }),
+    prisma.toBuy.count({ where: { userId, alertCents: { not: null } } }),
+  ]);
+  return entitlements(
+    plan,
+    limited,
+    { series, scans: user.scansUsed, priceAlerts },
+    limitsFor(pacificDayOf(user.createdAt), config.FREE_SHELF_25_FROM),
+  );
 }
 
 // For a route about to add one more of something. True when there's room;
@@ -60,9 +65,14 @@ export async function roomFor(
 ) {
   const plan = await planFor(req.session.userId!, platformOf(req));
   if (!plan || hasRoom(plan, what, adding)) return true;
-  res
-    .status(402)
-    .json({ error: [{ msg: FULL[what] }], code: "collector", what });
+  res.status(402).json({
+    error: [{ msg: FULL[what](plan.limits![what]) }],
+    code: "collector",
+    what,
+    // how many more would fit: a bulk move can ask for more than that
+    // while the shelf isn't full
+    room: Math.max(0, plan.limits![what] - plan.used[what]),
+  });
   return false;
 }
 

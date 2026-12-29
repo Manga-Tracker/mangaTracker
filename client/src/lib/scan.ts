@@ -197,6 +197,18 @@ async function lookUp(
 const countIt = (isbn: string) =>
   getJson<ScannedBook>(`/api/prices/scan/${isbn}`);
 
+// the same for a series not on the shelf yet. False when a free shelf has no
+// room for it: then no scan is used
+async function countNew(isbn: string) {
+  const res = await apiFetch(`/api/prices/scan/${isbn}?new=1`);
+  if (res.status === 402) {
+    const { what } = (await res.json()) as { what?: string };
+    if (what === "series") return false;
+  }
+  if (!res.ok) throw new HttpError(res.statusText, res.status);
+  return true;
+}
+
 const WHY: Record<number, Why> = { 401: "signedOut", 402: "scans" };
 const failed = (
   isbn: string,
@@ -277,7 +289,9 @@ async function shelveBook(
         counted,
       );
     // not on the shelf yet: on it, reading, owning this one volume
-    if (!counted) await countIt(isbn);
+    // (a free shelf with no room for it says so before a scan is used)
+    if (!counted && !(await countNew(isbn)))
+      return { kind: "failed", isbn, why: "series" };
     const res = await apiFetch("/api/manga", {
       method: "POST",
       body: {

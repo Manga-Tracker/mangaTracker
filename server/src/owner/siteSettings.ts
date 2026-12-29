@@ -8,6 +8,7 @@
 // "restart" for a job's on/off, which is only looked at when the server
 // starts (Settings offers the restart). The site's notice and maintenance
 // mode aren't config: they're read here (siteNotice, readOnly)
+import { endOfPacificDay } from "./pacificDay.js";
 import config from "../config/config.js";
 import type { Prisma } from "../../generated/prisma/client.js";
 import { prisma } from "../config/prisma.js";
@@ -232,6 +233,15 @@ export const SETTINGS: SettingDef[] = [
     applies: "now",
   },
   {
+    key: "FREE_SHELF_25_FROM",
+    group: "Premium",
+    name: "New accounts hold 25 series from",
+    help: 'A day like "2027-01-15" (Pacific). Accounts made before it keep 100. Empty: everyone has 100.',
+    type: "text",
+    max: 10,
+    applies: "now",
+  },
+  {
     key: "RATE_ASK_EVERY_DAYS",
     group: "Premium",
     name: "Days between asking a reader to rate a volume",
@@ -275,6 +285,8 @@ export function checkValue(def: SettingDef, raw: unknown): string | Error {
           .every((p) => ["ios", "android", "web"].includes(p.trim()))
       )
         return new Error('A list of "ios", "android", "web".');
+      if (def.key === "FREE_SHELF_25_FROM" && value && !endOfPacificDay(value))
+        return new Error('A day like "2027-01-15".');
       if (def.key.startsWith("APP_MIN_") && value && !VERSION.test(value))
         return new Error('A version like "3.0.7".');
       return value;

@@ -4,7 +4,8 @@
 // ("2026-02-31") rather than one rolled over into March
 const ZONE = "America/Los_Angeles";
 
-const pacificDayOf = (instant: Date) =>
+// the day an instant falls on there, "2027-01-15"
+export const pacificDayOf = (instant: Date) =>
   instant.toLocaleDateString("en-CA", { timeZone: ZONE });
 
 export function endOfPacificDay(day: string): Date | null {
