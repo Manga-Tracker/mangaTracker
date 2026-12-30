@@ -9,6 +9,9 @@ import userQueries from "../../models/userQueries.js";
 import { getCheckedRows, getCurrentRows } from "../../models/priceBooks.js";
 import { getKnownPrices } from "../../models/priceHistory.js";
 import { dealHidden, loadOwnerPrices } from "../../owner/ownerPrices.js";
+import { askAmazonNow } from "../../prices/volumeService.js";
+import priceQueries from "../../models/priceQueries.js";
+import type { Provider } from "../../prices/types.js";
 import { closeDb, emptyDb, prisma } from "./testDb.js";
 
 const OWNER = "chiefowner";
@@ -217,4 +220,61 @@ test("an added price never reaches the checks, stands over its store's, and coun
   const known = await getKnownPrices(["9781974727919"]);
   expect(known.get("9781974727919")?.priceCents).toBe(999);
   await prisma.book.delete({ where: { isbn13: "9781974727919" } });
+});
+
+test("Amazon asked again now, however lately, leaves the other stores alone", async () => {
+  let cents = 899;
+  let asked = 0;
+  const amazon: Provider = {
+    id: "keepa",
+    store: "Amazon",
+    enabled: () => true,
+    fetchOffers: async () => {
+      asked++;
+      if (!cents) throw new Error("down");
+      return [
+        {
+          store: "Amazon",
+          format: "print",
+          condition: "new",
+          priceCents: cents,
+          currency: "USD",
+          inStock: true,
+          url: "https://www.amazon.com/dp/1974725766",
+        },
+      ];
+    },
+  };
+  const book = (await priceQueries.getBook(ISBN))!;
+  expect(await askAmazonNow(book, amazon)).toBe("asked");
+  expect((await stores()).sort()).toEqual(["Amazon:899", "Wrongbooks:199"]);
+  cents = 799;
+  expect(await askAmazonNow(book, amazon)).toBe("asked");
+  expect((await stores()).sort()).toEqual(["Amazon:799", "Wrongbooks:199"]);
+  // no answer: its last price is kept
+  cents = 0;
+  expect(await askAmazonNow(book, amazon)).toBe("failed");
+  expect((await stores()).sort()).toEqual(["Amazon:799", "Wrongbooks:199"]);
+  expect(asked).toBe(3);
+  // pressed twice at once: one search
+  cents = 799;
+  const both = await Promise.all([
+    askAmazonNow(book, amazon),
+    askAmazonNow(book, amazon),
+  ]);
+  expect(both.sort()).toEqual(["asked", "busy"]);
+  expect(asked).toBe(4);
+});
+
+test("only the owner can have Amazon asked, freshly signed in", async () => {
+  const path = `/api/owner/prices/${ISBN}/amazon`;
+  await request(app).post(path).send(why).expect(404);
+  await (await reader("someone")).post(path).send(why).expect(404);
+  for (const role of ["viewer", "moderator"])
+    await (await reader(`a${role}`, role)).post(path).send(why).expect(403);
+  const boss = await reader(OWNER);
+  await boss.post(path).send({}).expect(400);
+  // (no Amazon source in the tests: refused, and nothing logged)
+  await boss.post(path).send(why).expect(409);
+  expect(await prisma.ownerAction.count()).toBe(0);
 });
