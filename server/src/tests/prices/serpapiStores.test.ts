@@ -205,3 +205,129 @@ test("Amazon's listing of a manga sold whole in one book, under its bare name", 
   expect(found("Look Back in Anger", whole)).toBe(0);
   expect(found("Look Back [Blu-ray]", whole)).toBe(0);
 });
+
+// ---------- from SerpApi's saved answers of 2026-12-24 to 27 ----------
+
+const sellers = (asin: string) =>
+  `https://www.amazon.com/gp/offer-listing/${asin}/ref=sr_1_1_olp`;
+const vizbig = (hardcover: object) => ({
+  asin: "1421522454",
+  title: "Vagabond (VIZBIG Edition), Vol. 3",
+  link_clean: "https://www.amazon.com/Vagabond/dp/1421522454/",
+  extracted_price: 18.74,
+  purchase_options: [
+    {
+      type: "Paperback",
+      extracted_primary_price: 18.74,
+      more_buying_choices_link: sellers("1421522454"),
+    },
+    { type: "Hardcover", extracted_primary_price: 32.4, ...hardcover },
+  ],
+});
+const DEFINITIVE = "Vagabond Definitive Edition, Vol. 3";
+
+test("a deluxe book filed as another edition's hardcover gets that price", async () => {
+  const { amazonOffers } = await load();
+  const found = (hardcover: object, title = DEFINITIVE) =>
+    amazonOffers([vizbig(hardcover)], "9781974755202", title).map((o) => [
+      o.format,
+      o.priceCents,
+      o.url,
+    ]);
+  const own = [["print", 3240, "https://www.amazon.com/dp/1974755207"]];
+  // named by its own code, or with no code given
+  expect(found({ more_buying_choices_link: sellers("1974755207") })).toEqual(
+    own,
+  );
+  expect(found({})).toEqual(own);
+  // another book's hardcover, another number, or a page that isn't a deluxe
+  expect(found({ more_buying_choices_link: sellers("1974700000") })).toEqual(
+    [],
+  );
+  expect(found({}, "Vagabond Definitive Edition, Vol. 4")).toEqual([]);
+  expect(found({}, "Real Definitive Edition, Vol. 3")).toEqual([]);
+  expect(found({ extracted_primary_price: undefined })).toEqual([]);
+});
+
+test("a plain volume filed as another book's paperback gets that price", async () => {
+  const { amazonOffers } = await load();
+  const offers = amazonOffers(
+    [
+      {
+        asin: "1646516397",
+        title: "Parasyte Full Color Collection 1",
+        extracted_price: 14.51,
+        purchase_options: [
+          {
+            type: "Hardcover",
+            extracted_primary_price: 14.51,
+            more_buying_choices_link: sellers("1646516397"),
+          },
+          { type: "Kindle", extracted_primary_price: 0 },
+          {
+            type: "Paperback",
+            extracted_primary_price: 8.24,
+            more_buying_choices_link: sellers("1612620736"),
+          },
+        ],
+      },
+    ],
+    "9781612620732",
+    "Parasyte, Vol. 1",
+  );
+  expect(offers.map((o) => o.priceCents)).toEqual([824]);
+});
+
+test("a book with no copy on sale isn't given its Kindle price", async () => {
+  const { amazonOffers } = await load();
+  const [offer] = amazonOffers(
+    [
+      {
+        asin: "1634428129",
+        title: "March Comes in Like a Lion, Volume 1 (Sangatsu no Lion)",
+        extracted_price: 7.99,
+        purchase_options: [
+          { type: "Paperback" },
+          { type: "Kindle", extracted_primary_price: 7.99 },
+        ],
+      },
+    ],
+    "9781634428125",
+    "March Comes in Like a Lion, Vol. 1",
+  );
+  expect(offer?.format).toBe("ebook");
+});
+
+test("a 979 book, which has no ISBN-10, is known by its whole title", async () => {
+  const { amazonOffers } = await load();
+  const found = (listed: string, title: string) =>
+    amazonOffers(
+      [{ asin: "B0FX82VXJD", title: listed, extracted_price: 12.11 }],
+      "9798888774489",
+      title,
+    ).length;
+  expect(found("Gachiakuta 11", "Gachiakuta 11")).toBe(1);
+  expect(found("Gachiakuta 11", "Gachiakuta, Vol. 11")).toBe(1);
+  const dai = "Dai Dark Deluxe Edition 1 (Vol. 1-3 Hardcover Omnibus)";
+  expect(found(dai, "Dai Dark Deluxe 1")).toBe(1);
+  expect(found(dai, "Dai Dark, Vol. 1")).toBe(0);
+  expect(found(dai, "Dai Dark Deluxe 2")).toBe(0);
+  for (const not of [
+    "Gachiakuta 12",
+    "Gachiakuta",
+    "Gachiakuta Manga Series 11-Book Collection Set (Vol.1 to Vol.11)",
+    "Gachiakuta 11 (Spanish Edition)",
+    "Gachiakuta Zero 11",
+    "Gachiakuta 10 & 11",
+  ])
+    expect([not, found(not, "Gachiakuta 11")]).toEqual([not, 0]);
+  // a 978 book has its ISBN-10, so its title alone is held to more
+  const { amazonOffers: again } = await load();
+  expect(
+    again(
+      [{ asin: "B0FX82VXJD", title: "Gachiakuta 11", extracted_price: 12 }],
+      "9781974720712",
+      "Gachiakuta 11",
+    ),
+  ).toEqual([]);
+});

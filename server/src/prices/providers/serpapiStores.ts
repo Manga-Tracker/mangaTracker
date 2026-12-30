@@ -7,6 +7,8 @@ import { amazonTag, ebayAffiliateUrl } from "../stores/affiliates.js";
 import {
   JAPANESE_EDITION,
   fitsFoundByIsbn,
+  isOmnibusTwin,
+  isTitledAs,
   listingMatches,
   type Held,
   type Whole,
@@ -110,6 +112,14 @@ type AmazonResult = {
   title?: string;
   link_clean?: string;
   extracted_price?: number;
+  // every format Amazon files under this listing, each its own book
+  purchase_options?: AmazonOption[];
+};
+type AmazonOption = {
+  type?: string;
+  extracted_primary_price?: number;
+  // the page of its other sellers, which names the book by its own code
+  more_buying_choices_link?: string;
 };
 
 // the ISBN-10 Amazon files a printed book under, for 978 ISBNs
@@ -126,6 +136,54 @@ const amazonUrl = (asin: string) => {
   return `https://www.amazon.com/dp/${asin}${tag ? `?tag=${encodeURIComponent(tag)}` : ""}`;
 };
 
+const isKindle = (option: AmazonOption) => /kindle/i.test(option.type ?? "");
+const isPrint = (option: AmazonOption) =>
+  /^(paperback|hardcover|mass market paperback|library binding)$/i.test(
+    option.type ?? "",
+  );
+const optionAsin = ({ more_buying_choices_link: link }: AmazonOption) =>
+  link?.match(/\/(?:offer-listing|dp)\/([0-9A-Z]{10})(?![0-9A-Z])/)?.[1];
+
+// The row's own price is the Kindle's: a book with no copy on sale shows its
+// Kindle price in the same place
+const pricedAsKindle = ({
+  extracted_price,
+  purchase_options,
+}: AmazonResult) => {
+  const at = (purchase_options ?? []).filter(
+    (o) => o.extracted_primary_price === extracted_price,
+  );
+  return at.length > 0 && at.every(isKindle);
+};
+
+// This book's price where Amazon files it as one format of another book's
+// listing (a search by its ISBN answers with that listing, under the other
+// book's name and price). The format's own code says it's this book; with no
+// code given, only a deluxe book's hardcover beside its omnibus twin counts
+function priceAsAnotherFormat(
+  results: AmazonResult[],
+  isbn10: string,
+  title: string,
+) {
+  const options = results.flatMap((item) =>
+    (item.purchase_options ?? [])
+      .filter((o) => isPrint(o) && o.extracted_primary_price)
+      .map((option) => ({ item, option })),
+  );
+  const own = options.find(({ option }) => optionAsin(option) === isbn10);
+  if (own) return own.option.extracted_primary_price!;
+  const hardcovers = options.filter(
+    ({ item, option }) =>
+      /^hardcover$/i.test(option.type!) &&
+      optionAsin(option) === undefined &&
+      option.extracted_primary_price !== item.extracted_price &&
+      isOmnibusTwin(item.title ?? "", title),
+  );
+  return hardcovers.length === 1
+    ? hardcovers[0]!.option.extracted_primary_price!
+    : null;
+}
+
 export function amazonOffers(
   results: AmazonResult[],
   isbn13: string,
@@ -134,25 +192,40 @@ export function amazonOffers(
   whole?: Whole | null,
 ): Offer[] {
   const offers: Offer[] = [];
-  for (const item of results) {
-    const { asin, extracted_price: price } = item;
-    if (!asin || !price) continue;
-    const name = item.title ?? "";
-    const exact = asin === isbn10Of(isbn13);
-    if (!exact && !listingMatches(name, title, held, whole)) continue;
+  const isbn10 = isbn10Of(isbn13);
+  const add = (asin: string, format: "print" | "ebook", price: number) => {
     const priceCents = toCents(price);
-    if (!plausiblePrice(priceCents)) continue;
+    if (!plausiblePrice(priceCents)) return;
     offers.push({
       store: "Amazon",
-      format: /kindle|-ebook\b/i.test(`${name} ${item.link_clean ?? ""}`)
-        ? "ebook"
-        : "print",
+      format,
       condition: "new",
       priceCents,
       currency: "USD",
       inStock: true,
       url: amazonUrl(asin),
     });
+  };
+  for (const item of results) {
+    const { asin, extracted_price: price } = item;
+    if (!asin || !price) continue;
+    const name = item.title ?? "";
+    const exact = asin === isbn10;
+    if (
+      !exact &&
+      !listingMatches(name, title, held, whole) &&
+      !(isbn10 === null && isTitledAs(name, title))
+    )
+      continue;
+    const ebook =
+      /kindle|-ebook\b/i.test(`${name} ${item.link_clean ?? ""}`) ||
+      pricedAsKindle(item);
+    add(asin, ebook ? "ebook" : "print", price);
+  }
+  // its own listing answers for itself, on sale or not
+  if (isbn10 && !results.some((item) => item.asin === isbn10)) {
+    const price = priceAsAnotherFormat(results, isbn10, title);
+    if (price !== null) add(isbn10, "print", price);
   }
   return cheapestOfEach(offers);
 }

@@ -602,6 +602,47 @@ export const listingMatches = (
   return Number(statedVolume(listingTitle)) === wanted;
 };
 
+// A 979 book has no ISBN-10, so Amazon files it under a code of its own and
+// only the title says it's this one. Amazon titles such books its publisher's
+// way ("Gachiakuta 11", "Dai Dark Deluxe Edition 1 (Vol. 1-3 Hardcover
+// Omnibus)"), with no "Vol." for listingMatches to read. So the whole name has
+// to be the same, not only its words: the series, its number and its edition,
+// with nothing left over but what a bracket says
+const EDITION_WORD = /\s*\bedition\b/gi;
+export const isTitledAs = (listingTitle: string, bookTitle: string) => {
+  const outside = (title: string) => title.replace(/\(.*?\)/g, " ").trim();
+  const listing = outside(listingTitle);
+  if (SEVERAL_BOOKS.test(listingTitle) || MULTI_VOLUME.test(listing))
+    return false;
+  if (otherFormat(listingTitle, bookTitle)) return false;
+  if (JAPANESE_EDITION.test(listingTitle)) return false;
+  if (FOREIGN_EDITION.test(withoutSeriesWords(listingTitle, bookTitle)))
+    return false;
+  if (editionNameOf(listingTitle)?.key !== editionNameOf(bookTitle)?.key)
+    return false;
+  if (isNaN(volumeOf(outside(bookTitle)))) return false;
+  return sameVolume(
+    listing.replace(EDITION_WORD, ""),
+    outside(bookTitle).replace(EDITION_WORD, ""),
+  );
+};
+
+// Amazon files a deluxe hardcover as the "Hardcover" of another edition's
+// listing: Vagabond Definitive 2 is under "Vagabond, Vol. 2 (VIZBIG
+// Edition)". Whether a row is such a listing for this page's book: the same
+// series and number, as an omnibus edition, and the page a deluxe one
+export const isOmnibusTwin = (listingTitle: string, bookTitle: string) => {
+  if (editionOfTitle(bookTitle)?.kind !== "deluxe") return false;
+  if (editionOfTitle(listingTitle)?.kind !== "omnibus") return false;
+  if (SEVERAL_BOOKS.test(listingTitle)) return false;
+  if (otherFormat(listingTitle, bookTitle)) return false;
+  const number = (title: string) => volumeOf(title.replace(/\(.*?\)/g, " "));
+  return (
+    number(listingTitle) === number(bookTitle) &&
+    normalize(seriesOfBook(listingTitle)) === normalize(seriesOfBook(bookTitle))
+  );
+};
+
 // for a search by title (eBay, when the ISBN isn't enough), where the other
 // format turns up easily. A light novel's listing must say it's a novel. A
 // manga's must not, and when the other format is around (the series has
