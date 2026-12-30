@@ -11,3 +11,8 @@ export const PRICE_FRESH_DAYS = 7;
 // moves it. Both totals, collecting a series and finishing it, go by this
 // (lib/finishCost.ts)
 export const TOTAL_EXACT_DAYS = 30;
+
+// whether a price checked then can (one with no date can: an older API's)
+const EXACT_FOR_MS = TOTAL_EXACT_DAYS * 24 * 60 * 60 * 1000;
+export const isFresh = (checkedAt: string | null | undefined, now: number) =>
+  !checkedAt || now - new Date(checkedAt).getTime() <= EXACT_FOR_MS;

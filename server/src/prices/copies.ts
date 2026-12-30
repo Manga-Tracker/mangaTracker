@@ -2,13 +2,14 @@
 // to it, and a free look at the ones that need it.
 //
 // copiesOf    saved prices only: the same picks as the prices on the page
-//             (getKnownOffers, getCheapestCopies), so they always agree
+//             (cardPrices.ts), so they always agree
 // checkCopies asks the free stores about a few of them, once someone has
 //             opened the list: eBay copies that may have sold, volumes with
 //             no price, then any store's price over a week old. Never a paid
 //             search
 import { EBAY_LISTING_SURE_FOR_MS, FRESH_FOR_MS } from "../models/priceAge.js";
-import priceQueries, { type Country } from "../models/priceQueries.js";
+import type { Country } from "../models/priceQueries.js";
+import { cardCopies } from "./cardPrices.js";
 import { linkFor } from "./canada/canadaLinks.js";
 import { ebayCallsToSpare } from "./providers/ebay.js";
 import { deliveredCents, isEbayStore } from "./shipping.js";
@@ -76,37 +77,30 @@ export async function copiesOf(
       ),
     };
   };
-  if (kind === "used") {
-    const cheapest = await priceQueries.getCheapestCopies(
-      isbns,
-      undefined,
-      country,
-    );
-    for (const [isbn, { used }] of cheapest)
-      if (used)
-        add(isbn, {
-          cents: used.cents,
-          ...(used.shippingCents !== undefined && {
-            shippingCents: used.shippingCents,
-          }),
-          store: used.store,
-          inStock: true,
-          url: used.url,
-          at: used.checkedAt,
-        });
-    return answer;
+  for (const [isbn, copy] of await cardCopies(isbns, country)) {
+    if (kind === "used" && copy.used)
+      add(isbn, {
+        cents: copy.used.cents,
+        ...(copy.used.shippingCents !== undefined && {
+          shippingCents: copy.used.shippingCents,
+        }),
+        store: copy.used.store,
+        inStock: true,
+        url: copy.used.url,
+        at: copy.used.checkedAt,
+      });
+    if (kind === "new" && copy.new)
+      add(isbn, {
+        cents: deliveredCents(copy.new)!,
+        ...(isEbayStore(copy.new.store) && {
+          shippingCents: copy.new.shippingCents ?? 0,
+        }),
+        store: copy.new.store,
+        inStock: copy.new.inStock,
+        url: copy.new.url,
+        at: copy.new.fetchedAt,
+      });
   }
-  for (const [isbn, offer] of await priceQueries.getKnownOffers(isbns, country))
-    add(isbn, {
-      cents: deliveredCents(offer)!,
-      ...(isEbayStore(offer.store) && {
-        shippingCents: offer.shippingCents ?? 0,
-      }),
-      store: offer.store,
-      inStock: offer.inStock,
-      url: offer.url,
-      at: offer.fetchedAt,
-    });
   return answer;
 }
 

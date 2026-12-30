@@ -219,6 +219,8 @@ export async function getCheapestCopies(
   fromStore: (store: string) => boolean = () => true,
   country: Country = "us",
   checkedSince: Date | null = null,
+  // how old a price may be (priceAge.ts)
+  forMs = SHOWN_FOR_MS,
 ): Promise<
   Map<string, { new: CheapestCopy | null; used: CheapestCopy | null }>
 > {
@@ -261,7 +263,7 @@ export async function getCheapestCopies(
         o.format === "print" &&
         fromStore(o.store) &&
         // too old to show (priceAge.ts)
-        stillShown(o.fetchedAt) &&
+        stillShown(o.fetchedAt, Date.now(), forMs) &&
         (!checkedSince || new Date(o.fetchedAt) >= checkedSince),
     );
     out.set(isbn, {
@@ -331,6 +333,8 @@ export async function getKnownOffers(
   country: Country = "us",
   // only copies in stock: a sold-out one that's cheaper isn't a deal
   inStockOnly = false,
+  // how old a price may be (priceAge.ts)
+  forMs = SHOWN_FOR_MS,
 ): Promise<Map<string, CurrentRow>> {
   if (!isbns.length) return new Map();
   const [rows, looked, usual] = await Promise.all([
@@ -341,7 +345,7 @@ export async function getKnownOffers(
   const offers = new Map<string, CurrentRow>();
   for (const [isbn, group] of groupBy(rows, (row) => row.isbn13.trim())) {
     const shown = currentOf(group, looked.get(isbn), country).filter((o) =>
-      stillShown(o.fetchedAt),
+      stillShown(o.fetchedAt, Date.now(), forMs),
     );
     // by what a reader pays, as getKnownPrices picks
     const cheapest = shownCopies(shown, usual.get(isbn), country)

@@ -10,6 +10,7 @@ import { shelfBooksOf } from "./editionShelf";
 import { enoughPriced } from "./enoughPriced";
 import { finishCost, usedCopies } from "./finishCost";
 import { rangesText } from "./ownedVolumes";
+import { isFresh } from "./priceAge";
 
 // clearly cheaper: by a tenth of the singles' cost, and five dollars
 export const CHEAPER_BY_SHARE = 0.1;
@@ -23,6 +24,8 @@ type Single = {
   knownPriceCents: number | null;
   recordedCents?: number | null;
   usedCents?: number | null;
+  knownCheckedAt?: string | null;
+  usedCheckedAt?: string | null;
   isbn13?: string;
 };
 
@@ -49,6 +52,10 @@ export type CheaperWay = {
   // the singles have no total new (out of print, mostly), and the edition
   // new is clearly under what they go for used
   newUnderUsed: boolean;
+  // a new price behind the saving is over 30 days old, or a used one: it
+  // isn't claimed on those
+  oldNew: boolean;
+  oldUsed: boolean;
 };
 
 const median = (prices: number[]) => {
@@ -110,6 +117,7 @@ export function cheaperEdition(
   shown?: { newCents: number | null; usedCents: number | null },
 ): CheaperWay | null {
   if (!needed.length) return null;
+  const now = Date.now();
   const want = new Set(needed);
   const wanted = (volumes: Set<number>) =>
     singles.filter((v) => volumes.has(v.volume));
@@ -120,7 +128,7 @@ export function cheaperEdition(
   const allNew = shown ? shown.newCents : singlesNew(want);
   const allUsed = shown ? shown.usedCents : singlesUsed(want);
 
-  let best: { way: CheaperWay; saves: number } | null = null;
+  let best: { way: CheaperWay; surely: number; saves: number } | null = null;
   for (const line of lines) {
     const books = shelfBooksOf(line, today).filter((book) =>
       book.volumes.some((v) => want.has(v)),
@@ -142,7 +150,9 @@ export function cheaperEdition(
     const clearlyUsed = isClearly(allUsed, usedCents);
     // the one race across conditions that's fair: new for less than used
     const newExact =
-      books.every((b) => b.knownPriceCents != null) &&
+      books.every(
+        (b) => b.knownPriceCents != null && isFresh(b.knownCheckedAt, now),
+      ) &&
       (!rest.size || Boolean(finishCost(wanted(rest), singles)?.exact));
     const sure = newExact && Boolean(usedCopies(wanted(want))?.complete);
     const newUnderUsed =
@@ -150,12 +160,31 @@ export function cheaperEdition(
       isClearly(allUsed, newCents) &&
       (sure || newCents! <= allUsed! * (1 - UNSURE_BY_SHARE));
     if (!clearlyNew && !clearlyUsed && !newUnderUsed) continue;
-    const saves = Math.max(
-      clearlyNew ? allNew! - newCents! : 0,
-      clearlyUsed ? allUsed! - usedCents! : 0,
-      newUnderUsed ? allUsed! - newCents! : 0,
+    // whether the prices behind each claim are recent: a new saving counts
+    // the new prices on both sides, new for less than used only the new ones
+    // it buys and the singles' used ones
+    const bought = [...books, ...wanted(rest)];
+    const both = [...books, ...wanted(want)];
+    const oldNew = (newUnderUsed ? bought : both).some(
+      (b) => b.knownPriceCents != null && !isFresh(b.knownCheckedAt, now),
     );
-    if (!best || saves > best.saves)
+    const oldUsed = (clearlyUsed ? both : wanted(want)).some(
+      (b) => b.usedCents != null && !isFresh(b.usedCheckedAt, now),
+    );
+    const byNew = clearlyNew ? allNew! - newCents! : 0;
+    const byUsed = clearlyUsed ? allUsed! - usedCents! : 0;
+    const byEither = newUnderUsed ? allUsed! - newCents! : 0;
+    // one that saves on recent prices goes before any that only may
+    const surely = Math.max(
+      oldNew ? 0 : byNew,
+      oldUsed ? 0 : byUsed,
+      oldNew || oldUsed ? 0 : byEither,
+    );
+    const saves = Math.max(byNew, byUsed, byEither);
+    const better =
+      !best ||
+      (surely || best.surely ? surely > best.surely : saves > best.saves);
+    if (better)
       best = {
         way: {
           line,
@@ -165,12 +194,17 @@ export function cheaperEdition(
           usedCents,
           newExact,
           usedExact:
-            books.every((b) => b.usedCents != null) &&
+            books.every(
+              (b) => b.usedCents != null && isFresh(b.usedCheckedAt, now),
+            ) &&
             (!rest.size || Boolean(usedCopies(wanted(rest))?.complete)),
           clearlyNew,
           clearlyUsed,
           newUnderUsed,
+          oldNew,
+          oldUsed,
         },
+        surely,
         saves,
       };
   }
@@ -194,6 +228,8 @@ export function cheaperWords(way: CheaperWay) {
     clearlyNew: way.clearlyNew,
     clearlyUsed: way.clearlyUsed,
     newUnderUsed: way.newUnderUsed,
+    oldNew: way.oldNew,
+    oldUsed: way.oldUsed,
   };
 }
 export type CheaperWords = ReturnType<typeof cheaperWords>;

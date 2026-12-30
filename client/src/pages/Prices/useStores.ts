@@ -80,7 +80,7 @@ export function useStores(
     const came = (outcome: CheckState | null) =>
       setOutcomes((all) => ({ ...all, [asked]: outcome }));
     checkCopies(isbns.split(","), kind, life.current?.signal)
-      .then(({ asked: looked, copies }) => {
+      .then(({ asked: looked, copies, prices }) => {
         if (!copies) return came("same");
         if (tapped.current === asked) return came(null);
         const gone = new Set(looked);
@@ -89,11 +89,7 @@ export function useStores(
           ...all,
           [asked]: { ...Object.fromEntries(kept), ...copies },
         }));
-        onChecked?.(
-          Object.fromEntries(
-            looked.map((i) => [i, { [kind]: copies[i]?.cents ?? null }]),
-          ),
-        );
+        if (prices) onChecked?.(prices);
         came(
           looked.some((i) => before[i]?.cents !== copies[i]?.cents)
             ? "updated"

@@ -150,3 +150,51 @@ test("a new edition under what used singles cost, when none are sold new", () =>
     cheaperEdition(range(1, 6), singles(6, 700, 5000), omnibus),
   ).toBeNull();
 });
+
+test("no saving is claimed on a price over 30 days old", () => {
+  const daysAgo = (days: number) =>
+    new Date(Date.now() - days * 86_400_000).toISOString();
+  const old = (edition: number, single = 1) => {
+    const lines = line("Definitive", [2000, 2000, 2000]);
+    const books = lines.books.map((b) => ({
+      ...b,
+      knownCheckedAt: daysAgo(edition),
+    }));
+    const way = cheaperEdition(
+      range(1, 9),
+      singles(9).map((v) => ({ ...v, knownCheckedAt: daysAgo(single) })),
+      [{ ...lines, books }],
+    )!;
+    // the edition is still shown either way
+    expect(way.newCents).toBe(6000);
+    return cheaperWords(way);
+  };
+  expect(old(1)).toMatchObject({ newExact: true, oldNew: false });
+  expect(old(42)).toMatchObject({ newExact: false, oldNew: true });
+  expect(old(1, 42)).toMatchObject({ oldNew: true, oldUsed: false });
+});
+
+test("an edition that saves on recent prices goes before one that only may", () => {
+  const daysAgo = (days: number) =>
+    new Date(Date.now() - days * 86_400_000).toISOString();
+  const priced = (label: string, cents: number, days: number) => {
+    const made = line(label, [cents, cents, cents]);
+    return {
+      ...made,
+      books: made.books.map((b) => ({ ...b, knownCheckedAt: daysAgo(days) })),
+    };
+  };
+  const recent = priced("Recent", 2100, 1);
+  const older = priced("Older", 2000, 60);
+  for (const lines of [
+    [recent, older],
+    [older, recent],
+  ])
+    expect(cheaperEdition(range(1, 9), singles(9), lines)?.line.label).toBe(
+      "Recent",
+    );
+  // with nothing better, the older one still shows
+  expect(cheaperEdition(range(1, 9), singles(9), [older])?.line.label).toBe(
+    "Older",
+  );
+});

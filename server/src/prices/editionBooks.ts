@@ -5,13 +5,13 @@
 //
 // The series' edition lines say (editionSource.ts): built from the catalog,
 // kept a week. `lookUp` false reads only what's saved (a crawler's visit).
-import priceQueries from "../models/priceQueries.js";
 import type { Country } from "../models/priceTables.js";
 import {
   bookName,
   type EditionBook,
   type EditionLine,
 } from "./editionLines.js";
+import { cardPrices, type CardPrices } from "./cardPrices.js";
 import { editionLinesOf } from "./editionSource.js";
 import type { CatalogBook } from "./types.js";
 
@@ -48,19 +48,17 @@ export async function restOfLine(
     (b): b is EditionBook & { isbn13: string } =>
       Boolean(b.isbn13) && b.isbn13 !== book.isbn13,
   );
-  const known = await priceQueries
-    .getKnownPrices(
-      others.map((b) => b.isbn13),
-      country,
-    )
-    .catch(() => new Map<string, { priceCents: number; checkedAt: Date }>());
+  const prices = await cardPrices(
+    others.map((b) => b.isbn13),
+    country,
+  ).catch(() => new Map<string, CardPrices>());
   return others.map((b) => ({
     isbn13: b.isbn13,
     title: b.title ?? `${seriesName} ${bookName(line.label, b.number)}`,
     volume: b.number,
     coverUrl: `/api/prices/cover/${b.isbn13}`,
-    knownPriceCents: known.get(b.isbn13)?.priceCents ?? null,
-    knownCheckedAt: known.get(b.isbn13)?.checkedAt ?? null,
+    knownPriceCents: prices.get(b.isbn13.trim())?.new?.cents ?? null,
+    knownCheckedAt: prices.get(b.isbn13.trim())?.new?.checkedAt ?? null,
     recordedCents: null,
     usedCents: null,
     rating: null,

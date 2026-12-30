@@ -384,13 +384,15 @@ export type SeriesVolume = {
   volume: number;
   coverUrl: string;
   knownPriceCents: number | null;
-  // when that price was checked (prices over 30 days old aren't sent at all)
+  // when that price was checked: up to 90 days ago, when nothing is newer
+  // (server cardPrices.ts)
   knownCheckedAt?: string | null;
   // what it has usually sold for new, from every price recorded: for
   // estimates, when no store has it right now (lib/finishCost.ts)
   recordedCents?: number | null;
-  // its cheapest used copy in stock now, when one is known
+  // its cheapest used copy in stock now, when one is known, and its day
   usedCents?: number | null;
+  usedCheckedAt?: string | null;
   // no store we check has had it new for a while (the server's
   // prices/hardToFind.ts), and when one last did (null: never seen new)
   hardToFindNew?: boolean;

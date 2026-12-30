@@ -1,6 +1,7 @@
 // Public price checker endpoints: no account needed. Upstream failures
 // (Open Library, AniList, stores) become 502s with a friendly message, so
 // pages can show "try again" instead of a blank error.
+import { cardPrices, onCard, type CardPrices } from "../prices/cardPrices.js";
 import { getCheapSeries } from "../prices/cheapSeries.js";
 import { checkCopies, copiesOf } from "../prices/copies.js";
 import { ownerCover } from "../owner/catalog.js";
@@ -390,22 +391,15 @@ const editions = [
     // in the country they shop in, like every other price
     const country = countryOf(req.query.country);
     const isbns = lines.flatMap((l) => l.books.flatMap((b) => b.isbn13 ?? []));
-    const [known, cheapest] = await Promise.all([
-      priceQueries
-        .getKnownPrices(isbns, country)
-        .catch(() => new Map<string, { priceCents: number }>()),
-      priceQueries
-        .getCheapestCopies(isbns, undefined, country)
-        .catch(() => new Map<string, { used: { cents: number } | null }>()),
-    ]);
+    const prices = await cardPrices(isbns, country).catch(
+      () => new Map<string, CardPrices>(),
+    );
     res.set("Cache-Control", "private, max-age=300").json({
       lines: lines.map((line) => ({
         ...line,
         books: line.books.map((b) => ({
           ...b,
-          knownPriceCents:
-            (b.isbn13 && known.get(b.isbn13)?.priceCents) || null,
-          usedCents: (b.isbn13 && cheapest.get(b.isbn13)?.used?.cents) || null,
+          ...onCard(b.isbn13 ? prices.get(b.isbn13.trim()) : undefined),
         })),
       })),
     });
@@ -1060,6 +1054,14 @@ const copies = [
 // looked at, and the page keeps what it has; `looked` says whether that's
 // because nothing was due, or because it couldn't look. Only for a person,
 // and never a paid search. US prices only: Canada's are few, and the background's
+// every price on those volumes' cards after it, new and used with their days:
+// only a few were looked at, and one kind found can change what the other shows
+async function pricesNow(isbns: string[]) {
+  const prices = await cardPrices(isbns, "us");
+  return Object.fromEntries(
+    isbns.map((isbn) => [isbn, onCard(prices.get(isbn.trim()))]),
+  );
+}
 const copiesChecked = [
   ...whichVolumes,
   async (req: Request, res: Response) => {
@@ -1073,6 +1075,7 @@ const copiesChecked = [
     res.set("Cache-Control", "no-store").json({
       looked: checked !== null,
       copies: checked ? await copiesOf(isbns, kind) : null,
+      ...(checked && { prices: await pricesNow(isbns) }),
     });
   },
 ];
