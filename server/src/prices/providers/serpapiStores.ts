@@ -156,33 +156,42 @@ const pricedAsKindle = ({
   return at.length > 0 && at.every(isKindle);
 };
 
-// This book's price where Amazon files it as one format of another book's
-// listing (a search by its ISBN answers with that listing, under the other
-// book's name and price). The format's own code says it's this book; with no
-// code given, only a deluxe book's hardcover beside its omnibus twin counts
-function priceAsAnotherFormat(
-  results: AmazonResult[],
-  isbn10: string,
-  title: string,
-) {
-  const options = results.flatMap((item) =>
+// every printed copy with a price, in any row
+const printOptions = (results: AmazonResult[]) =>
+  results.flatMap((item) =>
     (item.purchase_options ?? [])
       .filter((o) => isPrint(o) && o.extracted_primary_price)
-      .map((option) => ({ item, option })),
+      .map((option) => ({
+        item,
+        option,
+        asin: optionAsin(option),
+        price: option.extracted_primary_price!,
+      })),
   );
-  const own = options.find(({ option }) => optionAsin(option) === isbn10);
-  if (own) return own.option.extracted_primary_price!;
-  const hardcovers = options.filter(
+type PrintOption = ReturnType<typeof printOptions>[number];
+
+// Amazon files some books as one format of another book's listing, and a
+// search by ISBN answers with that listing, under the other book's name and
+// price: Vagabond Definitive 2 is the VIZBIG paperback's "Hardcover". Mostly
+// the format's own code says whose it is. Where Amazon gives no code, only a
+// deluxe book's hardcover beside its omnibus paperback counts
+const twinHardcover = (options: PrintOption[], title: string) => {
+  const found = options.filter(
     ({ item, option }) =>
       /^hardcover$/i.test(option.type!) &&
-      optionAsin(option) === undefined &&
-      option.extracted_primary_price !== item.extracted_price &&
-      isOmnibusTwin(item.title ?? "", title),
+      !option.more_buying_choices_link &&
+      isOmnibusTwin(item.title ?? "", title) &&
+      options.some(
+        (other) =>
+          other.item === item &&
+          /paperback$/i.test(other.option.type!) &&
+          (other.asin === item.asin || other.price === item.extracted_price),
+      ),
   );
-  return hardcovers.length === 1
-    ? hardcovers[0]!.option.extracted_primary_price!
-    : null;
-}
+  // (the same listing can come twice, as an ad and as a result)
+  const prices = new Set(found.map(({ price }) => price));
+  return prices.size === 1 ? found[0]!.price : null;
+};
 
 export function amazonOffers(
   results: AmazonResult[],
@@ -206,26 +215,35 @@ export function amazonOffers(
       url: amazonUrl(asin),
     });
   };
+  const options = printOptions(results);
   for (const item of results) {
     const { asin, extracted_price: price } = item;
-    if (!asin || !price) continue;
+    if (!asin) continue;
     const name = item.title ?? "";
-    const exact = asin === isbn10;
-    if (
-      !exact &&
-      !listingMatches(name, title, held, whole) &&
-      !(isbn10 === null && isTitledAs(name, title))
-    )
-      continue;
-    const ebook =
-      /kindle|-ebook\b/i.test(`${name} ${item.link_clean ?? ""}`) ||
-      pricedAsKindle(item);
-    add(asin, ebook ? "ebook" : "print", price);
+    const own = asin === isbn10 || (isbn10 === null && isTitledAs(name, title));
+    if (!own && !listingMatches(name, title, held, whole)) continue;
+    const kindle = pricedAsKindle(item);
+    if (price) {
+      const ebook =
+        kindle || /kindle|-ebook\b/i.test(`${name} ${item.link_clean ?? ""}`);
+      add(asin, ebook ? "ebook" : "print", price);
+    }
+    // the Kindle's price, or none, shown where the printed copy's would be
+    if (own && (kindle || !price)) {
+      const printed = options.filter(
+        (o) => o.item === item && (o.asin ?? asin) === asin,
+      );
+      if (printed.length === 1) add(asin, "print", printed[0]!.price);
+    }
   }
-  // its own listing answers for itself, on sale or not
-  if (isbn10 && !results.some((item) => item.asin === isbn10)) {
-    const price = priceAsAnotherFormat(results, isbn10, title);
-    if (price !== null) add(isbn10, "print", price);
+  if (isbn10) {
+    for (const o of options)
+      if (o.asin === isbn10) add(isbn10, "print", o.price);
+    // (its own listing answers for itself, on sale or not)
+    if (!results.some((item) => item.asin === isbn10)) {
+      const price = twinHardcover(options, title);
+      if (price !== null) add(isbn10, "print", price);
+    }
   }
   return cheapestOfEach(offers);
 }

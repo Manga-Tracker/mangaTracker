@@ -310,6 +310,12 @@ test("a 979 book, which has no ISBN-10, is known by its whole title", async () =
   expect(found("Gachiakuta 11", "Gachiakuta, Vol. 11")).toBe(1);
   const dai = "Dai Dark Deluxe Edition 1 (Vol. 1-3 Hardcover Omnibus)";
   expect(found(dai, "Dai Dark Deluxe 1")).toBe(1);
+  expect(found("Gachiakuta 11 (Paperback)", "Gachiakuta 11")).toBe(1);
+  expect(found("Gachiakuta 11 (Gachiakuta)", "Gachiakuta 11")).toBe(1);
+  expect(found("[Oshi no Ko] 14", "[Oshi No Ko], Vol. 14")).toBe(1);
+  expect(found("Spice & Wolf 5", "Spice and Wolf, Vol. 5")).toBe(1);
+  expect(found("Solo Leveling 3", "Solo Leveling Light Novel, Vol. 3")).toBe(0);
+  expect(found("Dai Dark Deluxe 1 (Vol. 4-6)", "Dai Dark Deluxe 1")).toBe(0);
   expect(found(dai, "Dai Dark, Vol. 1")).toBe(0);
   expect(found(dai, "Dai Dark Deluxe 2")).toBe(0);
   for (const not of [
@@ -319,6 +325,13 @@ test("a 979 book, which has no ISBN-10, is known by its whole title", async () =
     "Gachiakuta 11 (Spanish Edition)",
     "Gachiakuta Zero 11",
     "Gachiakuta 10 & 11",
+    "Gachiakuta 11 (Vol. 1-11)",
+    "Gachiakuta 11 (11 Books)",
+    "Gachiakuta 11 (Volume 12)",
+    "Gachiakuta 11 (Special Edition)",
+    "Gachiakuta 11 [Turkish Edition]",
+    "Gachiakuta 11 (Art Book)",
+    "Gachiakuta 11 (Blu-ray)",
   ])
     expect([not, found(not, "Gachiakuta 11")]).toEqual([not, 0]);
   // a 978 book has its ISBN-10, so its title alone is held to more
@@ -330,4 +343,71 @@ test("a 979 book, which has no ISBN-10, is known by its whole title", async () =
       "Gachiakuta 11",
     ),
   ).toEqual([]);
+});
+
+test("a hardcover with no code counts only for a book made in hardcover", async () => {
+  const { amazonOffers } = await load();
+  const found = (rows: object[], title = DEFINITIVE) =>
+    amazonOffers(rows, "9781974755202", title).map((o) => o.priceCents);
+  // the same listing twice is still one price
+  expect(found([vizbig({}), vizbig({})])).toEqual([3240]);
+  const named = (title: string) => [{ ...vizbig({}), title }];
+  expect(
+    found(
+      named("Fruits Basket Ultimate Edition, Vol. 2"),
+      "Fruits Basket Collector's Edition, Vol. 2",
+    ),
+  ).toEqual([]);
+  expect(found(named("Vagabond Omnibus, Vol. 3 (Spanish Edition)"))).toEqual(
+    [],
+  );
+  // a link we can't read isn't no link
+  expect(
+    found([vizbig({ more_buying_choices_link: "https://www.amazon.com/x" })]),
+  ).toEqual([]);
+});
+
+test("a paperback on sale behind the Kindle's price is found too", async () => {
+  const { amazonOffers } = await load();
+  const found = (
+    asin: string,
+    title: string,
+    isbn13: string,
+    price: number | undefined,
+    code?: string,
+  ) =>
+    amazonOffers(
+      [
+        {
+          asin,
+          title,
+          extracted_price: price,
+          purchase_options: [
+            { type: "Kindle", extracted_primary_price: price ?? 7 },
+            {
+              type: "Paperback",
+              extracted_primary_price: 9,
+              ...(code && { more_buying_choices_link: sellers(code) }),
+            },
+          ],
+        },
+      ],
+      isbn13,
+      title,
+    ).map((o) => [o.format, o.priceCents]);
+  const chainsaw = ["1974720713", "Chainsaw Man, Vol. 6", "9781974720712"];
+  const [asin, title, isbn13] = chainsaw as [string, string, string];
+  const both = [
+    ["ebook", 700],
+    ["print", 900],
+  ];
+  expect(found(asin, title, isbn13, 7)).toEqual(both);
+  expect(found(asin, title, isbn13, 7, asin)).toEqual(both);
+  expect(found(asin, title, isbn13, undefined)).toEqual([["print", 900]]);
+  expect(found(asin, title, isbn13, 0)).toEqual([["print", 900]]);
+  // another book's paperback
+  expect(found(asin, title, isbn13, 7, "1974700000")).toEqual([both[0]]);
+  expect(found("B0FX82VXJD", "Gachiakuta 11", "9798888774489", 7)).toEqual(
+    both,
+  );
 });
