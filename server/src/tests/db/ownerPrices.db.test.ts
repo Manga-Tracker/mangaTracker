@@ -9,7 +9,7 @@ import userQueries from "../../models/userQueries.js";
 import { getCheckedRows, getCurrentRows } from "../../models/priceBooks.js";
 import { getKnownPrices } from "../../models/priceHistory.js";
 import { dealHidden, loadOwnerPrices } from "../../owner/ownerPrices.js";
-import { askAmazonNow } from "../../prices/volumeService.js";
+import { checkEveryStore } from "../../prices/volumeService.js";
 import priceQueries from "../../models/priceQueries.js";
 import type { Provider } from "../../prices/types.js";
 import { closeDb, emptyDb, prisma } from "./testDb.js";
@@ -222,59 +222,80 @@ test("an added price never reaches the checks, stands over its store's, and coun
   await prisma.book.delete({ where: { isbn13: "9781974727919" } });
 });
 
-test("Amazon asked again now, however lately, leaves the other stores alone", async () => {
-  let cents = 899;
-  let asked = 0;
-  const amazon: Provider = {
-    id: "keepa",
-    store: "Amazon",
+test("every store asked again now, however lately each was", async () => {
+  const cents: Record<string, number> = { Amazon: 899, Google: 950, eBay: 700 };
+  const asked: string[] = [];
+  const store = (id: string, name: string, shop = name): Provider => ({
+    id,
+    store: name,
     enabled: () => true,
     fetchOffers: async () => {
-      asked++;
-      if (!cents) throw new Error("down");
+      asked.push(name);
+      if (!cents[name]) throw new Error("down");
       return [
         {
-          store: "Amazon",
+          store: shop,
           format: "print",
           condition: "new",
-          priceCents: cents,
+          priceCents: cents[name]!,
           currency: "USD",
           inStock: true,
-          url: "https://www.amazon.com/dp/1974725766",
+          url: "https://www.target.com/p/1",
+          ...(shop === "eBay" && { shippingCents: 0 }),
         },
       ];
     },
-  };
+  });
+  const all = [
+    store("keepa", "Amazon"),
+    // (asked though the others have a copy: a visit wouldn't)
+    store("serpapi", "Google", "Target"),
+    store("ebay", "eBay"),
+  ];
+  const some = async () => true;
   const book = (await priceQueries.getBook(ISBN))!;
-  expect(await askAmazonNow(book, amazon)).toBe("asked");
-  expect((await stores()).sort()).toEqual(["Amazon:899", "Wrongbooks:199"]);
-  cents = 799;
-  expect(await askAmazonNow(book, amazon)).toBe("asked");
-  expect((await stores()).sort()).toEqual(["Amazon:799", "Wrongbooks:199"]);
-  // no answer: its last price is kept
-  cents = 0;
-  expect(await askAmazonNow(book, amazon)).toBe("failed");
-  expect((await stores()).sort()).toEqual(["Amazon:799", "Wrongbooks:199"]);
-  expect(asked).toBe(3);
-  // pressed twice at once: one search
-  cents = 799;
-  const both = await Promise.all([
-    askAmazonNow(book, amazon),
-    askAmazonNow(book, amazon),
+  expect(await checkEveryStore(book, all, some)).toEqual({
+    answered: ["Amazon", "Google", "eBay"],
+    silent: [],
+  });
+  expect((await stores()).sort()).toEqual([
+    "Amazon:899",
+    "Target:950",
+    "eBay:700",
   ]);
-  expect(both.sort()).toEqual(["asked", "busy"]);
-  expect(asked).toBe(4);
+  // again at once; one doesn't answer and keeps its last price
+  Object.assign(cents, { Amazon: 799, eBay: 0 });
+  expect(await checkEveryStore(book, all, some)).toEqual({
+    answered: ["Amazon", "Google"],
+    silent: ["eBay"],
+  });
+  expect((await stores()).sort()).toEqual([
+    "Amazon:799",
+    "Target:950",
+    "eBay:700",
+  ]);
+  // pressed twice at once: asked once
+  asked.length = 0;
+  const both = await Promise.all([
+    checkEveryStore(book, all, some),
+    checkEveryStore(book, all, some),
+  ]);
+  expect(both.filter((one) => one === null)).toHaveLength(1);
+  expect(asked).toHaveLength(3);
+  // no paid searches left this month: the rest are still asked
+  asked.length = 0;
+  const free = await checkEveryStore(book, all, async () => false);
+  expect(free?.silent).toContain("Google");
+  expect(asked).toEqual(["Amazon", "eBay"]);
 });
 
-test("only the owner can have Amazon asked, freshly signed in", async () => {
-  const path = `/api/owner/prices/${ISBN}/amazon`;
+test("only the owner can check every store, freshly signed in", async () => {
+  const path = `/api/owner/prices/${ISBN}/check`;
   await request(app).post(path).send(why).expect(404);
   await (await reader("someone")).post(path).send(why).expect(404);
   for (const role of ["viewer", "moderator"])
     await (await reader(`a${role}`, role)).post(path).send(why).expect(403);
   const boss = await reader(OWNER);
   await boss.post(path).send({}).expect(400);
-  // (no Amazon source in the tests: refused, and nothing logged)
-  await boss.post(path).send(why).expect(409);
   expect(await prisma.ownerAction.count()).toBe(0);
 });

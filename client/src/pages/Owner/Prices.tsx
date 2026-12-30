@@ -208,19 +208,19 @@ function VolumeEditor({
       ))}
 
       {canEdit && (
-        <section className={styles.panel} aria-labelledby="amazon-title">
-          <h3 id="amazon-title" className={styles.title}>
-            Amazon
+        <section className={styles.panel} aria-labelledby="check-title">
+          <h3 id="check-title" className={styles.title}>
+            Check now
           </h3>
           <p className={styles.note}>
-            Amazon is asked about a volume every 20 days at most. Ask now if its
-            price is wrong or missing. Each time is one paid search.
+            Asks every US store again, without waiting for its next check. Each
+            time is up to two paid searches.
           </p>
           <Reasoned
-            label="Check Amazon now"
-            doing="Asking Amazon…"
-            run={(reason) => act.askAmazon(volume.isbn13, reason)}
-            done="Asked Amazon. Its price is with the US prices, if it has one."
+            label="Check every store"
+            doing="Asking the stores…"
+            run={(reason) => act.check(volume.isbn13, reason)}
+            done="Checked. A store that didn't answer keeps its last price."
             onDone={onChanged}
           />
         </section>

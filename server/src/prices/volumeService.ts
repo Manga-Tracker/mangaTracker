@@ -218,15 +218,23 @@ export async function fetchProviders(
     // provider "serves it any more", and a laptop missing production's keys
     // would see every such store that way
     onlyThese = false,
-  }: { background?: boolean; onlyThese?: boolean } = {},
+    // Google Shopping asked whether or not it's needed (checkEveryStore)
+    everyStore = false,
+  }: {
+    background?: boolean;
+    onlyThese?: boolean;
+    everyStore?: boolean;
+  } = {},
 ) {
   // (a book of several volumes: which, so its listings are known for its own)
   const asked = {
     ...book,
     ...(due.length ? await asStoresNameIt(book) : { held: null, whole: null }),
   };
-  const first = due.filter((p) => p.id !== GOOGLE_SHOPPING);
-  const shopping = due.find((p) => p.id === GOOGLE_SHOPPING);
+  const shopping = everyStore
+    ? undefined
+    : due.find((p) => p.id === GOOGLE_SHOPPING);
+  const first = due.filter((p) => p !== shopping);
   const groups = new Map<string, Offer[]>();
   const sources: string[] = [];
 
@@ -347,29 +355,35 @@ export async function checkAlone(isbn13: string, run: () => Promise<unknown>) {
   return true;
 }
 
-// Amazon asked about one volume now, however lately it was: the owner's
-// button (owner/pricesRouter.ts), for a price a check got wrong. One paid
-// search. The other stores' prices stay as they are. Says what happened:
-//   off     no Amazon source, or its searches for the month are used up
-//   busy    the volume is being checked already
-//   failed  it didn't answer: what it last found is kept
-export async function askAmazonNow(
+// Every store asked about one volume now, however lately each was: the
+// owner's button (owner/pricesRouter.ts), for prices a check got wrong. Up to
+// two paid searches (Amazon's and Google Shopping's); with none left this
+// month, the free stores alone. A store that doesn't answer keeps its last
+// price. null when the volume is being checked already
+export async function checkEveryStore(
   book: Book,
-  provider = enabledProviders().find((p) => groupOf(p) === "amazon"),
-): Promise<"asked" | "off" | "busy" | "failed"> {
-  if (!provider) return "off";
-  if (isPaid(provider) && !(await serpApiSearchesLeft().catch(() => true)))
-    return "off";
+  providers = enabledProviders(),
+  searchesLeft = serpApiSearchesLeft,
+): Promise<{ answered: string[]; silent: string[] } | null> {
   const isbn13 = book.isbn13.trim();
-  const askedAt = async () =>
-    (await priceQueries.getSourceChecks(isbn13)).get("amazon")?.getTime();
-  const before = await askedAt();
+  const paidLeft = await searchesLeft().catch(() => true);
+  const asked = providers.filter((p) => paidLeft || !isPaid(p));
+  const before = await priceQueries.getSourceChecks(isbn13);
   const ran = await checkAlone(isbn13, () =>
-    fetchProviders(isbn13, book, [provider], { onlyThese: true }),
+    fetchProviders(isbn13, book, asked, { onlyThese: true, everyStore: true }),
   );
-  if (!ran) return "busy";
+  if (!ran) return null;
   // (a source that fails is skipped, and its check isn't written)
-  return (await askedAt()) === before ? "failed" : "asked";
+  const after = await priceQueries.getSourceChecks(isbn13);
+  const answered = (p: Provider) => {
+    const at = after.get(groupOf(p))?.getTime();
+    return at !== undefined && at !== before.get(groupOf(p))?.getTime();
+  };
+  const names = (list: Provider[]) => [...new Set(list.map((p) => p.store))];
+  return {
+    answered: names(providers.filter(answered)),
+    silent: names(providers.filter((p) => !answered(p))),
+  };
 }
 
 async function refreshIfStale(isbn13: string, book: Book, freeOnly = false) {

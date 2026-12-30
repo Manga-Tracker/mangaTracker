@@ -149,7 +149,7 @@ const ACTIONS: Record<string, string> = {
   "catalog.boxset": "Changed a box set",
   "catalog.anime": "Changed After the anime",
   "price.add": "Added or removed a price",
-  "price.check": "Asked Amazon for a price again",
+  "price.check": "Checked every store for a price again",
   "price.hide": "Hid or showed a store's price",
   "deal.hide": "Took a volume off the deals, or put it back",
   "push.send": "Sent an alert to readers",
@@ -658,9 +658,9 @@ export const getVolumePrices = (isbn: string, signal?: AbortSignal) =>
   getJson<VolumePrices>(`${prices}/${encodeURIComponent(isbn)}`, signal);
 
 export const priceActions = {
-  // Amazon asked again now: one paid search
-  askAmazon: (isbn: string, reason: string) =>
-    ownerSend(`${prices}/${isbn}/amazon`, "POST", { reason }),
+  // every store asked again now: up to two paid searches
+  check: (isbn: string, reason: string) =>
+    ownerSend(`${prices}/${isbn}/check`, "POST", { reason }),
   add: (
     isbn: string,
     price: {

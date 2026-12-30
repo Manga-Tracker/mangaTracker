@@ -15,7 +15,7 @@ import { storeLinkOk } from "./catalog.js";
 import { isbn13Ok, toIsbn13 } from "../prices/sources/catalog.js";
 import { getCurrentRows } from "../models/priceBooks.js";
 import { forgetDeals } from "../prices/pagesService.js";
-import { askAmazonNow } from "../prices/volumeService.js";
+import { checkEveryStore } from "../prices/volumeService.js";
 import priceQueries from "../models/priceQueries.js";
 import { storeName } from "../prices/stores/storeLinks.js";
 
@@ -82,18 +82,12 @@ ownerPricesRouter.get(
   },
 );
 
-// ---------- Amazon asked again ----------
+// ---------- every store asked again ----------
 
-const NOT_ASKED = {
-  off: "Amazon can't be asked right now: its searches are off, or used up this month.",
-  busy: "This volume is being checked already. Give it a minute.",
-  failed: "Amazon didn't answer. Its last price is kept; try again later.",
-};
-
-// POST /:isbn/amazon { reason }  Amazon's US price looked up now, not when
-// its 20 days are up. The owner's alone: each one is a paid search
+// POST /:isbn/check { reason }  the US prices looked up at every store now,
+// not when each is next due. The owner's alone: it's up to two paid searches
 ownerPricesRouter.post(
-  "/:isbn/amazon",
+  "/:isbn/check",
   ownerArea("owner"),
   freshSignIn,
   ISBN,
@@ -103,31 +97,41 @@ ownerPricesRouter.post(
     const isbn13 = req.params.isbn as string;
     const book = await priceQueries.getBook(isbn13);
     if (!book) throw new NotFoundError("We have no book with that ISBN yet.");
-    const amazon = async () =>
+    const shown = async () =>
       (await getCurrentRows(isbn13, "us"))
-        .filter((r) => r.source === "amazon")
-        .map(({ format, condition, priceCents }) => ({
+        .filter((r) => r.source !== "owner")
+        .map(({ store, format, condition, priceCents }) => ({
+          store,
           format,
           condition,
           priceCents,
         }));
-    const before = await amazon();
-    const how = await askAmazonNow(book);
-    if (how !== "asked") throw new AppError(NOT_ASKED[how], 409);
-    const found = await amazon();
+    const before = await shown();
+    const check = await checkEveryStore(book);
+    if (!check)
+      throw new AppError(
+        "This volume is being checked already. Give it a minute.",
+        409,
+      );
+    if (!check.answered.length)
+      throw new AppError(
+        "No store answered. The last prices are kept; try again later.",
+        409,
+      );
+    const prices = await shown();
     await ownerChange(
       actor(res),
       {
         action: "price.check",
         reason: req.body.reason,
         target: `book:${isbn13}`,
-        before: { amazon: before },
-        after: { amazon: found },
+        before: { prices: before },
+        after: { prices, ...check },
       },
       async () => {},
     );
     forgetDeals();
-    res.json({ found });
+    res.json({ prices, ...check });
   },
 );
 
