@@ -3,6 +3,8 @@
 import request from "supertest";
 import { app } from "../../app.js";
 import config from "../../config/config.js";
+import { siteStats } from "../../models/siteStats.js";
+import { readerStats } from "../../owner/ownerStats.js";
 import { siteUse } from "../../stats/siteUse.js";
 import { noteVisit, statsDay } from "../../stats/visits.js";
 import { closeDb, emptyDb, prisma } from "./testDb.js";
@@ -116,6 +118,38 @@ test("accounts from before join dates were kept aren't counted as joining", asyn
   expect(use.readers.find((one) => one.id === reader)?.joinedEarlier).toBe(
     true,
   );
+});
+
+test("a deleted account waiting to be erased is in none of the numbers", async () => {
+  await noteVisit(reader);
+  const numbers = async () => {
+    const [use, stats, site] = await Promise.all([
+      siteUse(owner),
+      readerStats(owner),
+      siteStats(),
+    ]);
+    return { use, stats, site };
+  };
+  const before = await numbers();
+  const gone = await member("gone", {});
+  await noteVisit(gone);
+  await prisma.volumeReview.create({
+    data: { userId: gone, seriesSlug: "x", volume: 1, rating: 1 },
+  });
+  expect((await numbers()).use.people.total).toBe(2);
+
+  await prisma.user.update({
+    where: { id: gone },
+    data: { deletingAt: new Date() },
+  });
+  expect(await numbers()).toEqual(before);
+
+  // undone: back in
+  await prisma.user.update({ where: { id: gone }, data: { deletingAt: null } });
+  const back = await numbers();
+  expect(back.use.readers.map((one) => one.id)).toContain(gone);
+  expect(back.stats.active.day).toBe(2);
+  expect(back.site.reviews.total).toBe(1);
 });
 
 test("a store click is counted by store; other links and the owner's aren't", async () => {

@@ -4,7 +4,7 @@
 // weeks they come back after joining, and the most shelved series. Days
 // are the owner's (Pacific), as the rest of the stats
 import { prisma } from "../config/prisma.js";
-import { ACTIVE, dayIn, UNDATED } from "../stats/siteUse.js";
+import { ACTIVE, CLOSED, dayIn, UNDATED } from "../stats/siteUse.js";
 import { statsDay } from "../stats/visits.js";
 
 const WEEKS = 6;
@@ -13,7 +13,8 @@ const day = (d: Date) => d.toISOString().slice(0, 10);
 const minus = (d: Date, days: number) =>
   new Date(d.getTime() - days * 86_400_000);
 
-// `ownerId`: left out of every count, as the rest of the page leaves them
+// `ownerId`: left out of every count, as the rest of the page leaves them,
+// and so are deleted accounts waiting to be erased (CLOSED; ACTIVE has none)
 export async function readerStats(ownerId: number, now = new Date()) {
   const today = statsDay(now);
   const [active] = await prisma.$queryRaw<
@@ -30,7 +31,8 @@ export async function readerStats(ownerId: number, now = new Date()) {
       COUNT(*) FILTER (WHERE ${dayIn("created_at")} > ${minus(today, 7)}::date)::int AS week,
       COUNT(*) FILTER (WHERE ${dayIn("created_at")} > ${minus(today, 30)}::date)::int AS month
     FROM users
-    WHERE created_at NOT IN (${UNDATED}) AND id <> ${ownerId}`;
+    WHERE created_at NOT IN (${UNDATED}) AND id <> ${ownerId}
+      AND deleting_at IS NULL`;
 
   // the weeks they joined, the last few, and of each the share active in
   // each week after (week 0: the week they joined)
@@ -38,7 +40,8 @@ export async function readerStats(ownerId: number, now = new Date()) {
   const joined = await prisma.$queryRaw<{ id: number; joined: Date }[]>`
     SELECT id, ${dayIn("created_at")} AS joined FROM users
     WHERE ${dayIn("created_at")} >= ${firstWeek}::date
-      AND created_at NOT IN (${UNDATED}) AND id <> ${ownerId}`;
+      AND created_at NOT IN (${UNDATED}) AND id <> ${ownerId}
+      AND deleting_at IS NULL`;
   // their active days, joined in the database (no list of ids sent)
   const activeDays = await prisma.$queryRaw<{ user_id: number; day: Date }[]>`
     SELECT DISTINCT a.user_id, a.day FROM (${ACTIVE}) a
@@ -71,6 +74,7 @@ export async function readerStats(ownerId: number, now = new Date()) {
   const shelved = await prisma.$queryRaw<{ name: string; readers: number }[]>`
     SELECT MIN(name) AS name, COUNT(DISTINCT user_id)::int AS readers
     FROM manga WHERE user_id IS NOT NULL AND user_id <> ${ownerId}
+      AND user_id NOT IN (${CLOSED})
     GROUP BY lower(name)
     ORDER BY readers DESC, name
     LIMIT 10`;
