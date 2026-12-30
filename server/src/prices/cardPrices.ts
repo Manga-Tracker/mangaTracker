@@ -10,6 +10,7 @@
 // total counting it exact), so a request from one gets the last 30 days only
 import { AsyncLocalStorage } from "node:async_hooks";
 import type { NextFunction, Request, Response } from "express";
+import type { CheapestCopy } from "../models/priceHistory.js";
 import priceQueries from "../models/priceQueries.js";
 import { ON_ITS_OWN_PAGE_FOR_MS } from "../models/priceAge.js";
 import type { Country } from "../models/priceTables.js";
@@ -27,7 +28,13 @@ export function recentPricesForApps(
 async function copiesWithin(isbns: string[], country: Country, forMs?: number) {
   const [offers, cheapest] = await Promise.all([
     priceQueries.getKnownOffers(isbns, country, false, forMs),
-    priceQueries.getCheapestCopies(isbns, undefined, country, null, forMs),
+    // (the new prices still show without the used ones)
+    priceQueries
+      .getCheapestCopies(isbns, undefined, country, null, forMs)
+      .catch((e: Error) => {
+        console.error("used prices:", e.message);
+        return new Map<string, { used: CheapestCopy | null }>();
+      }),
   ]);
   return new Map(
     isbns.flatMap((isbn) => {
@@ -51,7 +58,15 @@ export async function cardCopies(
   const recent = await copiesWithin(isbns, country);
   const without = isbns.filter((isbn) => !recent.has(isbn));
   if (!without.length || forAnApp.getStore()) return recent;
-  const older = await copiesWithin(without, country, ON_ITS_OWN_PAGE_FOR_MS);
+  // the recent ones still show if these can't be read
+  const older = await copiesWithin(
+    without,
+    country,
+    ON_ITS_OWN_PAGE_FOR_MS,
+  ).catch((e: Error): CardCopies => {
+    console.error("older prices:", e.message);
+    return new Map();
+  });
   return new Map([...older, ...recent]);
 }
 
@@ -86,3 +101,13 @@ export async function cardPrices(
     });
   return prices;
 }
+
+// as a series page's volumes and an edition's books carry them, null where
+// there's none
+export const onCard = (price: CardPrices | undefined) => ({
+  knownPriceCents: price?.new?.cents ?? null,
+  // each with its day: a total counting one over 30 days old says "about"
+  knownCheckedAt: price?.new?.checkedAt ?? null,
+  usedCents: price?.used?.cents ?? null,
+  usedCheckedAt: price?.used?.checkedAt ?? null,
+});

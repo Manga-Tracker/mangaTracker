@@ -52,8 +52,8 @@ export type CheaperWay = {
   // the singles have no total new (out of print, mostly), and the edition
   // new is clearly under what they go for used
   newUnderUsed: boolean;
-  // a new price on either side is over 30 days old, or a used one: no saving
-  // is claimed on those
+  // a new price behind the saving is over 30 days old, or a used one: it
+  // isn't claimed on those
   oldNew: boolean;
   oldUsed: boolean;
 };
@@ -128,7 +128,7 @@ export function cheaperEdition(
   const allNew = shown ? shown.newCents : singlesNew(want);
   const allUsed = shown ? shown.usedCents : singlesUsed(want);
 
-  let best: { way: CheaperWay; saves: number } | null = null;
+  let best: { way: CheaperWay; surely: number; saves: number } | null = null;
   for (const line of lines) {
     const books = shelfBooksOf(line, today).filter((book) =>
       book.volumes.some((v) => want.has(v)),
@@ -160,13 +160,31 @@ export function cheaperEdition(
       isClearly(allUsed, newCents) &&
       (sure || newCents! <= allUsed! * (1 - UNSURE_BY_SHARE));
     if (!clearlyNew && !clearlyUsed && !newUnderUsed) continue;
-    const saves = Math.max(
-      clearlyNew ? allNew! - newCents! : 0,
-      clearlyUsed ? allUsed! - usedCents! : 0,
-      newUnderUsed ? allUsed! - newCents! : 0,
+    // whether the prices behind each claim are recent: a new saving counts
+    // the new prices on both sides, new for less than used only the new ones
+    // it buys and the singles' used ones
+    const bought = [...books, ...wanted(rest)];
+    const both = [...books, ...wanted(want)];
+    const oldNew = (newUnderUsed ? bought : both).some(
+      (b) => b.knownPriceCents != null && !isFresh(b.knownCheckedAt, now),
     );
-    const weighed = [...books, ...wanted(want)];
-    if (!best || saves > best.saves)
+    const oldUsed = (clearlyUsed ? both : wanted(want)).some(
+      (b) => b.usedCents != null && !isFresh(b.usedCheckedAt, now),
+    );
+    const byNew = clearlyNew ? allNew! - newCents! : 0;
+    const byUsed = clearlyUsed ? allUsed! - usedCents! : 0;
+    const byEither = newUnderUsed ? allUsed! - newCents! : 0;
+    // one that saves on recent prices goes before any that only may
+    const surely = Math.max(
+      oldNew ? 0 : byNew,
+      oldUsed ? 0 : byUsed,
+      oldNew || oldUsed ? 0 : byEither,
+    );
+    const saves = Math.max(byNew, byUsed, byEither);
+    const better =
+      !best ||
+      (surely || best.surely ? surely > best.surely : saves > best.saves);
+    if (better)
       best = {
         way: {
           line,
@@ -183,13 +201,10 @@ export function cheaperEdition(
           clearlyNew,
           clearlyUsed,
           newUnderUsed,
-          oldNew: weighed.some(
-            (b) => b.knownPriceCents != null && !isFresh(b.knownCheckedAt, now),
-          ),
-          oldUsed: weighed.some(
-            (b) => b.usedCents != null && !isFresh(b.usedCheckedAt, now),
-          ),
+          oldNew,
+          oldUsed,
         },
+        surely,
         saves,
       };
   }

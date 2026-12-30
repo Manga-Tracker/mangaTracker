@@ -17,6 +17,15 @@ export type Copy = {
   affiliate: boolean;
 };
 
+// a volume's prices as its card shows them, each with the day it was checked
+// (server prices/cardPrices.ts onCard)
+export type CardPrice = {
+  knownPriceCents: number | null;
+  knownCheckedAt: string | null;
+  usedCents: number | null;
+  usedCheckedAt: string | null;
+};
+
 // as many as the server takes at once: a longer run is asked for in parts
 const AT_ONCE = 200;
 
@@ -41,7 +50,8 @@ export async function getCopies(
 
 // the same after the free stores have been asked about the ones that need it
 // (an old price, or none), which takes some seconds. `copies` null when none
-// was due: the page keeps what it has. Throws when they couldn't be asked.
+// was due: the page keeps what it has. `prices`: every one of those volumes'
+// after it, looked at or not. Throws when they couldn't be asked.
 // The first AT_ONCE of a longer run
 export async function checkCopies(
   isbns: string[],
@@ -50,9 +60,10 @@ export async function checkCopies(
 ) {
   const asked = isbns.slice(0, AT_ONCE);
   const human = await humanQuery("&", signal);
-  const { looked, copies } = await getJson<{
+  const { looked, copies, prices } = await getJson<{
     looked: boolean;
     copies: Record<string, Copy> | null;
+    prices?: Record<string, CardPrice>;
   }>(
     `/api/prices/copies/check?${new URLSearchParams({
       isbns: asked.join(","),
@@ -61,5 +72,5 @@ export async function checkCopies(
     signal,
   );
   if (!looked) throw new Error("The stores couldn't be asked");
-  return { asked, copies };
+  return { asked, copies, prices };
 }

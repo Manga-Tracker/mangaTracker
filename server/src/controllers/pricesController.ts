@@ -1,7 +1,7 @@
 // Public price checker endpoints: no account needed. Upstream failures
 // (Open Library, AniList, stores) become 502s with a friendly message, so
 // pages can show "try again" instead of a blank error.
-import { cardPrices, type CardPrices } from "../prices/cardPrices.js";
+import { cardPrices, onCard, type CardPrices } from "../prices/cardPrices.js";
 import { getCheapSeries } from "../prices/cheapSeries.js";
 import { checkCopies, copiesOf } from "../prices/copies.js";
 import { ownerCover } from "../owner/catalog.js";
@@ -397,17 +397,10 @@ const editions = [
     res.set("Cache-Control", "private, max-age=300").json({
       lines: lines.map((line) => ({
         ...line,
-        books: line.books.map((b) => {
-          const price = b.isbn13 ? prices.get(b.isbn13.trim()) : undefined;
-          return {
-            ...b,
-            knownPriceCents: price?.new?.cents ?? null,
-            usedCents: price?.used?.cents ?? null,
-            // when each was checked: a total counting an old one is "About"
-            knownCheckedAt: price?.new?.checkedAt ?? null,
-            usedCheckedAt: price?.used?.checkedAt ?? null,
-          };
-        }),
+        books: line.books.map((b) => ({
+          ...b,
+          ...onCard(b.isbn13 ? prices.get(b.isbn13.trim()) : undefined),
+        })),
       })),
     });
   },
@@ -1061,6 +1054,14 @@ const copies = [
 // looked at, and the page keeps what it has; `looked` says whether that's
 // because nothing was due, or because it couldn't look. Only for a person,
 // and never a paid search. US prices only: Canada's are few, and the background's
+// every price on those volumes' cards after it, new and used with their days:
+// only a few were looked at, and one kind found can change what the other shows
+async function pricesNow(isbns: string[]) {
+  const prices = await cardPrices(isbns, "us");
+  return Object.fromEntries(
+    isbns.map((isbn) => [isbn, onCard(prices.get(isbn.trim()))]),
+  );
+}
 const copiesChecked = [
   ...whichVolumes,
   async (req: Request, res: Response) => {
@@ -1074,6 +1075,7 @@ const copiesChecked = [
     res.set("Cache-Control", "no-store").json({
       looked: checked !== null,
       copies: checked ? await copiesOf(isbns, kind) : null,
+      ...(checked && { prices: await pricesNow(isbns) }),
     });
   },
 ];

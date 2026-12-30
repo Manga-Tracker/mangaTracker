@@ -1,11 +1,15 @@
 // The price on a book's card, single or edition alike: a recent one, else
 // the last its own page still shows, up to 90 days old (prices/cardPrices.ts),
 // and "See stores", which has to agree with it (prices/copies.ts)
+import { jest } from "@jest/globals";
+import { isFresh } from "../../../../client/src/lib/priceAge.js";
+import type { Offer } from "../../prices/types.js";
 import { ON_ITS_OWN_PAGE_FOR_MS } from "../../models/priceAge.js";
 import priceQueries from "../../models/priceQueries.js";
 import type { Request, Response } from "express";
 import {
   cardPrices,
+  onCard,
   recentPricesForApps,
   withoutRecentPrice,
 } from "../../prices/cardPrices.js";
@@ -19,13 +23,16 @@ const MIXED = "9781999999825";
 const DAY = 24 * 60 * 60 * 1000;
 const daysAgo = (days: number) => new Date(Date.now() - days * DAY);
 
-const copy = (priceCents: number, condition: "new" | "used" = "new") => ({
+const copy = (
+  priceCents: number,
+  condition: "new" | "used" = "new",
+): Offer => ({
   store: "Books-A-Million",
   url: `https://example.com/${condition}/${priceCents}`,
   priceCents,
   currency: "USD",
   condition,
-  format: "print" as const,
+  format: "print",
   inStock: true,
 });
 
@@ -33,19 +40,16 @@ const copy = (priceCents: number, condition: "new" | "used" = "new") => ({
 async function checked(
   isbn: string,
   days: number,
-  offers: ReturnType<typeof copy>[],
+  offers: Offer[],
+  source = "books-a-million",
 ) {
   const started = new Date();
-  await priceQueries.saveCheck(
-    isbn,
-    ["books-a-million"],
-    new Map([["books-a-million", offers]]),
-  );
+  await priceQueries.saveCheck(isbn, [source], new Map([[source, offers]]));
   const at = daysAgo(days);
   await prisma.$executeRaw`UPDATE price_samples SET fetched_at = ${at}
     WHERE isbn13 = ${isbn} AND fetched_at >= ${started}`;
   await prisma.$executeRaw`UPDATE price_source_checks SET checked_at = ${at}
-    WHERE isbn13 = ${isbn}`;
+    WHERE isbn13 = ${isbn} AND source = ${source}`;
   await prisma.$executeRaw`UPDATE price_checks SET checked_at = ${at}
     WHERE isbn13 = ${isbn}`;
 }
@@ -84,15 +88,19 @@ test("past what its own page shows, there's none", async () => {
   expect((await cardPrices([OLD], "us")).size).toBe(0);
 });
 
-test("a recent price goes before an older, cheaper one", async () => {
-  await checked(MIXED, 42, [copy(2000)]);
+test("a recent price goes before an older, cheaper one from another store", async () => {
+  await checked(
+    MIXED,
+    42,
+    [{ ...copy(2000), store: "Barnes & Noble" }],
+    "shopping",
+  );
+  // the old one is what shows, until there's a recent one
+  const shown = async () =>
+    (await cardPrices([MIXED], "us")).get(MIXED)?.new?.cents;
+  expect(await shown()).toBe(2000);
   await checked(MIXED, 1, [copy(4398)]);
-  await checked(RECENT, 1, [copy(4395)]);
-  await checked(OLD, 42, [copy(4400)]);
-  const prices = await cardPrices([MIXED, RECENT, OLD], "us");
-  expect(
-    [MIXED, RECENT, OLD].map((isbn) => prices.get(isbn)?.new?.cents),
-  ).toEqual([4398, 4395, 4400]);
+  expect(await shown()).toBe(4398);
 });
 
 test("the rest of an edition on a book's page shows it too", async () => {
@@ -154,8 +162,46 @@ test("a known store's old price still goes before a cheaper unknown shop's", asy
     copy(4400),
     { ...copy(3000), store: "Zz Unheard Of Books" },
   ]);
-  expect((await cardPrices([OLD], "us")).get(OLD)?.new).toMatchObject({
-    cents: 4400,
-    store: "Books-A-Million",
+  const known = { cents: 4400, store: "Books-A-Million" };
+  const shown = async () => (await cardPrices([OLD], "us")).get(OLD)?.new;
+  expect(await shown()).toMatchObject(known);
+  // an ebook's recent price isn't a newer price of the book
+  await checked(
+    OLD,
+    1,
+    [{ ...copy(999), store: "Google Play Books", format: "ebook" }],
+    "ebooks",
+  );
+  expect(await shown()).toMatchObject(known);
+});
+
+test("the recent prices still show when the older ones can't be read", async () => {
+  await checked(RECENT, 1, [copy(4395)]);
+  await checked(OLD, 42, [copy(4400)]);
+  const said = jest.spyOn(console, "error").mockImplementation(() => {});
+  const real = priceQueries.getKnownOffers;
+  const read = jest
+    .spyOn(priceQueries, "getKnownOffers")
+    .mockImplementation((isbns, country, inStock, forMs) =>
+      forMs
+        ? Promise.reject(new Error("database busy"))
+        : real(isbns, country, inStock),
+    );
+  const prices = await cardPrices([RECENT, OLD], "us");
+  read.mockRestore();
+  said.mockRestore();
+  expect([...prices.keys()]).toEqual([RECENT]);
+});
+
+test("a book's card carries each price with its day", async () => {
+  await checked(OLD, 42, [copy(4400)]);
+  const card = onCard((await cardPrices([OLD], "us")).get(OLD));
+  expect(card).toMatchObject({ knownPriceCents: 4400, usedCents: null });
+  expect(isFresh(card.knownCheckedAt!.toISOString(), Date.now())).toBe(false);
+  expect(onCard(undefined)).toEqual({
+    knownPriceCents: null,
+    knownCheckedAt: null,
+    usedCents: null,
+    usedCheckedAt: null,
   });
 });

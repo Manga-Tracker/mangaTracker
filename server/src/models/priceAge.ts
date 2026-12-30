@@ -7,7 +7,9 @@
 //   30 to 90 days    only when a book has nothing newer: its last price
 //                    stays on its cards, on its series' page and its own
 //                    (prices/cardPrices.ts), and a total counting it says
-//                    "about". Not on the shelf, in deals, alerts or emails
+//                    "about". Not in the shelf's totals, To buy, deals,
+//                    alerts or emails (a series' page on the shelf reads
+//                    the same prices as its price page)
 //   over 90 days     not shown; it only goes into the "About" estimates
 //                    (each volume's usual price, getRecordedMedians) until
 //                    a fresh check replaces it

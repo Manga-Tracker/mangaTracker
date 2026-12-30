@@ -1,6 +1,7 @@
 // What a series' price page works out from its list of volumes: how they're
 // grouped into cards, what each card says, and which numbers are missing from
 // the catalog. Pure: no requests and no state.
+import type { CardPrice } from "../../lib/copies";
 import type { EditionBook } from "../../lib/editions";
 import type { ToGet } from "./costBoxRules";
 import { enoughPriced } from "../../lib/enoughPriced";
@@ -191,46 +192,20 @@ export function editionWay(
   };
 }
 
-// prices just checked with the stores, by ISBN: new, used or both, null when
-// there's none any more (useStores.ts)
-export type Checked = Record<
-  string,
-  { new?: number | null; used?: number | null }
->;
+// the prices after the stores were checked, by ISBN, each with its own day
+// (useStores.ts): only a few are looked at, so some are as old as before
+export type Checked = Record<string, CardPrice>;
 export const addChecked = (before: Checked, found: Checked): Checked => ({
   ...before,
-  ...Object.fromEntries(
-    Object.entries(found).map(([isbn, now]) => [
-      isbn,
-      { ...before[isbn], ...now },
-    ]),
-  ),
+  ...found,
 });
 
 // the page's volumes, or an edition's books, at those prices
-export const pricedNow = <
-  T extends {
-    isbn13?: string | null;
-    knownPriceCents?: number | null;
-    usedCents?: number | null;
-  },
->(
+export const pricedNow = <T extends { isbn13?: string | null }>(
   books: T[],
   checked: Checked,
-  now = new Date().toISOString(),
 ): T[] =>
   books.map((book) => {
     const found = book.isbn13 ? checked[book.isbn13] : undefined;
-    if (!found) return book;
-    return {
-      ...book,
-      ...(found.new !== undefined && {
-        knownPriceCents: found.new,
-        knownCheckedAt: now,
-      }),
-      ...(found.used !== undefined && {
-        usedCents: found.used,
-        usedCheckedAt: now,
-      }),
-    };
+    return found ? { ...book, ...found } : book;
   });

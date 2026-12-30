@@ -173,3 +173,28 @@ test("no saving is claimed on a price over 30 days old", () => {
   expect(old(42)).toMatchObject({ newExact: false, oldNew: true });
   expect(old(1, 42)).toMatchObject({ oldNew: true, oldUsed: false });
 });
+
+test("an edition that saves on recent prices goes before one that only may", () => {
+  const daysAgo = (days: number) =>
+    new Date(Date.now() - days * 86_400_000).toISOString();
+  const priced = (label: string, cents: number, days: number) => {
+    const made = line(label, [cents, cents, cents]);
+    return {
+      ...made,
+      books: made.books.map((b) => ({ ...b, knownCheckedAt: daysAgo(days) })),
+    };
+  };
+  const recent = priced("Recent", 2100, 1);
+  const older = priced("Older", 2000, 60);
+  for (const lines of [
+    [recent, older],
+    [older, recent],
+  ])
+    expect(cheaperEdition(range(1, 9), singles(9), lines)?.line.label).toBe(
+      "Recent",
+    );
+  // with nothing better, the older one still shows
+  expect(cheaperEdition(range(1, 9), singles(9), [older])?.line.label).toBe(
+    "Older",
+  );
+});

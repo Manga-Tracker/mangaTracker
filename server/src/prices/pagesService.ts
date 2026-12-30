@@ -1,6 +1,7 @@
 // The pages that aren't one volume or one series: the series index, link
 // previews and crawler summaries, the deals page and the price home. Reads
 // only what's stored. Part of the price service (service.ts lists the parts).
+import { stillShown } from "../models/priceAge.js";
 import { cardPrices, type CardPrices } from "./cardPrices.js";
 import { getCheapSeries } from "./cheapSeries.js";
 import { dealHidden } from "../owner/ownerPrices.js";
@@ -376,8 +377,11 @@ export async function getSeriesSummary(asked: string) {
     candidates.map((v) => v.isbn13),
     "us",
   ).catch(() => new Map<string, CardPrices>());
+  // a recent price, then an older one, then none
+  const pricedRank = (price?: CardPrices["new"]) =>
+    price ? (stillShown(price.checkedAt) ? 0 : 1) : 2;
   const rank = (v: KnownVolume) =>
-    (isRebind(v.isbn13) ? 2 : 0) + (prices.get(v.isbn13.trim())?.new ? 0 : 1);
+    (isRebind(v.isbn13) ? 3 : 0) + pricedRank(prices.get(v.isbn13.trim())?.new);
   const byNumber = new Map<number, KnownVolume>();
   for (const v of candidates) {
     const n = titleVolume(v.title)!;

@@ -251,7 +251,10 @@ export function shownCopies<T extends StoredOffer>(
 ): T[] {
   const believed = dropUnlikelyNew(offers, usualCents);
   const toBuy = (o: T) => o.inStock && deliveredCents(o) !== null;
-  const newEnough = believed.some((o) => toBuy(o) && stillShown(o.fetchedAt))
+  const newEnough = believed.some(
+    // (an ebook's or a set's isn't a price of this book: cards count print)
+    (o) => o.format === "print" && toBuy(o) && stillShown(o.fetchedAt),
+  )
     ? stillShown
     : shownOnItsPage;
   return knownShopsFirst(

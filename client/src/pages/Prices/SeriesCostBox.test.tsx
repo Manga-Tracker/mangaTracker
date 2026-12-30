@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 // A series' cost box: the whole run can be bought from it, and someone new is
 // taken to the add form with this series in it, not back here with nothing
+import { seriesCost } from "../../lib/finishCost";
 import {
   cleanup,
   fireEvent,
@@ -473,7 +474,16 @@ const FRESH = {
 };
 
 test("the stores are asked once more under the saved prices, and all changes together", async () => {
-  const { asked, finish } = withCheck({ looked: true, copies: FRESH });
+  // every price after it, as the server says it, with its own day
+  const prices = {
+    "9780000000001": {
+      knownPriceCents: 1124,
+      knownCheckedAt: "2026-12-30T00:00:00.000Z",
+      usedCents: 500,
+      usedCheckedAt: "2026-12-30T00:00:00.000Z",
+    },
+  };
+  const { asked, finish } = withCheck({ looked: true, copies: FRESH, prices });
   const onChecked = vi.fn();
   checkedBox(onChecked);
   // the saved ones are up while it runs
@@ -484,11 +494,7 @@ test("the stores are asked once more under the saved prices, and all changes tog
   await screen.findByRole("link", { name: /^Vol\. 3: \$9\.99/ });
   expect(await screen.findByText("Prices updated just now.")).toBeTruthy();
   // the page's own prices are told, for its totals
-  expect(onChecked).toHaveBeenCalledWith({
-    "9780000000001": { new: 1124 },
-    "9780000000002": { new: 1371 },
-    "9780000000003": { new: 999 },
-  });
+  expect(onChecked).toHaveBeenCalledWith(prices);
   // shut and opened again: once is enough
   fireEvent.click(screen.getByRole("button", { name: "Hide stores" }));
   press();
@@ -521,19 +527,36 @@ test("every copy fresh and priced: the stores aren't asked again", async () => {
   expect(asked).toEqual(["/api/prices/copies"]);
 });
 
-test("the page's prices follow a check, and a copy that sold has none", () => {
+test("the page's prices follow a check, each with its own day", () => {
+  const daysAgo = (days: number) =>
+    new Date(Date.now() - days * 24 * 60 * 60 * 1000).toISOString();
   const book = (isbn13: string) => ({
     isbn13,
     knownPriceCents: 900,
-    usedCents: 500,
+    knownCheckedAt: daysAgo(60),
+    usedCents: null as number | null,
+    usedCheckedAt: null as string | null,
   });
-  const [a, b, c] = pricedNow([book("a"), book("b"), book("c")], {
-    a: { new: 800 },
-    b: { used: null },
-  });
-  expect(a).toMatchObject({ knownPriceCents: 800, usedCents: 500 });
-  expect(b).toMatchObject({ knownPriceCents: 900, usedCents: null });
-  expect(c).toEqual(book("c"));
+  const found = {
+    // looked at: a new copy today
+    a: { ...book("a"), knownPriceCents: 800, knownCheckedAt: daysAgo(0) },
+    // looked at: only a used one now, which the card shows instead
+    b: {
+      knownPriceCents: null,
+      knownCheckedAt: null,
+      usedCents: 500,
+      usedCheckedAt: daysAgo(0),
+    },
+    // not looked at: as old as it was
+    c: book("c"),
+  };
+  const [a, b, c, d] = pricedNow(["a", "b", "c", "d"].map(book), found);
+  expect(a).toMatchObject({ knownPriceCents: 800 });
+  expect(b).toMatchObject({ knownPriceCents: null, usedCents: 500 });
+  expect(d).toEqual(book("d"));
+  // so a total still counting the old one stays "about"
+  expect(seriesCost([a!])?.complete).toBe(true);
+  expect(seriesCost([a!, c!])?.complete).toBe(false);
 });
 
 test.each([
