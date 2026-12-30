@@ -144,16 +144,58 @@ const isPrint = (option: AmazonOption) =>
 const optionAsin = ({ more_buying_choices_link: link }: AmazonOption) =>
   link?.match(/\/(?:offer-listing|dp)\/([0-9A-Z]{10})(?![0-9A-Z])/)?.[1];
 
-// The row's own price is the Kindle's: a book with no copy on sale shows its
-// Kindle price in the same place
-const pricedAsKindle = ({
-  extracted_price,
-  purchase_options,
-}: AmazonResult) => {
+// What the row's own price buys. A book with no printed copy on sale shows
+// its Kindle price in the same place, or an audiobook's. null: it doesn't say
+const formatPriced = ({ extracted_price, purchase_options }: AmazonResult) => {
   const at = (purchase_options ?? []).filter(
     (o) => o.extracted_primary_price === extracted_price,
   );
-  return at.length > 0 && at.every(isKindle);
+  if (!at.length) return null;
+  if (at.some(isPrint)) return "print";
+  return at.some(isKindle) ? "ebook" : "other";
+};
+
+// Only what we read, and only where it's what it should be: one odd row
+// mustn't lose every Amazon price the search paid for
+const readable = (results: AmazonResult[]): AmazonResult[] =>
+  results
+    .filter((item) => item && typeof item === "object")
+    .map((item) => ({
+      ...item,
+      title: typeof item.title === "string" ? item.title : "",
+      purchase_options: (Array.isArray(item.purchase_options)
+        ? item.purchase_options
+        : []
+      )
+        .filter((o) => o && typeof o === "object")
+        .map((o) => ({
+          ...o,
+          type: typeof o.type === "string" ? o.type : "",
+          extracted_primary_price:
+            typeof o.extracted_primary_price === "number"
+              ? o.extracted_primary_price
+              : undefined,
+          more_buying_choices_link:
+            typeof o.more_buying_choices_link === "string"
+              ? o.more_buying_choices_link
+              : undefined,
+        })),
+    }));
+
+// The printed copy of a row that is this book's own, when the row's price is
+// something else's: the one with the row's code. With no code given, only a
+// row with one printed format, and not a hardcover, which can be another
+// edition's (Vagabond's VIZBIG 3, sold out, still lists Definitive 3)
+const printedCopy = (item: AmazonResult) => {
+  const printed = (item.purchase_options ?? []).filter(isPrint);
+  const own = printed.find((o) => optionAsin(o) === item.asin);
+  if (own) return own.extracted_primary_price;
+  const [only] = printed;
+  return printed.length === 1 &&
+    !only!.more_buying_choices_link &&
+    /paperback$/i.test(only!.type!)
+    ? only!.extracted_primary_price
+    : undefined;
 };
 
 // every printed copy with a price, in any row
@@ -200,9 +242,16 @@ export function amazonOffers(
   held?: Held | null,
   whole?: Whole | null,
 ): Offer[] {
-  const offers: Offer[] = [];
   const isbn10 = isbn10Of(isbn13);
-  const add = (asin: string, format: "print" | "ebook", price: number) => {
+  // found by the book's own code, and by its title
+  const sure: Offer[] = [];
+  const titled: Offer[] = [];
+  const add = (
+    offers: Offer[],
+    asin: string,
+    format: "print" | "ebook",
+    price: number,
+  ) => {
     const priceCents = toCents(price);
     if (!plausiblePrice(priceCents)) return;
     offers.push({
@@ -215,36 +264,47 @@ export function amazonOffers(
       url: amazonUrl(asin),
     });
   };
-  const options = printOptions(results);
-  for (const item of results) {
+  const rows = readable(results);
+  for (const item of rows) {
     const { asin, extracted_price: price } = item;
     if (!asin) continue;
     const name = item.title ?? "";
-    const own = asin === isbn10 || (isbn10 === null && isTitledAs(name, title));
-    if (!own && !listingMatches(name, title, held, whole)) continue;
-    const kindle = pricedAsKindle(item);
-    if (price) {
+    const exact = asin === isbn10;
+    const says = formatPriced(item);
+    // (a row known by its whole title has to say what its price buys)
+    const byTitle =
+      isbn10 === null && isTitledAs(name, title) && (says !== null || !price);
+    if (!exact && !byTitle && !listingMatches(name, title, held, whole))
+      continue;
+    const offers = exact ? sure : titled;
+    if (price && says !== "other") {
       const ebook =
-        kindle || /kindle|-ebook\b/i.test(`${name} ${item.link_clean ?? ""}`);
-      add(asin, ebook ? "ebook" : "print", price);
+        says === "ebook" ||
+        /kindle|-ebook\b/i.test(`${name} ${item.link_clean ?? ""}`);
+      add(offers, asin, ebook ? "ebook" : "print", price);
     }
     // the Kindle's price, or none, shown where the printed copy's would be
-    if (own && (kindle || !price)) {
-      const printed = options.filter(
-        (o) => o.item === item && (o.asin ?? asin) === asin,
-      );
-      if (printed.length === 1) add(asin, "print", printed[0]!.price);
+    if ((exact || byTitle) && says !== "print") {
+      const printed = printedCopy(item);
+      if (printed) add(offers, asin, "print", printed);
     }
   }
   if (isbn10) {
-    for (const o of options)
-      if (o.asin === isbn10) add(isbn10, "print", o.price);
+    const options = printOptions(rows);
+    const coded = options.filter((o) => o.asin === isbn10);
+    for (const o of coded) add(sure, isbn10, "print", o.price);
     // (its own listing answers for itself, on sale or not)
-    if (!results.some((item) => item.asin === isbn10)) {
+    if (!coded.length && !rows.some((item) => item.asin === isbn10)) {
       const price = twinHardcover(options, title);
-      if (price !== null) add(isbn10, "print", price);
+      if (price !== null) add(sure, isbn10, "print", price);
     }
   }
+  // the book's own printed copy known, another found by title is a guess
+  const known = sure.some((o) => o.format === "print");
+  const offers = [
+    ...sure,
+    ...titled.filter((o) => !known || o.format !== "print"),
+  ];
   return cheapestOfEach(offers);
 }
 

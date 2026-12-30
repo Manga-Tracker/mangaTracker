@@ -15,6 +15,7 @@ import {
   priceActions as act,
   reaches,
   type PriceCountry,
+  type StoreCheck,
   type VolumePrices,
 } from "../../lib/owner";
 import { volumePath } from "../../lib/pricePaths";
@@ -31,6 +32,16 @@ const day = (iso: string) =>
     day: "numeric",
     year: "numeric",
   });
+// what a check of every store came to, store by store
+const checkedText = ({ answered, silent, notAsked }: StoreCheck) =>
+  [
+    `Checked ${answered.join(", ")}.`,
+    silent.length && `No answer from ${silent.join(", ")}.`,
+    notAsked.length &&
+      `Not asked, no paid searches left this month: ${notAsked.join(", ")}.`,
+  ]
+    .filter(Boolean)
+    .join(" ");
 // an ISBN typed or pasted with dashes, or a volume page's address
 // (13 digits, dashes between them allowed; nothing after the last)
 const isbnIn = (text: string) =>
@@ -207,7 +218,7 @@ function VolumeEditor({
         </section>
       ))}
 
-      {canEdit && (
+      {canEdit && volume.title && (
         <section className={styles.panel} aria-labelledby="check-title">
           <h3 id="check-title" className={styles.title}>
             Check now
@@ -220,7 +231,7 @@ function VolumeEditor({
             label="Check every store"
             doing="Asking the stores…"
             run={(reason) => act.check(volume.isbn13, reason)}
-            done="Checked. A store that didn't answer keeps its last price."
+            done={(answer) => checkedText(answer as StoreCheck)}
             onDone={onChanged}
           />
         </section>

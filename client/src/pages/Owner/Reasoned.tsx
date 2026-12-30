@@ -45,8 +45,8 @@ export default function Reasoned({
   run: (reason: string) => Promise<unknown>;
   danger?: boolean;
   confirm?: string;
-  // said once it has gone
-  done?: string;
+  // said once it has gone (from what the server answered, when it matters)
+  done?: string | ((answer: unknown) => string);
   onDone?: () => void;
   // what shows the change undone, from the note's Undo (onDone if left out)
   onUndone?: () => void;
@@ -127,12 +127,15 @@ export default function Reasoned({
     setProblem(null);
     try {
       takeWritten();
-      await run(reason.trim());
+      const answer = await run(reason.trim());
       const line = takeWritten();
       close();
       // said along the foot, with Undo when it can be (ChangeNote.tsx)
       sayDone({
-        text: done ?? `Done: ${label.toLowerCase()}.`,
+        text:
+          typeof done === "function"
+            ? done(answer)
+            : (done ?? `Done: ${label.toLowerCase()}.`),
         line: line?.undoable ? line.id : null,
         refresh: onUndone ?? onDone,
       });

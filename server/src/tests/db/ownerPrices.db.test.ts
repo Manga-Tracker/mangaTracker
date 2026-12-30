@@ -257,6 +257,7 @@ test("every store asked again now, however lately each was", async () => {
   expect(await checkEveryStore(book, all, some)).toEqual({
     answered: ["Amazon", "Google", "eBay"],
     silent: [],
+    notAsked: [],
   });
   expect((await stores()).sort()).toEqual([
     "Amazon:899",
@@ -268,6 +269,7 @@ test("every store asked again now, however lately each was", async () => {
   expect(await checkEveryStore(book, all, some)).toEqual({
     answered: ["Amazon", "Google"],
     silent: ["eBay"],
+    notAsked: [],
   });
   expect((await stores()).sort()).toEqual([
     "Amazon:799",
@@ -285,7 +287,7 @@ test("every store asked again now, however lately each was", async () => {
   // no paid searches left this month: the rest are still asked
   asked.length = 0;
   const free = await checkEveryStore(book, all, async () => false);
-  expect(free?.silent).toContain("Google");
+  expect(free?.notAsked).toEqual(["Google"]);
   expect(asked).toEqual(["Amazon", "eBay"]);
 });
 

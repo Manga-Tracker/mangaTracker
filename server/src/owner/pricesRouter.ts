@@ -15,8 +15,7 @@ import { storeLinkOk } from "./catalog.js";
 import { isbn13Ok, toIsbn13 } from "../prices/sources/catalog.js";
 import { getCurrentRows } from "../models/priceBooks.js";
 import { forgetDeals } from "../prices/pagesService.js";
-import { checkEveryStore } from "../prices/volumeService.js";
-import priceQueries from "../models/priceQueries.js";
+import { checkEveryStore, getOrCreateBook } from "../prices/volumeService.js";
 import { storeName } from "../prices/stores/storeLinks.js";
 
 export const ownerPricesRouter = Router();
@@ -95,7 +94,8 @@ ownerPricesRouter.post(
   rejectInvalid,
   async (req: Request, res: Response) => {
     const isbn13 = req.params.isbn as string;
-    const book = await priceQueries.getBook(isbn13);
+    // (as its page finds it: under the title its series list has now)
+    const book = await getOrCreateBook(isbn13);
     if (!book) throw new NotFoundError("We have no book with that ISBN yet.");
     const shown = async () =>
       (await getCurrentRows(isbn13, "us"))
@@ -113,12 +113,9 @@ ownerPricesRouter.post(
         "This volume is being checked already. Give it a minute.",
         409,
       );
-    if (!check.answered.length)
-      throw new AppError(
-        "No store answered. The last prices are kept; try again later.",
-        409,
-      );
+    forgetDeals();
     const prices = await shown();
+    // logged whatever came of it: the searches are spent either way
     await ownerChange(
       actor(res),
       {
@@ -130,7 +127,11 @@ ownerPricesRouter.post(
       },
       async () => {},
     );
-    forgetDeals();
+    if (!check.answered.length)
+      throw new AppError(
+        "No store answered. The last prices are kept; try again later.",
+        409,
+      );
     res.json({ prices, ...check });
   },
 );

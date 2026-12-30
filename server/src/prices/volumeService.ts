@@ -364,14 +364,28 @@ export async function checkEveryStore(
   book: Book,
   providers = enabledProviders(),
   searchesLeft = serpApiSearchesLeft,
-): Promise<{ answered: string[]; silent: string[] } | null> {
+): Promise<{
+  answered: string[];
+  // asked, and no answer
+  silent: string[];
+  // paid searches used up, so not asked
+  notAsked: string[];
+} | null> {
   const isbn13 = book.isbn13.trim();
   const paidLeft = await searchesLeft().catch(() => true);
-  const asked = providers.filter((p) => paidLeft || !isPaid(p));
-  const before = await priceQueries.getSourceChecks(isbn13);
-  const ran = await checkAlone(isbn13, () =>
-    fetchProviders(isbn13, book, asked, { onlyThese: true, everyStore: true }),
+  // (Google Shopping never finds a set of books, only its volumes)
+  const wanted = providers.filter(
+    (p) => p.id !== GOOGLE_SHOPPING || !isSetOfBooks(book.title),
   );
+  const asked = wanted.filter((p) => paidLeft || !isPaid(p));
+  let before = new Map<string, Date>();
+  const ran = await checkAlone(isbn13, async () => {
+    before = await priceQueries.getSourceChecks(isbn13);
+    await fetchProviders(isbn13, book, asked, {
+      onlyThese: true,
+      everyStore: true,
+    });
+  });
   if (!ran) return null;
   // (a source that fails is skipped, and its check isn't written)
   const after = await priceQueries.getSourceChecks(isbn13);
@@ -381,8 +395,9 @@ export async function checkEveryStore(
   };
   const names = (list: Provider[]) => [...new Set(list.map((p) => p.store))];
   return {
-    answered: names(providers.filter(answered)),
-    silent: names(providers.filter((p) => !answered(p))),
+    answered: names(asked.filter(answered)),
+    silent: names(asked.filter((p) => !answered(p))),
+    notAsked: names(wanted.filter((p) => !asked.includes(p))),
   };
 }
 

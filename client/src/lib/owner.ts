@@ -653,6 +653,13 @@ export type VolumePrices = {
   dealHidden: boolean;
 };
 
+// which stores a check asked, and which answered
+export type StoreCheck = {
+  answered: string[];
+  silent: string[];
+  notAsked: string[];
+};
+
 const prices = "/api/owner/prices";
 export const getVolumePrices = (isbn: string, signal?: AbortSignal) =>
   getJson<VolumePrices>(`${prices}/${encodeURIComponent(isbn)}`, signal);
@@ -660,7 +667,16 @@ export const getVolumePrices = (isbn: string, signal?: AbortSignal) =>
 export const priceActions = {
   // every store asked again now: up to two paid searches
   check: (isbn: string, reason: string) =>
-    ownerSend(`${prices}/${isbn}/check`, "POST", { reason }),
+    ownerSend(`${prices}/${isbn}/check`, "POST", { reason }).catch(
+      (e: Error) => {
+        // cut off or broken partway: the server may well have gone on, and
+        // pressing again would pay for the same searches twice
+        if (e instanceof HttpError && e.status > 0 && e.status < 500) throw e;
+        throw new Error(
+          "It may have gone through. Reload the page and look at the prices' dates before pressing it again.",
+        );
+      },
+    ),
   add: (
     isbn: string,
     price: {

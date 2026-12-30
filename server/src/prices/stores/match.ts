@@ -614,7 +614,9 @@ const outsideBrackets = (title: string) => title.replace(BRACKETS, " ").trim();
 const EDITION_WORD = /\s*\bedition\b/gi;
 const straightQuotes = (title: string) => title.replace(/[’‘]/g, "'");
 const SAYS_NOTHING_NEW =
-  /\b(manga|comics?|graphic novels?|light novels?|novels?|paperback|hardcover|softcover|book|english)\b/g;
+  /\b(manga|comics?|graphic novels?|light novels?|novels?|paperback|softcover|book|english)\b/g;
+// another script's letters, which normalize() drops: "(한국어판)"
+const NOT_LATIN = /(?!\p{Script=Latin})\p{L}/u;
 // "(11)", "(Paperback)", "(Vol. 11)"; and for an edition's book, the volumes
 // it holds: "(Vol. 1-3 Hardcover Omnibus)" is book 1's, never book 2's
 const bracketFits = (bracket: string, number: number, isEdition: boolean) => {
@@ -622,7 +624,7 @@ const bracketFits = (bracket: string, number: number, isEdition: boolean) => {
     .replace(SAYS_NOTHING_NEW, " ")
     .replace(/\bvol(ume)?s?\b/g, " ");
   if (isEdition) {
-    left = left.replace(/\b(omnibus|deluxe|edition)\b/g, " ");
+    left = left.replace(/\b(omnibus|deluxe|edition|hardcover)\b/g, " ");
     const run = left.match(/(\d+) to (\d+)/);
     if (run) {
       const [from, to] = [Number(run[1]), Number(run[2])];
@@ -636,9 +638,10 @@ const bracketFits = (bracket: string, number: number, isEdition: boolean) => {
   return left === "" || (/^\d+$/.test(left) && Number(left) === number);
 };
 export const isTitledAs = (asListed: string, asTitled: string) => {
-  const [listingTitle, bookTitle] = [asListed, asTitled].map(
-    straightQuotes,
-  ) as [string, string];
+  const tidied = (title: string) => straightQuotes(title.replace(/\s+/g, " "));
+  const listingTitle = tidied(asListed);
+  const bookTitle = tidied(asTitled);
+  if (NOT_LATIN.test(listingTitle)) return false;
   const listing = outsideBrackets(listingTitle);
   const book = outsideBrackets(bookTitle);
   const number = volumeOf(book);
