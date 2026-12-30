@@ -15,6 +15,8 @@ import { storeLinkOk } from "./catalog.js";
 import { isbn13Ok, toIsbn13 } from "../prices/sources/catalog.js";
 import { getCurrentRows } from "../models/priceBooks.js";
 import { forgetDeals } from "../prices/pagesService.js";
+import { askAmazonNow } from "../prices/volumeService.js";
+import priceQueries from "../models/priceQueries.js";
 import { storeName } from "../prices/stores/storeLinks.js";
 
 export const ownerPricesRouter = Router();
@@ -77,6 +79,55 @@ ownerPricesRouter.get(
       hidden,
       dealHidden: Boolean(deal),
     });
+  },
+);
+
+// ---------- Amazon asked again ----------
+
+const NOT_ASKED = {
+  off: "Amazon can't be asked right now: its searches are off, or used up this month.",
+  busy: "This volume is being checked already. Give it a minute.",
+  failed: "Amazon didn't answer. Its last price is kept; try again later.",
+};
+
+// POST /:isbn/amazon { reason }  Amazon's US price looked up now, not when
+// its 20 days are up. The owner's alone: each one is a paid search
+ownerPricesRouter.post(
+  "/:isbn/amazon",
+  ownerArea("owner"),
+  freshSignIn,
+  ISBN,
+  reasonRule,
+  rejectInvalid,
+  async (req: Request, res: Response) => {
+    const isbn13 = req.params.isbn as string;
+    const book = await priceQueries.getBook(isbn13);
+    if (!book) throw new NotFoundError("We have no book with that ISBN yet.");
+    const amazon = async () =>
+      (await getCurrentRows(isbn13, "us"))
+        .filter((r) => r.source === "amazon")
+        .map(({ format, condition, priceCents }) => ({
+          format,
+          condition,
+          priceCents,
+        }));
+    const before = await amazon();
+    const how = await askAmazonNow(book);
+    if (how !== "asked") throw new AppError(NOT_ASKED[how], 409);
+    const found = await amazon();
+    await ownerChange(
+      actor(res),
+      {
+        action: "price.check",
+        reason: req.body.reason,
+        target: `book:${isbn13}`,
+        before: { amazon: before },
+        after: { amazon: found },
+      },
+      async () => {},
+    );
+    forgetDeals();
+    res.json({ found });
   },
 );
 

@@ -347,6 +347,31 @@ export async function checkAlone(isbn13: string, run: () => Promise<unknown>) {
   return true;
 }
 
+// Amazon asked about one volume now, however lately it was: the owner's
+// button (owner/pricesRouter.ts), for a price a check got wrong. One paid
+// search. The other stores' prices stay as they are. Says what happened:
+//   off     no Amazon source, or its searches for the month are used up
+//   busy    the volume is being checked already
+//   failed  it didn't answer: what it last found is kept
+export async function askAmazonNow(
+  book: Book,
+  provider = enabledProviders().find((p) => groupOf(p) === "amazon"),
+): Promise<"asked" | "off" | "busy" | "failed"> {
+  if (!provider) return "off";
+  if (isPaid(provider) && !(await serpApiSearchesLeft().catch(() => true)))
+    return "off";
+  const isbn13 = book.isbn13.trim();
+  const askedAt = async () =>
+    (await priceQueries.getSourceChecks(isbn13)).get("amazon")?.getTime();
+  const before = await askedAt();
+  const ran = await checkAlone(isbn13, () =>
+    fetchProviders(isbn13, book, [provider], { onlyThese: true }),
+  );
+  if (!ran) return "busy";
+  // (a source that fails is skipped, and its check isn't written)
+  return (await askedAt()) === before ? "failed" : "asked";
+}
+
 async function refreshIfStale(isbn13: string, book: Book, freeOnly = false) {
   if (!inFlight.has(isbn13)) {
     inFlight.set(
