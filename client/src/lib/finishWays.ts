@@ -8,7 +8,7 @@
 import type { EditionBook, EditionLine } from "./editions";
 import { shelfBooksOf } from "./editionShelf";
 import { enoughPriced } from "./enoughPriced";
-import { finishCost, usedCopies } from "./finishCost";
+import { finishCost, isFresh, usedCopies } from "./finishCost";
 import { rangesText } from "./ownedVolumes";
 
 // clearly cheaper: by a tenth of the singles' cost, and five dollars
@@ -110,6 +110,7 @@ export function cheaperEdition(
   shown?: { newCents: number | null; usedCents: number | null },
 ): CheaperWay | null {
   if (!needed.length) return null;
+  const now = Date.now();
   const want = new Set(needed);
   const wanted = (volumes: Set<number>) =>
     singles.filter((v) => volumes.has(v.volume));
@@ -142,7 +143,9 @@ export function cheaperEdition(
     const clearlyUsed = isClearly(allUsed, usedCents);
     // the one race across conditions that's fair: new for less than used
     const newExact =
-      books.every((b) => b.knownPriceCents != null) &&
+      books.every(
+        (b) => b.knownPriceCents != null && isFresh(b.knownCheckedAt, now),
+      ) &&
       (!rest.size || Boolean(finishCost(wanted(rest), singles)?.exact));
     const sure = newExact && Boolean(usedCopies(wanted(want))?.complete);
     const newUnderUsed =
@@ -165,7 +168,9 @@ export function cheaperEdition(
           usedCents,
           newExact,
           usedExact:
-            books.every((b) => b.usedCents != null) &&
+            books.every(
+              (b) => b.usedCents != null && isFresh(b.usedCheckedAt, now),
+            ) &&
             (!rest.size || Boolean(usedCopies(wanted(rest))?.complete)),
           clearlyNew,
           clearlyUsed,

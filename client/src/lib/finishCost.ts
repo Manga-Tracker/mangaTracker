@@ -145,7 +145,12 @@ export function runTotal(cost: SeriesCost | null) {
 // come to used: the ones with no copy on sale at the middle of those found.
 // Null when fewer than half the books have one
 export function usedCopies(
-  volumes: { usedCents?: number | null; isbn13?: string }[],
+  volumes: {
+    usedCents?: number | null;
+    usedCheckedAt?: string | null;
+    isbn13?: string;
+  }[],
+  now = Date.now(),
 ) {
   const books = oneOfEachBook(volumes);
   const prices: number[] = [];
@@ -162,8 +167,11 @@ export function usedCopies(
     volumes: volumes.filter((volume) => volume.usedCents != null).length,
     cents,
     estimateCents: cents + unpricedBooks * usual,
-    // every book has a used copy on sale: the total is exact
-    complete: unpricedBooks === 0,
+    // every book has a used copy on sale, none checked over 30 days ago:
+    // the total is exact
+    complete:
+      unpricedBooks === 0 &&
+      books.every((book) => isFresh(book.usedCheckedAt, now)),
   };
 }
 
@@ -174,7 +182,7 @@ export function usedCopies(
 // a total counting a price checked over 30 days ago is "About", not exact
 // (lib/priceAge.ts TOTAL_EXACT_DAYS)
 const EXACT_FOR_MS = TOTAL_EXACT_DAYS * 24 * 60 * 60 * 1000;
-const isFresh = (checkedAt: string | null | undefined, now: number) =>
+export const isFresh = (checkedAt: string | null | undefined, now: number) =>
   !checkedAt || now - new Date(checkedAt).getTime() <= EXACT_FOR_MS;
 
 export function seriesCost(
@@ -216,11 +224,16 @@ export function seriesCost(
 // what an edition's books all cost new, by the same rule as a series'
 // singles (OtherEditions' lines, an edition's own page)
 export const lineCost = (
-  books: { knownPriceCents?: number | null; isbn13?: string | null }[],
+  books: {
+    knownPriceCents?: number | null;
+    knownCheckedAt?: string | null;
+    isbn13?: string | null;
+  }[],
 ) =>
   seriesCost(
     books.map((book) => ({
       knownPriceCents: book.knownPriceCents ?? null,
+      knownCheckedAt: book.knownCheckedAt,
       isbn13: book.isbn13 ?? undefined,
     })),
   );

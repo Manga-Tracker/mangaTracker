@@ -6,7 +6,11 @@ import {
   editionPageDescription,
   editionPageTitle,
 } from "../../../../client/src/lib/editionsWords.js";
-import { lineCost, runTotal } from "../../../../client/src/lib/finishCost.js";
+import {
+  lineCost,
+  runTotal,
+  usedCopies,
+} from "../../../../client/src/lib/finishCost.js";
 
 test("an edition's address is its series' address and its key", () => {
   expect(editionCanonicalPath("Vagabond", "vizbig")).toBe(
@@ -52,4 +56,22 @@ test("an edition's books cost what the series' singles rule says", () => {
       ]),
     ),
   ).toEqual({ cents: 17_000, exact: false });
+});
+
+test("a total counting a price over 30 days old says about", () => {
+  const daysAgo = (days: number) =>
+    new Date(Date.now() - days * 24 * 60 * 60 * 1000).toISOString();
+  const book = (isbn13: string, days: number) => ({
+    isbn13,
+    knownPriceCents: 4000,
+    knownCheckedAt: daysAgo(days),
+    usedCents: 3000,
+    usedCheckedAt: daysAgo(days),
+  });
+  const recent = [book("a", 1), book("b", 2)];
+  const withOld = [book("a", 1), book("b", 42)];
+  expect(runTotal(lineCost(recent))).toEqual({ cents: 8000, exact: true });
+  expect(runTotal(lineCost(withOld))).toEqual({ cents: 8000, exact: false });
+  expect(usedCopies(recent)?.complete).toBe(true);
+  expect(usedCopies(withOld)?.complete).toBe(false);
 });

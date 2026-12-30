@@ -154,6 +154,7 @@ export const editionUsed = (books: EditionBook[]) =>
   usedCopies(
     books.map((b) => ({
       usedCents: b.usedCents ?? null,
+      usedCheckedAt: b.usedCheckedAt,
       isbn13: b.isbn13 ?? undefined,
     })),
   );
@@ -227,6 +228,9 @@ export const pricedNow = <
         knownPriceCents: found.new,
         knownCheckedAt: now,
       }),
-      ...(found.used !== undefined && { usedCents: found.used }),
+      ...(found.used !== undefined && {
+        usedCents: found.used,
+        usedCheckedAt: now,
+      }),
     };
   });

@@ -1,6 +1,7 @@
 // Public price checker endpoints: no account needed. Upstream failures
 // (Open Library, AniList, stores) become 502s with a friendly message, so
 // pages can show "try again" instead of a blank error.
+import { editionPrices, type EditionPrice } from "../prices/editionPrices.js";
 import { getCheapSeries } from "../prices/cheapSeries.js";
 import { checkCopies, copiesOf } from "../prices/copies.js";
 import { ownerCover } from "../owner/catalog.js";
@@ -390,23 +391,23 @@ const editions = [
     // in the country they shop in, like every other price
     const country = countryOf(req.query.country);
     const isbns = lines.flatMap((l) => l.books.flatMap((b) => b.isbn13 ?? []));
-    const [known, cheapest] = await Promise.all([
-      priceQueries
-        .getKnownPrices(isbns, country)
-        .catch(() => new Map<string, { priceCents: number }>()),
-      priceQueries
-        .getCheapestCopies(isbns, undefined, country)
-        .catch(() => new Map<string, { used: { cents: number } | null }>()),
-    ]);
+    const prices = await editionPrices(isbns, country).catch(
+      () => new Map<string, EditionPrice>(),
+    );
     res.set("Cache-Control", "private, max-age=300").json({
       lines: lines.map((line) => ({
         ...line,
-        books: line.books.map((b) => ({
-          ...b,
-          knownPriceCents:
-            (b.isbn13 && known.get(b.isbn13)?.priceCents) || null,
-          usedCents: (b.isbn13 && cheapest.get(b.isbn13)?.used?.cents) || null,
-        })),
+        books: line.books.map((b) => {
+          const price = b.isbn13 ? prices.get(b.isbn13.trim()) : undefined;
+          return {
+            ...b,
+            knownPriceCents: price?.new?.cents ?? null,
+            usedCents: price?.used?.cents ?? null,
+            // when each was checked: a total counting an old one is "About"
+            knownCheckedAt: price?.new?.checkedAt ?? null,
+            usedCheckedAt: price?.used?.checkedAt ?? null,
+          };
+        }),
       })),
     });
   },
