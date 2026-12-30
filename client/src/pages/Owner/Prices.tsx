@@ -15,6 +15,7 @@ import {
   priceActions as act,
   reaches,
   type PriceCountry,
+  type StoreCheck,
   type VolumePrices,
 } from "../../lib/owner";
 import { volumePath } from "../../lib/pricePaths";
@@ -31,6 +32,16 @@ const day = (iso: string) =>
     day: "numeric",
     year: "numeric",
   });
+// what a check of every store came to, store by store
+const checkedText = ({ answered, silent, notAsked }: StoreCheck) =>
+  [
+    `Checked ${answered.join(", ")}.`,
+    silent.length && `No answer from ${silent.join(", ")}.`,
+    notAsked.length &&
+      `Not asked, no paid searches left this month: ${notAsked.join(", ")}.`,
+  ]
+    .filter(Boolean)
+    .join(" ");
 // an ISBN typed or pasted with dashes, or a volume page's address
 // (13 digits, dashes between them allowed; nothing after the last)
 const isbnIn = (text: string) =>
@@ -207,20 +218,20 @@ function VolumeEditor({
         </section>
       ))}
 
-      {canEdit && (
-        <section className={styles.panel} aria-labelledby="amazon-title">
-          <h3 id="amazon-title" className={styles.title}>
-            Amazon
+      {canEdit && volume.title && (
+        <section className={styles.panel} aria-labelledby="check-title">
+          <h3 id="check-title" className={styles.title}>
+            Check now
           </h3>
           <p className={styles.note}>
-            Amazon is asked about a volume every 20 days at most. Ask now if its
-            price is wrong or missing. Each time is one paid search.
+            Asks every US store again, without waiting for its next check. Each
+            time is up to two paid searches.
           </p>
           <Reasoned
-            label="Check Amazon now"
-            doing="Asking Amazon…"
-            run={(reason) => act.askAmazon(volume.isbn13, reason)}
-            done="Asked Amazon. Its price is with the US prices, if it has one."
+            label="Check every store"
+            doing="Asking the stores…"
+            run={(reason) => act.check(volume.isbn13, reason)}
+            done={(answer) => checkedText(answer as StoreCheck)}
             onDone={onChanged}
           />
         </section>

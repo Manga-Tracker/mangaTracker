@@ -149,7 +149,7 @@ const ACTIONS: Record<string, string> = {
   "catalog.boxset": "Changed a box set",
   "catalog.anime": "Changed After the anime",
   "price.add": "Added or removed a price",
-  "price.check": "Asked Amazon for a price again",
+  "price.check": "Checked every store for a price again",
   "price.hide": "Hid or showed a store's price",
   "deal.hide": "Took a volume off the deals, or put it back",
   "push.send": "Sent an alert to readers",
@@ -653,14 +653,30 @@ export type VolumePrices = {
   dealHidden: boolean;
 };
 
+// which stores a check asked, and which answered
+export type StoreCheck = {
+  answered: string[];
+  silent: string[];
+  notAsked: string[];
+};
+
 const prices = "/api/owner/prices";
 export const getVolumePrices = (isbn: string, signal?: AbortSignal) =>
   getJson<VolumePrices>(`${prices}/${encodeURIComponent(isbn)}`, signal);
 
 export const priceActions = {
-  // Amazon asked again now: one paid search
-  askAmazon: (isbn: string, reason: string) =>
-    ownerSend(`${prices}/${isbn}/amazon`, "POST", { reason }),
+  // every store asked again now: up to two paid searches
+  check: (isbn: string, reason: string) =>
+    ownerSend(`${prices}/${isbn}/check`, "POST", { reason }).catch(
+      (e: Error) => {
+        // cut off or broken partway: the server may well have gone on, and
+        // pressing again would pay for the same searches twice
+        if (e instanceof HttpError && e.status > 0 && e.status < 500) throw e;
+        throw new Error(
+          "It may have gone through. Reload the page and look at the prices' dates before pressing it again.",
+        );
+      },
+    ),
   add: (
     isbn: string,
     price: {

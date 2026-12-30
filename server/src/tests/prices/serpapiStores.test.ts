@@ -302,7 +302,16 @@ test("a 979 book, which has no ISBN-10, is known by its whole title", async () =
   const { amazonOffers } = await load();
   const found = (listed: string, title: string) =>
     amazonOffers(
-      [{ asin: "B0FX82VXJD", title: listed, extracted_price: 12.11 }],
+      [
+        {
+          asin: "B0FX82VXJD",
+          title: listed,
+          extracted_price: 12.11,
+          purchase_options: [
+            { type: "Paperback", extracted_primary_price: 12.11 },
+          ],
+        },
+      ],
       "9798888774489",
       title,
     ).length;
@@ -332,6 +341,8 @@ test("a 979 book, which has no ISBN-10, is known by its whole title", async () =
     "Gachiakuta 11 [Turkish Edition]",
     "Gachiakuta 11 (Art Book)",
     "Gachiakuta 11 (Blu-ray)",
+    "Gachiakuta 11 (한국어판)",
+    "Gachiakuta 11 (Русское издание)",
   ])
     expect([not, found(not, "Gachiakuta 11")]).toEqual([not, 0]);
   // a 978 book has its ISBN-10, so its title alone is held to more
@@ -410,4 +421,94 @@ test("a paperback on sale behind the Kindle's price is found too", async () => {
   expect(found("B0FX82VXJD", "Gachiakuta 11", "9798888774489", 7)).toEqual(
     both,
   );
+});
+
+test("a sold-out omnibus isn't given the deluxe hardcover's price", async () => {
+  const { amazonOffers } = await load();
+  const found = (price: number | undefined, options: object[]) =>
+    amazonOffers(
+      [{ ...vizbig({}), extracted_price: price, purchase_options: options }],
+      "9781421522456",
+      "Vagabond VIZBIG Edition, Vol. 3",
+    ).map((o) => [o.format, o.priceCents]);
+  const hardcover = { type: "Hardcover", extracted_primary_price: 32.4 };
+  expect(found(undefined, [{ type: "Paperback" }, hardcover])).toEqual([]);
+  expect(found(undefined, [hardcover])).toEqual([]);
+  expect(
+    found(12.99, [
+      { type: "Kindle", extracted_primary_price: 12.99 },
+      { type: "Paperback" },
+      hardcover,
+    ]),
+  ).toEqual([["ebook", 1299]]);
+});
+
+test("one odd row doesn't lose the search's other prices", async () => {
+  const { amazonOffers } = await load();
+  const good = vizbig({ more_buying_choices_link: sellers("1974755207") });
+  for (const odd of [
+    null,
+    { asin: "B000000001", title: 5, extracted_price: 9 },
+    { asin: "B000000001", purchase_options: [null] },
+    { asin: "B000000001", purchase_options: "none" },
+    {
+      asin: "B000000001",
+      purchase_options: [
+        {
+          type: "Paperback",
+          extracted_primary_price: 9,
+          more_buying_choices_link: 5,
+        },
+      ],
+    },
+  ])
+    expect(
+      amazonOffers([odd as never, good], "9781974755202", DEFINITIVE).map(
+        (o) => o.priceCents,
+      ),
+    ).toEqual([3240]);
+});
+
+test("the book's own code beats a cheaper copy found by title", async () => {
+  const { amazonOffers } = await load();
+  const offers = amazonOffers(
+    [
+      {
+        asin: "1421540185",
+        title: "Fullmetal Alchemist (3-in-1 Edition), Vol. 2",
+        extracted_price: 13,
+        purchase_options: [
+          { type: "Paperback", extracted_primary_price: 13 },
+          {
+            type: "Hardcover",
+            extracted_primary_price: 17,
+            more_buying_choices_link: sellers("1421599791"),
+          },
+        ],
+      },
+    ],
+    "9781421599793",
+    "Fullmetal Alchemist: Fullmetal Edition, Vol. 2",
+  );
+  expect(offers.map((o) => o.priceCents)).toEqual([1700]);
+});
+
+test("an audiobook's price isn't the book's", async () => {
+  const { amazonOffers } = await load();
+  expect(
+    amazonOffers(
+      [
+        {
+          asin: "B0FX82VXJD",
+          title: "Gachiakuta 11",
+          extracted_price: 14.99,
+          purchase_options: [
+            { type: "Audible Audiobook", extracted_primary_price: 14.99 },
+          ],
+        },
+      ],
+      "9798888774489",
+      "Gachiakuta 11",
+    ),
+  ).toEqual([]);
 });
