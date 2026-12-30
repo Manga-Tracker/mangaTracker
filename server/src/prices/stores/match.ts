@@ -602,6 +602,95 @@ export const listingMatches = (
   return Number(statedVolume(listingTitle)) === wanted;
 };
 
+// A 979 book has no ISBN-10, so Amazon files it under a code of its own and
+// only the title says it's this one. Amazon titles such books its publisher's
+// way ("Gachiakuta 11", "Dai Dark Deluxe Edition 1 (Vol. 1-3 Hardcover
+// Omnibus)"), with no "Vol." for listingMatches to read. So the whole name has
+// to be the same, not only its words: the series, its number and its edition,
+// and what a bracket adds has to be known to change nothing
+// (not brackets that open a title: "[Oshi no Ko]" is its name)
+const BRACKETS = /(?<=\S\s*)(?:\([^()]*\)|\[[^[\]]*\])/g;
+const outsideBrackets = (title: string) => title.replace(BRACKETS, " ").trim();
+const EDITION_WORD = /\s*\bedition\b/gi;
+const straightQuotes = (title: string) => title.replace(/[’‘]/g, "'");
+const SAYS_NOTHING_NEW =
+  /\b(manga|comics?|graphic novels?|light novels?|novels?|paperback|hardcover|softcover|book|english)\b/g;
+// "(11)", "(Paperback)", "(Vol. 11)"; and for an edition's book, the volumes
+// it holds: "(Vol. 1-3 Hardcover Omnibus)" is book 1's, never book 2's
+const bracketFits = (bracket: string, number: number, isEdition: boolean) => {
+  let left = normalize(bracket.replace(/[‐‑‒–—]/g, "-").replace(/-/g, " to "))
+    .replace(SAYS_NOTHING_NEW, " ")
+    .replace(/\bvol(ume)?s?\b/g, " ");
+  if (isEdition) {
+    left = left.replace(/\b(omnibus|deluxe|edition)\b/g, " ");
+    const run = left.match(/(\d+) to (\d+)/);
+    if (run) {
+      const [from, to] = [Number(run[1]), Number(run[2])];
+      const before = number - 1;
+      if (to <= from || to - from > 4) return false;
+      if (from < 2 * before + 1 || from > 5 * before + 1) return false;
+      left = left.replace(run[0], " ");
+    }
+  }
+  left = left.trim();
+  return left === "" || (/^\d+$/.test(left) && Number(left) === number);
+};
+export const isTitledAs = (asListed: string, asTitled: string) => {
+  const [listingTitle, bookTitle] = [asListed, asTitled].map(
+    straightQuotes,
+  ) as [string, string];
+  const listing = outsideBrackets(listingTitle);
+  const book = outsideBrackets(bookTitle);
+  const number = volumeOf(book);
+  if (isNaN(number)) return false;
+  if (SEVERAL_BOOKS.test(listingTitle) || MULTI_VOLUME.test(listing))
+    return false;
+  if (otherFormat(listingTitle, bookTitle)) return false;
+  // (a manga and its novel can share a name: a novel's has to say so)
+  if (isNovelBook(bookTitle) && !saysNovel(listingTitle)) return false;
+  if (JAPANESE_EDITION.test(listingTitle)) return false;
+  if (FOREIGN_EDITION.test(withoutSeriesWords(listingTitle, bookTitle)))
+    return false;
+  const edition = editionNameOf(bookTitle);
+  if (editionNameOf(listingTitle)?.key !== edition?.key) return false;
+  const brackets = listingTitle.match(BRACKETS) ?? [];
+  const series = seriesWords(book);
+  const fits = (one: string) =>
+    normalize(one) === series || bracketFits(one, number, edition !== null);
+  if (!brackets.every(fits)) return false;
+  const plain = (title: string) =>
+    title.replace(EDITION_WORD, "").replace(/&/g, " and ");
+  return sameVolume(plain(listing), plain(book));
+};
+
+// Amazon files a deluxe hardcover as the "Hardcover" of another edition's
+// listing: Vagabond Definitive 2 is under "Vagabond, Vol. 2 (VIZBIG
+// Edition)". Whether a row is such a listing for this page's book: the same
+// series and number, as an omnibus edition, and the page's an edition only
+// made in hardcover (a Collector's or an Anniversary one may be paperback)
+const HARDCOVER_EDITIONS = new Set([
+  "deluxe",
+  "definitive",
+  "fullmetal",
+  "hardcover",
+  "grimoire",
+]);
+export const isOmnibusTwin = (listingTitle: string, bookTitle: string) => {
+  if (!HARDCOVER_EDITIONS.has(editionOfTitle(bookTitle)?.key ?? ""))
+    return false;
+  if (editionOfTitle(listingTitle)?.kind !== "omnibus") return false;
+  if (SEVERAL_BOOKS.test(listingTitle)) return false;
+  if (otherFormat(listingTitle, bookTitle)) return false;
+  if (JAPANESE_EDITION.test(listingTitle)) return false;
+  if (FOREIGN_EDITION.test(withoutSeriesWords(listingTitle, bookTitle)))
+    return false;
+  return (
+    volumeOf(outsideBrackets(listingTitle)) ===
+      volumeOf(outsideBrackets(bookTitle)) &&
+    normalize(seriesOfBook(listingTitle)) === normalize(seriesOfBook(bookTitle))
+  );
+};
+
 // for a search by title (eBay, when the ISBN isn't enough), where the other
 // format turns up easily. A light novel's listing must say it's a novel. A
 // manga's must not, and when the other format is around (the series has

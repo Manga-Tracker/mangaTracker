@@ -205,3 +205,209 @@ test("Amazon's listing of a manga sold whole in one book, under its bare name", 
   expect(found("Look Back in Anger", whole)).toBe(0);
   expect(found("Look Back [Blu-ray]", whole)).toBe(0);
 });
+
+// ---------- from SerpApi's saved answers of 2026-12-24 to 27 ----------
+
+const sellers = (asin: string) =>
+  `https://www.amazon.com/gp/offer-listing/${asin}/ref=sr_1_1_olp`;
+const vizbig = (hardcover: object) => ({
+  asin: "1421522454",
+  title: "Vagabond (VIZBIG Edition), Vol. 3",
+  link_clean: "https://www.amazon.com/Vagabond/dp/1421522454/",
+  extracted_price: 18.74,
+  purchase_options: [
+    {
+      type: "Paperback",
+      extracted_primary_price: 18.74,
+      more_buying_choices_link: sellers("1421522454"),
+    },
+    { type: "Hardcover", extracted_primary_price: 32.4, ...hardcover },
+  ],
+});
+const DEFINITIVE = "Vagabond Definitive Edition, Vol. 3";
+
+test("a deluxe book filed as another edition's hardcover gets that price", async () => {
+  const { amazonOffers } = await load();
+  const found = (hardcover: object, title = DEFINITIVE) =>
+    amazonOffers([vizbig(hardcover)], "9781974755202", title).map((o) => [
+      o.format,
+      o.priceCents,
+      o.url,
+    ]);
+  const own = [["print", 3240, "https://www.amazon.com/dp/1974755207"]];
+  // named by its own code, or with no code given
+  expect(found({ more_buying_choices_link: sellers("1974755207") })).toEqual(
+    own,
+  );
+  expect(found({})).toEqual(own);
+  // another book's hardcover, another number, or a page that isn't a deluxe
+  expect(found({ more_buying_choices_link: sellers("1974700000") })).toEqual(
+    [],
+  );
+  expect(found({}, "Vagabond Definitive Edition, Vol. 4")).toEqual([]);
+  expect(found({}, "Real Definitive Edition, Vol. 3")).toEqual([]);
+  expect(found({ extracted_primary_price: undefined })).toEqual([]);
+});
+
+test("a plain volume filed as another book's paperback gets that price", async () => {
+  const { amazonOffers } = await load();
+  const offers = amazonOffers(
+    [
+      {
+        asin: "1646516397",
+        title: "Parasyte Full Color Collection 1",
+        extracted_price: 14.51,
+        purchase_options: [
+          {
+            type: "Hardcover",
+            extracted_primary_price: 14.51,
+            more_buying_choices_link: sellers("1646516397"),
+          },
+          { type: "Kindle", extracted_primary_price: 0 },
+          {
+            type: "Paperback",
+            extracted_primary_price: 8.24,
+            more_buying_choices_link: sellers("1612620736"),
+          },
+        ],
+      },
+    ],
+    "9781612620732",
+    "Parasyte, Vol. 1",
+  );
+  expect(offers.map((o) => o.priceCents)).toEqual([824]);
+});
+
+test("a book with no copy on sale isn't given its Kindle price", async () => {
+  const { amazonOffers } = await load();
+  const [offer] = amazonOffers(
+    [
+      {
+        asin: "1634428129",
+        title: "March Comes in Like a Lion, Volume 1 (Sangatsu no Lion)",
+        extracted_price: 7.99,
+        purchase_options: [
+          { type: "Paperback" },
+          { type: "Kindle", extracted_primary_price: 7.99 },
+        ],
+      },
+    ],
+    "9781634428125",
+    "March Comes in Like a Lion, Vol. 1",
+  );
+  expect(offer?.format).toBe("ebook");
+});
+
+test("a 979 book, which has no ISBN-10, is known by its whole title", async () => {
+  const { amazonOffers } = await load();
+  const found = (listed: string, title: string) =>
+    amazonOffers(
+      [{ asin: "B0FX82VXJD", title: listed, extracted_price: 12.11 }],
+      "9798888774489",
+      title,
+    ).length;
+  expect(found("Gachiakuta 11", "Gachiakuta 11")).toBe(1);
+  expect(found("Gachiakuta 11", "Gachiakuta, Vol. 11")).toBe(1);
+  const dai = "Dai Dark Deluxe Edition 1 (Vol. 1-3 Hardcover Omnibus)";
+  expect(found(dai, "Dai Dark Deluxe 1")).toBe(1);
+  expect(found("Gachiakuta 11 (Paperback)", "Gachiakuta 11")).toBe(1);
+  expect(found("Gachiakuta 11 (Gachiakuta)", "Gachiakuta 11")).toBe(1);
+  expect(found("[Oshi no Ko] 14", "[Oshi No Ko], Vol. 14")).toBe(1);
+  expect(found("Spice & Wolf 5", "Spice and Wolf, Vol. 5")).toBe(1);
+  expect(found("Solo Leveling 3", "Solo Leveling Light Novel, Vol. 3")).toBe(0);
+  expect(found("Dai Dark Deluxe 1 (Vol. 4-6)", "Dai Dark Deluxe 1")).toBe(0);
+  expect(found(dai, "Dai Dark, Vol. 1")).toBe(0);
+  expect(found(dai, "Dai Dark Deluxe 2")).toBe(0);
+  for (const not of [
+    "Gachiakuta 12",
+    "Gachiakuta",
+    "Gachiakuta Manga Series 11-Book Collection Set (Vol.1 to Vol.11)",
+    "Gachiakuta 11 (Spanish Edition)",
+    "Gachiakuta Zero 11",
+    "Gachiakuta 10 & 11",
+    "Gachiakuta 11 (Vol. 1-11)",
+    "Gachiakuta 11 (11 Books)",
+    "Gachiakuta 11 (Volume 12)",
+    "Gachiakuta 11 (Special Edition)",
+    "Gachiakuta 11 [Turkish Edition]",
+    "Gachiakuta 11 (Art Book)",
+    "Gachiakuta 11 (Blu-ray)",
+  ])
+    expect([not, found(not, "Gachiakuta 11")]).toEqual([not, 0]);
+  // a 978 book has its ISBN-10, so its title alone is held to more
+  const { amazonOffers: again } = await load();
+  expect(
+    again(
+      [{ asin: "B0FX82VXJD", title: "Gachiakuta 11", extracted_price: 12 }],
+      "9781974720712",
+      "Gachiakuta 11",
+    ),
+  ).toEqual([]);
+});
+
+test("a hardcover with no code counts only for a book made in hardcover", async () => {
+  const { amazonOffers } = await load();
+  const found = (rows: object[], title = DEFINITIVE) =>
+    amazonOffers(rows, "9781974755202", title).map((o) => o.priceCents);
+  // the same listing twice is still one price
+  expect(found([vizbig({}), vizbig({})])).toEqual([3240]);
+  const named = (title: string) => [{ ...vizbig({}), title }];
+  expect(
+    found(
+      named("Fruits Basket Ultimate Edition, Vol. 2"),
+      "Fruits Basket Collector's Edition, Vol. 2",
+    ),
+  ).toEqual([]);
+  expect(found(named("Vagabond Omnibus, Vol. 3 (Spanish Edition)"))).toEqual(
+    [],
+  );
+  // a link we can't read isn't no link
+  expect(
+    found([vizbig({ more_buying_choices_link: "https://www.amazon.com/x" })]),
+  ).toEqual([]);
+});
+
+test("a paperback on sale behind the Kindle's price is found too", async () => {
+  const { amazonOffers } = await load();
+  const found = (
+    asin: string,
+    title: string,
+    isbn13: string,
+    price: number | undefined,
+    code?: string,
+  ) =>
+    amazonOffers(
+      [
+        {
+          asin,
+          title,
+          extracted_price: price,
+          purchase_options: [
+            { type: "Kindle", extracted_primary_price: price ?? 7 },
+            {
+              type: "Paperback",
+              extracted_primary_price: 9,
+              ...(code && { more_buying_choices_link: sellers(code) }),
+            },
+          ],
+        },
+      ],
+      isbn13,
+      title,
+    ).map((o) => [o.format, o.priceCents]);
+  const chainsaw = ["1974720713", "Chainsaw Man, Vol. 6", "9781974720712"];
+  const [asin, title, isbn13] = chainsaw as [string, string, string];
+  const both = [
+    ["ebook", 700],
+    ["print", 900],
+  ];
+  expect(found(asin, title, isbn13, 7)).toEqual(both);
+  expect(found(asin, title, isbn13, 7, asin)).toEqual(both);
+  expect(found(asin, title, isbn13, undefined)).toEqual([["print", 900]]);
+  expect(found(asin, title, isbn13, 0)).toEqual([["print", 900]]);
+  // another book's paperback
+  expect(found(asin, title, isbn13, 7, "1974700000")).toEqual([both[0]]);
+  expect(found("B0FX82VXJD", "Gachiakuta 11", "9798888774489", 7)).toEqual(
+    both,
+  );
+});
