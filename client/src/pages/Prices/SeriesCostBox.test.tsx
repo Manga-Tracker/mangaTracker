@@ -528,8 +528,9 @@ test("every copy fresh and priced: the stores aren't asked again", async () => {
 });
 
 test("the page's prices follow a check, each with its own day", () => {
+  const now = Date.now();
   const daysAgo = (days: number) =>
-    new Date(Date.now() - days * 24 * 60 * 60 * 1000).toISOString();
+    new Date(now - days * 24 * 60 * 60 * 1000).toISOString();
   const book = (isbn13: string) => ({
     isbn13,
     knownPriceCents: 900,
