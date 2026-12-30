@@ -32,6 +32,7 @@ import priceQueries, {
 import { monthOf } from "../models/apiAllowance.js";
 import { ebayApiEnabled, ebayDay } from "../prices/providers/ebay.js";
 import { DEALS_OF_A_SERIES, fewOfASeries } from "../prices/shelfDeals.js";
+import { withoutRecentPrice } from "../prices/cardPrices.js";
 import { FREE_STORES } from "../prices/volumeService.js";
 import { dealHidden } from "../owner/ownerPrices.js";
 import { seriesOfBook } from "../prices/stores/match.js";
@@ -334,9 +335,10 @@ export async function popularQueue(
 // first:
 //   1. To buy lists       over 3 days old
 //   2. shelves            over 3 days old
-//   3. opened by a person over 3 days old (its page, in the last 30 days:
+//   3. an edition's book with no recent price (blankEditions), in turn with
+//   4. opened by a person over 3 days old (its page, in the last 30 days:
 //                         books.opened_at, never a search engine's visit)
-//   4. everything else    over 5 days old: still inside the week a price
+//   5. everything else    over 5 days old: still inside the week a price
 //                         counts as fresh (models/priceAge.ts), and it
 //                         leaves more of the share for the first three
 // each oldest first. The last two are the pages search engines send people
@@ -383,6 +385,34 @@ async function anyOlderThan(
 // books
 const EDITION_STALE_MS = 21 * DAY_MS;
 const EDITIONS_A_QUEUE = 40;
+// The ones whose card has nothing from the last 30 days (an old price, or
+// none) don't wait behind the opened pages, which alone can fill a queue:
+// they take turns with them. Two weeks between looks, so a book nobody sells
+// isn't asked about over and over
+const BLANK_EDITION_STALE_MS = 14 * DAY_MS;
+// the longest unchecked looked through for them
+const EDITIONS_LOOKED_THROUGH = 600;
+const blankEditions = async (
+  editions: string[],
+  country: Country,
+  now: number,
+) =>
+  (
+    await withoutRecentPrice(
+      (await olderThan(editions, BLANK_EDITION_STALE_MS, country, now)).slice(
+        0,
+        EDITIONS_LOOKED_THROUGH,
+      ),
+      country,
+    )
+  ).slice(0, EDITIONS_A_QUEUE);
+
+// one of each in turn, then what's left of the longer
+export const inTurn = (a: string[], b: string[]) =>
+  Array.from({ length: Math.max(a.length, b.length) }, (_, i) => [
+    ...a.slice(i, i + 1),
+    ...b.slice(i, i + 1),
+  ]).flat();
 
 export async function staleQueue(
   now = new Date(),
@@ -394,10 +424,11 @@ export async function staleQueue(
     country === "us" ? editionBooks(now).catch(() => []) : [],
   ]);
   const at = now.getTime();
-  const [toBuy, shelf, opened, staleEditions, rest] = await Promise.all([
+  const [toBuy, shelf, opened, blank, staleEditions, rest] = await Promise.all([
     olderThan(wanted, STALE_MS, country, at),
     olderThan([...owned, ...missing], STALE_MS, country, at),
     anyOlderThan(STALE_MS, country, now, true),
+    blankEditions(editions, country, at).catch(() => []),
     olderThan(editions, EDITION_STALE_MS, country, at),
     anyOlderThan(REST_STALE_MS, country, now),
   ]);
@@ -405,7 +436,7 @@ export async function staleQueue(
     ...new Set([
       ...toBuy,
       ...shelf,
-      ...opened,
+      ...inTurn(blank, opened),
       ...staleEditions.slice(0, EDITIONS_A_QUEUE),
       ...rest,
     ]),

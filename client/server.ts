@@ -30,6 +30,7 @@ import { cloudflareProof, ORIGIN_HEADER, visitorIp } from "./visitorIp.ts";
 import { ratingMarkup, type MarkedReview } from "./src/lib/reviewMarkup.ts";
 import { WHY_COLLECTORS } from "./src/lib/whyCollectors.ts";
 import { enoughPriced } from "./src/lib/enoughPriced.ts";
+import { isFresh } from "./src/lib/priceAge.ts";
 import { nextInEnglish, originalRun } from "./src/lib/seriesFacts.ts";
 import { releaseDayText } from "./src/lib/releaseDate.ts";
 import {
@@ -198,6 +199,7 @@ type SeriesSummary = {
     isbn13: string;
     title: string;
     fromCents: number | null;
+    fromCheckedAt?: string | null;
     volume?: number | null;
     published?: string | null;
   }[];
@@ -387,10 +389,13 @@ function volumeBody(v: VolumeSummary, image: string | null | undefined) {
 }
 
 // what some books all cost new, as the pages' boxes say it: exact when
-// every one is priced, else the priced ones plus the rest at their middle
+// every one is priced and none over 30 days ago, else the priced ones plus the rest at their middle
 // price, "about" and to the nearest $10. Null with fewer than half priced
 // (src/lib/enoughPriced.ts)
-function costText(prices: (number | null | undefined)[]) {
+function costText(
+  books: { cents?: number | null; checkedAt?: string | null }[],
+) {
+  const prices = books.map((b) => b.cents);
   const priced = prices.filter((c): c is number => c != null);
   if (!enoughPriced(priced.length, prices.length)) return null;
   const sorted = [...priced].sort((a, b) => a - b);
@@ -402,7 +407,9 @@ function costText(prices: (number | null | undefined)[]) {
   const total =
     priced.reduce((sum, c) => sum + c, 0) +
     (prices.length - priced.length) * usual;
-  const exact = priced.length === prices.length;
+  const exact =
+    priced.length === prices.length &&
+    books.every((b) => isFresh(b.checkedAt, Date.now()));
   return `${exact ? "" : "about "}${usdTotal(exact ? total : Math.round(total / 1000) * 1000, exact)}`;
 }
 
@@ -413,7 +420,9 @@ function seriesCostLine(s: SeriesSummary) {
   const volumes = (s.volumes ?? []).filter(
     (v) => !v.published || v.published.slice(0, 10) <= today,
   );
-  const cost = costText(volumes.map((v) => v.fromCents));
+  const cost = costText(
+    volumes.map((v) => ({ cents: v.fromCents, checkedAt: v.fromCheckedAt })),
+  );
   if (!cost) return null;
   const outNow = volumes.length < (s.volumes ?? []).length ? " out now" : "";
   return `Every ${s.name} volume new: ${cost} for all ${volumes.length}${outNow}.`;
@@ -622,6 +631,7 @@ type EditionLineSummary = {
     isbn13: string | null;
     title: string | null;
     knownPriceCents?: number | null;
+    knownCheckedAt?: string | null;
   }[];
 };
 
@@ -636,7 +646,12 @@ function editionTags(
 ): Tags {
   const path = editionPath(s.name, line.key);
   const books = line.books.length;
-  const cost = costText(line.books.map((b) => b.knownPriceCents));
+  const cost = costText(
+    line.books.map((b) => ({
+      cents: b.knownPriceCents,
+      checkedAt: b.knownCheckedAt,
+    })),
+  );
   return {
     title: editionPageTitle(s.name, line.label, books),
     description: clip(editionPageDescription(s.name, line.label, books, cost)),
@@ -1735,6 +1750,7 @@ app.get(
           isbn13: found?.isbn13 ?? null,
           title: found?.title ?? null,
           knownPriceCents: found?.knownPriceCents ?? null,
+          knownCheckedAt: found?.knownCheckedAt ?? null,
         };
       }),
     };

@@ -21,7 +21,7 @@ export type EditionBook = {
   knownPriceCents?: number | null;
   // its cheapest used copy in stock now, when one is known
   usedCents?: number | null;
-  // when each was checked: up to 90 days ago (server editionPrices.ts)
+  // when each was checked: up to 90 days ago (server cardPrices.ts)
   knownCheckedAt?: string | null;
   usedCheckedAt?: string | null;
 };

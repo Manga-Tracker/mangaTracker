@@ -3,6 +3,7 @@
 // it's used and how much it can cost us upstream
 import { Router, type RequestHandler } from "express";
 import prices from "../controllers/pricesController.js";
+import { recentPricesForApps } from "../prices/cardPrices.js";
 import { requireSignIn } from "../middlewares/auth.js";
 import { peopleAndCrawlers, rateLimit } from "../middlewares/rateLimit.js";
 
@@ -17,6 +18,7 @@ const pageData = (max: number) =>
   peopleAndCrawlers(perMinute(max), perMinute(600));
 
 export const pricesRouter = Router();
+pricesRouter.use(recentPricesForApps);
 
 pricesRouter.get("/search", perMinute(40), prices.search);
 // Canadian prices, sandboxed in prices/canada; before "/:isbn" so it isn't read as one

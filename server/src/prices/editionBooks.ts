@@ -11,7 +11,7 @@ import {
   type EditionBook,
   type EditionLine,
 } from "./editionLines.js";
-import { editionPrices, type EditionPrice } from "./editionPrices.js";
+import { cardPrices, type CardPrices } from "./cardPrices.js";
 import { editionLinesOf } from "./editionSource.js";
 import type { CatalogBook } from "./types.js";
 
@@ -48,10 +48,10 @@ export async function restOfLine(
     (b): b is EditionBook & { isbn13: string } =>
       Boolean(b.isbn13) && b.isbn13 !== book.isbn13,
   );
-  const prices = await editionPrices(
+  const prices = await cardPrices(
     others.map((b) => b.isbn13),
     country,
-  ).catch(() => new Map<string, EditionPrice>());
+  ).catch(() => new Map<string, CardPrices>());
   return others.map((b) => ({
     isbn13: b.isbn13,
     title: b.title ?? `${seriesName} ${bookName(line.label, b.number)}`,

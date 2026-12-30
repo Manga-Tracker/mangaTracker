@@ -8,8 +8,9 @@
 import type { EditionBook, EditionLine } from "./editions";
 import { shelfBooksOf } from "./editionShelf";
 import { enoughPriced } from "./enoughPriced";
-import { finishCost, isFresh, usedCopies } from "./finishCost";
+import { finishCost, usedCopies } from "./finishCost";
 import { rangesText } from "./ownedVolumes";
+import { isFresh } from "./priceAge";
 
 // clearly cheaper: by a tenth of the singles' cost, and five dollars
 export const CHEAPER_BY_SHARE = 0.1;
@@ -23,6 +24,8 @@ type Single = {
   knownPriceCents: number | null;
   recordedCents?: number | null;
   usedCents?: number | null;
+  knownCheckedAt?: string | null;
+  usedCheckedAt?: string | null;
   isbn13?: string;
 };
 
@@ -49,6 +52,10 @@ export type CheaperWay = {
   // the singles have no total new (out of print, mostly), and the edition
   // new is clearly under what they go for used
   newUnderUsed: boolean;
+  // a new price on either side is over 30 days old, or a used one: no saving
+  // is claimed on those
+  oldNew: boolean;
+  oldUsed: boolean;
 };
 
 const median = (prices: number[]) => {
@@ -158,6 +165,7 @@ export function cheaperEdition(
       clearlyUsed ? allUsed! - usedCents! : 0,
       newUnderUsed ? allUsed! - newCents! : 0,
     );
+    const weighed = [...books, ...wanted(want)];
     if (!best || saves > best.saves)
       best = {
         way: {
@@ -175,6 +183,12 @@ export function cheaperEdition(
           clearlyNew,
           clearlyUsed,
           newUnderUsed,
+          oldNew: weighed.some(
+            (b) => b.knownPriceCents != null && !isFresh(b.knownCheckedAt, now),
+          ),
+          oldUsed: weighed.some(
+            (b) => b.usedCents != null && !isFresh(b.usedCheckedAt, now),
+          ),
         },
         saves,
       };
@@ -199,6 +213,8 @@ export function cheaperWords(way: CheaperWay) {
     clearlyNew: way.clearlyNew,
     clearlyUsed: way.clearlyUsed,
     newUnderUsed: way.newUnderUsed,
+    oldNew: way.oldNew,
+    oldUsed: way.oldUsed,
   };
 }
 export type CheaperWords = ReturnType<typeof cheaperWords>;

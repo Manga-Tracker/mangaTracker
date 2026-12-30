@@ -2,7 +2,7 @@
 // the prices already stored (a volume is priced the first time someone opens
 // its page). Never asks for a price, so it never spends a paid search; a
 // volume nobody has opened yet is counted as not priced.
-import { TOTAL_EXACT_DAYS } from "./priceAge";
+import { isFresh } from "./priceAge";
 import { enoughPriced } from "./enoughPriced";
 import { owns } from "./ownedVolumes";
 import type { Manga } from "./types";
@@ -181,9 +181,6 @@ export function usedCopies(
 // at least half the books are priced (estimateCents null before that)
 // a total counting a price checked over 30 days ago is "About", not exact
 // (lib/priceAge.ts TOTAL_EXACT_DAYS)
-const EXACT_FOR_MS = TOTAL_EXACT_DAYS * 24 * 60 * 60 * 1000;
-export const isFresh = (checkedAt: string | null | undefined, now: number) =>
-  !checkedAt || now - new Date(checkedAt).getTime() <= EXACT_FOR_MS;
 
 export function seriesCost(
   volumes: {

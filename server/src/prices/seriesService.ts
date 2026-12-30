@@ -1,6 +1,7 @@
 // A series' list of volumes: asked of the catalogs, merged into one list,
 // saved, and read back for the series page. Part of the price service
 // (service.ts lists the parts).
+import { cardPrices } from "./cardPrices.js";
 import { annIdOf } from "../models/releaseSources.js";
 import { inCrawlerVisit } from "./crawlerVisit.js";
 import { warn } from "../util/warn.js";
@@ -1407,8 +1408,7 @@ export async function getSeriesWithVolumes(
     ),
   ).catch(() => {});
   const [
-    known,
-    cheapest,
+    prices,
     recorded,
     pricedSets,
     scanned,
@@ -1417,12 +1417,9 @@ export async function getSeriesWithVolumes(
     sightings,
     days,
   ] = await Promise.all([
-    priceQueries.getKnownPrices(isbns, country),
-    // each volume's cheapest used copy in stock now, for what collecting it
-    // second-hand costs (Better World Books' and eBay's, mostly)
-    priceQueries
-      .getCheapestCopies(isbns, undefined, country)
-      .catch(() => new Map<string, { used: { cents: number } | null }>()),
+    // each volume's cheapest new copy, and its cheapest used one in stock,
+    // for what collecting it second-hand costs (cardPrices.ts)
+    cardPrices(isbns, country),
     // what each has usually sold for new: for estimates, when no store has
     // it today (never goes stale: every price ever recorded counts)
     priceQueries
@@ -1494,12 +1491,13 @@ export async function getSeriesWithVolumes(
       title: v.title,
       volume: v.volume,
       coverUrl: v.coverUrl,
-      knownPriceCents: known.get(v.isbn13)?.priceCents ?? null,
-      // when that price was checked: a total counting one over a week old
+      knownPriceCents: prices.get(v.isbn13.trim())?.new?.cents ?? null,
+      // when that price was checked: a total counting one over 30 days old
       // says "About" (priceAge.ts)
-      knownCheckedAt: known.get(v.isbn13)?.checkedAt ?? null,
+      knownCheckedAt: prices.get(v.isbn13.trim())?.new?.checkedAt ?? null,
       recordedCents: recorded.get(v.isbn13)?.new ?? null,
-      usedCents: cheapest.get(v.isbn13)?.used?.cents ?? null,
+      usedCents: prices.get(v.isbn13.trim())?.used?.cents ?? null,
+      usedCheckedAt: prices.get(v.isbn13.trim())?.used?.checkedAt ?? null,
       // no store we check has had it new for a while (prices/hardToFind.ts),
       // and when one last did
       ...(isHardToFindNew(v.published, sightings.get(v.isbn13.trim()))

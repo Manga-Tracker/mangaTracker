@@ -282,6 +282,8 @@ test("singles against an edition: both can be bought from the box", async () => 
                   clearlyNew: true,
                   clearlyUsed: false,
                   newUnderUsed: false,
+                  oldNew: false,
+                  oldUsed: false,
                 }}
                 edition={{
                   books: [
@@ -359,6 +361,8 @@ test("an edition's way to buy: its books, then the volumes it lacks", () => {
     clearlyNew: true,
     clearlyUsed: false,
     newUnderUsed: false,
+    oldNew: false,
+    oldUsed: false,
   };
   const all = (cents: number | null) =>
     [1, 2, 3, 4].map((v) => single(v, cents));
@@ -398,6 +402,8 @@ test("a new edition under what used singles cost says what it saves", () => {
                 clearlyNew: false,
                 clearlyUsed: false,
                 newUnderUsed: true,
+                oldNew: false,
+                oldUsed: false,
               }}
               edition={{ books, unlisted: [], first: true }}
             />

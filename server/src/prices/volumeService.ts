@@ -2,7 +2,7 @@
 // what they say, and the page's data (offers, history, series, siblings).
 // Only this file can spend a paid search, and at most once per volume every
 // FRESH_FOR_MS. Part of the price service (service.ts lists the parts).
-import { editionPrices, volumePrices } from "./editionPrices.js";
+import { cardPrices } from "./cardPrices.js";
 import { shownCopies } from "../models/priceBooks.js";
 import { isHardToFindNew } from "./hardToFind.js";
 import { volumeHeading, titleVolume, isWellKnown } from "./volumeNames.js";
@@ -741,13 +741,9 @@ export async function getVolumePrices(
         : null,
       // when a store last had it new, and who looked: "Hard to find new"
       priceQueries.getNewSightings([isbn13], country).catch(() => new Map()),
-      // the price its series card shows, by the series page's own lookups
-      // (seriesService.ts): the cheapest new copy, else the cheapest used one
-      // (an edition's book as its edition's cards: editionPrices.ts)
-      (itsEdition
-        ? editionPrices([isbn13], country)
-        : volumePrices([isbn13], country)
-      )
+      // the price its series card shows, by the very same rule
+      // (cardPrices.ts): the cheapest new copy, else the cheapest used one
+      cardPrices([isbn13], country)
         .then((prices) => prices.get(isbn13.trim()) ?? null)
         .catch(() => null),
     ]);
@@ -792,12 +788,7 @@ export async function getVolumePrices(
     cardPrice: card?.new
       ? { kind: "new" as const, ...card.new }
       : card?.used
-        ? {
-            kind: "used" as const,
-            cents: card.used.cents,
-            store: card.used.store,
-            checkedAt: card.used.checkedAt,
-          }
+        ? { kind: "used" as const, ...card.used }
         : null,
     heading: volumeHeading(ownTitle, series.info?.name ?? series.name, listed),
     series: { name: series.name, slug: series.slug, info: series.info },

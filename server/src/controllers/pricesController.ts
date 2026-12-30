@@ -1,7 +1,7 @@
 // Public price checker endpoints: no account needed. Upstream failures
 // (Open Library, AniList, stores) become 502s with a friendly message, so
 // pages can show "try again" instead of a blank error.
-import { editionPrices, type EditionPrice } from "../prices/editionPrices.js";
+import { cardPrices, type CardPrices } from "../prices/cardPrices.js";
 import { getCheapSeries } from "../prices/cheapSeries.js";
 import { checkCopies, copiesOf } from "../prices/copies.js";
 import { ownerCover } from "../owner/catalog.js";
@@ -391,8 +391,8 @@ const editions = [
     // in the country they shop in, like every other price
     const country = countryOf(req.query.country);
     const isbns = lines.flatMap((l) => l.books.flatMap((b) => b.isbn13 ?? []));
-    const prices = await editionPrices(isbns, country).catch(
-      () => new Map<string, EditionPrice>(),
+    const prices = await cardPrices(isbns, country).catch(
+      () => new Map<string, CardPrices>(),
     );
     res.set("Cache-Control", "private, max-age=300").json({
       lines: lines.map((line) => ({

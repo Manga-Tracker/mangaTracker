@@ -1,8 +1,15 @@
-// The price on an edition book's card: today's when there is one, else the
-// last its own page still shows, up to 90 days old (prices/editionPrices.ts)
+// The price on a book's card, single or edition alike: a recent one, else
+// the last its own page still shows, up to 90 days old (prices/cardPrices.ts),
+// and "See stores", which has to agree with it (prices/copies.ts)
 import { ON_ITS_OWN_PAGE_FOR_MS } from "../../models/priceAge.js";
 import priceQueries from "../../models/priceQueries.js";
-import { editionPrices, volumePrices } from "../../prices/editionPrices.js";
+import type { Request, Response } from "express";
+import {
+  cardPrices,
+  recentPricesForApps,
+  withoutRecentPrice,
+} from "../../prices/cardPrices.js";
+import { copiesOf } from "../../prices/copies.js";
 import { restOfLine } from "../../prices/editionBooks.js";
 import { closeDb, prisma } from "./testDb.js";
 
@@ -61,20 +68,20 @@ afterAll(async () => {
   await closeDb();
 });
 
-test("an edition's book six weeks old keeps its last price, a volume's doesn't", async () => {
+test("a book last checked six weeks ago keeps its last price", async () => {
   await checked(OLD, 42, [copy(4400), copy(4000, "used")]);
-  const price = (await editionPrices([OLD], "us")).get(OLD);
+  const price = (await cardPrices([OLD], "us")).get(OLD);
   expect(price?.new).toMatchObject({ cents: 4400, store: "Books-A-Million" });
   expect(price?.used?.cents).toBe(4000);
   // with its own day, so a total counting it can say "About"
   const age = Date.now() - price!.new!.checkedAt.getTime();
   expect(Math.round(age / DAY)).toBe(42);
-  expect((await volumePrices([OLD], "us")).size).toBe(0);
+  expect(await withoutRecentPrice([OLD], "us")).toEqual([OLD]);
 });
 
 test("past what its own page shows, there's none", async () => {
   await checked(OLD, ON_ITS_OWN_PAGE_FOR_MS / DAY + 1, [copy(4400)]);
-  expect((await editionPrices([OLD], "us")).size).toBe(0);
+  expect((await cardPrices([OLD], "us")).size).toBe(0);
 });
 
 test("a recent price goes before an older, cheaper one", async () => {
@@ -82,7 +89,7 @@ test("a recent price goes before an older, cheaper one", async () => {
   await checked(MIXED, 1, [copy(4398)]);
   await checked(RECENT, 1, [copy(4395)]);
   await checked(OLD, 42, [copy(4400)]);
-  const prices = await editionPrices([MIXED, RECENT, OLD], "us");
+  const prices = await cardPrices([MIXED, RECENT, OLD], "us");
   expect(
     [MIXED, RECENT, OLD].map((isbn) => prices.get(isbn)?.new?.cents),
   ).toEqual([4398, 4395, 4400]);
@@ -110,4 +117,45 @@ test("the rest of an edition on a book's page shows it too", async () => {
   );
   expect(rest).toHaveLength(1);
   expect(rest[0]!.knownPriceCents).toBe(4400);
+});
+
+test("See stores has the copy behind each of those prices, marked old", async () => {
+  await checked(OLD, 42, [copy(4400), copy(4000, "used")]);
+  await checked(RECENT, 1, [copy(4395)]);
+  const found = await copiesOf([OLD, RECENT], "new");
+  expect(found[OLD]).toMatchObject({ cents: 4400, old: true });
+  expect(found[RECENT]!.cents).toBe(4395);
+  expect(found[RECENT]!.old).toBeUndefined();
+  expect((await copiesOf([OLD], "used"))[OLD]!.cents).toBe(4000);
+});
+
+test("a phone app gets the last 30 days only, a browser the older ones", async () => {
+  await checked(OLD, 42, [copy(4400)]);
+  await checked(RECENT, 1, [copy(4395)]);
+  const asked = (app?: string) =>
+    new Promise<number>((resolve, reject) =>
+      recentPricesForApps(
+        { get: () => app } as unknown as Request,
+        {} as Response,
+        () =>
+          void cardPrices([OLD, RECENT], "us").then(
+            (prices) => resolve(prices.size),
+            reject,
+          ),
+      ),
+    );
+  expect(await asked("ios")).toBe(1);
+  expect(await asked("android")).toBe(1);
+  expect(await asked()).toBe(2);
+});
+
+test("a known store's old price still goes before a cheaper unknown shop's", async () => {
+  await checked(OLD, 42, [
+    copy(4400),
+    { ...copy(3000), store: "Zz Unheard Of Books" },
+  ]);
+  expect((await cardPrices([OLD], "us")).get(OLD)?.new).toMatchObject({
+    cents: 4400,
+    store: "Books-A-Million",
+  });
 });

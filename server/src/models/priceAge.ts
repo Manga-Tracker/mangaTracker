@@ -4,12 +4,15 @@
 //   7 to 30 days     still shown, with its age ("checked 12 days ago"); a
 //                    total counting it stays to the cent (the client's
 //                    lib/priceAge.ts TOTAL_EXACT_DAYS)
-//   over 30 days     not shown on cards, totals, the shelf or anywhere else;
-//                    it only goes into the "About" estimates (each volume's
-//                    usual price, getRecordedMedians) until a fresh check
-//                    replaces it
-// The one exception: a volume's own page (and the preview search engines
-// read of it, which has to match it) keeps its prices up to 90 days, with
+//   30 to 90 days    only when a book has nothing newer: its last price
+//                    stays on its cards, on its series' page and its own
+//                    (prices/cardPrices.ts), and a total counting it says
+//                    "about". Not on the shelf, in deals, alerts or emails
+//   over 90 days     not shown; it only goes into the "About" estimates
+//                    (each volume's usual price, getRecordedMedians) until
+//                    a fresh check replaces it
+// A volume's own page (and the preview search engines read of it, which has
+// to match it) keeps all its prices up to 90 days, newer ones or not, with
 // their age beside them. It's where people land from a search, and a dated
 // price there still helps; search engines see exactly what visitors see
 // Part of the price queries (priceQueries.ts lists the parts).

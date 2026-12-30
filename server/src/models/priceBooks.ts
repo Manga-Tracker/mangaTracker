@@ -242,16 +242,22 @@ export const currentOf = (
 // (stores/storeLinks.ts knownShopsFirst). Every place that shows a price
 // goes through this, so they all agree. A known copy pushes others out only
 // if it will be shown too: in stock, new enough, what a reader pays known
-// (it's already believed)
+// (it's already believed). New enough: the last 30 days, or the last 90 when
+// nothing else is newer, as a card's price goes (prices/cardPrices.ts)
 export function shownCopies<T extends StoredOffer>(
   offers: T[],
   usualCents: number | null | undefined,
   country: Country,
 ): T[] {
+  const believed = dropUnlikelyNew(offers, usualCents);
+  const toBuy = (o: T) => o.inStock && deliveredCents(o) !== null;
+  const newEnough = believed.some((o) => toBuy(o) && stillShown(o.fetchedAt))
+    ? stillShown
+    : shownOnItsPage;
   return knownShopsFirst(
-    dropUnlikelyNew(offers, usualCents),
+    believed,
     knownIn(country),
-    (o) => o.inStock && stillShown(o.fetchedAt) && deliveredCents(o) !== null,
+    (o) => toBuy(o) && newEnough(o.fetchedAt),
   );
 }
 

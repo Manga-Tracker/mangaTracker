@@ -867,3 +867,79 @@ test("slow pace leaves the readers' part whole, off stops it; a To buy book goes
   resetFiller();
   expect(typeof (await fillOne())).toBe("string");
 });
+
+test("an edition's book with no recent price takes turns with the opened pages", async () => {
+  const now = new Date();
+  const daysAgo = (d: number) => new Date(now.getTime() - d * 86_400_000);
+  // nothing on a shelf: those go before all of these
+  await prisma.manga.deleteMany();
+  // 1 and 2: opened pages; 3 and 4: an edition's, nothing recent; 5: an
+  // edition's, priced a week ago; 6: an edition's, looked at 10 days ago
+  const looks = [
+    { n: 1, days: 5, openedAt: daysAgo(1) },
+    { n: 2, days: 4, openedAt: daysAgo(1) },
+    { n: 3, days: 29 },
+    { n: 4, days: 20 },
+    { n: 5, days: 16 },
+    { n: 6, days: 10 },
+  ];
+  for (const { n, days, openedAt } of looks) {
+    await prisma.book.upsert({
+      where: { isbn13: ISBN(n) },
+      create: { isbn13: ISBN(n), title: `${SERIES}, Vol. ${n}`, openedAt },
+      update: { openedAt },
+    });
+    await prisma.priceSourceCheck.create({
+      data: { isbn13: ISBN(n), source: "ebay", checkedAt: daysAgo(days) },
+    });
+  }
+  await priceQueries.saveCheck(
+    ISBN(5),
+    ["books-a-million"],
+    new Map([
+      [
+        "books-a-million",
+        [
+          {
+            store: "Books-A-Million",
+            format: "print",
+            condition: "new",
+            priceCents: 4400,
+            currency: "USD",
+            inStock: true,
+            url: "https://example.com/5",
+          },
+        ],
+      ],
+    ]),
+  );
+  await prisma.seriesVolumes.create({
+    data: {
+      key: editionsKey(SERIES),
+      volumes: [
+        {
+          key: "deluxe",
+          kind: "deluxe",
+          label: "Deluxe",
+          books: [3, 4, 5, 6].map((n) => ({
+            number: n,
+            volumes: [n],
+            isbn13: ISBN(n),
+            title: null,
+            listed: true,
+            published: "2020-01-01",
+          })),
+        },
+      ],
+    },
+  });
+  await prisma.seriesVolumes.upsert({
+    where: { key: finalKey(SERIES) },
+    create: { key: finalKey(SERIES), volumes: [] },
+    update: {},
+  });
+  const queue = await staleQueue(now);
+  expect(queue.slice(0, 4)).toEqual([ISBN(3), ISBN(1), ISBN(4), ISBN(2)]);
+  // the rest in the usual order: over 5 days old, the oldest first
+  expect(queue.slice(4)).toEqual([ISBN(5), ISBN(6)]);
+});

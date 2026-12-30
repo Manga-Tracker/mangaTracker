@@ -1,6 +1,7 @@
 // The pages that aren't one volume or one series: the series index, link
 // previews and crawler summaries, the deals page and the price home. Reads
 // only what's stored. Part of the price service (service.ts lists the parts).
+import { cardPrices, type CardPrices } from "./cardPrices.js";
 import { getCheapSeries } from "./cheapSeries.js";
 import { dealHidden } from "../owner/ownerPrices.js";
 import { shownCopies, type CurrentRow } from "../models/priceBooks.js";
@@ -370,11 +371,13 @@ export async function getSeriesSummary(asked: string) {
   const candidates = [...known.values()].filter(
     (v) => titleVolume(v.title) != null,
   );
-  const prices = await priceQueries
-    .getKnownPrices(candidates.map((v) => v.isbn13.trim()))
-    .catch(() => new Map<string, { priceCents: number }>());
+  // (as its cards show it: cardPrices.ts)
+  const prices = await cardPrices(
+    candidates.map((v) => v.isbn13),
+    "us",
+  ).catch(() => new Map<string, CardPrices>());
   const rank = (v: KnownVolume) =>
-    (isRebind(v.isbn13) ? 2 : 0) + (prices.has(v.isbn13.trim()) ? 0 : 1);
+    (isRebind(v.isbn13) ? 2 : 0) + (prices.get(v.isbn13.trim())?.new ? 0 : 1);
   const byNumber = new Map<number, KnownVolume>();
   for (const v of candidates) {
     const n = titleVolume(v.title)!;
@@ -435,7 +438,8 @@ export async function getSeriesSummary(asked: string) {
       volume: titleVolume(v.title),
       // a preorder is listed, but not in what the series costs today
       published: v.published ?? null,
-      fromCents: prices.get(v.isbn13.trim())?.priceCents ?? null,
+      fromCents: prices.get(v.isbn13.trim())?.new?.cents ?? null,
+      fromCheckedAt: prices.get(v.isbn13.trim())?.new?.checkedAt ?? null,
     })),
   };
 }
