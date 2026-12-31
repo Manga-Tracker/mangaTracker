@@ -620,3 +620,81 @@ test("an eBay box set's old listing is gone, another store's stays", async () =>
   await prisma.$executeRaw`UPDATE price_source_checks SET checked_at = checked_at - interval '5 days'`;
   expect(await stores()).toEqual(["Books-A-Million"]);
 });
+
+// ---------- another book's price, in this one's answer ----------
+
+const OTHER = "9781999999986";
+const amazon = (cents: number) =>
+  offer({
+    store: "Amazon",
+    priceCents: cents,
+    url: "https://www.amazon.com/dp/1",
+  });
+const amazonGiving = (own: Offer[], other: Offer[]): Provider => ({
+  ...source("serpapi-amazon", own),
+  fetchOffers: async (_isbn, _signal, _book, noteOther) => {
+    noteOther?.(OTHER, other);
+    return own;
+  },
+});
+const removeOther = () => prisma.book.deleteMany({ where: { isbn13: OTHER } });
+
+// (saved without the check waiting on it)
+const othersSaved = () => new Promise((r) => setTimeout(r, 300));
+
+test("a price found for another book is saved as that book's own look", async () => {
+  await removeOther();
+  try {
+    // a book we don't know is never made from a store's answer
+    await fetchProviders(ISBN, await book(), [
+      amazonGiving([amazon(1874)], [amazon(3240)]),
+    ]);
+    await othersSaved();
+    expect(await prices()).toEqual(["Amazon new 1874"]);
+    expect(await priceQueries.getBook(OTHER)).toBeNull();
+
+    await prisma.book.create({
+      data: { isbn13: OTHER, title: "Test Series Deluxe Edition, Vol. 1" },
+    });
+    await priceQueries.saveCheck(
+      OTHER,
+      ["ebay"],
+      new Map([["ebay", [offer({ store: "eBay", priceCents: 3500 })]]]),
+    );
+    await tick();
+    await fetchProviders(ISBN, await book(), [
+      amazonGiving([], [amazon(3240)]),
+    ]);
+    await othersSaved();
+    // this book had none; the other keeps its other stores' prices
+    expect(await prices()).toEqual([]);
+    const theirs = await priceQueries.getCurrentOffers(OTHER);
+    expect(theirs.map((o) => `${o.store} ${o.priceCents}`)).toEqual([
+      "Amazon 3240",
+      "eBay 3500",
+    ]);
+    // so its own paid search waits its 20 days
+    const looks = await priceQueries.getSourceChecks(OTHER);
+    expect(Date.now() - looks.get("amazon")!.getTime()).toBeLessThan(60_000);
+    expect((await priceQueries.getLastCheck(OTHER))?.sources).toContain("fill");
+
+    // one showing a Kindle price keeps it: this answer says nothing of it
+    await tick();
+    await priceQueries.saveCheck(
+      OTHER,
+      ["serpapi-amazon"],
+      new Map([["amazon", [{ ...amazon(999), format: "ebook" }]]]),
+    );
+    await tick();
+    await fetchProviders(ISBN, await book(), [
+      amazonGiving([], [amazon(3000)]),
+    ]);
+    await othersSaved();
+    const kept = await priceQueries.getCurrentOffers(OTHER);
+    expect(
+      kept.filter((o) => o.store === "Amazon").map((o) => o.priceCents),
+    ).toEqual([999]);
+  } finally {
+    await removeOther();
+  }
+});

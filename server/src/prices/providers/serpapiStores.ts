@@ -131,6 +131,15 @@ export function isbn10Of(isbn13: string) {
   return `${body}${check === 10 ? "X" : check}`;
 }
 
+// the ISBN-13 of an ISBN-10. null: not one (a Kindle's "B0..." code)
+export function isbn13Of(isbn10: string) {
+  if (!/^\d{9}[\dX]$/.test(isbn10)) return null;
+  const body = `978${isbn10.slice(0, 9)}`;
+  const sum = [...body].reduce((n, d, i) => n + Number(d) * (i % 2 ? 3 : 1), 0);
+  const isbn13 = `${body}${(10 - (sum % 10)) % 10}`;
+  return isbn10Of(isbn13) === isbn10 ? isbn13 : null;
+}
+
 const amazonUrl = (asin: string) => {
   const tag = amazonTag();
   return `https://www.amazon.com/dp/${asin}${tag ? `?tag=${encodeURIComponent(tag)}` : ""}`;
@@ -235,6 +244,107 @@ const twinHardcover = (options: PrintOption[], title: string) => {
   return prices.size === 1 ? found[0]!.price : null;
 };
 
+const amazonOffer = (
+  asin: string,
+  format: "print" | "ebook",
+  price: number,
+): Offer | null => {
+  const priceCents = toCents(price);
+  if (!plausiblePrice(priceCents)) return null;
+  return {
+    store: "Amazon",
+    format,
+    condition: "new",
+    priceCents,
+    currency: "USD",
+    inStock: true,
+    url: amazonUrl(asin),
+  };
+};
+
+// The printed copies in the answer that are other books, by their own ISBN:
+// the VIZBIG paperback's row has the Definitive hardcover's price beside it.
+// Only where Amazon gives the copy's own code, never by its title
+export function otherAmazonBooks(results: AmazonResult[], isbn13: string) {
+  const rows = readable(results);
+  const options = printOptions(rows);
+  const copies = [
+    ...options.map(({ asin, price }) => ({ asin, price })),
+    // the row's own book, when what it shows is a printed copy's price and
+    // no other code claims that price
+    ...rows
+      .filter(
+        (item) =>
+          formatPriced(item) === "print" &&
+          options.every(
+            (o) =>
+              o.item !== item ||
+              o.price !== item.extracted_price ||
+              !o.asin ||
+              o.asin === item.asin,
+          ),
+      )
+      .map((item) => ({ asin: item.asin, price: item.extracted_price })),
+  ];
+  const others = new Map<string, Offer[]>();
+  for (const { asin, price } of copies) {
+    const other = asin && isbn13Of(asin);
+    if (!other || other === isbn13 || !price) continue;
+    const offer = amazonOffer(asin, "print", price);
+    if (offer)
+      others.set(other, cheapestOfEach([...(others.get(other) ?? []), offer]));
+  }
+  return others;
+}
+
+// Whether the search knows the book at all: its own code somewhere in the
+// answer, or a listing of the same volume (often its Kindle edition, when no
+// printed copy is on sale). When it does and gives no price, there's none
+export function amazonKnows(
+  results: AmazonResult[],
+  isbn13: string,
+  title: string,
+  held?: Held | null,
+  whole?: Whole | null,
+) {
+  const isbn10 = isbn10Of(isbn13);
+  return readable(results).some(
+    (item) =>
+      item.asin === isbn10 ||
+      item.purchase_options!.some((o) => optionAsin(o) === isbn10) ||
+      listingMatches(item.title ?? "", title, held, whole),
+  );
+}
+
+type AmazonBuy = {
+  // "Used: Very Good"; nothing for a new copy
+  caption?: string;
+  extracted_price?: number;
+  stock?: string;
+};
+export type AmazonProduct = {
+  error?: string;
+  product_results?: { asin?: string };
+  // the one offer it has, or a new and a used one
+  purchase_options?: { buy_new?: AmazonBuy; single_offer?: AmazonBuy };
+};
+
+// A book's own Amazon page: its new printed copy, if there's one to buy. The
+// price at the top can be a used copy's (Vagabond 34: $72.87, "Used: Very
+// Good"), so it's read from the offer that says which it is
+export function amazonPageOffers(page: AmazonProduct, isbn10: string): Offer[] {
+  if (page.product_results?.asin !== isbn10) return [];
+  const buy =
+    page.purchase_options?.buy_new ?? page.purchase_options?.single_offer;
+  const price = buy?.extracted_price;
+  if (!buy || typeof price !== "number") return [];
+  if (/used|collectible|renewed|refurbished/i.test(String(buy.caption ?? "")))
+    return [];
+  if (/unavailable|out of stock/i.test(String(buy.stock ?? ""))) return [];
+  const offer = amazonOffer(isbn10, "print", price);
+  return offer ? [offer] : [];
+}
+
 export function amazonOffers(
   results: AmazonResult[],
   isbn13: string,
@@ -252,17 +362,8 @@ export function amazonOffers(
     format: "print" | "ebook",
     price: number,
   ) => {
-    const priceCents = toCents(price);
-    if (!plausiblePrice(priceCents)) return;
-    offers.push({
-      store: "Amazon",
-      format,
-      condition: "new",
-      priceCents,
-      currency: "USD",
-      inStock: true,
-      url: amazonUrl(asin),
-    });
+    const offer = amazonOffer(asin, format, price);
+    if (offer) offers.push(offer);
   };
   const rows = readable(results);
   for (const item of rows) {
@@ -313,17 +414,31 @@ export const amazonSearch: Provider = {
   store: "Amazon",
   enabled: () => serpApiEnabled() && !keepa.enabled(),
 
-  async fetchOffers(isbn13, signal, book) {
+  async fetchOffers(isbn13, signal, book, noteOther) {
     const data = await searchSerpApi<{
       error?: string;
       organic_results?: AmazonResult[];
     }>({ engine: "amazon", k: isbn13 }, signal);
-    return amazonOffers(
-      data.organic_results ?? [],
-      isbn13,
-      book.title,
-      book.held,
-      book.whole,
-    );
+    const results = data.organic_results ?? [];
+    for (const [other, copies] of otherAmazonBooks(results, isbn13))
+      noteOther?.(other, copies);
+    const asked = [isbn13, book.title, book.held, book.whole] as const;
+    const offers = amazonOffers(results, ...asked);
+    // Amazon's search doesn't find some books it sells, by either ISBN
+    // (Jagaaan 1 and 2): then, and only then, a second search opens the
+    // book's own page. Never for one it knows and has no copy of
+    const isbn10 = isbn10Of(isbn13);
+    if (offers.length || !isbn10 || amazonKnows(results, ...asked))
+      return offers;
+    const page = await searchSerpApi<AmazonProduct>(
+      { engine: "amazon_product", asin: isbn10 },
+      signal,
+    ).catch((e: unknown) => {
+      // the first search is paid for by now: a plain error, so both wait a
+      // day (volumeService.ts noteFailure), not an hour for a slow answer or
+      // the very next visit when searches ran out. The last price stays
+      throw new Error("Amazon's page for the book didn't answer", { cause: e });
+    });
+    return amazonPageOffers(page, isbn10);
   },
 };

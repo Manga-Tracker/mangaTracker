@@ -61,8 +61,11 @@ const daysFor = (pairs: [number, string][], exact = false) =>
   new Map<string, KnownDay>(
     pairs.map(([volume, day]) => [vol(volume).isbn13, { day, exact }]),
   );
-// the real clock's month, and last year's
-const thisMonth = new Date().toISOString().slice(0, 7);
+// a month not over yet by the real clock (tomorrow's: on a month's last day
+// that month counts as out), and last year's
+const thisMonth = new Date(Date.now() + 24 * 60 * 60 * 1000)
+  .toISOString()
+  .slice(0, 7);
 const lastYear = `${new Date().getFullYear() - 1}-06-15`;
 // a day a year from now, from the real clock
 const nextYear = `${new Date().getFullYear() + 1}-03-01`;

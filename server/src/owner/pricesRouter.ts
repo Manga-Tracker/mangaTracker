@@ -84,7 +84,7 @@ ownerPricesRouter.get(
 // ---------- every store asked again ----------
 
 // POST /:isbn/check { reason }  the US prices looked up at every store now,
-// not when each is next due. The owner's alone: it's up to two paid searches
+// not when each is next due. The owner's alone: it's up to three paid searches
 ownerPricesRouter.post(
   "/:isbn/check",
   ownerArea("owner"),

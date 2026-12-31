@@ -225,7 +225,7 @@ function VolumeEditor({
           </h3>
           <p className={styles.note}>
             Asks every US store again, without waiting for its next check. Each
-            time is up to two paid searches.
+            time is up to three paid searches.
           </p>
           <Reasoned
             label="Check every store"

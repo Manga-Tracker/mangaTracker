@@ -237,11 +237,19 @@ export async function fetchProviders(
   const first = due.filter((p) => p !== shopping);
   const groups = new Map<string, Offer[]>();
   const sources: string[] = [];
+  // other books' copies the answers gave, by source, then ISBN
+  const others = new Map<Provider, Map<string, Offer[]>>();
 
   const ask = async (list: Provider[]) => {
     const results = await Promise.allSettled(
       list.map((p) =>
-        p.fetchOffers(isbn13, AbortSignal.timeout(PROVIDER_TIMEOUT_MS), asked),
+        p.fetchOffers(
+          isbn13,
+          AbortSignal.timeout(PROVIDER_TIMEOUT_MS),
+          asked,
+          (other, offers) =>
+            others.set(p, (others.get(p) ?? new Map()).set(other, offers)),
+        ),
       ),
     );
     results.forEach((r, i) => {
@@ -339,6 +347,48 @@ export async function fetchProviders(
   void import("../push/pushSender.js")
     .then((m) => m.alertNamedPrices(isbn13, "us"))
     .catch((e) => console.error("named-price alerts failed:", e));
+  // (nor on another book's prices; it catches its own errors)
+  void saveOthers(others);
+}
+
+// Another book's copies, found in an answer about this one, saved as that
+// book's own look at the store: its page has the price, and its next search
+// can wait. Only a book we know already (an ISBN from a store's answer never
+// makes a new one), and never over a check of it under way
+async function saveOthers(found: Map<Provider, Map<string, Offer[]>>) {
+  for (const [provider, books] of found)
+    for (const [isbn13, offers] of books)
+      try {
+        const known =
+          (await priceQueries.getBook(isbn13)) ??
+          (await priceQueries.getSavedVolume(isbn13));
+        if (!known) continue;
+        const group = groupOf(provider);
+        const saved = await checkAlone(isbn13, async () => {
+          // the answer has no word on this book's Kindle edition, and a look
+          // replaces all the store's prices: one showing is left to the
+          // book's own search
+          const now = await priceQueries.getCheckedRows(isbn13);
+          const kindle = now.some(
+            (o) =>
+              o.source === group &&
+              o.format === "ebook" &&
+              shownOnItsPage(o.fetchedAt),
+          );
+          if (kindle || !(await getOrCreateBook(isbn13))) return;
+          await priceQueries.saveCheck(
+            isbn13,
+            [provider.id, "fill"],
+            new Map([[group, offers]]),
+          );
+        });
+        if (saved)
+          void import("../push/pushSender.js")
+            .then((m) => m.alertNamedPrices(isbn13, "us"))
+            .catch((e) => console.error("named-price alerts failed:", e));
+      } catch (e) {
+        console.error("another book's price wasn't saved:", e);
+      }
 }
 
 // a live check: only the providers that are due look again. Answers with the
@@ -357,7 +407,8 @@ export async function checkAlone(isbn13: string, run: () => Promise<unknown>) {
 
 // Every store asked about one volume now, however lately each was: the
 // owner's button (owner/pricesRouter.ts), for prices a check got wrong. Up to
-// two paid searches (Amazon's and Google Shopping's); with none left this
+// three paid searches (Amazon's, its page when the search doesn't know the
+// book, and Google Shopping's); with none left this
 // month, the free stores alone. A store that doesn't answer keeps its last
 // price. null when the volume is being checked already
 export async function checkEveryStore(

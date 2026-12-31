@@ -491,7 +491,7 @@ describe("review fixes (2026-12-06)", () => {
     const later = new Date(year, NOW.getMonth() + 1, 0).getDate();
     const day = `${year}-${month}-${String(later).padStart(2, "0")}`;
     // (on the month's last day it's out already: nothing to sharpen)
-    if (NOW.getDate() === later) return;
+    if (NOW.getTime() >= Date.UTC(year, NOW.getMonth(), later)) return;
     expect(
       listDay(`${year}-${month}`, { published: day, source: "prh" }, NOW),
     ).toBe(day);
