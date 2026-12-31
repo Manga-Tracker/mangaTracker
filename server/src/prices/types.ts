@@ -45,6 +45,10 @@ export interface Provider {
     isbn13: string,
     signal: AbortSignal,
     book: BookRef,
+    // told of another book's copies the same answer gave, with that book's
+    // own ISBN: Amazon lists a paperback and a hardcover together, and each
+    // is a book of its own (volumeService.ts saveOthers)
+    noteOther?: (isbn13: string, offers: Offer[]) => void,
   ): Promise<Offer[]>;
 }
 

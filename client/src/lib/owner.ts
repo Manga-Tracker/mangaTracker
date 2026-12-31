@@ -665,7 +665,7 @@ export const getVolumePrices = (isbn: string, signal?: AbortSignal) =>
   getJson<VolumePrices>(`${prices}/${encodeURIComponent(isbn)}`, signal);
 
 export const priceActions = {
-  // every store asked again now: up to two paid searches
+  // every store asked again now: up to three paid searches
   check: (isbn: string, reason: string) =>
     ownerSend(`${prices}/${isbn}/check`, "POST", { reason }).catch(
       (e: Error) => {
