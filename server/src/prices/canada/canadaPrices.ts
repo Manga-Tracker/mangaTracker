@@ -10,7 +10,7 @@
 // keeps Amazon.ca's. Paid searches are capped on their own
 // (CANADA_SEARCH_LIMIT a month), so Canada can never use up the searches US
 // prices depend on. CANADA_PRICES=off turns it all off.
-import { shownCopies } from "../../models/priceBooks.js";
+import { pricesCheckedAt, shownCopies } from "../../models/priceBooks.js";
 import { getSeriesWithVolumes, upcomingReleaseOf } from "../service.js";
 import { scanIfNeverScanned } from "../boxSetScan.js";
 import { seriesOfBook } from "../stores/match.js";
@@ -83,18 +83,19 @@ async function saved(
     priceQueries.getSourceChecks(isbn13, "ca"),
   ]);
   const history = await priceQueries.getPriceHistory(isbn13, usual, "ca");
-  // only the looks whose prices are still shown on this page (priceAge.ts)
-  const times = [...checks.values()]
-    .filter((at) => shownOnItsPage(at))
-    .map((at) => at.getTime());
+  const offers = shownCopies(current, usual, "ca");
   return {
     status,
-    offers: shownCopies(current, usual, "ca").map((o) => ({
+    offers: offers.map((o) => ({
       ...o,
       ...canadaOfferLink(o, isbn13),
       knownStore: isWellKnown(o.store),
     })),
-    checkedAt: times.length ? new Date(Math.min(...times)) : null,
+    checkedAt: pricesCheckedAt(
+      offers,
+      // (one over 90 days ago isn't worth saying: priceAge.ts)
+      [...checks.values()].filter((at) => shownOnItsPage(at)),
+    ),
     history:
       history.checks && history.since && history.lastSeen ? history : null,
     usualCents: usual,

@@ -3,6 +3,7 @@
 import { isHardcoverCover } from "../prices/coverHosts.js";
 import { prisma } from "../config/prisma.js";
 import { ON_ITS_OWN_PAGE_FOR_MS } from "./priceAge.js";
+import { goneSql } from "./priceTables.js";
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 // When Open Library is asked again about an edition it had no cover for.
@@ -104,6 +105,7 @@ export async function getSitemapEntries(now = Date.now()) {
           SELECT 1 FROM price_samples ps
           WHERE ps.isbn13 = sc.isbn13 AND ps.source = sc.source
             AND ps.fetched_at = sc.checked_at
+            AND NOT ${goneSql(now)}
         )
         GROUP BY sc.isbn13
       ) priced USING (isbn13)
