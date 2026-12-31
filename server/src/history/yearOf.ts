@@ -268,6 +268,13 @@ export async function yearOf(
   for (const j of joined)
     perSeries.set(j.series, (perSeries.get(j.series) ?? 0) + j.amount);
   const first = joined[0];
+  // its shelf entry: a manga and its light novel can share a name
+  const firstId = events.find(
+    (e) => e.series === first?.series && e.at === first.at,
+  )?.mangaId;
+  const firstEntry =
+    shelf.find((m) => m.id === firstId) ??
+    shelf.find((m) => m.name === first?.series);
   const nameOf = new Map(shelf.map((m) => [m.id, m.name]));
   const collector = {
     haul: biggestHaul(joined, coverOf),
@@ -344,6 +351,7 @@ export async function yearOf(
           volume: first.volume,
           day: first.at.toISOString().slice(0, 10),
           ...coverOf(first.series, first.volume),
+          lightNovel: firstEntry?.lightNovel ?? false,
         }
       : null,
   };

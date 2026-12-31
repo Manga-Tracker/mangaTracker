@@ -73,6 +73,8 @@ export type YearCollector = {
     day: string;
     image: string | null;
     isbn13: string | null;
+    // whether its shelf entry is a light novel's
+    lightNovel?: boolean;
   } | null;
 };
 
