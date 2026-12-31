@@ -384,7 +384,8 @@ export function YearCards({
                   >
                     <div className="min-w-0">
                       <p className={styles.firstTitle}>
-                        First {byVolumes ? "light novel" : "manga"} of the year
+                        First {first.lightNovel ? "light novel" : "manga"} of
+                        the year
                       </p>
                       <p className="text-[0.9rem]">
                         {first.series}

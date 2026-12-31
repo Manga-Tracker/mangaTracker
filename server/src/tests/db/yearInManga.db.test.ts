@@ -172,3 +172,31 @@ test("volumes taken off leave the milestone and the new series too", async () =>
   expect(after.collector.milestone).toBeNull();
   expect(JSON.stringify(after)).not.toContain("Blue Box");
 });
+
+// A manga read by its volumes was called the "First light novel of the year":
+// the page went by how the year was read, not by the book
+test("the first book of the year is called what it is", async () => {
+  const me = await reader("reader");
+  const add = async (name: string, lightNovel: boolean) => {
+    const id = await mangaQueries.addManga(me.id, {
+      name,
+      lightNovel,
+      status: false,
+    });
+    await mangaQueries.setVolumesOwned(id, {
+      volumesOwned: null,
+      ownedList: [1],
+    });
+    return id;
+  };
+  const first = async () =>
+    (await me.agent.get("/api/history/year")).body.collector.firstVolume;
+  const manga = await add("Chainsaw Man", false);
+  expect(await first()).toMatchObject({ volume: 1, lightNovel: false });
+  // its light novel, under the same name, came later
+  await add("Chainsaw Man", true);
+  expect(await first()).toMatchObject({ lightNovel: false });
+  // and with the manga gone, the light novel is the first
+  await me.agent.delete(`/api/manga/${manga}`);
+  expect(await first()).toMatchObject({ lightNovel: true });
+});

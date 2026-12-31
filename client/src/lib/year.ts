@@ -104,6 +104,8 @@ export type YearCollector = {
     day: string;
     image: string | null;
     isbn13: string | null;
+    // the book itself a light novel (missing from a server before it)
+    lightNovel?: boolean;
   } | null;
 };
 
