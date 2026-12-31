@@ -26,6 +26,11 @@ export const ON_ITS_OWN_PAGE_FOR_MS = 90 * DAY_MS;
 // shows only this long after eBay last had it. A series' page looks again
 // once it's older (boxSetScan.ts)
 export const EBAY_SET_SHOWN_FOR_MS = 3 * DAY_MS;
+// A resale site's copy (AbeBooks, Mercari …) that Google Shopping found is
+// one seller's one copy too, and only a paid search looks for it again, weeks
+// later: shown this long, then nowhere (priceTables.ts goneSql). Vagabond
+// 37 led with a $10.98 one eleven days after it was seen, long sold
+export const RESALE_SHOWN_FOR_MS = 3 * DAY_MS;
 // The same of a volume's eBay copy: its price still shows for 30 days, but
 // past this its link goes to a search for the book, not to the one listing
 // (prices/copies.ts)

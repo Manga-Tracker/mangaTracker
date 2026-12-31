@@ -15,7 +15,7 @@ import {
 import { notShownYet } from "../prices/stores/affiliates.js";
 import { isHiddenRow, knownIn } from "../prices/canada/canadaLinks.js";
 import type { Offer } from "../prices/types.js";
-import { tablesOf, type Country } from "./priceTables.js";
+import { goneSql, tablesOf, type Country } from "./priceTables.js";
 import { olderButKept, shownOnItsPage, stillShown } from "./priceAge.js";
 import { deliveredCents } from "../prices/shipping.js";
 import { withOwnerPrices } from "../owner/ownerPrices.js";
@@ -29,7 +29,10 @@ type NewBook = Pick<
   "isbn13" | "title" | "authors" | "publisher" | "coverUrl" | "year"
 >;
 
-export type StoredOffer = Offer & { fetchedAt: Date };
+// `gone`: a resale copy most likely sold by now (priceTables.ts goneSql). It
+// still says what the book goes for, so other copies are judged beside it,
+// but it's never shown (shownCopies)
+export type StoredOffer = Offer & { fetchedAt: Date; gone?: true };
 
 // what kind of copy a price is for, in the history: new print, used and
 // marketplace copies together, and ebooks
@@ -249,7 +252,7 @@ export function shownCopies<T extends StoredOffer>(
   usualCents: number | null | undefined,
   country: Country,
 ): T[] {
-  const believed = dropUnlikelyNew(offers, usualCents);
+  const believed = dropUnlikelyNew(offers, usualCents).filter((o) => !o.gone);
   const toBuy = (o: T) => o.inStock && deliveredCents(o) !== null;
   const newEnough = believed.some(
     // (an ebook's or a set's isn't a price of this book: cards count print)
@@ -273,18 +276,24 @@ const cheaperToBuy = (a: Offer, b: Offer) => paidOrOwn(a) < paidOrOwn(b);
 // (with the owner's word over them: owner/ownerPrices.ts)
 export const currentRows = async (isbns: string[], country: Country = "us") =>
   withOwnerPrices(await checkedRows(isbns, country), isbns, country);
-const checkedRows = (isbns: string[], country: Country) =>
-  prisma.$queryRaw<CurrentRow[]>`
+const checkedRows = async (isbns: string[], country: Country) => {
+  const rows = await prisma.$queryRaw<
+    (Omit<CurrentRow, "gone"> & { gone: boolean })[]
+  >`
     SELECT ps.isbn13, ps.source, ps.store, ps.format, ps.condition,
            ps.price_cents AS "priceCents", ps.currency, ps.in_stock AS "inStock",
            ps.url, ps.fetched_at AS "fetchedAt",
-           ps.shipping_cents AS "shippingCents"
+           ps.shipping_cents AS "shippingCents", ${goneSql()} AS gone
     FROM ${tablesOf(country).checks} sc
     JOIN ${tablesOf(country).samples} ps
       ON ps.isbn13 = sc.isbn13 AND ps.source = sc.source
      AND ps.fetched_at = sc.checked_at
     WHERE sc.isbn13 = ANY(${isbns}::text[])
   `;
+  return rows.map(({ gone, ...row }): CurrentRow =>
+    gone ? { ...row, gone } : row,
+  );
+};
 
 // the groups that have looked at each of these volumes
 export const lookedAt = async (isbns: string[], country: Country = "us") => {
@@ -314,7 +323,9 @@ export async function getCheckedRows(isbn13: string, country: Country = "us") {
 
 // a volume's prices now: each source group's from its last check, each
 // saying which group it came from
-export async function getCurrentRows(isbn13: string, country: Country = "us") {
+export const getCurrentRows = async (isbn13: string, country: Country = "us") =>
+  (await rowsNow(isbn13, country)).filter((row) => !row.gone);
+async function rowsNow(isbn13: string, country: Country) {
   const [rows, looked] = await Promise.all([
     currentRows([isbn13], country),
     lookedAt([isbn13], country),
@@ -329,7 +340,7 @@ export async function getCurrentOffers(
   isbn13: string,
   country: Country = "us",
 ): Promise<StoredOffer[]> {
-  const rows = await getCurrentRows(isbn13, country);
+  const rows = await rowsNow(isbn13, country);
   return rows
     .filter((row) => shownOnItsPage(row.fetchedAt))
     .map(
@@ -338,13 +349,26 @@ export async function getCurrentOffers(
     );
 }
 
+// when a page says its prices were checked: the oldest of those it shows, so
+// an eBay look every few days doesn't make 20-day-old store prices read as
+// fresh; with none to show, the last time any store was asked
+export function pricesCheckedAt(
+  shown: StoredOffer[],
+  looks: Date[],
+): Date | null {
+  const times = (dates: Date[]) => dates.map((d) => new Date(d).getTime());
+  if (shown.length)
+    return new Date(Math.min(...times(shown.map((o) => o.fetchedAt))));
+  return looks.length ? new Date(Math.max(...times(looks))) : null;
+}
+
 // a volume's last prices from 90 days to a year ago (priceAge.ts
 // olderButKept): what its page shows while today's are being checked
 export async function getOlderOffers(
   isbn13: string,
   country: Country = "us",
 ): Promise<StoredOffer[]> {
-  const rows = await getCurrentRows(isbn13, country);
+  const rows = await rowsNow(isbn13, country);
   return rows
     .filter((row) => olderButKept(row.fetchedAt))
     .map(

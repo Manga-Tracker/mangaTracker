@@ -6,6 +6,7 @@
 // Part of the price queries (priceQueries.ts lists the parts).
 import { Prisma } from "../../generated/prisma/client.js";
 import { GOOGLE_PAGE, GOOGLE_STORE } from "../prices/stores/storeLinks.js";
+import { RESALE_SHOWN_FOR_MS } from "./priceAge.js";
 import { knownStorePatterns } from "../prices/canada/canadaLinks.js";
 
 export type Country = "us" | "ca";
@@ -72,6 +73,13 @@ export const knownShopSql = (country: Country) => Prisma.sql`(
   COALESCE(store, '') !~* '(amazon|walmart)' AND (
   source IN ('books-a-million', 'better-world-books')
   OR btrim(COALESCE(store, '')) ~* ANY(${knownStorePatterns(country).map((p) => p.source)}::text[])))`;
+
+// a resale site's single copy seen too long ago to still be there
+// (priceAge.ts RESALE_SHOWN_FOR_MS): not shown as on sale. What a book went
+// for (its history, its usual price) keeps it
+export const goneSql = (now = Date.now()) => Prisma.sql`(
+  COALESCE(ps.source, '') = 'shopping' AND ps.condition = 'marketplace'
+  AND ps.fetched_at < ${new Date(now - RESALE_SHOWN_FOR_MS)})`;
 
 export const withoutEbayShipping = Prisma.sql`
   NOT (store IN ('eBay', 'eBay.ca') AND fetched_at < ${EBAY_OWN_PRICES_SINCE})`;

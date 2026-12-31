@@ -3,7 +3,7 @@
 // Only this file can spend a paid search, and at most once per volume every
 // FRESH_FOR_MS. Part of the price service (service.ts lists the parts).
 import { cardPrices } from "./cardPrices.js";
-import { shownCopies } from "../models/priceBooks.js";
+import { pricesCheckedAt, shownCopies } from "../models/priceBooks.js";
 import { isHardToFindNew } from "./hardToFind.js";
 import { volumeHeading, titleVolume, isWellKnown } from "./volumeNames.js";
 import { trustedCatalogBook } from "./trustedBooks.js";
@@ -143,7 +143,9 @@ export async function dueProviders(
     // store): how often stores are asked goes by the stores alone
     priceQueries
       .getCheckedRows(isbn13)
-      .then((rows) => rows.filter((r) => shownOnItsPage(r.fetchedAt))),
+      .then((rows) =>
+        rows.filter((r) => !r.gone && shownOnItsPage(r.fetchedAt)),
+      ),
     serpApiSearchesLeft().catch(() => true),
     ebayCallsLeft().catch(() => true),
     cjCallsLeft().catch(() => true),
@@ -625,20 +627,16 @@ export async function upcomingReleaseOf(isbn13: string) {
   return series ? preorderOf(series, isbn13) : null;
 }
 
-// when a volume's prices were checked: the oldest of its source checks (as
-// shelf and series prices and the home page say), so an eBay look every few
-// days doesn't make 20-day-old store prices read as fresh. Before sources
-// were timed apart, the last check of any kind
-async function pricesCheckedAt(isbn13: string) {
+// the times each store was asked about a volume, those still told of on its
+// page (priceAge.ts). Before sources were timed apart, the last check of any
+// kind
+async function looksAt(isbn13: string) {
   const [lastCheck, sourceChecks] = await Promise.all([
     priceQueries.getLastCheck(isbn13),
     priceQueries.getSourceChecks(isbn13),
   ]);
-  // only the looks whose prices are still shown on this page (priceAge.ts)
-  const times = [...sourceChecks.values()]
-    .filter((at) => shownOnItsPage(at))
-    .map((at) => at.getTime());
-  return times.length ? new Date(Math.min(...times)) : lastCheck?.checkedAt;
+  const looks = [...sourceChecks.values()].filter((at) => shownOnItsPage(at));
+  return looks.length || !lastCheck ? looks : [lastCheck.checkedAt];
 }
 
 // What an edition's book holds when its series' lines don't list it, the
@@ -762,8 +760,8 @@ export async function getVolumePrices(
   // page shows these stored prices first and only asks for one when it would
   // (a preorder is checked at the free stores only, as a box set is)
   const askable = report && (known || boxSet);
-  const [checkedAt, [coverRow], stillDue, stored, usual] = await Promise.all([
-    pricesCheckedAt(isbn13),
+  const [looks, [coverRow], stillDue, stored, usual] = await Promise.all([
+    looksAt(isbn13),
     priceQueries.getCoverIds([isbn13]).catch(() => []),
     askable
       ? dueProviders(isbn13, !known || Boolean(preorder))
@@ -897,7 +895,7 @@ export async function getVolumePrices(
       history.checks && history.since && history.lastSeen
         ? { ...history, since: history.since, lastSeen: history.lastSeen }
         : null,
-    checkedAt: checkedAt ?? null,
+    checkedAt: pricesCheckedAt(offers, looks),
     liveSources: enabledProviders().map((p) => p.store),
     storeLinks: storeLinks(isbn13),
   };

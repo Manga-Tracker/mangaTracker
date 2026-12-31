@@ -4,7 +4,7 @@ import { VOLUMES_KEY_VERSION } from "../prices/volumesKey.js";
 import { prisma } from "../config/prisma.js";
 import { Prisma } from "../../generated/prisma/client.js";
 import type { CatalogBook } from "../prices/types.js";
-import { tablesOf, type Country } from "./priceTables.js";
+import { goneSql, tablesOf, type Country } from "./priceTables.js";
 import { EBAY_SET_SHOWN_FOR_MS, SHOWN_FOR_MS } from "./priceAge.js";
 import { withoutReprintDates } from "../prices/preorder.js";
 
@@ -136,6 +136,7 @@ export async function getCollectionOffers(
       AND ps.format IN ('set', 'omnibus') AND ps.in_stock
       -- too old to show (priceAge.ts)
       AND ps.fetched_at > ${new Date(Date.now() - SHOWN_FOR_MS)}
+      AND NOT ${goneSql()}
       -- one eBay listing, most likely sold by now
       AND (ps.store NOT ILIKE 'ebay%'
            OR ps.fetched_at > ${new Date(Date.now() - EBAY_SET_SHOWN_FOR_MS)})
