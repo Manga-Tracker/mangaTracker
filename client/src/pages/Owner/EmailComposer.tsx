@@ -567,13 +567,13 @@ export default function EmailComposer({ reader }: { reader?: string }) {
             doing="Sending…"
             danger
             confirm={String(count.readers)}
-            summary="It goes in each reader's own morning to evening, and can't be taken back."
+            summary="It can't be taken back."
             run={(reason) => sendOwnerEmail(to, words, count.readers, reason)}
             onDone={() => {
               setSaid(
                 count.days > 1
-                  ? `Sending to ${plural(count.readers, "reader", "readers")} over about ${count.days} days, each in their own daytime.`
-                  : `On its way to ${plural(count.readers, "reader", "readers")}, each in their own daytime.`,
+                  ? `Sending to ${plural(count.readers, "reader", "readers")} over about ${count.days} days.`
+                  : `On its way to ${plural(count.readers, "reader", "readers")}.`,
               );
               try {
                 sessionStorage.removeItem(draftKey(reader));
