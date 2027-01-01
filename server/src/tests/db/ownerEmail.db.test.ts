@@ -209,6 +209,22 @@ test("it goes once to each, replies reach the site's inbox, and to everyone it's
   await send().expect(429);
 });
 
+test("it goes at any hour: the middle of the night where they are too", async () => {
+  await reader("amy", { prefs: { timeZone: asleepZone() } });
+  const agent = await owner();
+  await agent
+    .post("/api/owner/email/send")
+    .send({
+      ...words,
+      audience: "everyone",
+      expectReaders: 1,
+      ...why,
+    })
+    .expect(202);
+  await sendOwnerMails(new Date());
+  expect(to("amy@example.com")).toHaveLength(1);
+});
+
 test("20 hours apart from our other emails, either way", async () => {
   const amy = await reader("amy");
   const boss = await owner();

@@ -84,7 +84,7 @@ export const HOW: Record<string, string[]> = {
   ],
   "/owner/messages": [
     "Write to readers yourself, by email or as a phone alert: everyone, a group, or one person.",
-    "Emails go only to readers who get the weekly email, never within 20 hours of another of ours, in their own daytime. One to everyone counts as their email for that week.",
+    "Emails go only to readers who get the weekly email, never within 20 hours of another of ours. One to everyone counts as their email for that week.",
     "Alerts: one a day at most, counting their own, and one of yours to anyone every 3 days.",
     "Neither can be taken back once sent. See how it looks and send yourself a test first.",
   ],
