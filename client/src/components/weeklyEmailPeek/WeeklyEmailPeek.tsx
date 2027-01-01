@@ -52,6 +52,9 @@ export default function WeeklyEmailPeek({ blocked }: Props) {
         return;
       if (!noteFree("weekly")) return;
       claimNote("weekly");
+      // news, not a question: told once it's on screen, whether they close
+      // it, swipe it away or let it go
+      if (!canAsk) markTold();
       setNote(canAsk ? "ask" : "on");
     }, SHOW_AFTER_MS);
     return () => clearTimeout(timer);
@@ -81,7 +84,6 @@ export default function WeeklyEmailPeek({ blocked }: Props) {
   if (!note) return null;
 
   const turnOff = async () => {
-    markTold();
     try {
       await switchWeekly(false);
       setNote("off");
@@ -179,8 +181,7 @@ export default function WeeklyEmailPeek({ blocked }: Props) {
             note === "ask" ? "No thanks" : note === "on" ? "Keep it" : "Close"
           }
           onClick={() => {
-            if (note === "on") markTold();
-            else markAsked();
+            if (note === "ask") markAsked();
             leave();
           }}
         >

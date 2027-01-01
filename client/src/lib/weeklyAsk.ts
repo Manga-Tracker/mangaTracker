@@ -50,7 +50,8 @@ export const weeklyAskDue = (account: Account | null, asked: boolean) =>
 // Telling, not asking: a reader who signed up with Google or Apple has the
 // weekly email on from the start (outside the places that ask first, where it's
 // asked first: server digest/emailConsent.ts). Each device says so once,
-// with a way to turn it off there and then
+// with a way to turn it off there and then. Seen is told: it never repeats
+// for being left alone. Nor is it said to one who switched it on themselves
 const TOLD_KEY = "weeklyEmailTold";
 export const toldOnThisDevice = () => {
   try {

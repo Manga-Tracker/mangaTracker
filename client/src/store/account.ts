@@ -1,6 +1,7 @@
 // The signed-in account's details. Here so the header's picture and the settings
 // page always agree.
 import { create } from "zustand";
+import { markTold } from "../lib/weeklyAsk";
 import {
   getAccount,
   linkGoogle,
@@ -49,12 +50,15 @@ export const useAccount = create<AccountState>()((set) => ({
   },
   weeklyEmail: async (on) => {
     set({ account: await setWeeklyEmail(on) });
+    // they switched it themselves: never told it's on as news
+    markTold();
   },
   // an account's first address switches the weekly email on and mails its
   // confirm link by itself (server models/userQueries.ts updateAccount), so
   // saving it is the whole of it: a second "on" would mail the link twice
   startWeeklyEmail: async (email) => {
     set({ account: await saveAccount({ recoveryEmail: email }) });
+    markTold();
   },
   linkGoogle: async (credential) => {
     set({ account: await linkGoogle(credential) });
