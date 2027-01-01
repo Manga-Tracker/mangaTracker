@@ -320,6 +320,8 @@ export type Prefs = {
   // reader who doesn't shop in the US or Canada); and whether Kenji has asked
   shelfOnly?: "on" | "off";
   shelfOnlyAsked?: "yes";
+  // told once that their weekly email is on (lib/weeklyAsk.ts)
+  weeklyTold?: "yes";
   // their device's time zone, so alerts and the weekly email come in their
   // daytime (sent on sign-in: syncPrefs)
   timeZone?: string;
