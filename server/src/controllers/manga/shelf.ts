@@ -108,11 +108,37 @@ export const list = async (req: Request, res: Response) => {
   });
 };
 
+const recordBooksAdded = async (
+  id: number,
+  named: number[],
+  today?: string,
+) => {
+  try {
+    const manga = await prisma.manga.findUnique({ where: { id } });
+    if (manga)
+      await recordTickedBooks(manga, named, ownedSet(manga), readersDay(today));
+  } catch (e) {
+    console.error(e);
+  }
+};
+
 export const add = [
   ...mangaFields,
+  // their own day, and the volumes of a book being saved by name beside
+  // this (the price page's "I own this book"), as setOwned and changeOwned
+  // take them
+  body("today").optional().isString(),
+  ...ownedListFields("named"),
   rejectInvalid,
   async (req: Request, res: Response) => {
     const input = toInput(req);
+    const { edition, today, named } = matchedData(req) as {
+      edition?: string;
+      today?: string;
+      named?: number[];
+    };
+    // the edition they picked on the form (a novel has none)
+    if (edition && !input.lightNovel) input.edition = edition;
     // named the way AniList names it, if AniList lists it. If AniList can't be
     // reached the title they typed is fine. Not a light novel: that lookup finds
     // the manga, whose name could replace the novel's
@@ -132,6 +158,9 @@ export const add = [
       // and To read isn't counted
       if (!input.planned && !(await roomFor(req, res, "series"))) return;
       const id = await mangaQueries.addManga(userId, input);
+      // the books of it they ticked are theirs by name, as ones ticked on
+      // the series page are (setOwned). The series is added either way
+      if (input.edition) await recordBooksAdded(id, named ?? [], today);
       res.status(201).json({ id });
       // none given (a scan, a title with no match picked): AniList's
       if (!input.genre) fillGenresLater(userId, [input.name]);

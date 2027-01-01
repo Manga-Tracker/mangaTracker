@@ -768,6 +768,7 @@ const fromForm = (body: Record<string, unknown>) => ({
   planned: Boolean(body.planned),
   lightNovel: Boolean(body.lightNovel),
   bookmark: Number(body.bookmark) || null,
+  ...(body.edition ? { edition: String(body.edition) } : {}),
   ...ownedVolumes(
     Number(body.volumesOwned) || null,
     Array.isArray(body.ownedList) ? (body.ownedList as number[]) : [],

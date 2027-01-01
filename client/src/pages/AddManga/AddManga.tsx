@@ -5,7 +5,13 @@ import WatchedAnime from "../AfterAnime/WatchedAnime";
 import { SortMenu } from "../Home/ShelfBar";
 import { NavLink, useNavigate, useSearchParams } from "react-router";
 import { formStyles as styles } from "../../styles/form";
-import { useEffect, useRef, useState, type FormEvent } from "react";
+import {
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+  type FormEvent,
+} from "react";
 import {
   ChevronDownIcon,
   ChevronLeftIcon,
@@ -32,6 +38,8 @@ import StatusField, {
 } from "../../components/statusField/StatusField";
 import { useBuyOptions } from "../Details/useBuyOptions";
 import { priceName } from "../../lib/prices";
+import { ownedOf } from "../../lib/ownedVolumes";
+import { useFormEdition } from "./useFormEdition";
 import { findOnShelf } from "../../lib/shelf";
 import PlaceField from "../../components/placeField/PlaceField";
 import { tracksOf } from "../../lib/reading";
@@ -161,6 +169,9 @@ export function AddManga() {
         isbn13: (searchParams.get("bookIsbn") ?? "").slice(0, 13),
       }
     : null;
+  const ownBook = fromBook
+    ? newBook(fromBook.title, bookVolumes, fromBook.isbn13 || undefined)
+    : null;
   const [moreOpen, setMoreOpen] = useState(
     () => localStorage.getItem(MORE_KEY) === "1",
   );
@@ -170,17 +181,51 @@ export function AddManga() {
     picked ? priceName({ name: picked.title, lightNovel }) : null,
     { volumesOwned: null },
   );
-  const volumes = useVolumePicker(
-    {
-      volumesOwned: bookVolumes.length ? null : volumesFromLink,
-      ownedList: bookVolumes.length
-        ? bookVolumes
-        : fromVolume
-          ? [fromVolume]
-          : [],
-    },
-    series.latest?.volume ?? null,
-  );
+  const startsWith = {
+    volumesOwned: bookVolumes.length ? null : volumesFromLink,
+    ownedList: bookVolumes.length
+      ? bookVolumes
+      : fromVolume
+        ? [fromVolume]
+        : [],
+  };
+  const out = series.latest?.volume ?? null;
+  // the edition they collect, when it comes in more than single volumes:
+  // the bookcase then holds its books. (`owned`: what's ticked in it)
+  const [owned, setOwned] = useState(() => ownedOf(startsWith));
+  const askedFor =
+    picked && !lightNovel
+      ? priceName({ name: picked.title, lightNovel })
+      : null;
+  // the series whose bookcase they've put a finger on, or typed in: from
+  // then on it never turns into another edition's by itself
+  const [touchedFor, setTouchedFor] = useState<string | null>(null);
+  const touched = askedFor !== null && touchedFor === askedFor;
+  const edition = useFormEdition({
+    name: askedFor,
+    out,
+    listedIsbns: series.volumes.map((v) => v.isbn13),
+    book: ownBook,
+    untouched: !touched && owned.join() === ownedOf(startsWith).join(),
+  });
+  const volumes = useVolumePicker(startsWith, out, edition.shelf);
+  if (volumes.owned.join() !== owned.join()) setOwned(volumes.owned);
+  // the choice comes late, over a bookcase in use: the page moves with it,
+  // so the spines stay under their finger
+  const editionLine = useRef<HTMLDivElement>(null);
+  const bookcase = useRef<HTMLDivElement>(null);
+  const asksEdition = edition.options.length > 0;
+  const inUse = useRef(false);
+  useEffect(() => {
+    inUse.current = touched;
+  }, [touched]);
+  useLayoutEffect(() => {
+    if (!asksEdition || !inUse.current) return;
+    const line = editionLine.current?.getBoundingClientRect();
+    const shelf = bookcase.current?.firstElementChild?.getBoundingClientRect();
+    if (line && shelf)
+      window.scrollBy({ top: shelf.top - line.top, behavior: "instant" });
+  }, [asksEdition]);
 
   // the price checker's title gets its match picked once, unless they've
   // chosen something themselves first
@@ -290,7 +335,10 @@ export function AddManga() {
       field?.focus({ preventScroll: true });
       return;
     }
-    const sendReq = requestFor(values);
+    const sendReq = {
+      ...requestFor(values),
+      ...edition.request(owned.length > 0),
+    };
 
     setSubmitting(true);
     try {
@@ -302,10 +350,7 @@ export function AddManga() {
         const { id } = (await response.json()) as { id: number };
         // an edition's book they own: recorded now its volumes are theirs.
         // Untick one and the server drops the book (bookQueries.booksOf)
-        if (fromBook)
-          await saveBooks(id, [
-            newBook(fromBook.title, bookVolumes, fromBook.isbn13 || undefined),
-          ]).catch(() => {});
+        if (ownBook) await saveBooks(id, [ownBook]).catch(() => {});
         // (added: its page offers the next one, Details.tsx)
         navigate(`/details/${id}`, {
           viewTransition: true,
@@ -502,7 +547,26 @@ export function AddManga() {
 
             {/* what they own, before anything else: everything the shelf can
                 tell them (what's next, what's missing, prices) goes by it */}
-            {volumes.field}
+            {asksEdition && (
+              <div className={styles.editionLine} ref={editionLine}>
+                <SortMenu
+                  lead="Edition"
+                  menuLabel="Collect as"
+                  alignLeft="auto"
+                  wordy
+                  sortBy={edition.picked}
+                  onSort={edition.pick}
+                  options={edition.options}
+                />
+              </div>
+            )}
+            <div
+              ref={bookcase}
+              onPointerDownCapture={() => setTouchedFor(askedFor)}
+              onFocusCapture={() => setTouchedFor(askedFor)}
+            >
+              {volumes.field}
+            </div>
 
             {/* the chapter, when it's asked for, beside the choice that
                 asks for it (under it on phones) */}

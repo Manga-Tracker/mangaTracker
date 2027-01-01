@@ -69,6 +69,10 @@ export const formStyles = {
   // the title is on their shelf already: said plainly, with the way to it
   alreadyNote:
     "border-l-[3px] border-accent bg-accent-wash px-3 py-2 text-[0.92rem] text-ink",
+  // the edition they collect, over the bookcase it fills: as the series page
+  // has it (pages/Details/styles.ts editionLine), and close to what it's for
+  editionLine:
+    "-mb-3 w-fit [&>div>button]:min-h-0 [&>div>button]:text-[0.95rem] [&>div>button_span_span]:font-semibold [&>div>button_span_span]:text-accent [&>div>button_span_span]:no-underline",
   // the series once chosen: its cover, name and what's known, with the ways
   // to change it
   picked:

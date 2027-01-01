@@ -45,6 +45,21 @@ export function perBookText(line: Pick<EditionLine, "books">) {
     : `${least}–${most} volumes a book`;
 }
 
+// the "Collect as" choices: single volumes, then each line, every one saying
+// what its books hold. `noSingles`: a series sold only as books says so
+export const collectAsOptions = (lines: EditionLine[], noSingles: boolean) => [
+  {
+    value: "singles",
+    label: "Single volumes",
+    hint: noSingles ? "none sold in English" : "one a book",
+  },
+  ...lines.map((l) => ({
+    value: l.key,
+    label: l.label,
+    hint: perBookText(l),
+  })),
+];
+
 // "Deluxe 3", "2-in-1 Book 1"
 export const editionBookLabel = (line: EditionLine, book: EditionBook) =>
   bookName(line.label, book.number);

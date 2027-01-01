@@ -74,11 +74,17 @@ export function useVolumePicker(
   field: ReactNode;
   // the edit form's manga arrives after the page: start from it
   reset: (to: Start) => void;
+  // the volumes ticked now
+  owned: number[];
 } {
   const [owned, setOwned] = useState<number[]>(() => ownedOf(start));
   // an edition's book they own part of, tapped: asked about before it's
   // completed
   const [asking, setAsking] = useState<number | null>(null);
+  // another edition picked (the add form): a question about the last one's
+  // book isn't this one's
+  const lineKey = edition?.line.key ?? null;
+  const [askingIn, setAskingIn] = useState(lineKey);
   // box sets: what was already theirs, or typed as "up to". Never mid-drag, so
   // nothing folds away from under a finger
   const [folds, setFolds] = useState<Run[]>(() => fullRuns(ownedOf(start)));
@@ -118,6 +124,11 @@ export function useVolumePicker(
   // what they owned when they started typing: each keystroke works from it,
   // so clearing the box to type a new number never loses anything
   const typingFrom = useRef<number[] | null>(null);
+  if (askingIn !== lineKey) {
+    setAskingIn(lineKey);
+    setAsking(null);
+    setUpToText(null);
+  }
 
   const change = (vols: number[], up: boolean) =>
     setOwned((list) => {
@@ -473,12 +484,19 @@ export function useVolumePicker(
 
   // ---------- the same bookcase, holding an edition's books ----------
   const slots = edition?.slots ?? [];
+  // the whole bookcase changed from an edition's books: the boxes single
+  // volumes fold into, and "Up to vol.", start from what's theirs now
+  const setFromBooks = (list: number[]) => {
+    setOwned(list);
+    setFolds(fullRuns(list));
+    typingFrom.current = null;
+  };
   const tapSlot = (number: number) => {
     const slot = slots[number - 1];
     if (!slot) return;
     if (stateOf(slot, owned) === "part") return setAsking(number);
     setAsking(null);
-    setOwned(toggleSlot(slot, owned));
+    setFromBooks(toggleSlot(slot, owned));
   };
   const askedSlot = asking ? slots[asking - 1] : null;
   // volumes with no book on this shelf (10.5, a vol. 0)
@@ -533,7 +551,7 @@ export function useVolumePicker(
             className={styles.clear}
             onClick={() => {
               setAsking(null);
-              setOwned(toggleSlot(askedSlot, owned));
+              setFromBooks(toggleSlot(askedSlot, owned));
             }}
           >
             Yes, all of it
@@ -556,7 +574,7 @@ export function useVolumePicker(
             type="button"
             className={styles.clear}
             onClick={() => {
-              setOwned([]);
+              setFromBooks([]);
               setAsking(null);
             }}
           >
@@ -581,5 +599,5 @@ export function useVolumePicker(
     setShown(Math.max(FIRST_SHOWN, roundUp((list[list.length - 1] ?? 0) + 1)));
   };
 
-  return { field: editionField || field, reset };
+  return { field: editionField || field, reset, owned };
 }

@@ -30,7 +30,7 @@ import {
 } from "../../lib/offlineChanges";
 import { CAME_BACK } from "../../lib/comeBack";
 import {
-  perBookText,
+  collectAsOptions,
   type EditionBook,
   type EditionLine,
 } from "../../lib/editions";
@@ -680,22 +680,10 @@ function SeriesDetails() {
                       wordy
                       sortBy={editions.line?.key ?? "singles"}
                       onSort={(edition) => saveReading({ edition })}
-                      options={[
-                        // each says what one of its books holds
-                        // (a series sold only as books says so here)
-                        {
-                          value: "singles",
-                          label: "Single volumes",
-                          hint: editions.noSingles
-                            ? "none sold in English"
-                            : "one a book",
-                        },
-                        ...editions.lines.map((l) => ({
-                          value: l.key,
-                          label: l.label,
-                          hint: perBookText(l),
-                        })),
-                      ]}
+                      options={collectAsOptions(
+                        editions.lines,
+                        editions.noSingles,
+                      )}
                     />
                   </div>
                 )}

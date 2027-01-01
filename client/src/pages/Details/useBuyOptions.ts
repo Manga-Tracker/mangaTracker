@@ -33,7 +33,9 @@ export function useBuyOptions(
     getSeries(name, controller.signal)
       .then((data) => setState({ name, data: keep(data) }))
       .catch((e) => {
-        if ((e as Error).name !== "AbortError") setState({ name, data: null });
+        // no answer: what it said a moment ago still stands
+        if ((e as Error).name !== "AbortError")
+          setState({ name, data: recalled<Series>("buy", name) ?? null });
       });
     return () => controller.abort();
   }, [name]);
