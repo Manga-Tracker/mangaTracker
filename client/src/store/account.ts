@@ -1,7 +1,7 @@
 // The signed-in account's details. Here so the header's picture and the settings
 // page always agree.
 import { create } from "zustand";
-import { markTold } from "../lib/weeklyAsk";
+import { markTold } from "../lib/weeklyTold";
 import {
   getAccount,
   linkGoogle,

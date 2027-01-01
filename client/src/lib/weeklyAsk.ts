@@ -49,10 +49,12 @@ export const weeklyAskDue = (account: Account | null, asked: boolean) =>
 
 // Telling, not asking: a reader who signed up with Google or Apple has the
 // weekly email on from the start (outside the places that ask first, where it's
-// asked first: server digest/emailConsent.ts). Each device says so once,
-// with a way to turn it off there and then. Seen is told: it never repeats
-// for being left alone. Nor is it said to one who switched it on themselves
-const TOLD_KEY = "weeklyEmailTold";
+// asked first: server digest/emailConsent.ts). Said once, with a way to turn
+// it off there and then, and kept on the account (prefs weeklyTold), so their
+// other browsers and phones don't say it again. Seen is told: it never
+// repeats for being left alone. Nor is it said to one who switched it on
+// themselves. Kept by lib/weeklyTold.ts
+export const TOLD_KEY = "weeklyEmailTold";
 export const toldOnThisDevice = () => {
   try {
     return localStorage.getItem(TOLD_KEY) === "yes";
@@ -60,13 +62,21 @@ export const toldOnThisDevice = () => {
     return true;
   }
 };
-export function markTold() {
+export const keepToldHere = () => {
   try {
     localStorage.setItem(TOLD_KEY, "yes");
   } catch {
-    // nothing to keep it in; Settings has the switch
+    // nothing to keep it in; the account has it
   }
-}
+};
+// signing out: the mark was that reader's, not the next one's
+export const forgetTold = () => {
+  try {
+    localStorage.removeItem(TOLD_KEY);
+  } catch {
+    // nothing was kept
+  }
+};
 export const weeklyTellDue = (account: Account | null, told: boolean) =>
   !told &&
   Boolean(

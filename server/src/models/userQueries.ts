@@ -58,6 +58,9 @@ export const PREF_VALUES = {
   // whether they've been asked about shelf-only mode (asked once, by Kenji,
   // when they read from outside the US and Canada: client ShelfOnlyAsk.tsx)
   shelfOnlyAsked: ["yes"],
+  // whether they've been told their weekly email is on (told once, by Kenji:
+  // client lib/weeklyAsk.ts)
+  weeklyTold: ["yes"],
 } as const;
 export type StringPref = keyof typeof PREF_VALUES;
 

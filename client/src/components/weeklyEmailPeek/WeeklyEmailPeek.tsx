@@ -12,11 +12,11 @@ import { useSwipeAway } from "../../lib/useSwipeAway";
 import {
   askedOnThisDevice,
   markAsked,
-  markTold,
   toldOnThisDevice,
   weeklyAskDue,
   weeklyTellDue,
 } from "../../lib/weeklyAsk";
+import { claimTold, markTold, toldAnywhere } from "../../lib/weeklyTold";
 import { useAccount } from "../../store/account";
 
 const SHOW_AFTER_MS = 2000;
@@ -45,19 +45,26 @@ export default function WeeklyEmailPeek({ blocked }: Props) {
 
   useEffect(() => {
     if (note || blocked || isDemo() || !(canAsk || canTell)) return;
-    const timer = window.setTimeout(() => {
+    let gone = false;
+    const timer = window.setTimeout(async () => {
       if (document.hidden) return;
+      // told on another device of theirs already
+      if (!canAsk && (await toldAnywhere())) return;
+      if (gone) return;
       // not on top of another note down there, and Kenji's turn
       if (document.querySelector("[data-over-add-button], .support-peek"))
         return;
       if (!noteFree("weekly")) return;
       claimNote("weekly");
-      // news, not a question: told once it's on screen, whether they close
-      // it, swipe it away or let it go
-      if (!canAsk) markTold();
+      // news, not a question: told once it's said, whether they close it,
+      // swipe it away or let it go. Kept first, then said
+      if (!canAsk && !(await claimTold())) return;
       setNote(canAsk ? "ask" : "on");
     }, SHOW_AFTER_MS);
-    return () => clearTimeout(timer);
+    return () => {
+      gone = true;
+      clearTimeout(timer);
+    };
   }, [note, blocked, canAsk, canTell]);
 
   const leave = () => {

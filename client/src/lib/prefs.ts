@@ -2,6 +2,7 @@
 // <html data-bg data-theme>, remembered in localStorage, and kept on the
 // account when signed in. index.html applies the stored ones before first
 // paint so there's no flash.
+import { forgetTold, TOLD_KEY } from "./weeklyAsk";
 import { SHELF_TAB_KEY } from "./shelfTabKey";
 import { isDemo } from "./demo";
 import { useSyncExternalStore } from "react";
@@ -235,6 +236,7 @@ export const shelfOnlyFollowSignIn = () =>
 export const forgetAccountPrefs = () => {
   applyPrefs({ shelfOnly: "off" });
   writeLocal("shelfOnlyAsked", "");
+  forgetTold();
 };
 
 // how they keep their place: each series its own way unless they've chosen
@@ -331,6 +333,9 @@ export const syncPrefs = async () => {
     if (!stored.background) missing.background = currentBackground();
     const theme = document.documentElement.dataset.theme;
     if (!stored.theme && isTheme(theme)) missing.theme = theme;
+    // told here about the weekly email before the account kept it
+    if (!stored.weeklyTold && readLocal(TOLD_KEY) === "yes")
+      missing.weeklyTold = "yes";
     // this device's time zone, when the account has another (or none): the
     // device they use is where they are
     const zone = deviceTimeZone();
