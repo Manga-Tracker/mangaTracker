@@ -15,6 +15,7 @@ import { NavLink, useNavigate } from "react-router";
 import { signInPath } from "../../lib/api";
 import { MAL_LISTS } from "../../lib/imports/malImport";
 import { usePrivatePage } from "../../lib/seo";
+import { useFirstStep } from "../../lib/firstSteps";
 import { useAuth } from "../../store/auth";
 import type { BookSource } from "../../lib/imports/bookImport";
 import BookImport from "./BookImport";
@@ -47,6 +48,7 @@ const SOURCES: { id: Source; label: string }[] = [
 
 export function ImportPage() {
   usePrivatePage("Import your list");
+  useFirstStep("import");
   // a book import still going (or ready to add) opens on its own app
   const [source, setSource] = useState<Source>(
     () => useBookImport.getState().source ?? savedSource() ?? "mal",

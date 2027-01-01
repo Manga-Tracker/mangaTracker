@@ -2,6 +2,7 @@
 // the store links readers follow for it (server src/stats/)
 import { API_URL, getJson } from "./api";
 import { isDemo } from "./demo";
+import type { FirstStep } from "./firstSteps";
 
 type Kept = { total: number; readers: number };
 export type Reader = {
@@ -107,6 +108,18 @@ export function noteMessageArrival() {
     body: JSON.stringify({ via }),
   }).catch(() => {});
 }
+
+// how far new readers got towards their first series, the last 30 days (the
+// owner's; server src/stats/firstSteps.ts)
+export type FirstSteps = {
+  since: string | null;
+  joined: number;
+  followed: number;
+  added: number;
+  steps: { step: FirstStep; people: number; added: number }[];
+};
+export const getFirstSteps = (signal?: AbortSignal) =>
+  getJson<FirstSteps>("/api/stats/steps", signal);
 
 // what each kind of email and alert brought, the last 30 days (the owner's)
 export type MessageSource = {

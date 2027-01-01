@@ -2,6 +2,7 @@
 // where people stop, what they keep and buy, and each reader. The server
 // only answers the owner's account (ADMIN_USERNAME); anyone else sees the
 // not-found page. The numbers are the server's (src/stats/siteUse.ts)
+import FirstStepsPanel from "./FirstStepsPanel";
 import ReaderStats from "./ReaderStats";
 import MessageStats from "./MessageStats";
 import { useEffect, useState } from "react";
@@ -219,7 +220,8 @@ export default function Stats() {
       <header>
         <h1 className={pricesStyles.sectionTitle}>Stats</h1>
         <p className={styles.sub}>
-          You're left out of every count. Days are Pacific.{" "}
+          You, testers and Google&apos;s robots are left out of every count.
+          Days are Pacific.{" "}
           {use.visitsSince
             ? `Visits are counted from ${shortDay(use.visitsSince)}; before that, only days someone changed their shelf.`
             : "No visits counted yet, only days someone changed their shelf."}
@@ -241,6 +243,7 @@ export default function Stats() {
         <Steps steps={use.steps} />
         <StoreClicks use={use} />
       </div>
+      <FirstStepsPanel />
       <Kept use={use} />
       <Readers readers={use.readers} today={use.today} />
       <section className="flex flex-col gap-3">

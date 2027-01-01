@@ -1,10 +1,10 @@
 // The site's own numbers, for the owner's page (/owner/stats): how
 // many readers, shelves, prices and reviews there are, and for those with a
 // date, how many came in the last week. Counts only, read from the database
-// each time: only the owner asks. Accounts the owner deleted, waiting to be
-// erased, aren't counted, nor what they kept
+// each time: only the owner asks. Accounts the owner deleted, testers' and
+// Google's robots' (LEFT_OUT) aren't counted, nor what they kept
 import { prisma } from "../config/prisma.js";
-import { CLOSED } from "../stats/siteUse.js";
+import { LEFT_OUT } from "../stats/siteUse.js";
 
 const WEEK_MS = 7 * 24 * 60 * 60_000;
 
@@ -39,13 +39,16 @@ export async function siteStats(now = Date.now()): Promise<SiteStats> {
     reviews,
     reviewsWeek,
   ] = await Promise.all([
-    prisma.user.count({ where: { deletingAt: null } }),
-    prisma.manga.count({
-      where: { OR: [{ userId: null }, { user: { deletingAt: null } }] },
-    }),
+    prisma.$queryRaw<{ n: bigint }[]>`
+      SELECT COUNT(*) AS n FROM users WHERE id NOT IN (${LEFT_OUT})`.then(
+      counted,
+    ),
+    prisma.$queryRaw<{ n: bigint }[]>`
+      SELECT COUNT(*) AS n FROM manga
+      WHERE user_id IS NULL OR user_id NOT IN (${LEFT_OUT})`.then(counted),
     prisma.$queryRaw<{ n: bigint }[]>`
       SELECT COUNT(DISTINCT lower(name)) AS n FROM manga
-      WHERE user_id IS NULL OR user_id NOT IN (${CLOSED})`.then(counted),
+      WHERE user_id IS NULL OR user_id NOT IN (${LEFT_OUT})`.then(counted),
     prisma.$queryRaw<{ n: bigint }[]>`
       SELECT (SELECT COUNT(*) FROM price_samples)
            + (SELECT COUNT(*) FROM ca_price_samples) AS n`.then(counted),
@@ -73,10 +76,14 @@ export async function siteStats(now = Date.now()): Promise<SiteStats> {
     prisma.$queryRaw<{ n: bigint }[]>`
       SELECT COUNT(DISTINCT info->>'name') AS n FROM series_info
       WHERE info->>'name' IS NOT NULL`.then(counted),
-    prisma.volumeReview.count({ where: { user: { deletingAt: null } } }),
-    prisma.volumeReview.count({
-      where: { createdAt: { gt: since }, user: { deletingAt: null } },
-    }),
+    prisma.$queryRaw<{ n: bigint }[]>`
+      SELECT COUNT(*) AS n FROM volume_reviews
+      WHERE user_id NOT IN (${LEFT_OUT})`.then(counted),
+    prisma.$queryRaw<{ n: bigint }[]>`
+      SELECT COUNT(*) AS n FROM volume_reviews
+      WHERE created_at > ${since} AND user_id NOT IN (${LEFT_OUT})`.then(
+      counted,
+    ),
   ]);
   return {
     readers,

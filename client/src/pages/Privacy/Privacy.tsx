@@ -8,7 +8,7 @@ import { usePageMeta } from "../../lib/seo";
 import { acknowledgementsStyles as styles } from "../Acknowledgements/styles";
 
 // the day this page last changed in what it says
-const UPDATED = "December 16, 2026";
+const UPDATED = "December 31, 2026";
 
 type Entry = { name: string; body: string };
 
@@ -76,7 +76,7 @@ const KEPT: Entry[] = [
   },
   {
     name: "How Manga Tracker is used",
-    body: "The days you open it while signed in, to see how many people come back and to know when you've been away a month (for the note above). Store links followed are counted by store and day, with nothing about who followed them. Visits that came by a link in an email or alert are counted by the kind of message and the day, with nothing about who came; the browser remembers which kind for up to an hour, so a store link followed then is counted with it. All of it stays on Manga Tracker's own server.",
+    body: "The days you open it while signed in, to see how many people come back and to know when you've been away a month (for the note above). In your first week, until your shelf has a series, which steps you reach (opening Add, a search that found nothing, the scanner or Import) and when, to see where new people get stuck. What you type or scan isn't part of it, and it's deleted after 90 days. Store links followed are counted by store and day, with nothing about who followed them. Visits that came by a link in an email or alert are counted by the kind of message and the day, with nothing about who came; the browser remembers which kind for up to an hour, so a store link followed then is counted with it. All of it stays on Manga Tracker's own server.",
   },
   {
     name: "Alerts on your phone",

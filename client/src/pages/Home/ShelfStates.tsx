@@ -7,6 +7,7 @@ import { EmptyShelfUndo } from "../../components/deletedNote/DeletedNote";
 import Mascot from "../../components/mascot/Mascot";
 import TakeTourButton from "../../components/tour/TakeTourButton";
 import { hasBottomBar } from "../../lib/bottomBar";
+import { useFirstStep } from "../../lib/firstSteps";
 import { homeStyles as styles } from "./styles";
 
 type Mood = "panic" | "happy" | "confused";
@@ -67,6 +68,7 @@ export function EmptyShelf({
   // the scan sheet, once it's open
   children?: ReactNode;
 }) {
+  useFirstStep("shelf");
   const scan = (
     <li key="scan" className={styles.emptyWay}>
       <button

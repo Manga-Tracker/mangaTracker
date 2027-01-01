@@ -108,6 +108,10 @@ model User {
   // { via, site, source, medium, campaign, landing }. For the owner only
   cameFrom            Json?              @map("came_from")
   cameFromAt          DateTime?          @map("came_from_at") @db.Timestamptz(6)
+  // left out of the owner's stats: a tester's or a store reviewer's account
+  // (stats/siteUse.ts LEFT_OUT). Nothing else about it changes
+  notCounted          Boolean            @default(false) @map("not_counted")
+  firstSteps          FirstStep[]
   // SerpApi searches their visits have spent (prices/spender.ts)
   serpapiSearches     Int                @default(0) @map("serpapi_searches")
   // when they were last asked out loud about a volume they'd just finished
@@ -997,6 +1001,19 @@ model UserVisit {
   @@id([userId, day])
   @@index([day])
   @@map("user_visits")
+}
+
+// How far a new reader got towards their first series, each step once, in
+// their first week (src/stats/firstSteps.ts): never what they typed
+model FirstStep {
+  userId Int      @map("user_id")
+  step   String   @db.VarChar(12)
+  at     DateTime @default(now()) @db.Timestamptz(6)
+  user   User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@id([userId, step])
+  @@index([at])
+  @@map("first_steps")
 }
 
 // Visits that came from an email or an alert, and the store links followed

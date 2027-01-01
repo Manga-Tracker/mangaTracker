@@ -193,3 +193,23 @@ test("what waits for the owner is counted, for the owner only", async () => {
   expect((await asOwner.get("/api/account")).body.isSiteOwner).toBe(true);
   await prisma.animeFix.deleteMany();
 });
+
+test("a tester's account and Google's robots are in none of the numbers", async () => {
+  await noteVisit(reader);
+  const numbers = () =>
+    Promise.all([siteUse(owner), readerStats(owner), siteStats()]);
+  const before = await numbers();
+  const tester = await member("tester", {});
+  const robot = await member("robot", {});
+  await noteVisit(tester);
+  await noteVisit(robot);
+  await prisma.user.update({
+    where: { id: tester },
+    data: { notCounted: true },
+  });
+  await prisma.user.update({
+    where: { id: robot },
+    data: { recoveryEmail: "a.b.123@cloudtestlabaccounts.com" },
+  });
+  expect(await numbers()).toEqual(before);
+});

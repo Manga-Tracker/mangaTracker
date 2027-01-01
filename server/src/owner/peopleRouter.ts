@@ -406,6 +406,46 @@ registerUndo("user.premium", async (tx, line) => {
   await setPlan(tx, line.targetUserId, line.before as PlanState);
 });
 
+// PUT /:id/counted { counted, reason }  whether the stats count them: a
+// tester's account or a store reviewer's isn't a reader's. Nothing changes
+// for whoever uses it
+peopleRouter.put(
+  "/:id/counted",
+  ownerArea("owner"),
+  idParam,
+  body("counted").isBoolean({ strict: true }),
+  reasonRule,
+  rejectInvalid,
+  async (req: Request, res: Response) => {
+    const { id } = await readerOf(req, res);
+    const notCounted = !req.body.counted;
+    const had = await prisma.user.findUniqueOrThrow({
+      where: { id },
+      select: { notCounted: true },
+    });
+    if (had.notCounted === notCounted) return void res.sendStatus(204);
+    await change(
+      req,
+      res,
+      id,
+      { action: "user.counted", before: had, after: { notCounted } },
+      (tx) => tx.user.update({ where: { id }, data: { notCounted } }),
+    );
+    res.sendStatus(204);
+  },
+);
+registerUndo("user.counted", async (tx, line) => {
+  if (line.targetUserId === null) return;
+  const now = await tx.user.findUnique({ where: { id: line.targetUserId } });
+  if (!now) throw new UndoRefused("That account has been erased since.");
+  if (now.notCounted !== (line.after as { notCounted: boolean }).notCounted)
+    throw changedSince();
+  await tx.user.update({
+    where: { id: line.targetUserId },
+    data: { notCounted: (line.before as { notCounted: boolean }).notCounted },
+  });
+});
+
 // POST /:id/sign-out { reason }  ends every session they're signed in on
 peopleRouter.post(
   "/:id/sign-out",

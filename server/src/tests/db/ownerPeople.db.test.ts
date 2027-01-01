@@ -500,3 +500,28 @@ test("an erased account's lines can't be undone; history isn't counted twice", a
   );
   expect(shown.canUndo).toBe(false);
 });
+
+test("an account is left out of the stats, logged, and undone", async () => {
+  const boss = await reader(OWNER);
+  const { id } = await reader("testeramy");
+  const counted = (value: unknown, status: number) =>
+    boss.agent
+      .put(`/api/owner/people/${id}/counted`)
+      .send({ counted: value, ...why })
+      .expect(status);
+  const left = async () =>
+    (await prisma.user.findUniqueOrThrow({ where: { id } })).notCounted;
+  await counted("no", 400);
+  await counted(false, 204);
+  expect(await left()).toBe(true);
+  expect(await lastLine()).toMatchObject({
+    action: "user.counted",
+    targetUserId: id,
+  });
+  // again changes nothing and logs nothing
+  const line = (await lastLine()).id;
+  await counted(false, 204);
+  expect((await lastLine()).id).toBe(line);
+  await undoLast(boss.agent).then((r) => expect(r.status).toBeLessThan(300));
+  expect(await left()).toBe(false);
+});

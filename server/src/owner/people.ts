@@ -9,7 +9,7 @@ import {
 } from "../stats/cameFrom.js";
 import { Prisma } from "../../generated/prisma/client.js";
 import { prisma } from "../config/prisma.js";
-import { dayIn, UNDATED } from "../stats/siteUse.js";
+import { dayIn, LEFT_OUT, ROBOT_EMAIL, UNDATED } from "../stats/siteUse.js";
 import { statsDay } from "../stats/visits.js";
 import { roleOf, type OwnerRole } from "./roles.js";
 
@@ -312,7 +312,7 @@ export async function cameFromCounts(): Promise<{
         AS "cameBack"
     FROM users u
     LEFT JOIN (${LAST_ACTIVE}) active ON active.user_id = u.id
-    WHERE u.role IS NULL
+    WHERE u.role IS NULL AND u.id NOT IN (${LEFT_OUT})
     GROUP BY 1`;
   return {
     groups: rows
@@ -352,6 +352,8 @@ export async function personPage(id: number) {
       suspendedReason: true,
       deletingAt: true,
       ownerNote: true,
+      notCounted: true,
+      firstSteps: { select: { step: true, at: true }, orderBy: { at: "asc" } },
       serpapiSearches: true,
     },
   });
@@ -488,6 +490,13 @@ export async function personPage(id: number) {
     },
     deletingAt: iso(user.deletingAt),
     note: user.ownerNote ?? "",
+    // left out of the stats: by the owner, or as one of Google's robots
+    notCounted: user.notCounted,
+    robot: Boolean(user.recoveryEmail?.endsWith(ROBOT_EMAIL.slice(1))),
+    firstSteps: user.firstSteps.map((s) => ({
+      step: s.step,
+      at: s.at.toISOString(),
+    })),
     paidSearches: user.serpapiSearches,
     sessions: sessions[0]?.n ?? 0,
     phones,
