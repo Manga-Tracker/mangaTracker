@@ -5,18 +5,21 @@ import config from "../../config/config.js";
 import {
   budgetLabel,
   ebayCallsLeft,
+  ebayDay,
   resetEbaySync,
   searchEbay,
   searchFilter,
 } from "../../prices/providers/ebay.js";
 import { SearchesUsedUp } from "../../prices/providers/serpapiKeys.js";
+import { monthOf } from "./testClock.js";
 import { closeDb, prisma } from "./testDb.js";
 
 const label = budgetLabel;
+// (the month is eBay's Pacific day's, as the app counts it)
 const setUsed = (calls: number) =>
   prisma.$executeRaw`
     INSERT INTO api_usage (provider, month, calls)
-    VALUES (${label()}, date_trunc('month', now())::date, ${calls})
+    VALUES (${label()}, ${monthOf(ebayDay())}::date, ${calls})
     ON CONFLICT (provider, month) DO UPDATE SET calls = ${calls}`;
 const used = async () =>
   (

@@ -2,6 +2,7 @@
 // saved, so the shelf shows them too, with a marker to ask again in an hour;
 // never put over a whole answer saved before. With a real database and fake
 // catalogs: Open Library is the one that's down.
+import { jest } from "@jest/globals";
 import config from "../../config/config.js";
 import {
   editionLinesOf,
@@ -185,9 +186,15 @@ describe("a line that lacks the series' own 979-8 books", () => {
     openLibraryUp = true;
     await editionLinesOf(NAME, []);
     await savedBefore();
-    // without the series' own books nothing is missing: nothing asked
+    // without the series' own books nothing is missing: nothing asked (the
+    // clock set just after, as a line is asked about again after a week)
     calls = 0;
-    await editionLinesOf(NAME, []);
+    const clock = jest.spyOn(Date, "now").mockReturnValue(OWN_BOOKS_FROM);
+    try {
+      await editionLinesOf(NAME, []);
+    } finally {
+      clock.mockRestore();
+    }
     expect(calls).toBe(0);
     // with them it's asked about, and saved anew
     await editionLinesOf(NAME, own);

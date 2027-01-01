@@ -10,8 +10,9 @@
 //   - the same day's share of the mail (lifeRules.ts readerMailShare,
 //     DIGEST_PER_DAY), so password resets always have room. The rest go
 //     the next day
-//   - in their own morning to evening, never at night their time
 //   - its unsubscribe link and header, and the postal address
+// Unlike those, it goes at once, at any hour where they are: the owner chose
+// the moment.
 // One to everyone (or everyone seen lately) stands for that week's weekly
 // email: theirs is counted as sent, and its news waits a week. Replies go
 // to the site's inbox (digestEmail.ts REPLY_TO).
@@ -39,8 +40,6 @@ import {
 import { ownerMail } from "../digest/digestEmail.js";
 import { TooDeep } from "../digest/ownerHtml.js";
 import { APP_SIGNS, hasApp } from "../digest/hasApp.js";
-import { isAwake } from "../push/readerTime.js";
-import type { Prefs } from "../models/userQueries.js";
 import sendEmail from "../util/email/sendEmail.js";
 import { mailErrorCode } from "../util/email/mailError.js";
 import { fill, fillsFor } from "./ownerMailFills.js";
@@ -61,10 +60,10 @@ const DAY_MS = 24 * 60 * 60_000;
 // a page on this site, as the button opens it
 const SAME_SITE = /^\/(?![/\\])[^\s\\]{0,199}$/;
 const APART_MS = 3 * 60 * 1000;
-// looked at again for a week: readers asleep now, or who had another of
-// our emails in the last 20 hours, or past today's share, get it later. A
-// big audience takes days (the share is DIGEST_PER_DAY, shared with the
-// other emails): more than a week's worth is refused when it's sent
+// looked at again for a week: readers who had another of our emails in the
+// last 20 hours, or past today's share, get it later. A big audience takes
+// days (the share is DIGEST_PER_DAY, shared with the other emails): more
+// than a week's worth is refused when it's sent
 const SENDING_FOR_MS = 7 * DAY_MS;
 // on a weekend the weekly email comes first: the owner's take at most a
 // quarter of the day's share
@@ -577,7 +576,6 @@ async function runOwnerMails(now: Date) {
       let full = false;
       for (const reader of readers) {
         if (already.has(reader.id) || lately.has(reader.id)) continue;
-        if (!isAwake((reader.prefs as Prefs | null)?.timeZone, now)) continue;
         const mail = await mailFor(reader, after, now);
         // nothing for its fill-ins: never theirs
         if (!mail) continue;

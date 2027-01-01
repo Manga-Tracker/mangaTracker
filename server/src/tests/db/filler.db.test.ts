@@ -530,7 +530,11 @@ test("in Canada too, a look that finds a named price alerts the reader", async (
 });
 
 test("with eBay's calls used up for today, it waits", async () => {
-  await priceQueries.markApiSpent(budgetLabel(), config.EBAY_DAILY_LIMIT);
+  await priceQueries.markApiSpent(
+    budgetLabel(),
+    config.EBAY_DAILY_LIMIT,
+    monthOf(ebayDay()),
+  );
   expect(await fillOne()).toBe("budget");
   expect(searched).toEqual([]);
 });

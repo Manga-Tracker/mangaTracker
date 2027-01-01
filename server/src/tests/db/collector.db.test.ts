@@ -53,11 +53,11 @@ beforeEach(async () => {
   await clean();
   // the catalog's list (vols 1 to 3) and Google's (adds vol 4, not out yet)
   await priceQueries.saveSeriesVolumes(KEYS[0]!, [book(1), book(2), book(3)]);
-  const nextYear = new Date().getUTCFullYear() + 1;
-  await priceQueries.saveSeriesVolumes(KEYS[1]!, [
-    book(3),
-    book(4, `${nextYear}-03-15`),
-  ]);
+  // (three months on, whatever today is)
+  const comingUp = new Date(Date.now() + 90 * 24 * 60 * 60_000)
+    .toISOString()
+    .slice(0, 10);
+  await priceQueries.saveSeriesVolumes(KEYS[1]!, [book(3), book(4, comingUp)]);
   for (const n of [1, 2, 3])
     await prisma.book.create({
       data: { isbn13: ISBN(n), title: `${SERIES}, Vol. ${n}` },
