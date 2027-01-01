@@ -1,9 +1,9 @@
 // @vitest-environment jsdom
-import { renderHook } from "@testing-library/react";
+import { act, cleanup, renderHook } from "@testing-library/react";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { useAuth } from "../store/auth";
 import { useShelf } from "../store/shelf";
-import { noteFirstStep, useSearchSteps } from "./firstSteps";
+import { noteFirstStep, useFirstStep, useSearchSteps } from "./firstSteps";
 
 const sent = vi.fn();
 beforeEach(() => {
@@ -18,11 +18,11 @@ beforeEach(() => {
   );
   // signed out: what the last person said is forgotten
   useAuth.setState({ isSignedIn: false });
-  noteFirstStep("shelf");
   useAuth.setState({ isSignedIn: true });
   useShelf.setState({ manga: [] });
 });
 afterEach(() => {
+  cleanup();
   vi.useRealTimers();
   vi.unstubAllGlobals();
 });
@@ -54,4 +54,11 @@ test("found nothing is said only once they've stopped typing", () => {
   rerender({ found: 0, query: "vagabondd" });
   vi.advanceTimersByTime(2500);
   expect(sent.mock.calls).toEqual([["searched"], ["nothing"]]);
+});
+
+test("the next person to sign in on the same page says their own", () => {
+  renderHook(() => useFirstStep("shelf"));
+  act(() => useAuth.setState({ isSignedIn: false }));
+  act(() => useAuth.setState({ isSignedIn: true }));
+  expect(sent.mock.calls).toEqual([["shelf"], ["shelf"]]);
 });

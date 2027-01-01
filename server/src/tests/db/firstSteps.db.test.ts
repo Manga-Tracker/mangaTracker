@@ -51,13 +51,20 @@ test("nothing is kept after their first week, or once they have a series", async
   const collector = await member("collector", {});
   await noteStep(old, "shelf");
   await noteStep(collector, "shelf");
+  // one who added a series and took it off again has got there already
+  const back = await member("back", null);
+  await prisma.shelfEvent.create({
+    data: { userId: back, kind: "added", series: "Frieren" },
+  });
+  await noteStep(back, "scanner");
   expect(await prisma.firstStep.count()).toBe(0);
 });
 
 test("the owner sees how many reached each step and added a series", async () => {
   const stuck = await member("stuck", null);
   const added = await member("added", null);
-  await member("oldapp", null);
+  const oldApp = await member("oldapp", null);
+  await prisma.manga.create({ data: { userId: oldApp, name: "Berserk" } });
   const tester = await member("tester", null);
   for (const id of [stuck, added, tester]) await noteStep(id, "shelf");
   await noteStep(stuck, "searched");
@@ -71,7 +78,12 @@ test("the owner sees how many reached each step and added a series", async () =>
 
   const got = await firstSteps(owner);
   // "oldapp" said nothing: joined, but not followed
-  expect(got).toMatchObject({ joined: 3, followed: 2, added: 1 });
+  expect(got).toMatchObject({
+    joined: 3,
+    followed: 2,
+    added: 1,
+    silentAdded: 1,
+  });
   expect(got.steps.map((s) => s.step)).toEqual([...STEPS]);
   const of = (step: string) => got.steps.find((s) => s.step === step);
   expect(of("shelf")).toMatchObject({ people: 2, added: 1 });
@@ -90,8 +102,31 @@ test("before anyone's first step there's nothing to show", async () => {
     joined: 0,
     followed: 0,
     added: 0,
+    silentAdded: 0,
     steps: [],
   });
+});
+
+test("the days shown are the last 30, or since the first step kept", async () => {
+  const id = await member("newcomer", null);
+  await noteStep(id, "shelf");
+  const day = 24 * 60 * 60_000;
+  const later = await firstSteps(owner, new Date(Date.now() + 60 * day));
+  const now = await firstSteps(owner);
+  expect(later.since! > now.since!).toBe(true);
+  expect(later.joined).toBe(0);
+});
+
+test("a tester's store links aren't counted as a reader's", async () => {
+  const id = await member("tester", null);
+  const agent = await signedIn("tester");
+  const url = "https://www.ebay.com/itm/1";
+  await prisma.user.update({ where: { id }, data: { notCounted: true } });
+  await agent.post("/api/stats/click").send({ url }).expect(204);
+  expect(await prisma.storeClick.count()).toBe(0);
+  await prisma.user.update({ where: { id }, data: { notCounted: false } });
+  await agent.post("/api/stats/click").send({ url }).expect(204);
+  expect(await prisma.storeClick.count()).toBe(1);
 });
 
 test("steps go after 90 days, and with the account; their data has them", async () => {

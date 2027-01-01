@@ -16,18 +16,19 @@ import { rejectInvalid } from "../middlewares/validate.js";
 import userQueries from "../models/userQueries.js";
 import { isCrawler } from "../prices/crawlers.js";
 import { firstSteps, noteStep, STEPS, type Step } from "./firstSteps.js";
-import { siteUse } from "./siteUse.js";
+import { isLeftOut, siteUse } from "./siteUse.js";
 import { waitingForOwner } from "./waiting.js";
 import { countClick, storeOfLink } from "./storeClicks.js";
 import { countMessageVisit, messageVisits, VIA } from "./messageVisits.js";
 
 const perMinute = (max: number) => rateLimit({ max, windowMs: 60_000 });
 
-// the owner trying their own links isn't a reader going to a store
-async function isTheOwner(req: Request) {
+// the owner or a tester trying the links isn't a reader going to a store
+async function isNoReader(req: Request) {
   const { userId } = req.session;
   if (!userId) return false;
-  return Boolean((await userQueries.getAccount(userId))?.isSiteOwner);
+  if ((await userQueries.getAccount(userId))?.isSiteOwner) return true;
+  return isLeftOut(userId);
 }
 
 export const statsRouter = Router();
@@ -61,7 +62,7 @@ statsRouter.post(
   rejectInvalid,
   async (req: Request, res: Response) => {
     const { url, via } = matchedData(req);
-    if (!isCrawler(req.get("user-agent")) && !(await isTheOwner(req))) {
+    if (!isCrawler(req.get("user-agent")) && !(await isNoReader(req))) {
       await countClick(url);
       if (via && storeOfLink(url)) await countMessageVisit(via, "click");
     }
@@ -77,7 +78,7 @@ statsRouter.post(
   rejectInvalid,
   async (req: Request, res: Response) => {
     const { via } = matchedData(req);
-    if (!isCrawler(req.get("user-agent")) && !(await isTheOwner(req)))
+    if (!isCrawler(req.get("user-agent")) && !(await isNoReader(req)))
       await countMessageVisit(via, "visit");
     res.status(204).end();
   },

@@ -116,6 +116,7 @@ export type FirstSteps = {
   joined: number;
   followed: number;
   added: number;
+  silentAdded: number;
   steps: { step: FirstStep; people: number; added: number }[];
 };
 export const getFirstSteps = (signal?: AbortSignal) =>

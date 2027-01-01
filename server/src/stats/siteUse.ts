@@ -94,6 +94,11 @@ export const ROBOT_EMAIL = "%@cloudtestlabaccounts.com";
 export const LEFT_OUT = Prisma.sql`
   SELECT id FROM users WHERE deleting_at IS NOT NULL OR not_counted
     OR recovery_email LIKE ${ROBOT_EMAIL}`;
+export async function isLeftOut(userId: number) {
+  const found = await prisma.$queryRaw<unknown[]>`
+    SELECT 1 FROM (${LEFT_OUT}) x WHERE x.id = ${userId}`;
+  return found.length > 0;
+}
 export const ACTIVE = Prisma.sql`
   SELECT user_id, day FROM user_visits WHERE user_id NOT IN (${LEFT_OUT})
   UNION

@@ -12,7 +12,7 @@ const STEP_WORDS: Record<FirstStep, string> = {
   add: "Opened Add by name",
   searched: "Searched for a title",
   nothing: "Searched and found nothing",
-  picked: "Picked a series",
+  picked: "Got to the details form",
   scanner: "Opened the scanner",
   nocamera: "Had no camera to scan with",
   scanned: "Scanned or typed an ISBN",
@@ -41,7 +41,7 @@ export default function FirstStepsPanel() {
         <p className={styles.note} role="alert">
           This didn&apos;t load. Refresh to try again.
         </p>
-      ) : !got.since || !got.followed ? (
+      ) : !got.since || !got.joined ? (
         <p className={styles.note}>
           Nobody new yet. It fills in as people join.
         </p>
@@ -49,7 +49,7 @@ export default function FirstStepsPanel() {
         <>
           <p className={styles.note}>
             {count(got.added)} of {count(got.followed)} new people added a
-            series. Joined in the last 30 days, from {shortDay(got.since)}.
+            series. Joined since {shortDay(got.since)}.
           </p>
           <ul className={styles.rows}>
             {got.steps
@@ -75,8 +75,9 @@ export default function FirstStepsPanel() {
       )}
       {silent > 0 && (
         <p className={styles.note}>
-          {count(silent)} more joined without saying a step, most likely in a
-          version of the app from before this.
+          {count(silent)} more joined with no step recorded, as older versions
+          of the app record none. {count(got!.silentAdded)} of them added a
+          series.
         </p>
       )}
     </section>

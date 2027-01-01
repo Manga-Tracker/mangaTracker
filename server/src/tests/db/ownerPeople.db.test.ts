@@ -127,6 +127,10 @@ test("a viewer sees readers but changes none, and nobody else gets in", async ()
   const vic = await reader("vicviews", "viewer");
   const amy = await reader("amyreads");
   await vic.agent.get("/api/owner/people").expect(200);
+  // the steps a new reader reached are the owner's to see
+  await prisma.firstStep.create({ data: { userId: amy.id, step: "shelf" } });
+  const page = await vic.agent.get(`/api/owner/people/${amy.id}`).expect(200);
+  expect(page.body.firstSteps).toEqual([]);
   await vic.agent
     .patch(`/api/owner/people/${amy.id}/username`)
     .send({ username: "amynew", ...why })

@@ -21,10 +21,13 @@ export type FirstStep =
 
 // said already on this visit, by whoever is signed in
 const said = new Set<FirstStep>();
+// signed out: the next one to sign in here starts again
+useAuth.subscribe((s) => {
+  if (s.isSignedIn === false) said.clear();
+});
 
 export function noteFirstStep(step: FirstStep) {
-  if (isDemo()) return;
-  if (!useAuth.getState().isSignedIn) return said.clear();
+  if (isDemo() || !useAuth.getState().isSignedIn) return;
   // a shelf still loading may be empty: the server knows
   if (useShelf.getState().manga?.length || said.has(step)) return;
   said.add(step);

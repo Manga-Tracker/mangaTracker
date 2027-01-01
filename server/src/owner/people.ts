@@ -224,7 +224,7 @@ export async function findPeople({
       u.share_enabled AS sharing, u.came_from AS "cameFrom"
     ${FROM}
     WHERE ${filterSql(filter, today)} AND ${searchSql(q, byEmail)}
-      AND ${from ? Prisma.sql`${GROUP_SQL} = ${from}` : Prisma.sql`TRUE`}
+      AND ${from ? Prisma.sql`${GROUP_SQL} = ${from} AND u.id NOT IN (${LEFT_OUT})` : Prisma.sql`TRUE`}
     ORDER BY ${ORDER[sort]}
     LIMIT ${PAGE + 1} OFFSET ${page * PAGE}`;
   return {

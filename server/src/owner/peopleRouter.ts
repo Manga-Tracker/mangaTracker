@@ -155,6 +155,7 @@ peopleRouter.get(
             ...page,
             note: "",
             email: null,
+            firstSteps: [],
             // a moderator looks after shared shelves: they see the link
             sharing:
               res.locals.owner.role === "moderator"
