@@ -48,6 +48,7 @@ import { buzz } from "../../lib/haptics";
 import { inApp } from "../../lib/inApp";
 import { orOffline } from "../../lib/offline";
 import { useShelfOnly } from "../../lib/prefs";
+import { useFirstStep } from "../../lib/firstSteps";
 
 // a short high beep, as a till's scanner makes, when a book goes on the shelf.
 // Phones only let a page make sound after a tap, so the scanner unlocks it on
@@ -263,6 +264,10 @@ export default function ScanSheet({
   // site): tried again at once. Chrome says when its permission changes;
   // coming back into view or focus is the fallback
   const blocked = camera.state === "blocked";
+  // for the owner's stats: how far someone new got
+  useFirstStep("scanner");
+  useFirstStep("nocamera", blocked);
+  useFirstStep("scanned", rows.length > 0);
   useEffect(() => {
     if (!blocked) return;
     const again = () => {

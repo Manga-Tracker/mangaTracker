@@ -123,6 +123,7 @@ const ACTIONS: Record<string, string> = {
   "user.username": "Renamed",
   "user.premium": "Changed Premium",
   "user.sign-out": "Signed out everywhere",
+  "user.counted": "Changed whether stats count them",
   "user.suspend": "Suspended",
   "user.unsuspend": "Lifted a suspension",
   "user.delete": "Deleted an account",
@@ -297,6 +298,9 @@ export type PersonPage = {
   suspended: { until: string; reason: string | null } | null;
   deletingAt: string | null;
   note: string;
+  // left out of the stats: by the owner, or as one of Google's robots
+  notCounted: boolean;
+  robot: boolean;
   paidSearches: number;
   sessions: number;
   phones: number;
@@ -344,6 +348,8 @@ export const peopleActions = {
     ownerSend(person(id, "username"), "PATCH", { username, reason }),
   premium: (id: number, until: string | null, reason: string) =>
     ownerSend(person(id, "premium"), "PUT", { until, reason }),
+  counted: (id: number, counted: boolean, reason: string) =>
+    ownerSend(person(id, "counted"), "PUT", { counted, reason }),
   signOut: (id: number, reason: string) =>
     ownerSend(person(id, "sign-out"), "POST", { reason }),
   suspend: (id: number, until: string, message: string, reason: string) =>

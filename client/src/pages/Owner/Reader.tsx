@@ -323,6 +323,11 @@ function Reader({ id }: { id: number }) {
         {page.role && <span className={styles.chipTeam}>{page.role}</span>}
         {suspended && <span className={styles.chipHot}>Suspended</span>}
         {page.deletingAt && <span className={styles.chipHot}>Deleting</span>}
+        {(page.notCounted || page.robot) && (
+          <span className={styles.chipTeam}>
+            {page.robot ? "Google robot" : "Not in stats"}
+          </span>
+        )}
       </div>
       {page.deletingAt && (
         <p role="status" className={styles.problem}>
@@ -703,6 +708,26 @@ function Reader({ id }: { id: number }) {
                 done={`Took Premium away from ${page.name}.`}
                 danger
                 run={(reason) => act.premium(page.id, null, reason)}
+                onDone={reload}
+              />
+            )}
+            {isOwner && !page.robot && (
+              <Reasoned
+                key={page.notCounted ? "count" : "leave-out"}
+                label={
+                  page.notCounted ? "Count them in stats" : "Leave out of stats"
+                }
+                summary={
+                  page.notCounted
+                    ? `Counts ${page.name} as a reader again.`
+                    : `For a tester or a store reviewer: ${page.name} stays as they are, but no number on Stats counts them.`
+                }
+                done={
+                  page.notCounted
+                    ? `${page.name} counts in the stats again.`
+                    : `${page.name} is left out of the stats.`
+                }
+                run={(reason) => act.counted(page.id, page.notCounted, reason)}
                 onDone={reload}
               />
             )}

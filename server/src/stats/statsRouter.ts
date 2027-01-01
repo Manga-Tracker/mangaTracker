@@ -15,18 +15,20 @@ import { rateLimit } from "../middlewares/rateLimit.js";
 import { rejectInvalid } from "../middlewares/validate.js";
 import userQueries from "../models/userQueries.js";
 import { isCrawler } from "../prices/crawlers.js";
-import { siteUse } from "./siteUse.js";
+import { firstSteps, noteStep, STEPS, type Step } from "./firstSteps.js";
+import { isLeftOut, siteUse } from "./siteUse.js";
 import { waitingForOwner } from "./waiting.js";
 import { countClick, storeOfLink } from "./storeClicks.js";
 import { countMessageVisit, messageVisits, VIA } from "./messageVisits.js";
 
 const perMinute = (max: number) => rateLimit({ max, windowMs: 60_000 });
 
-// the owner trying their own links isn't a reader going to a store
-async function isTheOwner(req: Request) {
+// the owner or a tester trying the links isn't a reader going to a store
+async function isNoReader(req: Request) {
   const { userId } = req.session;
   if (!userId) return false;
-  return Boolean((await userQueries.getAccount(userId))?.isSiteOwner);
+  if ((await userQueries.getAccount(userId))?.isSiteOwner) return true;
+  return isLeftOut(userId);
 }
 
 export const statsRouter = Router();
@@ -60,7 +62,7 @@ statsRouter.post(
   rejectInvalid,
   async (req: Request, res: Response) => {
     const { url, via } = matchedData(req);
-    if (!isCrawler(req.get("user-agent")) && !(await isTheOwner(req))) {
+    if (!isCrawler(req.get("user-agent")) && !(await isNoReader(req))) {
       await countClick(url);
       if (via && storeOfLink(url)) await countMessageVisit(via, "click");
     }
@@ -76,9 +78,35 @@ statsRouter.post(
   rejectInvalid,
   async (req: Request, res: Response) => {
     const { via } = matchedData(req);
-    if (!isCrawler(req.get("user-agent")) && !(await isTheOwner(req)))
+    if (!isCrawler(req.get("user-agent")) && !(await isNoReader(req)))
       await countMessageVisit(via, "visit");
     res.status(204).end();
+  },
+);
+
+// POST /step { step }  a new reader got this far towards their first series
+// (firstSteps.ts). Signed in only; anyone it isn't kept for is told the same
+statsRouter.post(
+  "/step",
+  perMinute(60),
+  body("step").isIn(STEPS),
+  rejectInvalid,
+  async (req: Request, res: Response) => {
+    const { userId } = req.session;
+    if (userId) await noteStep(userId, matchedData(req).step as Step);
+    res.status(204).end();
+  },
+);
+
+// GET /steps  the owner's: how far new readers got, the last 30 days
+statsRouter.get(
+  "/steps",
+  perMinute(30),
+  requireOwnerOfSite,
+  async (req: Request, res: Response) => {
+    res
+      .set("Cache-Control", "no-store")
+      .json(await firstSteps(req.session.userId!));
   },
 );
 

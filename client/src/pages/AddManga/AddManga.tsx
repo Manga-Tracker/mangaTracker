@@ -23,6 +23,7 @@ import { GENRES } from "../../lib/content/genres";
 import type { CoverHit } from "../../lib/anilist";
 import { genreOfHit } from "../../lib/hitGenre";
 import { useCoverSearch } from "../../components/coverPicker/useCoverSearch";
+import { useFirstStep, useSearchSteps } from "../../lib/firstSteps";
 import TitleField from "./TitleField";
 import {
   firstProblemField,
@@ -265,6 +266,14 @@ export function AddManga() {
       if (same) pickTitle(same);
     },
   });
+  // for the owner's stats: how far someone new got (never what they typed)
+  useFirstStep("add");
+  useFirstStep("picked", chosen);
+  useSearchSteps(
+    !chosen && search.status === "done",
+    search.hits.length,
+    search.query,
+  );
 
   // signed-out visitors go to sign in, then come back here. null means the
   // server hasn't answered yet, so wait rather than bounce a signed-in user

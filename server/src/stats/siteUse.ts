@@ -2,7 +2,8 @@
 // came back, what they did, and which stores they went to. Read from the
 // database each time: only the owner asks. The owner's own account is in the
 // list of readers, marked, and left out of every count. Accounts the owner
-// deleted are left out everywhere, though they're kept 30 days to undo it.
+// deleted are left out everywhere, though they're kept 30 days to undo it,
+// and so are testers' and Google's robots' (LEFT_OUT).
 //
 // A reader is "active" on a day they opened the site or app signed in
 // (user_visits) or their shelf changed (shelf_events, which goes back
@@ -84,15 +85,25 @@ const daysBefore = (day: Date, n: number) =>
 export const dayIn = (column: string) =>
   Prisma.raw(`(${column} AT TIME ZONE '${STATS_ZONE}')::date`);
 
-// deleted by the owner and waiting to be erased (owner/purgeDeleted.ts):
-// still on People, where it can be undone, but in none of the numbers
-export const CLOSED = Prisma.sql`
-  SELECT id FROM users WHERE deleting_at IS NOT NULL`;
+// Google Play tries each new version of the app with robots that sign up
+// with addresses of its own
+export const ROBOT_EMAIL = "%@cloudtestlabaccounts.com";
+// Still on People, but in none of the numbers: deleted by the owner and
+// waiting to be erased (owner/purgeDeleted.ts), marked as not a reader by
+// the owner (a tester), or one of Google's robots
+export const LEFT_OUT = Prisma.sql`
+  SELECT id FROM users WHERE deleting_at IS NOT NULL OR not_counted
+    OR recovery_email LIKE ${ROBOT_EMAIL}`;
+export async function isLeftOut(userId: number) {
+  const found = await prisma.$queryRaw<unknown[]>`
+    SELECT 1 FROM (${LEFT_OUT}) x WHERE x.id = ${userId}`;
+  return found.length > 0;
+}
 export const ACTIVE = Prisma.sql`
-  SELECT user_id, day FROM user_visits WHERE user_id NOT IN (${CLOSED})
+  SELECT user_id, day FROM user_visits WHERE user_id NOT IN (${LEFT_OUT})
   UNION
   SELECT user_id, ${dayIn("at")} AS day FROM shelf_events
-  WHERE user_id NOT IN (${CLOSED})`;
+  WHERE user_id NOT IN (${LEFT_OUT})`;
 // Accounts made before join dates were kept all carry the one moment the
 // column was added (migration 20261214000000): no two real ones share theirs
 export const UNDATED = Prisma.sql`
@@ -123,7 +134,7 @@ export async function siteUse(
             EXISTS (SELECT 1 FROM shelf_events e WHERE e.user_id = u.id)
               AS changed
           FROM users u
-          WHERE u.id <> ${ownerId} AND u.deleting_at IS NULL
+          WHERE u.id <> ${ownerId} AND u.id NOT IN (${LEFT_OUT})
         )
         SELECT
           COUNT(*)::int AS "total",
@@ -150,7 +161,7 @@ export async function siteUse(
         WITH active AS (${ACTIVE})
         SELECT d::date AS day,
           (SELECT COUNT(*) FROM users u WHERE u.id <> ${ownerId}
-            AND u.deleting_at IS NULL
+            AND u.id NOT IN (${LEFT_OUT})
             AND ${dayIn("u.created_at")} = d::date
             AND u.created_at NOT IN (${UNDATED}))::int AS joined,
           (SELECT COUNT(*) FROM active a WHERE a.user_id <> ${ownerId}
@@ -187,7 +198,7 @@ export async function siteUse(
         SELECT what, COUNT(*)::int AS total,
           COUNT(DISTINCT user_id)::int AS readers
         FROM kept
-        WHERE user_id <> ${ownerId} AND user_id NOT IN (${CLOSED})
+        WHERE user_id <> ${ownerId} AND user_id NOT IN (${LEFT_OUT})
         GROUP BY what`,
       prisma.$queryRaw<
         (Omit<Reader, "joined" | "lastActive" | "isOwner"> & {
@@ -228,7 +239,7 @@ export async function siteUse(
         LEFT JOIN active ON active.user_id = u.id
         LEFT JOIN changed ON changed.user_id = u.id
         LEFT JOIN books ON books.user_id = u.id
-        WHERE u.deleting_at IS NULL
+        WHERE u.id NOT IN (${LEFT_OUT})
         ORDER BY active.last DESC NULLS LAST, "activeDays" DESC,
           changes DESC, u.created_at DESC, u.id DESC
         LIMIT ${READERS_LISTED}`,

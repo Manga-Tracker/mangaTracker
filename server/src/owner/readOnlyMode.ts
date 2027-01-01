@@ -22,6 +22,7 @@ const STILL_OPEN = [
   "/api/app/",
   "/api/email/",
   "/api/stats/click",
+  "/api/stats/step",
 ];
 
 export async function readOnlyMode(

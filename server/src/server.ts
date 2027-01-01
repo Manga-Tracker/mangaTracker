@@ -26,6 +26,7 @@ import { startReleaseFill } from "./prices/releaseFill.js";
 import { startGoogleBooksReport } from "./prices/callLog.js";
 import { startPageWarmer } from "./prices/pagesService.js";
 import { startPurgeDeleted } from "./owner/purgeDeleted.js";
+import { startForgetOldSteps } from "./stats/firstSteps.js";
 import { loadSettings } from "./owner/siteSettings.js";
 
 // the owner's switches and limits, laid over Railway's before the first
@@ -60,6 +61,7 @@ const server = app.listen(config.PORT, () => {
   startGoogleBooksReport();
   // accounts the owner deleted, erased after 30 days
   startPurgeDeleted();
+  startForgetOldSteps();
   // the deals page and the price home's rows, ready before anyone asks
   startPageWarmer();
   // background pricing of shelf volumes (production unless PRICE_FILL=on)
