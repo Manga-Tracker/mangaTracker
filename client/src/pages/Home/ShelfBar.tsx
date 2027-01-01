@@ -347,6 +347,10 @@ export function SortMenu<T extends string>({
         onClick={() => {
           onSort(o.value);
           setOpen(false);
+          // the option goes with the list: back to what opened it
+          ref.current
+            ?.querySelector<HTMLButtonElement>("button")
+            ?.focus({ preventScroll: true });
         }}
       >
         {o.hint ? (

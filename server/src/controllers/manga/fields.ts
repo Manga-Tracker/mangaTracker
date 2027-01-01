@@ -72,6 +72,7 @@ export const mangaFields = [
   body("byVolume").optional().isBoolean().toBoolean(),
   body("edition")
     .optional({ values: "falsy" })
+    .isString()
     .matches(/^[a-z0-9]{1,20}$/),
   body("readVolume")
     .optional({ values: "falsy" })

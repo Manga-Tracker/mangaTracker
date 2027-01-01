@@ -238,6 +238,11 @@ export type MangaForm = {
   ownedList?: number[];
   // 1 to 5 stars, given on adding it
   rating?: number;
+  // the edition they collect, picked on adding it (pages/AddManga/
+  // useFormEdition.ts says what goes with it)
+  edition?: string;
+  today?: string;
+  named?: number[];
 };
 
 // a scanned barcode's book: GET /api/prices/scan/:isbn
